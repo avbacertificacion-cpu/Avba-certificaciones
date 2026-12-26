@@ -257,7 +257,10 @@ class ClienteRH {
             $estado = 'sana'; $motivos = [];
             if ($faltasEfect > $pol['faltas_max'] || $actas >= $pol['actas_max']) {
                 $estado = 'riesgo';
-            } elseif ($faltasEfect >= $pol['faltas_max'] || $actas >= max(1, $pol['actas_max'] - 1) || $retardos > 0 || $licencias > 0) {
+            } elseif (($faltasEfect > 0 && $faltasEfect >= $pol['faltas_max']) || $actas >= max(1, $pol['actas_max'] - 1) || $retardos > 0 || $licencias > 0) {
+                // «faltasEfect > 0»: con «0 faltas permitidas» la regla 0 >= 0 se
+                // cumplía siempre y TODO el personal salía en observación sin
+                // motivo. Con 0 permitidas, una sola falta ya cae en riesgo arriba.
                 $estado = 'observacion';
             }
             if ($faltasInj > 0)  $motivos[] = "$faltasInj falta" . ($faltasInj != 1 ? 's' : '') . " injustificada" . ($faltasInj != 1 ? 's' : '') . " ($etiquetaVent)";

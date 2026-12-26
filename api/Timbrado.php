@@ -68,8 +68,33 @@ interface Timbrado {
     /** Crea y timbra el CFDI 4.0. */
     public function crearFactura(array $factura): array;
 
-    /** Cancela ante el SAT. El motivo 01 exige el UUID que la sustituye. */
+    /**
+     * Cancela ante el SAT. El motivo 01 exige el UUID que la sustituye.
+     *
+     * Que la llamada salga bien NO quiere decir que el CFDI quedó cancelado:
+     * cuando el SAT pide que el receptor acepte, la solicitud queda en proceso,
+     * y también puede rechazarse. Por eso la respuesta trae 'estado':
+     *   'canceled' (cancelado) · 'pending' (espera al receptor) ·
+     *   'active' (sigue vigente) · '' (el proveedor no lo dijo).
+     */
     public function cancelar(string $id, string $motivo, string $sustitucion = ''): array;
+
+    /**
+     * Datos de un CFDI ya emitido: 'estado' (con los mismos valores que
+     * cancelar()), 'uuid', 'serie', 'total' y 'referencia' + 'notas' (el folio
+     * del presupuesto que se mandó al timbrar). Sirve para seguir una
+     * cancelación que quedó en proceso y para reconocer un CFDI propio.
+     */
+    public function consultar(string $id): array;
+
+    /**
+     * CFDI emitidos a un RFC, para averiguar si un timbrado cuya respuesta se
+     * perdió llegó a emitirse antes de intentarlo otra vez.
+     *
+     * @return array ['status'=>'ok','facturas'=>[['id','uuid','serie','total',
+     *               'estado','fecha','referencia'], …]]
+     */
+    public function buscarEmitidas(string $rfc): array;
 
     /** Manda el CFDI al cliente con XML y PDF adjuntos. */
     public function enviarPorCorreo(string $id, array $correos): array;
@@ -191,7 +216,9 @@ abstract class TimbradoBase implements Timbrado {
         $j = json_decode((string)$r['bytes'], true);
         if (!is_array($j)) {
             error_log('[' . $this->etiqueta() . '] respuesta no-JSON: ' . substr((string)$r['bytes'], 0, 400));
-            return ['status' => 'error',
+            // Contestó que sí (2xx) pero con algo que no se entiende: la
+            // operación pudo haberse hecho. Quien timbra lo trata como duda.
+            return ['status' => 'error', 'incierto' => true,
                 'message' => $this->etiqueta() . ' respondió algo inesperado.'];
         }
         return ['status' => 'ok', 'datos' => $j];
@@ -237,11 +264,18 @@ abstract class TimbradoBase implements Timbrado {
         $resp = curl_exec($ch);
         $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $cerr = curl_error($ch);
+        // ¿Alcanzó a salir la petición? Si la conexión ni siquiera se armó (DNS,
+        // conexión rechazada, certificado), es seguro que el proveedor no
+        // recibió nada. Si ya se había mandado, un corte o un timeout no dicen
+        // si la operación se hizo: el PAC pudo timbrar y perderse la respuesta.
+        $salio = (float)curl_getinfo($ch, CURLINFO_PRETRANSFER_TIME) > 0
+              || (int)curl_getinfo($ch, CURLINFO_REQUEST_SIZE) > 0;
         curl_close($ch);
 
         if ($resp === false) {
-            error_log('[' . $this->etiqueta() . '] cURL ' . $metodo . ' ' . $ruta . ': ' . $cerr);
-            return ['status' => 'error',
+            error_log('[' . $this->etiqueta() . '] cURL ' . $metodo . ' ' . $ruta . ': ' . $cerr
+                    . ($salio ? ' (la petición ya había salido)' : ''));
+            return ['status' => 'error', 'incierto' => $salio,
                 'message' => 'No se pudo contactar a ' . $this->etiqueta()
                            . '. Revisa la conexión del servidor.'];
         }
@@ -249,7 +283,11 @@ abstract class TimbradoBase implements Timbrado {
         if ($code < 200 || $code >= 300) {
             error_log('[' . $this->etiqueta() . '] HTTP ' . $code . ' ' . $ruta . ': '
                     . substr((string)$resp, 0, 500));
+            // Un 5xx o un 408 llegan de un intermediario o de un servidor que se
+            // cayó a medio camino: la operación pudo haberse hecho igual. Los
+            // 4xx con mensaje (400, 401, 402, 403, 422…) son un «no» claro.
             return ['status' => 'error', 'http' => $code,
+                'incierto' => $code >= 500 || $code === 408,
                 'message' => $this->mensajeDeError($code, $this->detalleDeError((string)$resp))];
         }
 

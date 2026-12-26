@@ -71,7 +71,34 @@ function comprimirImagen(string $src, string $dest, int $maxW = 1280, int $maxH 
         $ok = false;
     }
     imagedestroy($img);
+    // imagejpeg()/imagepng() responden que sí aunque el disco se llene a media
+    // escritura: el archivo queda cortado o en 0 bytes y la foto «se guardó»
+    // rota. Se revisa lo escrito; si no está completo se borra y se responde
+    // false, para que quien llama intente guardarla como viene o avise.
+    if ($ok && !imagenEscritaCompleta($destFinal)) {
+        error_log('[comprimirImagen] archivo incompleto en disco: ' . basename($destFinal));
+        $real = @realpath($destFinal);
+        if ($real !== false && $real !== @realpath($src)) @unlink($destFinal);
+        $ok = false;
+    }
     return $ok ? basename($destFinal) : false;
+}
+
+/**
+ * ¿El JPEG o PNG que acaba de escribir comprimirImagen quedó completo? Un
+ * JPEG termina en FFD9 y un PNG en el bloque IEND (más su CRC); con el disco
+ * lleno lo que queda es un archivo vacío o cortado sin ese final.
+ */
+function imagenEscritaCompleta(string $ruta): bool {
+    clearstatcache(true, $ruta);
+    if ((int)@filesize($ruta) < 16 || !($f = @fopen($ruta, 'rb'))) return false;
+    fseek($f, -12, SEEK_END);
+    $cola = (string)fread($f, 12);
+    fclose($f);
+    $ext = strtolower(pathinfo($ruta, PATHINFO_EXTENSION));
+    if ($ext === 'png') return substr($cola, -8, 4) === 'IEND';
+    if ($ext === 'jpg' || $ext === 'jpeg') return substr($cola, -2) === "\xFF\xD9";
+    return true;
 }
 
 /**
@@ -123,12 +150,82 @@ const CONTROL_PREFIJO_SIN_EMPRESA = '00000';
 
 /**
  * Formatea el folio para mostrar en documentos.
- * "24568-45698" → "AB.24568-45698-2026MX"
+ * "24568-45698" + fecha de inspección 18/12/2025 → "AB.24568-45698-2025MX"
  * La BD guarda el valor sin formato.
+ *
+ * El año sale de la fecha del propio registro (la de inspección en equipos y
+ * PND, la de la sesión en accesorios y arneses, la del curso en personal),
+ * igual que el número de dictamen del informe a la ema (Auditorias::
+ * folioDictamen). Antes era el año en curso: un certificado de diciembre que
+ * se volvía a generar en enero cambiaba de folio, y el cliente se quedaba con
+ * dos documentos del mismo equipo con folio distinto.
+ *
+ * $fecha acepta 'AAAA-MM-DD' (como viene de la base), 'dd/mm/aaaa', el año
+ * solo o un DateTime.
+ *
+ * Sin fecha válida se busca la del propio registro por su número de control
+ * (fechaDeControl), en la base de la petición en curso (avbaPdoPeticion). Así
+ * quien todavía llama sin fecha —el asunto de un correo, una etiqueta, un
+ * documento que nadie ha tocado— pone el mismo año que los demás documentos
+ * del equipo, y no el de hoy. Sólo si el registro no aparece (todavía no se
+ * guarda) o no hay base a la mano (una tarea de consola sin sesión) se usa el
+ * año en curso, como antes.
  */
-function formatoFolio(string $control): string {
+function formatoFolio(string $control, $fecha = null): string {
     if (!$control) return '';
-    return 'AB.' . $control . '-' . date('Y') . 'MX';
+    $anio = anioDeFecha($fecha);
+    if ($anio === null) {
+        $pdo = avbaPdoPeticion();
+        if ($pdo !== null) $anio = anioDeFecha(fechaDeControl($pdo, $control));
+    }
+    return 'AB.' . $control . '-' . ($anio ?? date('Y')) . 'MX';
+}
+
+/**
+ * El folio formateado cuando sólo se tiene el número de control (el asunto de
+ * un correo, una bitácora): busca la fecha del registro que lo lleva
+ * (fechaDeControl) para sacar el año. Si se tiene la fila a la mano, es más
+ * barato formatoFolio($fila['control'], $fila['fecha_inspeccion']).
+ */
+function formatoFolioDe(PDO $pdo, string $control): string {
+    return formatoFolio($control, fechaDeControl($pdo, $control));
+}
+
+/**
+ * La fecha del registro que lleva ese número de control, en la tabla de su
+ * módulo: la de inspección (equipos, PND), la de la sesión (accesorios,
+ * arneses) o la del curso (personal). null si no aparece.
+ */
+function fechaDeControl(PDO $pdo, string $control): ?string {
+    $control = trim($control);
+    if ($control === '') return null;
+    foreach ([['equipos', 'fecha_inspeccion'], ['pnd_inspecciones', 'fecha_inspeccion'],
+              ['accesorios_sesiones', 'fecha'], ['arneses_sesiones', 'fecha'],
+              ['participantes_cursos', 'fecha_curso']] as [$tabla, $col]) {
+        try {
+            $st = $pdo->prepare("SELECT `$col` FROM `$tabla` WHERE control = ? AND `$col` IS NOT NULL LIMIT 1");
+            $st->execute([$control]);
+            $f = $st->fetchColumn();
+            if ($f && anioDeFecha((string)$f) !== null) return (string)$f;
+        } catch (\Throwable $e) { /* tabla o columna aún no existe */ }
+    }
+    return null;
+}
+
+/**
+ * El año (cuatro dígitos) de una fecha tal como la usa el sistema, o null si
+ * no se reconoce. Ver formatoFolio().
+ */
+function anioDeFecha($fecha): ?string {
+    if ($fecha instanceof \DateTimeInterface) return $fecha->format('Y');
+    if (is_int($fecha)) $fecha = (string)$fecha;
+    if (!is_string($fecha)) return null;
+    $f = trim($fecha);
+    if (preg_match('/^(\d{4})(?:$|[-\/.\sT])/', $f, $m)) $anio = $m[1];          // 2025, 2025-12-18, 2025-12-18 10:00
+    elseif (preg_match('/^\d{1,2}[\/.\-]\d{1,2}[\/.\-](\d{4})\b/', $f, $m)) $anio = $m[1];  // 18/12/2025
+    else return null;
+    // '0000-00-00' y años absurdos no son una fecha de inspección.
+    return ((int)$anio >= 1990 && (int)$anio <= 2999) ? $anio : null;
 }
 
 /**
@@ -138,34 +235,101 @@ function formatoFolio(string $control): string {
 function generarControl(PDO $pdo, string $nombreCliente): string {
     $nombreCliente = trim($nombreCliente);
 
-    // Buscar cliente existente (case-insensitive)
-    $stmt = $pdo->prepare("SELECT primera_parte FROM clientes WHERE UPPER(TRIM(nombre_cliente)) = UPPER(TRIM(?))");
-    $stmt->execute([$nombreCliente]);
-    $row = $stmt->fetch();
+    // Dos registros de una empresa nueva que llegan juntos (un grupo que se
+    // registra a la vez desde el celular) calculaban el mismo número de
+    // cliente: el segundo chocaba con la llave única de primera_parte y la
+    // petición terminaba en «Error interno», o la misma empresa quedaba dada
+    // de alta dos veces con números distintos y sus documentos repartidos.
+    // Buscar y dar de alta va con un candado de la base (unos milisegundos),
+    // y si aun así hay choque se vuelve a buscar o se toma el siguiente.
+    $candado = "LEFT(CONCAT('avba_clientes_', DATABASE()), 64)";   // MySQL: nombre de 64 como máximo
+    $conCandado = false;
+    try {
+        $conCandado = (int)$pdo->query("SELECT GET_LOCK($candado, 5)")->fetchColumn() === 1;
+    } catch (\Throwable $e) { /* sin candado: queda el reintento de abajo */ }
 
-    if ($row) {
-        $numA = str_pad($row['primera_parte'], 5, '0', STR_PAD_LEFT);
-    } else {
-        // Obtener el siguiente ID global de cliente
-        $stmt = $pdo->query("SELECT MAX(CAST(primera_parte AS UNSIGNED)) AS max_id FROM clientes");
-        $r = $stmt->fetch();
-        $newId = max(($r['max_id'] ?? 45154), 45154) + 1;
-        $numA  = str_pad($newId, 5, '0', STR_PAD_LEFT);
+    $numA = null;
+    try {
+        for ($intento = 0; $intento < 5 && $numA === null; $intento++) {
+            // Buscar cliente existente (case-insensitive)
+            $stmt = $pdo->prepare("SELECT primera_parte FROM clientes WHERE UPPER(TRIM(nombre_cliente)) = UPPER(TRIM(?))");
+            $stmt->execute([$nombreCliente]);
+            $row = $stmt->fetch();
 
-        $ins = $pdo->prepare("INSERT INTO clientes (nombre_cliente, primera_parte) VALUES (?, ?)");
-        $ins->execute([$nombreCliente, $newId]);
+            if ($row) {
+                $numA = str_pad($row['primera_parte'], 5, '0', STR_PAD_LEFT);
+                break;
+            }
+            // La misma empresa escrita de otra forma —«Grúas & Co» en el
+            // catálogo, «GRUAS Y CO» en el registro— no es una empresa nueva:
+            // darla de alta otra vez le daba otro número de cliente y sus
+            // documentos quedaban repartidos entre los dos. Se compara con
+            // textoEstandar (mayúsculas, sin acentos ni signos, & → Y), dentro
+            // del mismo candado, y gana el registro más antiguo. Sólo se lee el
+            // nombre y el número (logo es un longtext).
+            $clave = textoEstandar($nombreCliente);
+            if ($clave !== '') {
+                $todos = $pdo->query("SELECT nombre_cliente, primera_parte FROM clientes ORDER BY id")->fetchAll();
+                foreach ($todos as $c) {
+                    if (trim((string)$c['primera_parte']) !== ''
+                        && textoEstandar((string)$c['nombre_cliente']) === $clave) {
+                        $numA = str_pad((string)$c['primera_parte'], 5, '0', STR_PAD_LEFT);
+                        break 2;
+                    }
+                }
+            }
+            // Obtener el siguiente ID global de cliente
+            $stmt = $pdo->query("SELECT MAX(CAST(primera_parte AS UNSIGNED)) AS max_id FROM clientes");
+            $r = $stmt->fetch();
+            $newId = max(($r['max_id'] ?? 45154), 45154) + 1;
+
+            try {
+                $ins = $pdo->prepare("INSERT INTO clientes (nombre_cliente, primera_parte) VALUES (?, ?)");
+                $ins->execute([$nombreCliente, $newId]);
+                $numA = str_pad($newId, 5, '0', STR_PAD_LEFT);
+            } catch (\PDOException $e) {
+                // Otro registro tomó ese número (o dio de alta la misma
+                // empresa) en este instante: otra vuelta. Otro error, se propaga.
+                if (!esLlaveDuplicada($e) || $intento === 4) throw $e;
+                usleep(random_int(20000, 120000));
+            }
+        }
+    } finally {
+        if ($conCandado) {
+            try { $pdo->query("SELECT RELEASE_LOCK($candado)")->fetchColumn(); } catch (\Throwable $e) {}
+        }
     }
 
     return "{$numA}-" . consecutivoControl($pdo);
 }
 
+/** ¿La excepción es un choque con una llave única (MySQL 1062)? */
+function esLlaveDuplicada(\Throwable $e): bool {
+    if (!$e instanceof \PDOException) return false;
+    return (int)($e->errorInfo[1] ?? 0) === 1062
+        || ((string)$e->getCode() === '23000' && stripos($e->getMessage(), 'duplicate') !== false);
+}
+
 /**
  * Segunda mitad del folio: consecutivo global, el máximo entre todas las
- * tablas que llevan número de control.
+ * tablas que llevan número de control, más uno.
+ *
+ * Arneses estaba fuera de la lista: aprobar dos sesiones de arneses seguidas
+ * —o una de arneses y luego registrar un equipo— repetía el folio, y la
+ * validación pública mostraba «Código duplicado».
+ *
+ * El número se aparta (apartarNumero) antes de devolverlo: dos peticiones que
+ * llegan al mismo tiempo leían el mismo máximo y salían con el mismo folio
+ * (un grupo que se registra a la vez desde el celular). Ahora la segunda
+ * recibe el siguiente. El apartado dura lo que dura la petición que lo pidió:
+ * al terminar, guardado o no, se suelta (ver apartarNumero).
+ *
+ * Pedirlo ANTES de abrir una transacción, como ya hacen Inspecciones,
+ * Examenes y Pnd (ver apartarNumero).
  */
 function consecutivoControl(PDO $pdo): string {
     $maxB = 0;
-    foreach (['equipos', 'accesorios_sesiones', 'participantes_cursos', 'pnd_inspecciones'] as $tabla) {
+    foreach (['equipos', 'accesorios_sesiones', 'arneses_sesiones', 'participantes_cursos', 'pnd_inspecciones'] as $tabla) {
         try {
             $r = $pdo->query(
                 "SELECT MAX(CAST(SUBSTRING_INDEX(control,'-',-1) AS UNSIGNED)) AS max_b
@@ -174,7 +338,124 @@ function consecutivoControl(PDO $pdo): string {
             $maxB = max($maxB, (int)($r['max_b'] ?? 0));
         } catch (\PDOException $e) { /* tabla o columna aún no existe */ }
     }
-    return str_pad($maxB + 1, 5, '0', STR_PAD_LEFT);
+    $n = $maxB + 1;
+    for ($i = 0; $i < 200; $i++, $n++) {
+        // false: otra petición lo tiene apartado → el siguiente.
+        // null: no se pudo apartar (sin tabla) → como antes, máximo + 1.
+        if (apartarNumero($pdo, 'control', (string)$n) !== false) break;
+    }
+    return str_pad((string)$n, 5, '0', STR_PAD_LEFT);
+}
+
+/**
+ * Aparta un número de una serie ('control', 'qr') mientras dura la petición,
+ * para que dos peticiones simultáneas no reciban el mismo. La llave primaria
+ * de la tabla es la que decide: de dos INSERT iguales al mismo tiempo, sólo
+ * uno entra.
+ *
+ * Devuelve true si quedó apartado para esta petición, false si otra petición
+ * ya lo tiene (o esta misma ya lo pidió antes, sin guardarlo todavía), y null
+ * si no se pudo usar la tabla (en ese caso el llamador sigue como antes, sin
+ * apartar: vale más un folio que ningún folio).
+ *
+ * Al terminar la petición se suelta lo que apartó (soltarApartadosAlTerminar):
+ * si se guardó, el número ya cuenta en el máximo de su tabla o el código quedó
+ * usado en el banco; si no —la petición falló, o sólo quería el prefijo del
+ * cliente, como folioConCliente en Accesorios y Arneses—, vuelve a quedar
+ * libre en el acto. Antes el apartado duraba 3 minutos fijos: un número pedido
+ * y no usado dejaba un hueco en la numeración en cuanto otro registro se
+ * guardaba en ese lapso, y una petición lenta (fotos de PND) podía quedarse
+ * sin apartado antes de guardar. El vencimiento ($segundos, de la base: NOW())
+ * queda sólo de respaldo, por si la petición muere sin llegar al final.
+ *
+ * Cada apartado lleva el dueño (la petición que lo hizo), para que al soltar
+ * no se borre uno que, vencido el nuestro, ya retomó otra petición.
+ *
+ * Dentro de una transacción funciona, pero conviene evitarlo: ahí no se crea
+ * la tabla (en MySQL un CREATE TABLE confirma la transacción abierta) y la
+ * fila apartada queda bloqueada hasta el commit, así que otra petición que
+ * pida el mismo número espera; si la espera se agota, sigue sin apartar.
+ */
+function apartarNumero(PDO $pdo, string $serie, string $valor, int $segundos = 900): ?bool {
+    static $listo = [];
+    $k = spl_object_id($pdo);
+    try {
+        if (!isset($listo[$k])) {
+            if ($pdo->inTransaction()) {
+                // Sólo se comprueba que exista; si no, no se aparta (null).
+                $pdo->query("SELECT dueno FROM numeros_apartados LIMIT 0");
+            } else {
+                $pdo->exec(
+                    "CREATE TABLE IF NOT EXISTS numeros_apartados (
+                       serie  VARCHAR(20) NOT NULL,
+                       valor  VARCHAR(30) NOT NULL,
+                       expira DATETIME    NOT NULL,
+                       dueno  CHAR(16)    NOT NULL DEFAULT '',
+                       PRIMARY KEY (serie, valor),
+                       KEY idx_expira (expira)
+                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+                );
+                // La tabla de la primera versión no traía el dueño.
+                try {
+                    $pdo->exec("ALTER TABLE numeros_apartados ADD COLUMN IF NOT EXISTS dueno CHAR(16) NOT NULL DEFAULT ''");
+                } catch (\Throwable $e) { /* ya está */ }
+            }
+            $listo[$k] = true;
+        }
+        $dueno = duenoApartadosPeticion();
+        // Una sola sentencia: entra si está libre, o lo retoma si el apartado
+        // anterior ya venció (un número que nadie guardó vuelve a servir).
+        // Filas afectadas: 1 nuevo, 2 retomado, 0 lo tiene otra petición.
+        // El dueño se asigna antes que expira: en ON DUPLICATE KEY UPDATE cada
+        // asignación ya ve las anteriores, y el IF tiene que ver el vencimiento
+        // viejo.
+        $st = $pdo->prepare(
+            "INSERT INTO numeros_apartados (serie, valor, expira, dueno)
+             VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? SECOND), ?)
+             ON DUPLICATE KEY UPDATE dueno  = IF(expira < NOW(), VALUES(dueno), dueno),
+                                     expira = IF(expira < NOW(), VALUES(expira), expira)"
+        );
+        $st->execute([$serie, $valor, max(30, $segundos), $dueno]);
+        $tomado = $st->rowCount() > 0;
+        if ($tomado) {
+            soltarApartadosAlTerminar($pdo, $serie, $valor, $dueno);
+            if (!$pdo->inTransaction() && random_int(1, 50) === 1) {
+                $pdo->exec("DELETE FROM numeros_apartados WHERE expira < NOW()");
+            }
+        }
+        return $tomado;
+    } catch (\Throwable $e) {
+        if (esLlaveDuplicada($e)) return false;
+        error_log('[apartarNumero] ' . $e->getMessage());
+        return null;
+    }
+}
+
+/** Identificador de esta petición como dueña de sus apartados (16 hex). */
+function duenoApartadosPeticion(): string {
+    static $dueno = null;
+    return $dueno ??= bin2hex(random_bytes(8));
+}
+
+/**
+ * Anota un número apartado por esta petición para soltarlo al terminar (ver
+ * apartarNumero). La primera vez registra la función de cierre; si la base ya
+ * no contesta en ese momento, el apartado vence solo.
+ */
+function soltarApartadosAlTerminar(PDO $pdo, string $serie, string $valor, string $dueno): void {
+    if (!isset($GLOBALS['avba_apartados'])) {
+        $GLOBALS['avba_apartados'] = [];
+        register_shutdown_function(static function (): void {
+            foreach ($GLOBALS['avba_apartados'] ?? [] as [$p, $s, $v, $d]) {
+                try {
+                    $p->prepare("DELETE FROM numeros_apartados WHERE serie = ? AND valor = ? AND dueno = ?")
+                      ->execute([$s, $v, $d]);
+                } catch (\Throwable $e) { /* vence solo */ }
+            }
+            $GLOBALS['avba_apartados'] = [];
+        });
+    }
+    $GLOBALS['avba_apartados'][] = [$pdo, $serie, $valor, $dueno];
 }
 
 /**
@@ -221,8 +502,32 @@ foreach ([
     'FACTURAMA_MODO'     => 'pruebas',
     'FACTURAMA_CP_EXPEDICION' => '',
     'APP_ENV'            => 'production',
+    // Contraseña de propietario con que se protegen los PDF contra edición
+    // (protegerPdf y los generadores con mPDF). Debe definirse en el
+    // config/config.php del servidor con un valor propio: ésta, la de
+    // siempre, está en el repositorio y sólo queda de respaldo para que nada
+    // cambie mientras el servidor no tenga la suya. Los PDF ya emitidos no se
+    // tocan: cada uno conserva la contraseña con que se generó, y nada del
+    // sistema la necesita para volver a abrirlos.
+    'PDF_CLAVE_PROPIETARIO' => 'Avba@Cert2024!',
+    // Días que el acceso de participantes de un curso (código y contraseña
+    // del grupo) sigue abierto después de la fecha del curso, o de cuando se
+    // abrió si es más tarde; luego cierra solo (Auth::accesoCursoVigente).
+    // En línea es más largo: cada quien presenta la evaluación a su ritmo.
+    // 0 = sin cierre automático, sólo el del inspector.
+    'PARTICIPANTE_ACCESO_DIAS'          => 7,
+    'PARTICIPANTE_ACCESO_DIAS_EN_LINEA' => 30,
 ] as $constante => $valor) {
     if (!defined($constante)) define($constante, $valor);
+}
+
+/**
+ * La contraseña de propietario para proteger un PDF (ver PDF_CLAVE_PROPIETARIO).
+ * Vacía en la configuración del servidor se toma como no definida.
+ */
+function clavePropietarioPdf(): string {
+    $c = trim((string)PDF_CLAVE_PROPIETARIO);
+    return $c !== '' ? $c : 'Avba@Cert2024!';
 }
 
 /**
@@ -453,6 +758,18 @@ function cuentaPrincipalCliente(PDO $pdo, string $idCliente): ?array {
 function asegurarQrExtraEquipos(PDO $pdo): bool {
     static $listo = null;
     if ($listo !== null && isset($listo[spl_object_id($pdo)])) return true;
+    // duenoDelQR (y con él cualquier revisión de una placa) llama aquí. A media
+    // transacción no se crea ni se migra nada —todo DDL confirmaría la
+    // transacción abierta—: sólo se mira si la tabla ya está. Si no está, se
+    // busca sin los QR adicionales y la siguiente llamada fuera la crea.
+    if ($pdo->inTransaction()) {
+        try {
+            $pdo->query("SELECT 1 FROM equipos_qr_extra LIMIT 0");
+            return true;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
     try {
         $pdo->exec("CREATE TABLE IF NOT EXISTS equipos_qr_extra (
             id         INT AUTO_INCREMENT PRIMARY KEY,
@@ -573,7 +890,8 @@ function textoAnexoClausula(): string {
  * El fallo se re-lanza: quien llama decide qué hacer con él. Lo único que
  * esta función garantiza es que quede constancia.
  *
- * @param array $meta modulo, registro_id, usuario, cliente, control
+ * @param array $meta modulo, registro_id, usuario, cliente, control,
+ *                    reenvio_de (id en historico_envios del envío original)
  */
 function enviarYRegistrar(PDO $pdo, $mail, array $meta = []): void {
     $destinos = '';
@@ -596,6 +914,13 @@ function enviarYRegistrar(PDO $pdo, $mail, array $meta = []): void {
     ];
     if (!empty($meta['modulo']))      $base['modulo'] = $meta['modulo'];
     if (!empty($meta['registro_id'])) $base['registro_id'] = (int)$meta['registro_id'];
+    // Un reenvío apunta al envío original (Envios::reenviar lo manda aquí).
+    // Sin copiarlo, historico_envios.reenvio_de quedaba siempre en NULL y la
+    // bitácora no podía marcar la fila como reenvío ni seguir la cadena; va
+    // también en la fila del fallo. Sólo ids válidos: un 0 o un texto no
+    // apuntan a ningún envío, y la columna se queda en NULL ("no es reenvío").
+    $reenvioDe = (int)($meta['reenvio_de'] ?? 0);
+    if ($reenvioDe > 0) $base['reenvio_de'] = $reenvioDe;
     // Los de maquinaria se siguen guardando también en equipo_id, que es por
     // donde los busca el historial de los registros viejos.
     if (($meta['modulo'] ?? '') === 'equipo' && !empty($meta['registro_id']))
@@ -667,6 +992,10 @@ function columnaExiste(PDO $pdo, string $tabla, string $columna): bool {
 function ensurePublicado(PDO $pdo): void {
     static $hecho = false;
     if ($hecho) return;
+    // El ALTER confirmaría la transacción que tenga abierta quien llama: ahí
+    // no se hace nada (cualquier base que ya pasó por aquí tiene la columna) y
+    // queda para la siguiente llamada fuera de una transacción.
+    if ($pdo->inTransaction()) return;
     $hecho = true;
 
     // El relleno es idempotente: marca como publicado lo que está en el estado
@@ -802,6 +1131,12 @@ function qrNombreSerie(string $prefijo): string {
  * Siguiente código libre de una serie. Primero se reaprovecha el más bajo sin
  * usar del banco; si la serie está agotada, se continúa a partir del mayor
  * emitido. Devuelve siempre 10 dígitos empezando por el prefijo.
+ *
+ * El código se aparta antes de devolverlo (apartarNumero): dos aprobaciones
+ * al mismo tiempo recibían el mismo «libre más bajo» y dos participantes
+ * quedaban con la misma placa. Ahora la segunda recibe el siguiente. El
+ * apartado se suelta al terminar la petición: quien lo pidió ya lo marcó como
+ * usado (qrRegistrarUsado) o, si no lo usó, vuelve a quedar libre.
  */
 function siguienteQrSerie(PDO $pdo, string $prefijo): string {
     $like = $prefijo . '%';
@@ -810,11 +1145,13 @@ function siguienteQrSerie(PDO $pdo, string $prefijo): string {
         $st = $pdo->prepare(
             "SELECT identificador FROM qr_codigos
              WHERE usado = 0 AND identificador LIKE ? AND LENGTH(identificador) = 10
-             ORDER BY CAST(identificador AS UNSIGNED) LIMIT 1"
+             ORDER BY CAST(identificador AS UNSIGNED) LIMIT 50"
         );
         $st->execute([$like]);
-        $libre = $st->fetchColumn();
-        if ($libre) return (string)$libre;
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $libre) {
+            // false: lo tiene apartado otra petición en este momento.
+            if ($libre && apartarNumero($pdo, 'qr', (string)$libre) !== false) return (string)$libre;
+        }
     } catch (\Throwable $e) { /* el banco aún no existe */ }
 
     // Serie sin códigos libres: continuar desde el mayor ya emitido en ella.
@@ -838,7 +1175,12 @@ function siguienteQrSerie(PDO $pdo, string $prefijo): string {
             $max = max($max, (int)$st->fetchColumn());
         } catch (\Throwable $e) { /* tabla o columna aún no existe */ }
     }
-    return str_pad((string)($max + 1), 10, '0', STR_PAD_LEFT);
+    $n = $max + 1;
+    for ($i = 0; $i < 200; $i++, $n++) {
+        $qr = str_pad((string)$n, 10, '0', STR_PAD_LEFT);
+        if (apartarNumero($pdo, 'qr', $qr) !== false) break;
+    }
+    return str_pad((string)$n, 10, '0', STR_PAD_LEFT);
 }
 
 /**
@@ -889,11 +1231,15 @@ function siguientesQrAccesorio(PDO $pdo, int $n = 1): array {
  * Genera un código QR de 10 dígitos desde el catálogo o uno nuevo.
  */
 function generarCodigoQR(PDO $pdo): string {
-    $stmt = $pdo->query("SELECT identificador FROM qr_codigos WHERE usado = 0 LIMIT 1");
-    $row  = $stmt->fetch();
-    if ($row) {
-        $pdo->prepare("UPDATE qr_codigos SET usado = 1 WHERE identificador = ?")->execute([$row['identificador']]);
-        return $row['identificador'];
+    // Se reclama con «AND usado = 0»: si dos peticiones leen el mismo código
+    // libre, sólo una lo marca (rowCount 1) y la otra prueba con el siguiente.
+    for ($i = 0; $i < 20; $i++) {
+        $stmt = $pdo->query("SELECT identificador FROM qr_codigos WHERE usado = 0 LIMIT 1");
+        $row  = $stmt->fetch();
+        if (!$row) break;
+        $up = $pdo->prepare("UPDATE qr_codigos SET usado = 1 WHERE identificador = ? AND usado = 0");
+        $up->execute([$row['identificador']]);
+        if ($up->rowCount() === 1) return $row['identificador'];
     }
     // Si no hay en catálogo, generar uno nuevo
     return str_pad((string) random_int(1000000000, 9999999999), 10, '0', STR_PAD_LEFT);
@@ -1296,7 +1642,11 @@ function formatFecha(?string $fecha): string {
  * Devuelve [dias, vencimiento_str, vigente]
  */
 function calcularVigencia(?string $fechaCert): array {
-    if (!$fechaCert) return ['dias' => null, 'vencimiento' => '', 'vigente' => false];
+    // '0000-00-00' (cabe con el sql_mode de producción) es «sin fecha»: si no,
+    // salía «vence el 30/11/0000».
+    if (!$fechaCert || str_starts_with(trim($fechaCert), '0000-00-00')) {
+        return ['dias' => null, 'vencimiento' => '', 'vigente' => false];
+    }
     try {
         $f   = new DateTime($fechaCert);
         $venc = clone $f;
@@ -1312,6 +1662,16 @@ function calcularVigencia(?string $fechaCert): array {
         return ['dias' => null, 'vencimiento' => '', 'vigente' => false];
     }
 }
+
+/**
+ * Condición SQL: la cuenta «u» no es un sub-usuario, o su cuenta principal
+ * «p» (LEFT JOIN usuarios p ON p.id = u.usuario_padre_id) existe y está
+ * activa. La usan validarToken, Auth::login, Auth::filaParaSesion,
+ * Dispositivos y VistaPortal: un sub-usuario no entra si su cliente fue dado
+ * de baja o eliminado, y vuelve a entrar en cuanto se reactiva la principal,
+ * sin desactivar a nadie en cascada.
+ */
+const SQL_PADRE_ACTIVO = '(u.usuario_padre_id IS NULL OR u.usuario_padre_id = 0 OR p.activo = 1)';
 
 /**
  * Valida el token de sesión enviado en cada request.
@@ -1335,13 +1695,19 @@ function validarToken(PDO $pdo, ?string $token): ?array {
     // Sesión de un dispositivo (ver Auth::abrirSesion): cada teléfono,
     // tablet o computadora tiene la suya, con su propio rol activo, y entrar en
     // uno ya no cierra la de los demás.
+    //
+    // Un sub-usuario de cliente vale sólo mientras su cuenta principal exista
+    // y esté activa (SQL_PADRE_ACTIVO): al dar de baja a un cliente, sus
+    // mecánicos y su gente de RH seguían viendo y descargando los documentos
+    // de la empresa. Vuelven solos si se reactiva la principal.
     try {
         $st = $pdo->prepare(
             "SELECT u.id, u.usuario, u.rol, u.nombre, u.id_cliente, u.usuario_padre_id, u.permiso_sub,
                     u.permiso_mantenimiento, u.permiso_rh, u.roles_extra, s.rol_activo
              FROM sesiones_usuario s
              INNER JOIN usuarios u ON u.id = s.usuario_id
-             WHERE s.token = ? AND s.expira > ? AND u.activo = 1"
+             LEFT JOIN usuarios p ON p.id = u.usuario_padre_id
+             WHERE s.token = ? AND s.expira > ? AND u.activo = 1 AND " . SQL_PADRE_ACTIVO
         );
         $st->execute([$token, date('Y-m-d H:i:s')]);
         $usr = $st->fetch();
@@ -1352,10 +1718,11 @@ function validarToken(PDO $pdo, ?string $token): ?array {
 
     try {
         $stmt = $pdo->prepare(
-            "SELECT id, usuario, rol, nombre, id_cliente, usuario_padre_id, permiso_sub, permiso_mantenimiento, permiso_rh,
-                    roles_extra, rol_activo
-             FROM usuarios
-             WHERE session_token = ? AND activo = 1 AND token_expires > NOW()"
+            "SELECT u.id, u.usuario, u.rol, u.nombre, u.id_cliente, u.usuario_padre_id, u.permiso_sub,
+                    u.permiso_mantenimiento, u.permiso_rh, u.roles_extra, u.rol_activo
+             FROM usuarios u
+             LEFT JOIN usuarios p ON p.id = u.usuario_padre_id
+             WHERE u.session_token = ? AND u.activo = 1 AND u.token_expires > NOW() AND " . SQL_PADRE_ACTIVO
         );
         $stmt->execute([$token]);
     } catch (\PDOException $e) {
@@ -1441,6 +1808,8 @@ function resolverRolActivo(array $usr): array {
  * primero, que es donde está casi todo el mundo.
  *
  * Devuelve ['division','pdo','usuario'] o null si el token no vale en ninguna.
+ * La base encontrada queda registrada como la de esta petición
+ * (avbaPdoPeticion).
  */
 function resolverSesion(array $conexiones, ?string $token): ?array {
     if (!$token) return null;
@@ -1453,6 +1822,7 @@ function resolverSesion(array $conexiones, ?string $token): ?array {
         }
         if ($usr) {
             $usr['division'] = $division;
+            avbaFijarPdoPeticion($pdo);
             return ['division' => $division, 'pdo' => $pdo, 'usuario' => $usr];
         }
     }
@@ -1504,6 +1874,15 @@ function registrarEliminacion(PDO $pdo, string $usuario, string $referencia, str
  * con una conexión latin1 hacia columnas utf8/utf8mb4.
  * Ejemplo: "JuÃ¡rez" → "Juárez"
  * Si el string ya es UTF-8 correcto, lo deja intacto.
+ *
+ * La reparación sólo se acepta si al volver a codificarla se obtiene
+ * exactamente el texto original. Sin esa prueba, un texto correcto con algún
+ * carácter que no existe en Latin-1 —una raya «—», unos puntos suspensivos
+ * «…», comillas de Word, «✓», un emoji— y sin acentos salía con '?' en su
+ * lugar en TODAS las respuestas de la API (respuesta() pasa todo por aquí):
+ * mb_convert_encoding pone '?' en lo que no puede representar, el resultado
+ * queda en puro ASCII y pasaba por UTF-8 válido. Un texto doblemente
+ * codificado de verdad sí cumple la ida y vuelta, así que se sigue reparando.
  */
 function fixEncoding(mixed $v): mixed {
     if (is_string($v)) {
@@ -1511,8 +1890,10 @@ function fixEncoding(mixed $v): mixed {
         if (!preg_match('/[\x80-\xff]/', $v)) return $v;
         // Convertir cada carácter UTF-8 a su equivalente ISO-8859-1
         $decoded = mb_convert_encoding($v, 'ISO-8859-1', 'UTF-8');
-        // Si el resultado es diferente Y es UTF-8 válido, era doble-codificado
-        if ($decoded !== $v && mb_check_encoding($decoded, 'UTF-8')) {
+        // Era doble-codificado si el resultado es diferente, es UTF-8 válido
+        // y regresa al original sin perder nada (ningún carácter se volvió '?').
+        if ($decoded !== $v && mb_check_encoding($decoded, 'UTF-8')
+            && mb_convert_encoding($decoded, 'UTF-8', 'ISO-8859-1') === $v) {
             return $decoded;
         }
         return $v;
@@ -1602,36 +1983,28 @@ function respuesta(array $data, int $httpCode = 200): void {
 /**
  * Lee la configuración SMTP desde la BD (tabla avba_smtp_config).
  * Si no existe o está vacía, cae en las constantes de config.php.
+ *
+ * La tabla se crea y se completa una sola vez por petición (y por base), y
+ * nunca a media transacción. En MySQL/MariaDB todo DDL —CREATE TABLE IF NOT
+ * EXISTS y ALTER incluidos, aunque no cambien nada— confirma en silencio la
+ * transacción abierta, y configurarMailer y plantillaCorreoHtml llaman aquí en
+ * cada correo: un envío hecho dentro de una transacción la dejaba confirmada a
+ * medias y el rollBack de después ya no deshacía nada («There is no active
+ * transaction»). Dentro de una transacción sólo se lee; si la tabla todavía no
+ * existe, se usan las constantes, como antes.
  */
 function getSmtpConfig(PDO $pdo): array {
-    try {
-        $pdo->exec("CREATE TABLE IF NOT EXISTS avba_smtp_config (
-            id          TINYINT UNSIGNED NOT NULL DEFAULT 1,
-            host        VARCHAR(200)     NULL,
-            port        SMALLINT         NOT NULL DEFAULT 465,
-            encryption  VARCHAR(10)      NOT NULL DEFAULT 'ssl',
-            username    VARCHAR(200)     NULL,
-            password    VARCHAR(500)     NULL,
-            from_email  VARCHAR(200)     NULL,
-            from_name   VARCHAR(200)     NULL DEFAULT 'AVBA Certificaciones',
-            firma_nombre  VARCHAR(300) NULL DEFAULT 'AVBA Inspections, Certifications and Maintenance S.A.S. de C.V.',
-            firma_web     VARCHAR(200) NULL DEFAULT 'avba.com.mx',
-            firma_extra   VARCHAR(500) NULL,
-            asunto_cert   VARCHAR(300) NULL,
-            cuerpo_intro  TEXT NULL,
-            firma_html    TEXT NULL,
-            PRIMARY KEY (id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-        foreach (['firma_nombre' => "ALTER TABLE avba_smtp_config ADD COLUMN firma_nombre VARCHAR(300) NULL DEFAULT 'AVBA Inspections, Certifications and Maintenance S.A.S. de C.V.'",
-                  'firma_web'    => "ALTER TABLE avba_smtp_config ADD COLUMN firma_web    VARCHAR(200) NULL DEFAULT 'avba.com.mx'",
-                  'firma_extra'  => "ALTER TABLE avba_smtp_config ADD COLUMN firma_extra  VARCHAR(500) NULL",
-                  'asunto_cert'  => "ALTER TABLE avba_smtp_config ADD COLUMN asunto_cert  VARCHAR(300) NULL",
-                  'cuerpo_intro' => "ALTER TABLE avba_smtp_config ADD COLUMN cuerpo_intro TEXT NULL",
-                  'firma_html'   => "ALTER TABLE avba_smtp_config ADD COLUMN firma_html   TEXT NULL"] as $col => $ddl) {
-            $exists = (int) $pdo->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'avba_smtp_config' AND COLUMN_NAME = '{$col}'")->fetchColumn();
-            if (!$exists) { try { $pdo->exec($ddl); } catch (\PDOException $e) {} }
+    static $tablaLista = [];
+    $k = spl_object_id($pdo);
+    if (!isset($tablaLista[$k]) && !$pdo->inTransaction()) {
+        $tablaLista[$k] = true;   // una vez por petición, salga bien o mal
+        try {
+            getSmtpConfigTabla($pdo);
+        } catch (\PDOException $e) {
+            error_log('[getSmtpConfig] tabla: ' . $e->getMessage());
         }
-        $pdo->exec("INSERT IGNORE INTO avba_smtp_config (id) VALUES (1)");
+    }
+    try {
         $row = $pdo->query("SELECT * FROM avba_smtp_config WHERE id = 1")->fetch();
         if ($row && !empty($row['host']) && !empty($row['username'])) {
             return (array) $row;
@@ -1647,6 +2020,41 @@ function getSmtpConfig(PDO $pdo): array {
         'from_email' => defined('MAIL_FROM')       ? MAIL_FROM      : '',
         'from_name'  => defined('MAIL_FROM_NAME')  ? MAIL_FROM_NAME : 'AVBA Certificaciones',
     ];
+}
+
+/**
+ * Crea avba_smtp_config si falta, le agrega las columnas que se fueron sumando
+ * y deja su único renglón (id = 1). Sólo la llama getSmtpConfig, fuera de una
+ * transacción.
+ */
+function getSmtpConfigTabla(PDO $pdo): void {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS avba_smtp_config (
+        id          TINYINT UNSIGNED NOT NULL DEFAULT 1,
+        host        VARCHAR(200)     NULL,
+        port        SMALLINT         NOT NULL DEFAULT 465,
+        encryption  VARCHAR(10)      NOT NULL DEFAULT 'ssl',
+        username    VARCHAR(200)     NULL,
+        password    VARCHAR(500)     NULL,
+        from_email  VARCHAR(200)     NULL,
+        from_name   VARCHAR(200)     NULL DEFAULT 'AVBA Certificaciones',
+        firma_nombre  VARCHAR(300) NULL DEFAULT 'AVBA Inspections, Certifications and Maintenance S.A.S. de C.V.',
+        firma_web     VARCHAR(200) NULL DEFAULT 'avba.com.mx',
+        firma_extra   VARCHAR(500) NULL,
+        asunto_cert   VARCHAR(300) NULL,
+        cuerpo_intro  TEXT NULL,
+        firma_html    TEXT NULL,
+        PRIMARY KEY (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    foreach (['firma_nombre' => "ALTER TABLE avba_smtp_config ADD COLUMN firma_nombre VARCHAR(300) NULL DEFAULT 'AVBA Inspections, Certifications and Maintenance S.A.S. de C.V.'",
+              'firma_web'    => "ALTER TABLE avba_smtp_config ADD COLUMN firma_web    VARCHAR(200) NULL DEFAULT 'avba.com.mx'",
+              'firma_extra'  => "ALTER TABLE avba_smtp_config ADD COLUMN firma_extra  VARCHAR(500) NULL",
+              'asunto_cert'  => "ALTER TABLE avba_smtp_config ADD COLUMN asunto_cert  VARCHAR(300) NULL",
+              'cuerpo_intro' => "ALTER TABLE avba_smtp_config ADD COLUMN cuerpo_intro TEXT NULL",
+              'firma_html'   => "ALTER TABLE avba_smtp_config ADD COLUMN firma_html   TEXT NULL"] as $col => $ddl) {
+        $exists = (int) $pdo->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'avba_smtp_config' AND COLUMN_NAME = '{$col}'")->fetchColumn();
+        if (!$exists) { try { $pdo->exec($ddl); } catch (\PDOException $e) {} }
+    }
+    $pdo->exec("INSERT IGNORE INTO avba_smtp_config (id) VALUES (1)");
 }
 
 /**
@@ -1752,7 +2160,9 @@ function plantillaCorreoHtml(PDO $pdo, string $cuerpo): string {
 }
 
 /**
- * Protege un PDF aplicando cifrado RC4 128-bit (solo lectura e impresión).
+ * Protege un PDF contra modificaciones con cifrado RC4 128-bit: se abre sin
+ * contraseña, se imprime, se copia el texto y se puede comentar, pero no
+ * editar su contenido ni insertar, quitar o girar páginas.
  * Re-importa todas las páginas con FpdiProtected y devuelve los bytes cifrados.
  *
  * @param  string $pdfBytes  Bytes del PDF original (sin protección)
@@ -1784,8 +2194,17 @@ function protegerPdf(string $pdfBytes): string
             $pdf->useTemplate($tpl, 0, 0, $sz['width'], $sz['height']);
         }
 
-        // Solo proteger contra modificaciones; permitir apertura y copia libre
-        $pdf->SetProtection(['print', 'print-hi', 'copy', 'modify', 'annot-forms', 'fill-forms', 'extract', 'assemble'], '', 'Avba@Cert2024!');
+        // Solo proteger contra modificaciones; permitir apertura y copia libre.
+        // Por eso no van 'modify' ni 'assemble': la lista es de lo que SÍ se
+        // permite, y con ellos el cifrado no impedía editar nada. Antes no se
+        // notaba porque FpdiProtected no llegaba a cifrar bien; desde que
+        // cifra, los permisos surten efecto. Comentar y llenar campos
+        // ('annot-forms', 'fill-forms') siguen permitidos, como hasta ahora:
+        // no cambian el contenido del documento.
+        // La contraseña de propietario viene de la configuración del servidor
+        // (PDF_CLAVE_PROPIETARIO), no del código público. No es un sello de
+        // autenticidad: eso lo da el QR de validación.
+        $pdf->SetProtection(['print', 'print-hi', 'copy', 'annot-forms', 'fill-forms', 'extract'], '', clavePropietarioPdf());
         $result = $pdf->Output('', 'S');
         @unlink($tmpIn);
         return $result;
@@ -1804,7 +2223,9 @@ function protegerPdf(string $pdfBytes): string
 
 function directorioCorreosMigrar(PDO $pdo): void {
     static $hecho = false;
-    if ($hecho) return;
+    // A media transacción no se crea (el DDL la confirmaría); si la tabla
+    // faltara, registrar o buscar sólo se omite y se reintenta fuera de ella.
+    if ($hecho || $pdo->inTransaction()) return;
     $hecho = true;
     try {
         $pdo->exec("
@@ -1915,4 +2336,735 @@ function directorioCorreosBuscar(PDO $pdo, string $q, int $limit = 10): array {
         if (count($res) >= $limit) break;
     }
     return $res;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════
+   SESIÓN DE LA PETICIÓN, CIERRE DE SESIÓN Y DESCARGAS SIN TOKEN EN LA URL
+
+   · avbaFijarZonaHoraria(): el mismo reloj (UTC−6) en todo punto de entrada.
+   · avbaFijarTokenSesion() / avbaTokenSesionActual(): el token con el que
+     llegó la petición, para que una clase firme enlaces de descarga sin que
+     se lo pasen de mano en mano. index.php lo registra donde lo lee.
+   · cerrarSesionToken(): lo que hace la acción LOGOUT.
+   · Tickets de descarga: descargar.php se abre con ?ticket= en lugar de
+     ?token=. Un ticket sólo sirve para descargar, dura unas horas y muere con
+     la sesión que lo pidió, porque al usarlo se vuelve a validar esa sesión.
+     Así el token de sesión ya no queda en el historial del navegador ni en
+     los registros del hospedaje.
+   · Carpetas protegidas: documentos de identidad y de RH que no deben
+     servirse como archivo estático. urlArchivoProtegido() convierte su URL en
+     un enlace a descargar.php?tipo=archivo, que revisa sesión y permiso.
+   ══════════════════════════════════════════════════════════════════════ */
+
+/**
+ * Pone el reloj de PHP en la hora del centro de México (UTC−6): la misma de
+ * la base (SET time_zone en config/database.php) y la que fija index.php.
+ *
+ * Todo punto de entrada que compare horas de la base con date() la necesita.
+ * descargar.php no la fijaba: con PHP en UTC —lo habitual en un hospedaje—
+ * date() iba seis horas adelante y una sesión de 8 horas (sesiones_usuario.
+ * expira, escrita con la hora de index.php) parecía vencida a las 2 horas.
+ * Al descargar el informe, el expediente o una foto de accesos salía «No
+ * autorizado» con la sesión todavía viva.
+ *
+ * 'Etc/GMT+6' es UTC−6 fijo (en esa familia de nombres el signo va invertido);
+ * si la instalación no lo conoce se usa el de la ciudad, igual que index.php.
+ */
+function avbaFijarZonaHoraria(): void {
+    if (!@date_default_timezone_set('Etc/GMT+6')) {
+        @date_default_timezone_set('America/Mexico_City');
+    }
+}
+
+/**
+ * Registra el token de sesión con el que llegó esta petición. index.php lo
+ * llama una vez, donde lee el token. Lo que no sea un texto razonable se
+ * ignora: el token viene del navegador y puede llegar con cualquier forma.
+ */
+function avbaFijarTokenSesion(mixed $t): void {
+    $t = is_string($t) ? trim($t) : '';
+    $GLOBALS['avba_token_sesion'] = ($t !== '' && strlen($t) <= 200) ? $t : null;
+}
+
+/** El token de sesión de esta petición, o null si llegó sin token. */
+function avbaTokenSesionActual(): ?string {
+    $t = $GLOBALS['avba_token_sesion'] ?? null;
+    return (is_string($t) && $t !== '') ? $t : null;
+}
+
+/**
+ * Registra la base (la de la división) donde vale la sesión de esta petición.
+ * La llama resolverSesion al encontrarla; no hace falta llamarla en otro lado.
+ * La usa formatoFolio para buscar la fecha de un registro cuando quien la
+ * llama no se la pasa, sin cambiar la firma de la función.
+ */
+function avbaFijarPdoPeticion(PDO $pdo): void {
+    $GLOBALS['avba_pdo_peticion'] = $pdo;
+}
+
+/** La base de la sesión de esta petición, o null (sin sesión, consola). */
+function avbaPdoPeticion(): ?PDO {
+    $p = $GLOBALS['avba_pdo_peticion'] ?? null;
+    return $p instanceof PDO ? $p : null;
+}
+
+/**
+ * Cierra en el servidor la sesión de un token (acción LOGOUT).
+ *
+ * Borrar localStorage no basta: el token seguía valiendo hasta vencer (8 h) y
+ * quien lo hubiera copiado —del historial, de un registro, de una PC
+ * compartida— seguía entrando. Aquí deja de valer en todas sus formas:
+ *   · sesiones_usuario (la sesión del dispositivo),
+ *   · usuarios.session_token (el respaldo de validarToken),
+ *   · sesiones_vista, si es una vista del portal desde Administración,
+ *   · sesion_acceso_tokens, si es la sesión de un curso (participantes),
+ *   · y los tickets de descarga que esa sesión haya pedido.
+ *
+ * No falla nunca ni avisa si el token no existía: cerrar dos veces, o cerrar
+ * una sesión ya vencida, no es un error. Cada tabla puede no existir todavía
+ * en una instalación vieja; se sigue con las demás.
+ */
+function cerrarSesionToken(PDO $pdo, ?string $token): void {
+    $token = trim((string)$token);
+    if ($token === '' || strlen($token) > 200) return;
+    $pasos = [
+        "DELETE FROM sesiones_usuario WHERE token = ?",
+        "UPDATE usuarios SET session_token = NULL, token_expires = NULL WHERE session_token = ?",
+        "DELETE FROM tickets_descarga WHERE token = ?",
+        "DELETE FROM sesion_acceso_tokens WHERE token = ?",
+    ];
+    if (str_starts_with($token, 'vista.')) $pasos[] = "DELETE FROM sesiones_vista WHERE token = ?";
+    foreach ($pasos as $sql) {
+        try {
+            $pdo->prepare($sql)->execute([$token]);
+        } catch (\Throwable $e) {
+            // Tabla todavía no creada en esta base: no hay nada que cerrar ahí.
+        }
+    }
+}
+
+/* ── Tickets de descarga ──────────────────────────────────────────────── */
+
+/**
+ * Tabla de tickets de descarga; se crea sola la primera vez.
+ *
+ * A media transacción no se crea: todo DDL confirma la transacción abierta, y
+ * urlArchivoProtegido firma enlaces desde cualquier método, también desde uno
+ * que tenga una abierta. Ahí sólo se comprueba que exista; si no existe, lanza
+ * y el enlace sale sin firmar (como sin sesión), sin tocar la transacción.
+ */
+function asegurarTablaTicketsDescarga(PDO $pdo): void {
+    static $hecho = [];
+    $k = spl_object_id($pdo);
+    if (isset($hecho[$k])) return;
+    if ($pdo->inTransaction()) {
+        $pdo->query("SELECT 1 FROM tickets_descarga LIMIT 0");
+        $hecho[$k] = true;
+        return;
+    }
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS tickets_descarga (
+           ticket     CHAR(64)     NOT NULL PRIMARY KEY,
+           token      VARCHAR(100) NOT NULL,
+           usuario_id INT          NULL,
+           creado     DATETIME     NOT NULL,
+           expira     DATETIME     NOT NULL,
+           KEY idx_token (token),
+           KEY idx_expira (expira)
+         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+    );
+    $hecho[$k] = true;
+}
+
+/** Borra los tickets vencidos. */
+function limpiarTicketsDescarga(PDO $pdo): void {
+    try {
+        $pdo->exec("DELETE FROM tickets_descarga WHERE expira < NOW()");
+    } catch (\Throwable $e) {
+        // Sin tabla todavía: no hay nada que limpiar.
+    }
+}
+
+/**
+ * Crea un ticket de descarga para la sesión $tokenSesion de $usr y lo devuelve
+ * (64 caracteres hexadecimales). Dura $ttl segundos (entre 1 minuto y 1 día).
+ *
+ * Las horas se toman del reloj de la base (NOW()) al crear y al validar: así
+ * el ticket vence a la hora correcta aunque PHP y la base no marquen la misma
+ * zona horaria.
+ *
+ * Lanza una excepción si no se pudo guardar (sin base no hay ticket).
+ */
+function crearTicketDescarga(PDO $pdo, array $usr, string $tokenSesion, int $ttl = 14400): string {
+    $tokenSesion = trim($tokenSesion);
+    if ($tokenSesion === '' || strlen($tokenSesion) > 100) {
+        throw new InvalidArgumentException('Sesión no válida para un ticket de descarga.');
+    }
+    $ttl = max(60, min(86400, $ttl));
+    asegurarTablaTicketsDescarga($pdo);
+    // La limpieza bloquearía los renglones vencidos hasta que termine la
+    // transacción de quien llama; se deja para un ticket pedido fuera de ella.
+    if (!$pdo->inTransaction()) limpiarTicketsDescarga($pdo);
+    $ticket = bin2hex(random_bytes(32));
+    $pdo->prepare(
+        "INSERT INTO tickets_descarga (ticket, token, usuario_id, creado, expira)
+         VALUES (?, ?, ?, NOW(), DATE_ADD(NOW(), INTERVAL ? SECOND))"
+    )->execute([$ticket, $tokenSesion, isset($usr['id']) ? (int)$usr['id'] : null, $ttl]);
+    return $ticket;
+}
+
+/**
+ * El token de sesión detrás de un ticket vigente, o null si el ticket no
+ * existe, ya venció o no tiene la forma de un ticket.
+ *
+ * Esto no autoriza nada por sí solo: quien lo usa (descargar.php) pasa el
+ * token por validarToken(), de modo que si la sesión se cerró (LOGOUT), venció
+ * o la cuenta se desactivó, el ticket ya no sirve aunque no haya vencido.
+ */
+function tokenSesionDeTicket(PDO $pdo, string $ticket): ?string {
+    $ticket = strtolower(trim($ticket));
+    if (!preg_match('/^[a-f0-9]{64}$/', $ticket)) return null;
+    try {
+        $st = $pdo->prepare("SELECT token FROM tickets_descarga WHERE ticket = ? AND expira > NOW()");
+        $st->execute([$ticket]);
+        $t = $st->fetchColumn();
+    } catch (\Throwable $e) {
+        return null;   // sin tabla todavía: no hay tickets
+    }
+    return ($t !== false && (string)$t !== '') ? (string)$t : null;
+}
+
+/**
+ * El ticket de descarga de una sesión: el vigente si todavía le queda al menos
+ * la mitad de $ttl (tope: una hora), o uno nuevo. Una pantalla que consulta
+ * seguido no llena la tabla con un ticket por consulta.
+ *
+ * Devuelve ['ticket' => …, 'expira' => 'AAAA-MM-DD hh:mm:ss' (reloj de la
+ * base), 'ttl' => segundos que le quedan]. Lanza excepción si no hay base.
+ */
+function ticketDescargaParaSesion(PDO $pdo, array $usr, string $tokenSesion, int $ttl = 14400): array {
+    asegurarTablaTicketsDescarga($pdo);
+    $margen = min(3600, intdiv(max(60, $ttl), 2));
+    $st = $pdo->prepare(
+        "SELECT ticket, expira, TIMESTAMPDIFF(SECOND, NOW(), expira) AS restan
+         FROM tickets_descarga
+         WHERE token = ? AND expira > DATE_ADD(NOW(), INTERVAL ? SECOND)
+         ORDER BY expira DESC LIMIT 1"
+    );
+    $st->execute([trim($tokenSesion), $margen]);
+    $f = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$f) {
+        $ticket = crearTicketDescarga($pdo, $usr, $tokenSesion, $ttl);
+        $st = $pdo->prepare(
+            "SELECT ticket, expira, TIMESTAMPDIFF(SECOND, NOW(), expira) AS restan
+             FROM tickets_descarga WHERE ticket = ?"
+        );
+        $st->execute([$ticket]);
+        $f = $st->fetch(PDO::FETCH_ASSOC) ?: ['ticket' => $ticket, 'expira' => '', 'restan' => $ttl];
+    }
+    return ['ticket' => (string)$f['ticket'], 'expira' => (string)$f['expira'], 'ttl' => max(0, (int)$f['restan'])];
+}
+
+/**
+ * Ticket de descarga de la sesión de ESTA petición (avbaTokenSesionActual),
+ * uno solo por petición aunque se firmen muchos enlaces. null si la petición
+ * no trae una sesión válida en esta base o no se pudo guardar el ticket.
+ */
+function ticketDescargaActual(PDO $pdo): ?string {
+    static $cache = [];
+    $tok = avbaTokenSesionActual();
+    if ($tok === null) return null;
+    $k = spl_object_id($pdo) . '|' . $tok;
+    if (array_key_exists($k, $cache)) return $cache[$k];
+    $cache[$k] = null;
+    try {
+        $usr = validarToken($pdo, $tok);
+        if ($usr) $cache[$k] = ticketDescargaParaSesion($pdo, $usr, $tok)['ticket'];
+    } catch (\Throwable $e) {
+        error_log('[ticketDescargaActual] ' . $e->getMessage());
+    }
+    return $cache[$k];
+}
+
+/* ── Carpetas protegidas (documentos de identidad y de RH) ────────────────
+ *
+ *  participantes/documentos  identificaciones que suben los participantes de
+ *                            un curso al registrarse (Personal::participanteRegistrar).
+ *  avba/personal             expediente del personal de AVBA: INE y demás
+ *                            documentos de RH, y la foto de la credencial
+ *                            (AvbaAdmin::subirFotoPersonal / subirDocPersonal).
+ *  personal_cliente/docs     documentos de los empleados de cada cliente: INE,
+ *                            NSS, contrato, examen médico, antidoping…
+ *                            (ClientePersonal::subirDoc / editarDoc).
+ *  solicitudes               copias de esos mismos documentos que se guardan
+ *                            al pedir una certificación (SolicitudesCert).
+ *  firmas                    firmas autógrafas de las cuentas (Auth::subirFirma)
+ *                            y el archivo fijo del Director Técnico titular.
+ *                            Los generadores de PDF las leen del disco (por la
+ *                            ruta de usuarios.firma_imagen), nunca por URL; la
+ *                            única pantalla que las muestra es admin.html, que
+ *                            pide la miniatura con avbaUrlDescarga. Servidas
+ *                            directo, cualquiera podía copiar una firma.
+ *  impresiones               expedientes combinados del portal del cliente
+ *                            (ClienteImpresion::generarCombinado): un PDF con
+ *                            la INE, licencias y certificados de un empleado o
+ *                            de un equipo, con un nombre que se puede adivinar
+ *                            (EXPEDIENTE_<idCliente>_<TIPO>_<id>_<fecha>.pdf).
+ *
+ * Fuera a propósito: participantes/persona (la foto de rostro que va en la
+ * credencial). firmas_procesadas/ (copias de trabajo que FirmaInspector
+ * prepara para los dictámenes de arneses y accesorios) no se tocó en este
+ * cambio. personal/docs tampoco: ahí conviven las constancias y certificados
+ * emitidos —con enlaces ya enviados a clientes— con fotos de identificación
+ * viejas, y cerrarla rompería esos enlaces.
+ */
+if (!defined('AVBA_CARPETAS_PROTEGIDAS')) {
+    define('AVBA_CARPETAS_PROTEGIDAS', [
+        'participantes/documentos',
+        'avba/personal',
+        'personal_cliente/docs',
+        'solicitudes',
+        'firmas',
+        'impresiones',
+    ]);
+}
+
+/**
+ * Normaliza una ruta relativa a uploads/ y la devuelve sólo si cae dentro de
+ * una carpeta protegida; null en cualquier otro caso. Rechaza lo que pudiera
+ * salirse de la carpeta o esconder otra cosa: '..', '.', segmentos vacíos,
+ * archivos ocultos (.htaccess), barras invertidas y caracteres de control.
+ */
+function normalizarRutaProtegida(string $rel): ?string {
+    if ($rel === '' || strlen($rel) > 500) return null;
+    if (preg_match('/[\x00-\x1F\x7F\\\\]/', $rel)) return null;
+    $segs = explode('/', ltrim($rel, '/'));
+    foreach ($segs as $s) {
+        if ($s === '' || $s[0] === '.') return null;
+    }
+    $rel = implode('/', $segs);
+    foreach (AVBA_CARPETAS_PROTEGIDAS as $c) {
+        if (str_starts_with($rel, $c . '/')) return $rel;
+    }
+    return null;
+}
+
+/** Carpeta protegida a la que pertenece una ruta ya normalizada, o null. */
+function carpetaProtegidaDe(string $rel): ?string {
+    foreach (AVBA_CARPETAS_PROTEGIDAS as $c) {
+        if (str_starts_with($rel, $c . '/')) return $c;
+    }
+    return null;
+}
+
+/**
+ * Si $url apunta a un archivo dentro de una carpeta protegida, su ruta
+ * relativa a uploads/ (p. ej. 'participantes/documentos/x.jpg'); si no, null.
+ *
+ * Entiende las formas con que el sistema guarda y emite esas URL:
+ * 'uploads/…', '/uploads/…', 'http(s)://dominio/uploads/…' (con o sin 'www.'),
+ * '//dominio/uploads/…', 'dominio/uploads/…' y la ruta de UPLOAD_URL si fuera
+ * otra; con el nombre tal cual (espacios, acentos) o codificado (%20, %C3%A9),
+ * y con barras repetidas ('uploads//x'), que Apache servía igual.
+ *
+ * Un enlace ya envuelto (descargar.php?tipo=archivo&f=…, con dominio o sin
+ * él) se reconoce por su f: es el mismo archivo. Así envolverlo otra vez no lo
+ * anida, sólo le pone el ticket de la petición en curso (el que traía pudo
+ * haber vencido si la pantalla lo guardó y lo reenvía).
+ */
+function rutaArchivoProtegido(?string $url): ?string {
+    $u = trim((string)$url);
+    if ($u === '' || strlen($u) > 2000) return null;
+    $orig = urlArchivoOriginal($u);
+    if ($orig !== $u) return normalizarRutaProtegida(substr((string)$orig, strlen('uploads/')));
+    // Sólo la ruta: sin esquema, dominio, consulta ni ancla.
+    $conHost = false;
+    if (preg_match('#^(?:[a-z][a-z0-9+.\-]*:)?//[^/?\#]*(.*)$#is', $u, $m)) {
+        $u = $m[1];
+        $conHost = true;
+    } elseif (preg_match('#^[a-z][a-z0-9+.\-]*:#i', $u)) {
+        return null;   // data:, blob:, mailto:… no son archivos de uploads/
+    }
+    $u = (string)preg_replace('/[?#].*$/s', '', $u);
+    $relativa = !$conHost && !str_starts_with($u, '/');
+    $p = '/' . ltrim(rawurldecode($u), '/');
+    $p = (string)preg_replace('#/{2,}#', '/', $p);
+
+    $prefijos = ['/uploads/'];
+    $deConfig = defined('UPLOAD_URL') ? (string)parse_url((string)UPLOAD_URL, PHP_URL_PATH) : '';
+    if ($deConfig !== '' && trim($deConfig, '/') !== '') $prefijos[] = '/' . trim($deConfig, '/') . '/';
+    foreach (array_unique($prefijos) as $pre) {
+        $i = strpos($p, $pre);
+        if ($i === false) continue;
+        $rel = normalizarRutaProtegida(substr($p, $i + strlen($pre)));
+        if ($rel !== null) return $rel;
+    }
+    // Hay registros que guardaron la ruta sin 'uploads/' delante
+    // ('participantes/documentos/x.jpg', 'avba/personal/5/x.pdf'): sin esto
+    // salían crudos a la pantalla, sin envolver, y ya no abren. Sólo una ruta
+    // relativa sin dominio; ninguna carpeta de la raíz se llama así.
+    if ($relativa) return normalizarRutaProtegida(rawurldecode($u));
+    return null;
+}
+
+/**
+ * Las rutas protegidas que puede querer decir el parámetro f de
+ * descargar.php?tipo=archivo, de la más literal a la más interpretada.
+ *
+ * Lo normal es la ruta dentro de uploads/ ('solicitudes/SC-1/x.jpg'), que es
+ * lo que arma urlArchivoProtegido. Pero una pantalla o un enlace viejo pueden
+ * mandar la URL guardada completa ('http://dominio/uploads/…', 'uploads/…'),
+ * un enlace ya envuelto, o el nombre todavía codificado ('INE%20frente.jpg'):
+ * antes todo eso era «Ruta no permitida» o «ya no está disponible». Cada
+ * candidata sale de normalizarRutaProtegida (nada fuera de su carpeta), y
+ * descargar.php revisa el permiso de cada una antes de servir nada.
+ */
+function rutasProtegidasCandidatas(string $f): array {
+    $f = trim($f);
+    if ($f === '' || strlen($f) > 2000) return [];
+    $out = [normalizarRutaProtegida($f), rutaArchivoProtegido($f)];
+    if (strpos($f, '%') !== false) $out[] = normalizarRutaProtegida(rawurldecode($f));
+    return array_values(array_unique(array_filter($out, fn($r) => $r !== null)));
+}
+
+/**
+ * La URL que la pantalla debe usar para un archivo: si está en una carpeta
+ * protegida, 'descargar.php?tipo=archivo&f=<ruta>&ticket=<ticket>' (un solo
+ * ticket por petición, el de la sesión que hizo la consulta); si no, la misma
+ * URL sin tocar.
+ *
+ * Va en lo que se RESPONDE a la pantalla, nunca en lo que se guarda en la base
+ * ni en lo que leen los generadores de PDF: el enlace caduca con el ticket.
+ * Si la petición no trae sesión (no hay con qué firmar), devuelve la URL tal
+ * cual, como antes.
+ */
+function urlArchivoProtegido(PDO $pdo, ?string $url): ?string {
+    $rel = rutaArchivoProtegido($url);
+    if ($rel === null) return $url;
+    $ticket = ticketDescargaActual($pdo);
+    if ($ticket === null) return $url;
+    return 'descargar.php?tipo=archivo&f=' . rawurlencode($rel) . '&ticket=' . $ticket;
+}
+
+/**
+ * Aplica urlArchivoProtegido a una respuesta completa, a cualquier
+ * profundidad. Con $campos = null revisa todos los textos (sólo cambian los
+ * que apuntan a una carpeta protegida); con una lista, sólo esas llaves
+ * (p. ej. ['foto_documentacion_url', 'archivo_url']). Es idempotente.
+ *
+ *   respuesta(protegerUrlsArchivos($pdo, $personal->listarParticipantes($f)));
+ */
+function protegerUrlsArchivos(PDO $pdo, array $datos, ?array $campos = null): array {
+    foreach ($datos as $k => $v) {
+        if (is_array($v)) {
+            $datos[$k] = protegerUrlsArchivos($pdo, $v, $campos);
+        } elseif (is_string($v) && $v !== '' && ($campos === null || in_array((string)$k, $campos, true))) {
+            $datos[$k] = urlArchivoProtegido($pdo, $v);
+        }
+    }
+    return $datos;
+}
+
+/**
+ * Lo contrario de urlArchivoProtegido: si una pantalla devuelve un enlace
+ * descargar.php?tipo=archivo&f=…, la ruta 'uploads/…' que se guarda en la
+ * base. Cualquier otra URL se devuelve igual.
+ *
+ * Hace falta donde la pantalla reenvía una URL que recibió —p. ej. al
+ * reutilizar las fotos de un participante ya registrado (GUARDAR_PARTICIPANTE
+ * con foto_documentacion_url)—: sin esto se guardaría un enlace con ticket,
+ * que deja de servir en unas horas.
+ */
+function urlArchivoOriginal(?string $url): ?string {
+    if ($url === null) return null;
+    $u = trim($url);
+    if ($u === '' || stripos($u, 'descargar.php') === false) return $url;
+    $q = parse_url($u, PHP_URL_QUERY);
+    if (!is_string($q) || $q === '') return $url;
+    parse_str(str_replace('&amp;', '&', $q), $p);
+    if (($p['tipo'] ?? '') !== 'archivo' || !is_string($p['f'] ?? null)) return $url;
+    $rel = normalizarRutaProtegida($p['f']);
+    return $rel === null ? $url : 'uploads/' . $rel;
+}
+
+/**
+ * Ruta en disco de un archivo protegido, o null si no existe, no es un
+ * archivo, su extensión no es de documento, o (resolviendo enlaces simbólicos)
+ * queda fuera de su carpeta protegida.
+ */
+function rutaDiscoArchivoProtegido(string $rel): ?string {
+    $rel = normalizarRutaProtegida($rel);
+    if ($rel === null) return null;
+    // Lo mismo que uploads/.htaccess deja servir: imágenes, PDF y Office.
+    $ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
+    if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif', 'pdf', 'doc', 'docx', 'xls', 'xlsx'], true)) return null;
+    $base = realpath(rtrim(defined('UPLOAD_DIR') ? (string)UPLOAD_DIR : dirname(__DIR__) . '/uploads/', '/\\'));
+    if (!$base) return null;
+    $raiz = realpath($base . '/' . carpetaProtegidaDe($rel));
+    $abs  = realpath($base . '/' . $rel);
+    if (!$raiz || !$abs || !is_file($abs)) return null;
+    return str_starts_with($abs, $raiz . DIRECTORY_SEPARATOR) ? $abs : null;
+}
+
+/**
+ * Empresas de una cuenta de cliente, como aparecen en los nombres de archivo y
+ * en las tablas: cada id del campo id_cliente (puede traer varias, separadas
+ * por coma) tal cual y, si es numérico, también a 5 dígitos.
+ */
+function idsClienteCuenta(array $usr): array {
+    $out = [];
+    foreach (explode(',', (string)($usr['id_cliente'] ?? '')) as $id) {
+        $id = trim($id);
+        if ($id === '') continue;
+        $out[] = $id;
+        if (ctype_digit($id)) $out[] = str_pad($id, 5, '0', STR_PAD_LEFT);
+    }
+    return array_values(array_unique($out));
+}
+
+/**
+ * ¿Puede esta cuenta de cliente ver los documentos de este empleado? El
+ * empleado tiene que ser de una de sus empresas y, si es un sub-usuario,
+ * estar entre los que su cuenta principal le asignó (el mismo criterio que
+ * alcanceSub en index.php: sin asignaciones, ninguno).
+ */
+function clientePuedeVerEmpleado(PDO $pdo, array $usr, int $personalId): bool {
+    if ($personalId <= 0) return false;
+    $ids = idsClienteCuenta($usr);
+    if (!$ids) return false;
+    try {
+        $st = $pdo->prepare("SELECT id_cliente FROM cliente_personal WHERE id = ?");
+        $st->execute([$personalId]);
+        $idc = $st->fetchColumn();
+        if ($idc === false) return false;
+        $idc = trim((string)$idc);
+        $norm = ctype_digit($idc) ? str_pad($idc, 5, '0', STR_PAD_LEFT) : $idc;
+        if (!in_array($idc, $ids, true) && !in_array($norm, $ids, true)) return false;
+        if (empty($usr['usuario_padre_id'])) return true;
+        $st = $pdo->prepare(
+            "SELECT 1 FROM cliente_subusuario_acceso WHERE usuario_id = ? AND tipo = 'personal' AND recurso_id = ? LIMIT 1"
+        );
+        $st->execute([(int)($usr['id'] ?? 0), $personalId]);
+        return (bool)$st->fetchColumn();
+    } catch (\Throwable $e) {
+        return false;
+    }
+}
+
+/**
+ * ¿Este archivo es la foto o la identificación de una capacitación? Las del
+ * personal de AVBA viven en avba/personal y AvbaAdmin::guardarCapacitacion las
+ * copia a participantes_cursos; ahí las ve Calidad al revisar el curso.
+ */
+function archivoDeCapacitacion(PDO $pdo, string $rel): bool {
+    // Sólo la foto y la identificación: AvbaAdmin::subirFotoPersonal las
+    // nombra foto_… e ident_…, y son las que guardarCapacitacion copia. Los
+    // documentos de RH (doc_…: contratos, INE, NSS) nunca, aunque alguna fila
+    // de participantes_cursos los nombre: cualquier cuenta interna puede dar de
+    // alta un participante con la URL que quiera y así se los bajaba.
+    $nombre = basename($rel);
+    if (!preg_match('/^(foto|ident)_/i', $nombre)) return false;
+    // Se guarda como 'uploads/…' o con el dominio delante: se compara el final
+    // de la ruta. RIGHT() y no LIKE, para no depender de cómo escape la base
+    // los '_' que llevan todos los nombres de archivo.
+    $fin = '/' . $rel;
+    try {
+        // Y si por lo que sea está registrado como documento del expediente,
+        // tampoco (la tabla puede no existir aún: entonces no hay documentos).
+        try {
+            $st = $pdo->prepare(
+                "SELECT 1 FROM avba_personal_doc
+                 WHERE archivo_url = ? OR RIGHT(archivo_url, CHAR_LENGTH(?)) = ? LIMIT 1"
+            );
+            $st->execute([$rel, $fin, $fin]);
+            if ($st->fetchColumn()) return false;
+        } catch (\PDOException $e) {
+            if (!in_array((string)$e->getCode(), ['42S02', '42S22'], true)) return false;
+        }
+        $st = $pdo->prepare(
+            "SELECT 1 FROM participantes_cursos
+             WHERE foto_persona_url = ? OR foto_documentacion_url = ?
+                OR RIGHT(foto_persona_url, CHAR_LENGTH(?)) = ?
+                OR RIGHT(foto_documentacion_url, CHAR_LENGTH(?)) = ?
+             LIMIT 1"
+        );
+        $st->execute([$rel, $rel, $fin, $fin, $fin, $fin]);
+        return (bool)$st->fetchColumn();
+    } catch (\Throwable $e) {
+        return false;
+    }
+}
+
+/**
+ * Por qué esta sesión NO puede abrir un expediente combinado del portal, o
+ * null si sí puede. $archivo es el nombre que pone
+ * ClienteImpresion::generarCombinado: EXPEDIENTE_<idCliente>_<TIPO>_<id>_<fecha>_<hora>.pdf.
+ *
+ * Lo usan descargar.php?tipo=expediente (devuelve [código HTTP, mensaje]
+ * tal cual) y puedeVerArchivoProtegido para uploads/impresiones/, así las dos
+ * entradas al mismo PDF deciden igual: ADMIN; CLIENTE sólo de sus empresas
+ * (una cuenta puede llevar varias) y, si es sub-usuario, sólo del equipo o
+ * empleado que su cuenta principal le asignó — lo mismo que revisa
+ * IMPRIMIR_EXPEDIENTE al generarlo (alcanceSub / autorizarRecurso). La vista
+ * del administrador («vista.», VistaPortal) llega como la cuenta del cliente.
+ */
+function motivoExpedienteNegado(PDO $pdo, array $usr, string $archivo): ?array {
+    $rol = strtoupper(trim((string)($usr['rol'] ?? '')));
+    if (!in_array($rol, ['CLIENTE', 'ADMIN'], true)) return [401, 'No autorizado.'];
+    if (!preg_match('/^EXPEDIENTE_[A-Za-z0-9]+_[A-Z]+_\d+_\d{8}_\d{6}\.pdf$/', $archivo)) {
+        return [400, 'Nombre de archivo no válido.'];
+    }
+    if ($rol === 'ADMIN') return null;
+    $partes = explode('_', $archivo);
+    if (!in_array($partes[1], idsClienteCuenta($usr), true)) {
+        return [403, 'Este expediente no pertenece a tu empresa.'];
+    }
+    if (!empty($usr['usuario_padre_id'])) {
+        try {
+            $st = $pdo->prepare(
+                "SELECT 1 FROM cliente_subusuario_acceso WHERE usuario_id = ? AND tipo = ? AND recurso_id = ? LIMIT 1"
+            );
+            $st->execute([(int)($usr['id'] ?? 0), $partes[2] === 'PERSONAL' ? 'personal' : 'equipo', (int)$partes[3]]);
+            if (!$st->fetchColumn()) return [403, 'No autorizado para este expediente.'];
+        } catch (\Throwable $e) {
+            error_log('[expediente] acceso de sub-usuario: ' . $e->getMessage());
+            return [403, 'No autorizado para este expediente.'];
+        }
+    }
+    return null;
+}
+
+/**
+ * ¿Es esta copia (uploads/solicitudes/<folio>/<archivo>) de una solicitud de
+ * certificación de las empresas de esta cuenta de cliente? Se busca la copia
+ * en cliente_solicitudes_cert_doc —se guarda con UPLOAD_URL delante, así que
+ * se compara el final de la ruta, como archivoDeCapacitacion— y la empresa en
+ * la solicitud. Un sub-usuario, además, sólo si el empleado o equipo del
+ * renglón es de los que su cuenta principal le asignó.
+ */
+function clientePuedeVerCopiaSolicitud(PDO $pdo, array $usr, string $rel): bool {
+    $ids = idsClienteCuenta($usr);
+    if (!$ids) return false;
+    $fin = '/' . $rel;
+    try {
+        $st = $pdo->prepare(
+            "SELECT s.id_cliente, s.tipo, i.origen_id
+               FROM cliente_solicitudes_cert_doc d
+               JOIN cliente_solicitudes_cert s ON s.id = d.solicitud_id
+               LEFT JOIN cliente_solicitudes_cert_item i ON i.id = d.item_id
+              WHERE RIGHT(d.copia_url, CHAR_LENGTH(?)) = ?
+              LIMIT 1"
+        );
+        $st->execute([$fin, $fin]);
+        $f = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$f) return false;
+        $idc  = trim((string)$f['id_cliente']);
+        $norm = ctype_digit($idc) ? str_pad($idc, 5, '0', STR_PAD_LEFT) : $idc;
+        if (!in_array($idc, $ids, true) && !in_array($norm, $ids, true)) return false;
+        if (empty($usr['usuario_padre_id'])) return true;
+        if (empty($f['origen_id'])) return false;
+        $st = $pdo->prepare(
+            "SELECT 1 FROM cliente_subusuario_acceso WHERE usuario_id = ? AND tipo = ? AND recurso_id = ? LIMIT 1"
+        );
+        $st->execute([(int)($usr['id'] ?? 0), $f['tipo'] === 'personal' ? 'personal' : 'equipo', (int)$f['origen_id']]);
+        return (bool)$st->fetchColumn();
+    } catch (\Throwable $e) {
+        return false;
+    }
+}
+
+/**
+ * ¿Puede esta sesión ver este archivo protegido? Decide por carpeta, con el
+ * rol activo ($usr['rol'] de validarToken):
+ *
+ *  participantes/documentos  ADMIN, CALIDAD, CERTIFICACIONES, INSPECTOR
+ *                            (revisan y registran participantes: calidad.html,
+ *                            inspector.html).
+ *  avba/personal             ADMIN y ADMINISTRATIVO (administrativo.html).
+ *                            CALIDAD, CERTIFICACIONES e INSPECTOR sólo la foto
+ *                            o la identificación copiada a una capacitación;
+ *                            los documentos de RH, no.
+ *  personal_cliente/docs     ADMIN, CALIDAD, CERTIFICACIONES (la solicitud de
+ *                            certificación enlaza el original si no quedó
+ *                            copia), y CLIENTE sólo de empleados de sus
+ *                            empresas, respetando lo asignado al sub-usuario.
+ *  solicitudes               ADMIN, CALIDAD, CERTIFICACIONES (las procesan:
+ *                            SOLCERT_BANDEJA / SOLCERT_DOCS), y CLIENTE sólo
+ *                            las copias de solicitudes de sus empresas
+ *                            (clientePuedeVerCopiaSolicitud).
+ *  firmas                    sólo ADMIN: es quien las sube y las revisa en
+ *                            admin.html (LISTAR_USUARIOS, SUBIR_FIRMA, ambas
+ *                            de ADMIN). Los PDF no pasan por aquí: las leen
+ *                            del disco.
+ *  impresiones               el expediente combinado: ADMIN, y CLIENTE sólo
+ *                            de sus empresas y lo asignado al sub-usuario
+ *                            (motivoExpedienteNegado; lo genera sólo el
+ *                            portal, IMPRIMIR_EXPEDIENTE es CLIENTE/ADMIN).
+ *
+ * Nadie más: ni ACCESOS, ni PARTICIPANTE, ni otro cliente. La vista del
+ * portal que abre el administrador («vista.») es la cuenta del cliente: le
+ * aplica lo del CLIENTE.
+ */
+function puedeVerArchivoProtegido(PDO $pdo, array $usr, string $rel): bool {
+    $rel = normalizarRutaProtegida($rel);
+    if ($rel === null) return false;
+    $rol = strtoupper(trim((string)($usr['rol'] ?? '')));
+    $seg = explode('/', $rel);
+    switch (carpetaProtegidaDe($rel)) {
+        case 'participantes/documentos':
+            return in_array($rol, ['ADMIN', 'CALIDAD', 'CERTIFICACIONES', 'INSPECTOR'], true);
+
+        case 'avba/personal':
+            if (in_array($rol, ['ADMIN', 'ADMINISTRATIVO'], true)) return true;
+            return in_array($rol, ['CALIDAD', 'CERTIFICACIONES', 'INSPECTOR'], true)
+                && archivoDeCapacitacion($pdo, $rel);
+
+        case 'personal_cliente/docs':
+            if (in_array($rol, ['ADMIN', 'CALIDAD', 'CERTIFICACIONES'], true)) return true;
+            // personal_cliente/docs/<id del empleado>/<archivo>
+            return $rol === 'CLIENTE' && ctype_digit($seg[2] ?? '')
+                && clientePuedeVerEmpleado($pdo, $usr, (int)$seg[2]);
+
+        case 'solicitudes':
+            if (in_array($rol, ['ADMIN', 'CALIDAD', 'CERTIFICACIONES'], true)) return true;
+            return $rol === 'CLIENTE' && clientePuedeVerCopiaSolicitud($pdo, $usr, $rel);
+
+        case 'firmas':
+            return $rol === 'ADMIN';
+
+        case 'impresiones':
+            // impresiones/<EXPEDIENTE_….pdf>, sin subcarpetas
+            return count($seg) === 2 && motivoExpedienteNegado($pdo, $usr, $seg[1]) === null;
+    }
+    return false;
+}
+
+/**
+ * Cierra al acceso directo (Apache) cada carpeta protegida, como ya está
+ * uploads/accesos/: un .htaccess «Require all denied» y un index.html vacío.
+ * Crea la carpeta si todavía no existe, para que lo primero que se suba ya
+ * quede cerrado. Devuelve las carpetas que quedaron cerradas.
+ *
+ * NO se llama sola: cerrar una carpeta rompe cualquier pantalla que todavía
+ * enlace sus archivos directo. Se activa cuando todas las respuestas que
+ * emiten esas URL ya pasan por urlArchivoProtegido (ver CONTRATO).
+ */
+function protegerCarpetasPersonales(): array {
+    $base = rtrim(defined('UPLOAD_DIR') ? (string)UPLOAD_DIR : dirname(__DIR__) . '/uploads/', '/\\') . '/';
+    $cerradas = [];
+    foreach (AVBA_CARPETAS_PROTEGIDAS as $c) {
+        $dir = $base . $c . '/';
+        if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) continue;
+        $ht = $dir . '.htaccess';
+        if (!is_file($ht)) {
+            @file_put_contents($ht,
+                "# Datos personales (identificaciones, RH, firmas, expedientes). Sólo por descargar.php, con sesión.\n" .
+                "<IfModule mod_authz_core.c>\n  Require all denied\n</IfModule>\n" .
+                "<IfModule !mod_authz_core.c>\n  Order Allow,Deny\n  Deny from all\n</IfModule>\n");
+        }
+        if (!is_file($dir . 'index.html')) @file_put_contents($dir . 'index.html', '');
+        if (is_file($ht)) $cerradas[] = $c;
+    }
+    return $cerradas;
 }

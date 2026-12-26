@@ -76,6 +76,31 @@ class NoConformidades {
         }
     }
 
+    /**
+     * En bases creadas con la versión anterior, gravedad es VARCHAR(10) con
+     * DEFAULT 'mayor' (el CREATE TABLE IF NOT EXISTS de migrate() no altera
+     * una tabla que ya existe), y el alta escribe 'no_conforme', de 11: un
+     * servidor sin modo estricto lo recorta en silencio a 'no_conform', y uno
+     * estricto rechaza el alta con «Data too long». Se ensancha una vez, sólo
+     * cuando se va a dar de alta un hallazgo (no en cada petición), y se
+     * corrigen los que quedaron recortados. Nadie lee la columna; si algo
+     * falla, el alta sigue como antes.
+     */
+    private function asegurarGravedad(): void {
+        try {
+            $st = $this->pdo->query(
+                "SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS
+                  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'no_conformidades' AND COLUMN_NAME = 'gravedad'"
+            );
+            $largo = $st->fetchColumn();
+            if ($largo === false || $largo === null || (int)$largo >= 20) return;
+            $this->pdo->exec("ALTER TABLE no_conformidades MODIFY gravedad VARCHAR(20) NOT NULL DEFAULT 'no_conforme'");
+            $this->pdo->exec("UPDATE no_conformidades SET gravedad = 'no_conforme' WHERE gravedad = 'no_conform'");
+        } catch (\Throwable $e) {
+            error_log('[NoConformidades] ensanchar gravedad: ' . $e->getMessage());
+        }
+    }
+
     // ── Reglas ────────────────────────────────────────────
 
     /**
@@ -87,7 +112,7 @@ class NoConformidades {
     private function equipoNoConforme(int $id): ?array {
         $st = $this->pdo->prepare(
             "SELECT id, cliente, control, maquinaria, marca, modelo, serie, id_equipo,
-                    capacidad, estado, motivo, direccion, inspector,
+                    capacidad, estado, motivo, direccion, inspector, fecha_inspeccion,
                     DATE_FORMAT(fecha_inspeccion,'%d/%m/%Y') AS fecha_fmt
              FROM equipos WHERE id = ?"
         );
@@ -144,48 +169,95 @@ class NoConformidades {
         if ($accion === '') return ['status' => 'error', 'message' =>
             'Indica qué debe corregirse. Un hallazgo sin acción deja al cliente sin saber qué hacer.'];
 
-        // El código se asigna solo: NC-01, NC-02… Es lo que se cita después.
-        $n = $this->pdo->prepare("SELECT COUNT(*) FROM no_conformidades WHERE equipo_id = ?");
-        $n->execute([$equipoId]);
-        $codigo = 'NC-' . str_pad((string)((int)$n->fetchColumn() + 1), 2, '0', STR_PAD_LEFT);
+        // Antes de la transacción: un ALTER confirma lo pendiente.
+        $this->asegurarGravedad();
 
-        $this->pdo->prepare(
-            "INSERT INTO no_conformidades
-               (equipo_id, codigo, gravedad, punto, descripcion, accion, creada_por)
-             VALUES (?,?,?,?,?,?,?)"
-        )->execute([
-            $equipoId, $codigo, 'no_conforme',
-            mb_substr(trim((string)($p['punto'] ?? '')), 0, 20) ?: null,
-            $desc, $accion, $usuario,
-        ]);
-        $ncId = (int)$this->pdo->lastInsertId();
+        /* El código se asigna solo: NC-01, NC-02… Es lo que se cita después,
+           así que no puede repetirse. Se contaban las que había y se sumaba
+           uno: al borrar NC-02 de tres, la siguiente salía NC-03 otra vez.
+           Ahora es el mayor número usado más uno, con el equipo apartado
+           mientras se calcula y se guarda: dos altas a la vez se forman. */
+        try {
+            $this->pdo->beginTransaction();
+            $bloq = $this->pdo->prepare("SELECT estado FROM equipos WHERE id = ? FOR UPDATE");
+            $bloq->execute([$equipoId]);
+            if ($bloq->fetchColumn() !== 'NO CONFORME') {
+                $this->pdo->rollBack();
+                return ['status' => 'error', 'message' =>
+                    'El equipo dejó de estar marcado como NO CONFORME. Recarga la ficha.'];
+            }
+            $n = $this->pdo->prepare(
+                "SELECT COALESCE(MAX(CAST(SUBSTRING(codigo, 4) AS UNSIGNED)), 0)
+                   FROM no_conformidades WHERE equipo_id = ? AND codigo LIKE 'NC-%'"
+            );
+            $n->execute([$equipoId]);
+            $codigo = 'NC-' . str_pad((string)((int)$n->fetchColumn() + 1), 2, '0', STR_PAD_LEFT);
 
-        $nFotos = $this->guardarFotos($files, $ncId, $equipoId, (array)($p['pies'] ?? []));
-        registrarHistorial($this->pdo, $usuario, $equipoId, 'no_conformidad', null,
-                           $codigo . ': ' . mb_substr($desc, 0, 160), 'INSERT');
+            $this->pdo->prepare(
+                "INSERT INTO no_conformidades
+                   (equipo_id, codigo, gravedad, punto, descripcion, accion, creada_por)
+                 VALUES (?,?,?,?,?,?,?)"
+            )->execute([
+                $equipoId, $codigo, 'no_conforme',
+                mb_substr(trim((string)($p['punto'] ?? '')), 0, 20) ?: null,
+                $desc, $accion, $usuario,
+            ]);
+            $ncId = (int)$this->pdo->lastInsertId();
+            registrarHistorial($this->pdo, $usuario, $equipoId, 'no_conformidad', null,
+                               $codigo . ': ' . mb_substr($desc, 0, 160), 'INSERT');
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            error_log('[NoConformidades] agregar: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'No se pudo registrar el hallazgo. Intenta de nuevo.'];
+        }
 
+        // Las fotos, ya con el hallazgo guardado: son archivos, no van en la transacción.
+        $noSubidas = [];
+        $nFotos = $this->guardarFotos($files, $ncId, $equipoId, (array)($p['pies'] ?? []), $noSubidas);
+
+        // Las que no se guardaron se nombran con su motivo, como en la
+        // evidencia de Calidad: con «registrada con 2 foto(s)» quien eligió 3
+        // no sabía cuál faltó ni por qué.
         return ['status' => 'success', 'id' => $ncId, 'codigo' => $codigo, 'fotos' => $nFotos,
-                'message' => $codigo . ' registrada' . ($nFotos ? " con $nFotos foto(s)." : '.')];
+                'no_subidas' => $noSubidas,
+                'message' => $codigo . ' registrada' . ($nFotos ? " con $nFotos foto(s)." : '.')
+                           . ($noSubidas ? ' No se pudieron subir: ' . implode('; ', $noSubidas) . '.' : '')];
     }
 
     public function editar(int $id, array $p, string $usuario): array {
         $nc = $this->obtener($id);
         if (!$nc) return ['status' => 'error', 'message' => 'Hallazgo no encontrado.'];
 
-        $sets = []; $vals = [];
+        /* Sólo se escribe —y se anota— lo que cambia. Antes se anotaba siempre
+           la descripción, aunque se hubiera corregido sólo la acción o el
+           punto: el historial decía que cambió lo que no, y no decía lo que sí. */
+        $cambios = [];   // campo => [antes, después]
         foreach (['descripcion', 'accion'] as $campo) {
             if (!array_key_exists($campo, $p)) continue;
+            if (!is_scalar($p[$campo])) return ['status' => 'error', 'message' => 'Dato no válido.'];
             $v = trim((string)$p[$campo]);
             if ($v === '') return ['status' => 'error', 'message' => 'Ni la descripción ni la acción pueden quedar vacías.'];
-            $sets[] = "$campo = ?"; $vals[] = $v;
+            if ($v !== (string)($nc[$campo] ?? '')) $cambios[$campo] = [$nc[$campo], $v];
         }
-        if (array_key_exists('punto', $p))    { $sets[] = 'punto = ?';    $vals[] = mb_substr(trim((string)$p['punto']), 0, 20) ?: null; }
-        if (!$sets) return ['status' => 'success', 'message' => 'Sin cambios.'];
+        if (array_key_exists('punto', $p)) {
+            $v = is_scalar($p['punto']) ? (mb_substr(trim((string)$p['punto']), 0, 20) ?: null) : null;
+            if ((string)$v !== (string)($nc['punto'] ?? '')) $cambios['punto'] = [$nc['punto'], $v];
+        }
+        if (!$cambios) return ['status' => 'success', 'message' => 'Sin cambios.'];
 
+        $sets = []; $vals = [];
+        foreach ($cambios as $campo => [, $v]) { $sets[] = "$campo = ?"; $vals[] = $v; }
         $vals[] = $id;
         $this->pdo->prepare("UPDATE no_conformidades SET " . implode(', ', $sets) . " WHERE id = ?")->execute($vals);
-        registrarHistorial($this->pdo, $usuario, (int)$nc['equipo_id'], 'no_conformidad',
-                           $nc['descripcion'], $p['descripcion'] ?? $nc['descripcion']);
+        // La descripción conserva el nombre de campo de siempre; la acción y el
+        // punto llevan el suyo. Cada valor lleva el código para saber de cuál se habla.
+        $nombre = ['descripcion' => 'no_conformidad', 'accion' => 'no_conformidad_accion', 'punto' => 'no_conformidad_punto'];
+        foreach ($cambios as $campo => [$antes, $despues]) {
+            registrarHistorial($this->pdo, $usuario, (int)$nc['equipo_id'], $nombre[$campo],
+                               $antes === null ? null : $nc['codigo'] . ': ' . $antes,
+                               $despues === null ? null : $nc['codigo'] . ': ' . $despues);
+        }
         return ['status' => 'success', 'message' => 'Hallazgo actualizado.'];
     }
 
@@ -223,9 +295,18 @@ class NoConformidades {
 
     // ── Fotos ─────────────────────────────────────────────
 
-    private function guardarFotos(array $files, int $ncId, int $equipoId, array $pies): int {
+    /**
+     * Guarda las fotos de un hallazgo y devuelve cuántas. En $noSubidas deja
+     * «nombre: motivo» de cada archivo que no se guardó.
+     */
+    private function guardarFotos(array $files, int $ncId, int $equipoId, array $pies, array &$noSubidas = []): int {
+        $noSubidas = [];
         $entrada = $files['fotos'] ?? null;
-        if (!$entrada || empty($entrada['tmp_name'])) return 0;
+        if (!$entrada || !isset($entrada['name'])) return 0;
+        // Un solo archivo llega sin arreglo; se trata igual que varios.
+        if (!is_array($entrada['tmp_name'])) {
+            $entrada = array_map(fn($v) => [$v], $entrada);
+        }
 
         $dir = rtrim(UPLOAD_DIR, '/') . "/no_conformidades/$equipoId/";
         if (!is_dir($dir)) @mkdir($dir, 0755, true);
@@ -234,28 +315,45 @@ class NoConformidades {
         $ins = $this->pdo->prepare(
             "INSERT INTO no_conformidades_foto (nc_id, url, pie, orden) VALUES (?,?,?,?)"
         );
+        $finfo = function_exists('finfo_open') ? finfo_open(FILEINFO_MIME_TYPE) : false;
         $n = 0;
         foreach ($nombres as $i => $orig) {
-            if ($n >= self::MAX_FOTOS) break;
+            $etiqueta = trim((string)$orig) !== '' ? mb_substr(basename((string)$orig), 0, 120) : ('foto ' . ((int)$i + 1));
+            $err = (int)($entrada['error'][$i] ?? UPLOAD_ERR_NO_FILE);
+            if ($err === UPLOAD_ERR_NO_FILE && trim((string)$orig) === '') continue;   // campo vacío, no es una foto
+            if ($n >= self::MAX_FOTOS) { $noSubidas[] = "$etiqueta: ya van " . self::MAX_FOTOS . ' fotos, el máximo por hallazgo'; continue; }
             $tmp = $entrada['tmp_name'][$i] ?? '';
-            if (!$tmp || ($entrada['error'][$i] ?? 1) !== 0) continue;
+            if ($err !== UPLOAD_ERR_OK) {
+                $noSubidas[] = $etiqueta . (in_array($err, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)
+                                            ? ': pesa demasiado' : ': no llegó completa');
+                continue;
+            }
+            if (!$tmp || !is_uploaded_file($tmp)) { $noSubidas[] = "$etiqueta: archivo no válido"; continue; }
             $ext = strtolower(pathinfo((string)$orig, PATHINFO_EXTENSION));
-            if (!in_array($ext, ['jpg','jpeg','png','webp'], true)) continue;
+            if (!in_array($ext, ['jpg','jpeg','png','webp'], true)) { $noSubidas[] = "$etiqueta: sólo JPG, PNG o WEBP"; continue; }
+            // El tipo se decide leyendo el archivo, no por cómo se llama: lo
+            // que se guarde aquí se sirve sin sesión y acaba en el dictamen.
+            if ($finfo && !in_array((string)finfo_file($finfo, $tmp), ['image/jpeg', 'image/png', 'image/webp'], true)) {
+                $noSubidas[] = "$etiqueta: no es una imagen";
+                continue;
+            }
 
-            $nombre = 'nc' . $ncId . '_' . ($i + 1) . '_' . date('His') . '.jpg';
+            // El sufijo al azar hace que el nombre no se pueda adivinar.
+            $nombre = 'nc' . $ncId . '_' . ($i + 1) . '_' . date('His') . '_' . bin2hex(random_bytes(8)) . '.jpg';
             $destino = $dir . $nombre;
             // Se comprimen: son fotos de campo y acaban en un PDF. Sin esto un
             // dictamen de seis hallazgos pesa más que el resto del expediente.
             $real = function_exists('comprimirImagen')
                 ? comprimirImagen($tmp, $destino, 1400, 1400, 72) : null;
             if ($real) $nombre = $real;
-            elseif (!move_uploaded_file($tmp, $destino)) continue;
+            elseif (!move_uploaded_file($tmp, $destino)) { $noSubidas[] = "$etiqueta: no se pudo guardar"; continue; }
 
             $ins->execute([$ncId,
                 rtrim(UPLOAD_URL, '/') . '/no_conformidades/' . $equipoId . '/' . $nombre,
                 mb_substr(trim((string)($pies[$i] ?? '')), 0, 200) ?: null, $i]);
             $n++;
         }
+        if ($finfo) finfo_close($finfo);
         return $n;
     }
 
@@ -299,7 +397,9 @@ class NoConformidades {
         // Firma y número del inspector, de su ficha si la tiene.
         [$firmaInspector, $numInspector] = $this->firmaDe((string)$eq['inspector']);
 
-        $folio = $eq['control'] ? 'AB.' . $eq['control'] . '-NC-' . date('Y') . 'MX'
+        // El año es el de la inspección, no el de hoy (ver formatoFolio): el
+        // dictamen que se vuelve a emitir en enero conserva su folio.
+        $folio = $eq['control'] ? 'AB.' . $eq['control'] . '-NC-' . (anioDeFecha($eq['fecha_inspeccion'] ?? null) ?? date('Y')) . 'MX'
                                 : 'NC-' . str_pad((string)$equipoId, 5, '0', STR_PAD_LEFT);
 
         $map = [
@@ -454,8 +554,10 @@ class NoConformidades {
         $mpdf->WriteHTML($html);
         ini_set('pcre.backtrack_limit', (string)$prev);
 
+        // Con el folio y la hora el nombre se adivinaba; el documento trae los
+        // datos del cliente y la carpeta se sirve sin sesión.
         $nombre = 'DICTAMEN_NC_' . preg_replace('/[^A-Za-z0-9._-]/', '', $folio)
-                . '_' . date('Ymd_His') . '.pdf';
+                . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(8)) . '.pdf';
         $mpdf->Output($dir . $nombre, 'F');
         return 'uploads/certificados/' . $nombre;
     }
@@ -508,14 +610,24 @@ class NoConformidades {
 
         $dir = rtrim(UPLOAD_DIR, '/') . '/certificados/';
         if (!is_dir($dir)) @mkdir($dir, 0755, true);
-        $nombre = 'DICTAMEN_NC_MANUAL_' . $equipoId . '_' . date('Ymd_His') . '.pdf';
+        // El documento trae los datos del cliente y la carpeta se sirve sin
+        // sesión: el sufijo al azar hace que el nombre no se pueda adivinar.
+        $nombre = 'DICTAMEN_NC_MANUAL_' . $equipoId . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(8)) . '.pdf';
         if (!move_uploaded_file($file['tmp_name'], $dir . $nombre))
             return ['status' => 'error', 'message' => 'No se pudo guardar el PDF.'];
+
+        // El que tapaba hasta ahora, si había: es lo que se reemplaza.
+        $previo = '';
+        try {
+            $st = $this->pdo->prepare("SELECT dictamen_nc_manual_url FROM equipos WHERE id = ?");
+            $st->execute([$equipoId]);
+            $previo = basename(trim((string)($st->fetchColumn() ?: '')));
+        } catch (\Throwable $e) { /* sin columna todavía */ }
 
         $url = rtrim(SITE_URL, '/') . '/uploads/certificados/' . $nombre;
         $this->pdo->prepare("UPDATE equipos SET dictamen_nc_manual_url = ? WHERE id = ?")
                   ->execute([$url, $equipoId]);
-        registrarHistorial($this->pdo, $usuario, $equipoId, 'dictamen_nc_manual', null, $nombre);
+        registrarHistorial($this->pdo, $usuario, $equipoId, 'dictamen_nc_manual', $previo !== '' ? $previo : null, $nombre);
 
         return ['status' => 'success', 'url' => $url, 'message' =>
             'Dictamen sustituido. El cliente verá este PDF, no el generado.'];
@@ -529,10 +641,13 @@ class NoConformidades {
         $st = $this->pdo->prepare("SELECT dictamen_nc_manual_url FROM equipos WHERE id = ?");
         $st->execute([$equipoId]);
         $previo = trim((string)($st->fetchColumn() ?: ''));
+        // Sin sustituto no hay nada que quitar, ni nada que anotar.
+        if ($previo === '') return ['status' => 'success', 'message' => 'No había sustituto.'];
 
         $this->pdo->prepare("UPDATE equipos SET dictamen_nc_manual_url = NULL WHERE id = ?")
                   ->execute([$equipoId]);
-        registrarHistorial($this->pdo, $usuario, $equipoId, 'dictamen_nc_manual', $previo ?: null, null);
+        // Se anota el nombre del archivo, igual que al sustituir.
+        registrarHistorial($this->pdo, $usuario, $equipoId, 'dictamen_nc_manual', basename($previo), null);
 
         // El archivo no se borra: si el dictamen ya se publicó, el cliente pudo
         // haberlo descargado y la liga quedaría rota en su historial.
@@ -557,10 +672,15 @@ class NoConformidades {
         if ($doc['url'] === '') return ['status' => 'error', 'message' =>
             'Primero genera el dictamen o sube uno propio; todavía no existe el documento que publicar.'];
 
+        // Publicar de nuevo lo ya publicado sólo renueva la fecha: en el
+        // historial no hay cambio que anotar.
+        $ya = $this->pdo->prepare("SELECT nc_publicado FROM equipos WHERE id = ?");
+        $ya->execute([$equipoId]);
+        $antes = (int)$ya->fetchColumn();
         $this->pdo->prepare(
             "UPDATE equipos SET nc_publicado = 1, nc_publicado_at = NOW() WHERE id = ?"
         )->execute([$equipoId]);
-        registrarHistorial($this->pdo, $usuario, $equipoId, 'nc_publicado', '0', '1');
+        if ($antes !== 1) registrarHistorial($this->pdo, $usuario, $equipoId, 'nc_publicado', (string)$antes, '1');
 
         return ['status' => 'success', 'url' => $doc['url'], 'manual' => $doc['manual'],
                 'message' => 'El dictamen ya está en el portal del cliente'
@@ -569,6 +689,12 @@ class NoConformidades {
 
     /** Lo retira del portal. El documento no se borra: deja de entregarse. */
     public function retirar(int $equipoId, string $usuario): array {
+        $ya = $this->pdo->prepare("SELECT nc_publicado FROM equipos WHERE id = ?");
+        $ya->execute([$equipoId]);
+        $antes = $ya->fetchColumn();
+        if ($antes === false) return ['status' => 'error', 'message' => 'Equipo no encontrado.'];
+        // Lo que no estaba publicado no se retira: no hay cambio que anotar.
+        if ((int)$antes !== 1) return ['status' => 'success', 'message' => 'No estaba publicado en el portal del cliente.'];
         $this->pdo->prepare(
             "UPDATE equipos SET nc_publicado = 0 WHERE id = ?"
         )->execute([$equipoId]);

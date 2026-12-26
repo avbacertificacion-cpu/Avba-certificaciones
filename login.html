@@ -211,6 +211,15 @@
       <span>Acceso de participantes — ingresa la contraseña de tu curso</span>
     </div>
 
+    <!-- Sin conexión (ver mostrarSinConexion): avisa SIN borrar la sesión guardada -->
+    <div id="sin-conexion" role="status" style="display:none;background:#fff7e6;border:1px solid #f5c26b;border-radius:8px;padding:10px 13px;font-size:13px;color:#7a4b00;margin-bottom:16px;line-height:1.45">
+      <div id="sin-conexion-msg"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:9px">
+        <button type="button" id="sin-conexion-seguir" style="display:none;border:0;border-radius:8px;padding:9px 14px;font-size:13px;font-weight:600;cursor:pointer;background:#0B2545;color:#fff"></button>
+        <button type="button" onclick="location.reload()" style="border:1px solid #f5c26b;border-radius:8px;padding:9px 14px;font-size:13px;font-weight:600;cursor:pointer;background:#fff;color:#7a4b00">Reintentar</button>
+      </div>
+    </div>
+
     <div class="error-box" id="error-box">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
         <circle cx="8" cy="8" r="6"/><path d="M8 5v3M8 10v.5"/>
@@ -398,7 +407,8 @@ async function login() {
       return;
     }
 
-    await completarAcceso(data, 'contraseña');
+    // La contraseña va explícita para activar la huella / rostro sin pedirla otra vez.
+    await completarAcceso(data, 'contraseña', password);
 
   } catch(e) {
     mostrarError("Error de conexión. Intenta de nuevo.");
@@ -409,8 +419,9 @@ async function login() {
 }
 
 /* Guarda la sesión y entra a la pantalla de su rol. La usan la contraseña y
-   la entrada por huella, rostro o Windows Hello. */
-async function completarAcceso(data, origen) {
+   la entrada por huella, rostro o Windows Hello. 'clave': la contraseña con
+   que acaba de entrar (sólo con origen 'contraseña'). */
+async function completarAcceso(data, origen, clave) {
   const btn = document.getElementById("btn-login");
   const sesion = {
     usuario:       data.usuario,
@@ -445,7 +456,7 @@ async function completarAcceso(data, origen) {
   if (window.AVBAAcceso) {
     AVBAAcceso.recordarSesion(sesion);
     // Tras la contraseña, ofrecer la huella / rostro / Windows Hello (una vez)
-    if (origen === 'contraseña') await AVBAAcceso.ofrecer(sesion);
+    if (origen === 'contraseña') await AVBAAcceso.ofrecer(sesion, clave);
   }
 
   btn.innerHTML = `<div class="spin"></div> Entrando...`;
@@ -539,13 +550,83 @@ async function prepararDispositivo(auto) {
   if (auto && AVBAAcceso.esApp) entrarConDispositivo();
 }
 
-window.onload = function() {
-  // Limpiar cualquier sesión previa al llegar al login
-  // (evita el loop de redirección)
+/* ═══════════════════════════════════════════════════════════
+   SIN CONEXIÓN
+   El service worker sirve esta página, sin señal, en lugar de cualquier
+   pantalla que no tenga guardada (inspector.html…), y la PWA instalada abre
+   aquí (start_url). Borrar la sesión en esos casos dejaba al inspector fuera
+   hasta tener señal, con su borrador y su cola guardados en el teléfono.
+   ═══════════════════════════════════════════════════════════ */
+function leerSesionGuardada() {
+  try { return JSON.parse(localStorage.getItem("avba_session") || "{}") || {}; } catch (e) { return {}; }
+}
+
+function mostrarSinConexion(esRespaldo) {
+  const s = leerSesionGuardada();
+  const destino = s.token ? (DESTINOS[s.rol] || '') : '';
+  document.getElementById("sin-conexion-msg").textContent = esRespaldo
+    ? 'Sin conexión: esta pantalla todavía no está guardada en este equipo. Tu sesión sigue abierta; vuelve a intentarlo cuando tengas señal.'
+    : 'Sin conexión: para iniciar sesión se necesita señal.' +
+      (destino ? ' Puedes seguir con la sesión guardada en este equipo; lo que captures se envía al volver la señal.' : '');
+  const seguir = document.getElementById("sin-conexion-seguir");
+  seguir.style.display = destino ? '' : 'none';
+  seguir.textContent = 'Seguir sin señal' + (s.nombre || s.usuario ? ' como ' + (s.nombre || s.usuario) : '');
+  seguir.onclick = function () {
+    // Sin señal la sesión no vence por tiempo en este equipo (igual que en la
+    // app): el servidor la revisa al volver la señal y, si ya no vale, pide
+    // entrar otra vez sin perder lo capturado.
+    const actual = leerSesionGuardada();
+    if (actual.token) {
+      actual.ts = Date.now();
+      try { localStorage.setItem("avba_session", JSON.stringify(actual)); } catch (e) {}
+    }
+    location.href = destino;
+  };
+  document.getElementById("sin-conexion").style.display = 'block';
+  // Al volver la señal: la pantalla de respaldo intenta otra vez la que se pidió.
+  window.addEventListener('online', function () {
+    if (esRespaldo) location.reload();
+    else document.getElementById("sin-conexion").style.display = 'none';
+  });
+}
+
+/* Cierra en el servidor la sesión que llega al login sin haberse cerrado y la
+   borra del equipo. Excepción: la app guarda la última sesión de quien entra
+   con huella o rostro para poder entrar sin señal (js/acceso-dispositivo.js
+   reutiliza ese token); ésa no se cierra en el servidor, vence sola. */
+function cerrarSesionAnterior() {
+  const s = leerSesionGuardada();
+  const app = !!(window.AVBAApp && window.AVBAApp.esApp);
+  let conHuella = false;
+  try { conHuella = app && !!window.AVBAAcceso && ((AVBAAcceso.activado() || {}).usuario === s.usuario); } catch (e) {}
+  if (s.token && !conHuella && window.avbaLogoutServidor) window.avbaLogoutServidor(s.token);   // lee el token antes de borrarlo
   localStorage.removeItem("avba_session");
+}
+
+window.onload = function() {
+  const params = new URLSearchParams(window.location.search);
+  // ¿Es de verdad el inicio de sesión, o el respaldo sin señal de otra pantalla?
+  // El service worker marca el respaldo; la dirección lo confirma también con
+  // un service worker anterior (inspector.html que muestra este login).
+  const esRespaldo = window.__AVBA_RESPALDO_SW__ === true
+    || (!/(^|\/)login\.html$/i.test(location.pathname) && !/\/$/.test(location.pathname));
+  // En el navegador o la PWA, sin señal no se puede volver a entrar: la sesión
+  // guardada se conserva. (La app tiene su propia entrada sin señal, con huella.)
+  // __AVBA_DESDE_CACHE__: el service worker sirvió este login desde la copia
+  // guardada porque la red no contestó (p. ej. wifi sin internet, donde el
+  // teléfono dice que sí hay conexión).
+  const sinSenal = !(window.AVBAApp && window.AVBAApp.esApp)
+    && (navigator.onLine === false || window.__AVBA_DESDE_CACHE__ === true);
+
+  if (esRespaldo || sinSenal) {
+    mostrarSinConexion(esRespaldo);
+  } else {
+    // Limpiar cualquier sesión previa al llegar al login
+    // (evita el loop de redirección), también en el servidor.
+    cerrarSesionAnterior();
+  }
 
   // Pre-llenar identificador si viene de sesión de participante
-  const params = new URLSearchParams(window.location.search);
   const sesionId = params.get("sesion");
   if (sesionId) {
     document.getElementById("usuario").value = sesionId;
@@ -554,7 +635,7 @@ window.onload = function() {
     document.getElementById("password").focus();
   } else {
     document.getElementById("usuario").focus();
-    prepararDispositivo(params.get("bio") === "1");
+    if (!esRespaldo) prepararDispositivo(params.get("bio") === "1");
   }
 };
 

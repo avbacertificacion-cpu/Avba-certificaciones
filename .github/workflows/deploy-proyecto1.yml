@@ -59,10 +59,15 @@ jobs:
           # convertidor, que va en otro servidor (CONVERT_SERVICE_URL).
           rm -rf db sql mobile tools convert-service
 
+      # Las acciones de terceros que reciben las credenciales SSH van fijadas por
+      # el SHA completo del commit, con la etiqueta en el comentario: una
+      # etiqueta se puede mover a otro código y el siguiente despliegue lo
+      # correría con la contraseña del servidor; un SHA no cambia. Para
+      # actualizar una acción, cambiar el SHA y el comentario juntos.
       - name: Subir por SCP (intento 1 de 3)
         id: scp1
         continue-on-error: true
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.SSH_HOST }}
           port: ${{ secrets.SSH_PORT }}
@@ -82,7 +87,7 @@ jobs:
         id: scp2
         if: steps.scp1.outcome == 'failure'
         continue-on-error: true
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.SSH_HOST }}
           port: ${{ secrets.SSH_PORT }}
@@ -103,7 +108,7 @@ jobs:
       - name: Subir por SCP (intento 3 de 3)
         id: scp3
         if: steps.scp1.outcome == 'failure' && steps.scp2.outcome == 'failure'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.SSH_HOST }}
           port: ${{ secrets.SSH_PORT }}
@@ -122,7 +127,7 @@ jobs:
       # se puede saber desde aquí si alguien dejó algo suyo dentro.
       - name: Quitar del servidor lo que ya no se publica
         continue-on-error: true
-        uses: appleboy/ssh-action@v1.0.3
+        uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262 # v1.0.3
         with:
           host: ${{ secrets.SSH_HOST }}
           port: ${{ secrets.SSH_PORT }}
@@ -137,10 +142,13 @@ jobs:
             # Clases retiradas del sistema. Nadie las incluye ya, pero un .php
             # suelto en api/ sigue siendo accesible desde fuera.
             rm -f api/Facturapi.php
+            # Devolvía la plantilla «elegida» en la sesión PHP; nadie la consulta
+            # y la copia vieja del servidor abría una sesión (cookie) por visita.
+            rm -f api/plantilla_session.php
             echo "PHP que queda en la raíz del sitio:"
             ls -1 *.php
             echo "Clases retiradas que siguieran en api/:"
-            ls -1 api/Facturapi.php 2>/dev/null || echo "  ninguna"
+            ls -1 api/Facturapi.php api/plantilla_session.php 2>/dev/null || echo "  ninguna"
 
       - name: Resultado del despliegue
         run: |

@@ -584,6 +584,49 @@
       font-weight: 500;
     }
     .error-banner.show { display: block; }
+    /* Aviso informativo en el mismo lugar (p. ej. «se recuperó lo capturado») */
+    .error-banner.info { background: #ecfdf5; border-color: #6ee7b7; color: #065f46; }
+    .error-banner .banner-btn {
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 14px;
+      margin: 6px 6px 6px 0;
+      font-size: 13px;
+      font-weight: 700;
+      background: #991b1b;
+      color: #fff;
+      cursor: pointer;
+      min-height: 40px;
+    }
+    .error-banner .banner-btn:disabled { opacity: .6; cursor: default; }
+
+    /* Empresa que no está en el catálogo: elegir una parecida o confirmar el alta */
+    .cliente-confirmar {
+      margin-top: 8px;
+      border: 1.5px solid #fcd34d;
+      background: #fffbeb;
+      border-radius: var(--radio);
+      padding: 10px 12px;
+      font-size: 13px;
+      color: #78350f;
+    }
+    .cliente-confirmar[hidden] { display: none; }
+    .cliente-confirmar p { margin: 0 0 8px; line-height: 1.45; }
+    .cliente-confirmar .opciones { display: flex; flex-direction: column; gap: 6px; }
+    .cliente-confirmar button {
+      text-align: left;
+      border: 1.5px solid var(--borde);
+      background: var(--blanco);
+      color: var(--texto);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 13px;
+      cursor: pointer;
+      min-height: 40px;
+    }
+    .cliente-confirmar button:hover { border-color: var(--teal); }
+    .cliente-confirmar button.alta { border-color: #f59e0b; font-weight: 600; }
+    .cliente-confirmar button .id { color: var(--texto-sub); font-size: 11px; margin-left: 6px; }
 
     /* ─── SPINNER ─── */
     .spinner {
@@ -640,7 +683,13 @@
       <div class="section-body">
         <div class="field">
           <label>Cliente <span class="req">*</span></label>
-          <input type="text" id="cliente" name="cliente" required placeholder="Nombre de la empresa o cliente">
+          <!-- Contenedor propio: la lista del buscador (js/utils.js) se abre justo debajo del campo -->
+          <div style="position:relative">
+            <input type="text" id="cliente" name="cliente" required maxlength="150" autocomplete="off" placeholder="Escribe y elige la empresa de la lista">
+            <input type="hidden" id="cliente-id" value="">
+          </div>
+          <div class="hint">Elige la empresa de la lista: así la PND llega al portal de ese cliente. Si no aparece, se te pedirá confirmar el alta de una empresa nueva.</div>
+          <div id="cliente-confirmar" class="cliente-confirmar" hidden></div>
         </div>
         <div class="field">
           <label>Planta / Ubicación <span class="req">*</span></label>
@@ -649,7 +698,7 @@
         <div class="row2">
           <div class="field">
             <label>Correo electrónico</label>
-            <input type="email" id="correo" name="correo" placeholder="contacto@empresa.com">
+            <input type="email" id="correo" name="correo" maxlength="300" placeholder="contacto@empresa.com">
           </div>
           <div class="field">
             <label>Fecha de inspección <span class="req">*</span></label>
@@ -677,11 +726,11 @@
         <div class="row2">
           <div class="field">
             <label>ID / TAG del componente</label>
-            <input type="text" id="identificacion" name="identificacion" placeholder="ID / TAG del componente">
+            <input type="text" id="identificacion" name="identificacion" maxlength="200" placeholder="ID / TAG del componente">
           </div>
           <div class="field">
             <label>Material</label>
-            <input type="text" id="material" name="material" placeholder="Ej: Acero al carbono ASTM A36">
+            <input type="text" id="material" name="material" maxlength="200" placeholder="Ej: Acero al carbono ASTM A36">
           </div>
         </div>
         <div class="row2">
@@ -698,7 +747,7 @@
           </div>
           <div class="field">
             <label>Longitud / Área</label>
-            <input type="text" id="longitud_area" name="longitud_area" placeholder="Ej: 2.5 m de longitud / 0.8 m² de área">
+            <input type="text" id="longitud_area" name="longitud_area" maxlength="200" placeholder="Ej: 2.5 m de longitud / 0.8 m² de área">
           </div>
         </div>
         <div class="field">
@@ -731,11 +780,11 @@
         <div class="row2">
           <div class="field">
             <label>Norma / Procedimiento <span class="req">*</span></label>
-            <input type="text" id="norma" name="norma" required value="ASME Section V Article 6" placeholder="Norma / Procedimiento aplicado">
+            <input type="text" id="norma" name="norma" required maxlength="300" value="ASME Section V Article 6" placeholder="Norma / Procedimiento aplicado">
           </div>
           <div class="field">
             <label>Criterio de aceptación</label>
-            <input type="text" id="criterio_aceptacion" name="criterio_aceptacion" placeholder="Ej: ASME Section VIII Div. 1, AWS D1.1">
+            <input type="text" id="criterio_aceptacion" name="criterio_aceptacion" maxlength="300" placeholder="Ej: ASME Section VIII Div. 1, AWS D1.1">
           </div>
         </div>
         <div class="row2">
@@ -760,17 +809,17 @@
         <div class="field">
           <label>Temperatura superficial</label>
           <div class="inline-field">
-            <input type="text" id="temperatura" name="temperatura" placeholder="°C" style="width:120px">
+            <input type="text" id="temperatura" name="temperatura" maxlength="20" placeholder="°C" style="width:120px">
             <span class="inline-label">°C temperatura superficial</span>
           </div>
         </div>
         <div class="field">
           <label>Penetrante — producto</label>
-          <input type="text" id="penetrante_producto" name="penetrante_producto" placeholder="Marca y nombre del penetrante">
+          <input type="text" id="penetrante_producto" name="penetrante_producto" maxlength="300" placeholder="Marca y nombre del penetrante">
         </div>
         <div class="field">
           <label>Removedor / Limpiador — producto</label>
-          <input type="text" id="removedor_producto" name="removedor_producto" placeholder="Marca y nombre del removedor / limpiador">
+          <input type="text" id="removedor_producto" name="removedor_producto" maxlength="300" placeholder="Marca y nombre del removedor / limpiador">
         </div>
         <div class="row2">
           <div class="field">
@@ -784,7 +833,7 @@
           </div>
           <div class="field">
             <label>Revelador — producto</label>
-            <input type="text" id="revelador_producto" name="revelador_producto" placeholder="Marca y nombre del revelador">
+            <input type="text" id="revelador_producto" name="revelador_producto" maxlength="300" placeholder="Marca y nombre del revelador">
           </div>
         </div>
       </div>
@@ -816,7 +865,7 @@
         </div>
         <div class="field">
           <label>Condición de iluminación</label>
-          <input type="text" id="condicion_iluminacion" name="condicion_iluminacion"
+          <input type="text" id="condicion_iluminacion" name="condicion_iluminacion" maxlength="200"
                  placeholder="Ej: ≥ 1000 lux (luz visible) / ≥ 1000 µW/cm² (UV)">
         </div>
       </div>
@@ -938,6 +987,7 @@
   </div>
 </div>
 
+<script src="js/utils.js"></script>
 <script>
 /* ════════════════════════════════════════
    FETCH INTERCEPTOR — inject token
@@ -962,7 +1012,11 @@
         });
       }
       return _fetch.call(this, url, opts).then(function(r) {
-        if (r.status === 401) { localStorage.removeItem('avba_session'); setTimeout(function(){ location.href='login.html'; }, 50); }
+        // Sesión vencida: antes se saltaba solo al login a los 50 ms y se perdía
+        // todo lo capturado, fotos incluidas (también al buscar la empresa).
+        // Ahora se avisa y el formulario se queda; al entrar de nuevo en otra
+        // pestaña, el siguiente envío ya lleva la sesión nueva.
+        if (r.status === 401) avisarSesionVencida();
         return r;
       });
     }
@@ -970,19 +1024,129 @@
   };
 }());
 
+function avisarSesionVencida() {
+  const banner = document.getElementById('error-banner');
+  if (!banner) return;
+  banner.classList.remove('info');
+  if (window.AVBAApp && window.AVBAApp.esApp) {
+    // En la app no hay otra pestaña: el inicio de sesión se abre en esta misma
+    // vista y lo capturado se perdía. Antes de ir se guarda en el teléfono
+    // (guardarBorrador) y, al entrar de nuevo, vuelve a aparecer aquí.
+    banner.textContent = '⚠ Tu sesión venció. Lo capturado, fotos incluidas, se guarda en el teléfono y vuelve a aparecer aquí al entrar.';
+    const fila = document.createElement('div');
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'banner-btn'; b.textContent = 'Iniciar sesión';
+    b.addEventListener('click', function () {
+      b.disabled = true; b.textContent = 'Guardando lo capturado…';
+      const ir = function () { location.href = 'login.html?volver=pnd.html'; };
+      guardarBorrador().then(ir, function () {
+        b.disabled = false; b.textContent = 'Iniciar sesión';
+        if (confirm('No se pudo guardar lo capturado en el teléfono: si inicias sesión ahora, se pierde.\n\n¿Ir de todos modos?')) ir();
+      });
+    });
+    fila.appendChild(b);
+    banner.appendChild(fila);
+  } else {
+    banner.textContent = '⚠ Tu sesión venció. Lo capturado sigue en este formulario: entra de nuevo en otra pestaña (';
+    const a = document.createElement('a');
+    a.href = 'login.html'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'iniciar sesión';
+    banner.appendChild(a);
+    banner.appendChild(document.createTextNode(') y luego vuelve aquí y toca «Registrar Inspección PND».'));
+  }
+  banner.classList.add('show');
+}
+
+/* ════════════════════════════════════════
+   BORRADOR PARA VOLVER A INICIAR SESIÓN (app)
+   Se guarda en el teléfono (IndexedDB: las fotos no caben en localStorage)
+   justo antes de ir al inicio de sesión, y se recupera una sola vez al
+   abrir esta pantalla con el mismo usuario en las siguientes 24 h.
+════════════════════════════════════════ */
+const BORRADOR_DB = 'avba_pnd', BORRADOR_ALMACEN = 'borrador', BORRADOR_VIGENCIA = 24 * 3600 * 1000;
+
+function usuarioSesion() {
+  try { return (JSON.parse(localStorage.getItem('avba_session') || '{}') || {}).usuario || ''; } catch (e) { return ''; }
+}
+
+function operarBorrador(modo, fn) {
+  return new Promise(function (ok, mal) {
+    if (!window.indexedDB) { mal(new Error('Sin almacenamiento en el equipo')); return; }
+    const pet = indexedDB.open(BORRADOR_DB, 1);
+    pet.onupgradeneeded = function () { pet.result.createObjectStore(BORRADOR_ALMACEN); };
+    pet.onerror = function () { mal(pet.error); };
+    pet.onsuccess = function () {
+      const db = pet.result;
+      let t, r;
+      try { t = db.transaction(BORRADOR_ALMACEN, modo); r = fn(t.objectStore(BORRADOR_ALMACEN)); }
+      catch (e) { db.close(); mal(e); return; }
+      t.oncomplete = function () { db.close(); ok(r ? r.result : undefined); };
+      t.onerror = t.onabort = function () { db.close(); mal(t.error); };
+    };
+  });
+}
+
+function guardarBorrador() {
+  const campos = {};
+  document.querySelectorAll('#pnd-form input[id], #pnd-form select[id], #pnd-form textarea[id]').forEach(function (el) {
+    if (el.type === 'file') return;
+    campos[el.id] = el.type === 'checkbox' ? el.checked : el.value;
+  });
+  const borrador = { usuario: usuarioSesion(), fecha: Date.now(), campos: campos,
+                     indicaciones: getIndicaciones(), fotos: fotosData, alta: altaClienteConfirmada };
+  return operarBorrador('readwrite', function (s) { return s.put(borrador, 'actual'); });
+}
+
+function recuperarBorrador() {
+  return operarBorrador('readonly', function (s) { return s.get('actual'); }).then(function (b) {
+    if (!b) return;
+    // Se usa una sola vez: se borra antes de ponerlo en el formulario.
+    return operarBorrador('readwrite', function (s) { return s.delete('actual'); }).then(function () {
+      if (!b.usuario || b.usuario !== usuarioSesion() || !(Date.now() - (+b.fecha || 0) < BORRADOR_VIGENCIA)) return;
+      const campos = b.campos || {};
+      Object.keys(campos).forEach(function (id) {
+        const el = document.getElementById(id);
+        if (!el || !el.closest('#pnd-form') || el.type === 'file') return;
+        if (el.type === 'checkbox') el.checked = !!campos[id]; else el.value = String(campos[id] == null ? '' : campos[id]);
+      });
+      const sinInd = document.getElementById('chk-sin-ind');
+      document.getElementById('ind-tabla-wrap').style.display = sinInd && sinInd.checked ? 'none' : 'block';
+      document.getElementById('ind-tbody').innerHTML = '';
+      indRowCount = 0;
+      (Array.isArray(b.indicaciones) ? b.indicaciones : []).forEach(function (ind) {
+        addIndicacion();
+        const tr = document.getElementById('ind-tbody').lastElementChild;
+        const inputs = tr.querySelectorAll('input'), selects = tr.querySelectorAll('select');
+        inputs[0].value = ind.ubicacion || ''; inputs[1].value = ind.dimension || '';
+        if (ind.tipo) selects[0].value = ind.tipo;
+        if (ind.relevante) selects[1].value = ind.relevante;
+        if (ind.disposicion) selects[2].value = ind.disposicion;
+      });
+      document.getElementById('fotos-grid').innerHTML = '';
+      fotosData = (Array.isArray(b.fotos) ? b.fotos : []).filter(function (f) { return f && typeof f.base64 === 'string'; });
+      fotosData.forEach(function (f, i) { renderFotoThumb(f.base64, f.nombre || 'foto', i); });
+      altaClienteConfirmada = String(b.alta || '');
+      const banner = document.getElementById('error-banner');
+      banner.textContent = '✓ Se recuperó lo que habías capturado antes de volver a iniciar sesión. Revísalo y toca «Registrar Inspección PND».';
+      banner.classList.add('show', 'info');
+    });
+  }).catch(function () {});
+}
+
 /* ════════════════════════════════════════
    STATE
 ════════════════════════════════════════ */
 let fotosData    = [];   // [{base64, mimeType, nombre}]
 let indRowCount  = 0;
 let enviando     = false;
+let altaClienteConfirmada = '';   // nombre de la empresa nueva que el inspector confirmó dar de alta
 
 /* ════════════════════════════════════════
    AUTH + INIT
 ════════════════════════════════════════ */
 window.onload = function () {
   const s = JSON.parse(localStorage.getItem('avba_session') || '{}');
-  if (!s.token || (s.ts && (Date.now() - s.ts) > 28800000)) { localStorage.removeItem('avba_session'); location.href = 'login.html'; return; }
+  // Sesión vieja: el login la cierra también en el servidor (y sin señal la conserva)
+  if (!s.token || (s.ts && (Date.now() - s.ts) > 28800000)) { location.href = 'login.html'; return; }
   const rolesPermitidos = ['INSPECTOR', 'ADMIN', 'CALIDAD'];
   if (!rolesPermitidos.includes(s.rol)) { location.href = 'login.html'; return; }
 
@@ -996,7 +1160,95 @@ window.onload = function () {
   const mm   = String(hoy.getMonth() + 1).padStart(2, '0');
   const dd   = String(hoy.getDate()).padStart(2, '0');
   document.getElementById('fecha_inspeccion').value = yyyy + '-' + mm + '-' + dd;
+
+  // Buscador de empresas (js/utils.js): con la empresa elegida, el folio lleva
+  // su número y la PND aprobada llega al portal de ese cliente. Escrita a mano,
+  // un nombre apenas distinto daba de alta otra empresa sin avisar.
+  const inpCliente = document.getElementById('cliente');
+  if (typeof initEmpresaSearch === 'function') {
+    initEmpresaSearch(inpCliente, document.getElementById('cliente-id'), {
+      dropdownId: 'drop-cliente',
+      textoSinCoincidencias: 'Sin coincidencias: al registrar se te pedirá confirmar el alta de la empresa nueva.',
+    });
+  }
+  inpCliente.addEventListener('input', function () {
+    altaClienteConfirmada = '';
+    ocultarConfirmarCliente();
+  });
+
+  // Lo que quedó guardado al ir a iniciar sesión otra vez (sesión vencida en la app)
+  recuperarBorrador();
 };
+
+/* ════════════════════════════════════════
+   EMPRESA QUE NO ESTÁ EN EL CATÁLOGO
+   El servidor ya no da de alta en silencio: responde con las empresas de
+   nombre parecido y aquí se elige una o se confirma el alta de la nueva.
+   (Se arma con nodos y textContent: los nombres vienen de la base.)
+════════════════════════════════════════ */
+function mostrarConfirmarCliente(data) {
+  const caja = document.getElementById('cliente-confirmar');
+  const inp  = document.getElementById('cliente');
+  const sug  = Array.isArray(data.sugerencias) ? data.sugerencias : [];
+  caja.textContent = '';
+
+  const p = document.createElement('p');
+  p.textContent = sug.length
+    ? 'No hay una empresa registrada con ese nombre. ¿Es alguna de éstas?'
+    : 'No hay una empresa registrada con ese nombre.';
+  caja.appendChild(p);
+
+  const ops = document.createElement('div');
+  ops.className = 'opciones';
+  sug.forEach(function (e) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = String(e.nombre_cliente || '');
+    const id = document.createElement('span');
+    id.className = 'id';
+    id.textContent = 'ID ' + String(e.primera_parte || '');
+    b.appendChild(id);
+    b.addEventListener('click', function () {
+      inp.value = String(e.nombre_cliente || '');
+      document.getElementById('cliente-id').value = String(e.primera_parte || '');
+      altaClienteConfirmada = '';
+      ocultarConfirmarCliente();
+      enviar();
+    });
+    ops.appendChild(b);
+  });
+
+  const alta = document.createElement('button');
+  alta.type = 'button';
+  alta.className = 'alta';
+  alta.textContent = 'Dar de alta «' + String(data.cliente || inp.value.trim()) + '» como empresa nueva';
+  alta.addEventListener('click', function () {
+    altaClienteConfirmada = inp.value.trim();
+    ocultarConfirmarCliente();
+    enviar();
+  });
+  ops.appendChild(alta);
+
+  const corregir = document.createElement('button');
+  corregir.type = 'button';
+  corregir.textContent = 'Corregir el nombre';
+  corregir.addEventListener('click', function () {
+    ocultarConfirmarCliente();
+    inp.focus();
+    inp.select();
+  });
+  ops.appendChild(corregir);
+
+  caja.appendChild(ops);
+  caja.hidden = false;
+}
+
+function ocultarConfirmarCliente() {
+  const caja = document.getElementById('cliente-confirmar');
+  if (!caja) return;
+  caja.hidden = true;
+  caja.textContent = '';
+}
 
 /* ════════════════════════════════════════
    SIN INDICACIONES TOGGLE
@@ -1126,7 +1378,7 @@ function renderFotoThumb(src, nombre, idx) {
   div.className = 'foto-thumb';
   div.dataset.idx = idx;
   div.innerHTML = `
-    <img src="${src}" alt="${escHtml(nombre)}">
+    <img src="${escHtml(src)}" alt="${escHtml(nombre)}">
     <button type="button" class="foto-rm" onclick="removeFoto(this)" title="Eliminar foto">✕</button>
     <div class="foto-name">${escHtml(nombre)}</div>
   `;
@@ -1145,7 +1397,7 @@ function removeFoto(btn) {
 }
 
 function escHtml(str) {
-  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  return String(str == null ? '' : str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
 /* ════════════════════════════════════════
@@ -1196,6 +1448,8 @@ async function enviar() {
   const banner = document.getElementById('error-banner');
   banner.classList.remove('show');
   banner.textContent = '';
+  // y las marcas que dejó una respuesta anterior del servidor (p. ej. temperatura)
+  document.querySelectorAll('#pnd-form .err').forEach(function (el) { el.classList.remove('err'); });
 
   if (!validateForm()) {
     banner.textContent = 'Por favor completa los campos obligatorios marcados en rojo.';
@@ -1215,6 +1469,10 @@ async function enviar() {
 
   const payload = {
     cliente:              g('cliente'),
+    // La empresa elegida en el buscador; sin ella el servidor busca el nombre
+    // exacto y, si no existe, pide confirmar el alta (cliente_nuevo).
+    cliente_id:           g('cliente-id'),
+    cliente_nuevo:        !!altaClienteConfirmada && altaClienteConfirmada === g('cliente'),
     planta:               g('planta'),
     correo:               g('correo'),
     fecha_inspeccion:     g('fecha_inspeccion'),
@@ -1258,17 +1516,40 @@ async function enviar() {
 
     let data;
     try { data = await res.json(); } catch (e) { data = {}; }
+    if (!data || typeof data !== 'object') data = {};
 
-    if (!res.ok || data.error) {
-      throw new Error(data.error || data.message || ('Error del servidor: ' + res.status));
+    // La empresa no está en el catálogo: elegir una parecida o confirmar el alta.
+    if (data.requiere_confirmar_cliente) {
+      mostrarConfirmarCliente(data);
+      document.getElementById('cliente').classList.add('err');
+      banner.textContent = '⚠ ' + (data.message || 'La empresa no está registrada.') + ' Elige una de la lista o confirma el alta.';
+      banner.classList.add('show');
+      document.getElementById('cliente-confirmar').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    // Sólo hay registro si el servidor lo dice: status 'success' y un número de
+    // control. La API contesta sus errores con HTTP 200 y {status:'error'}; antes
+    // sólo se revisaba res.ok y un error se mostraba como «registrada
+    // exitosamente» mientras la captura, con sus fotos, se perdía. Ahora el
+    // formulario se queda como está para corregir y volver a enviar.
+    if (res.status === 401) {                     // el aviso ya lo puso el interceptor
+      document.getElementById('error-banner').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (!res.ok || data.status !== 'success' || !data.control) {
+      if (data.campo && document.getElementById(data.campo)) document.getElementById(data.campo).classList.add('err');
+      throw new Error(data.message || data.error || ('Error del servidor: ' + res.status));
     }
 
     // SUCCESS
-    const folio = data.folio || data.control || data.id || '—';
+    const omitidas = +data.fotos_omitidas || 0;
     document.getElementById('pantalla-form').style.display    = 'none';
     document.getElementById('pantalla-exito').style.display   = 'block';
-    document.getElementById('exito-folio').textContent        = 'N° de control: ' + folio;
-    document.getElementById('exito-msg').textContent          = data.mensaje || 'La inspección fue registrada exitosamente en el sistema.';
+    document.getElementById('exito-folio').textContent        = 'N° de control: ' + data.control;
+    document.getElementById('exito-msg').textContent          = 'La inspección fue registrada exitosamente en el sistema.'
+      + (omitidas === 1 ? ' Ojo: una foto no se guardó porque no es una imagen válida (JPG, PNG o WEBP).'
+         : omitidas > 1 ? ' Ojo: ' + omitidas + ' fotos no se guardaron porque no son imágenes válidas (JPG, PNG o WEBP).' : '');
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
   } catch (err) {

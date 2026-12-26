@@ -22,10 +22,46 @@ use Dompdf\Options;
 class Certificaciones {
     private PDO $pdo;
 
+    /**
+     * Avisos de firma de lo generado en esta petición. Un documento nunca
+     * lleva la firma de otra persona: si a quien firma le falta la suya, el
+     * documento sale con su nombre y cargo pero sin imagen, y el aviso viaja
+     * en la respuesta (aviso_firma) para que la pantalla lo diga.
+     */
+    private array $avisosFirma = [];
+
     public function __construct(PDO $pdo) {
         $this->pdo = $pdo;
         $this->ensureColumnasManual();
         $this->ensureHoraInspeccion();
+    }
+
+    /** Avisos de firma acumulados; también los puede leer otro módulo que genere con pdfDesdeDatos(). */
+    public function avisosFirma(): array {
+        return array_values(array_unique($this->avisosFirma));
+    }
+
+    /** Agrega a una respuesta correcta los avisos de firma, si los hubo. */
+    private function conAvisosFirma(array $r): array {
+        $avisos = $this->avisosFirma();
+        if ($avisos && ($r['status'] ?? '') === 'success') $r['aviso_firma'] = implode(' ', $avisos);
+        return $r;
+    }
+
+    /**
+     * Folio y año de un documento del registro: salen de SU fecha de
+     * inspección (ver formatoFolio en helpers.php), no del año en curso. Con
+     * el año en curso, un certificado de diciembre que se volvía a generar o a
+     * enviar en enero cambiaba de folio, y el cliente se quedaba con dos
+     * documentos del mismo equipo con folio distinto. Sin fecha válida queda
+     * el año en curso, como antes.
+     */
+    private static function folioDocumento(array $d): string {
+        return formatoFolio((string)($d['control'] ?? ''), $d['fecha_inspeccion'] ?? null);
+    }
+
+    private static function anioDocumento(array $d): string {
+        return anioDeFecha($d['fecha_inspeccion'] ?? null) ?? date('Y');
     }
 
     /**
@@ -84,8 +120,10 @@ class Certificaciones {
         $sufijo = $tipo === 'dict' ? 'DICT' : 'CERT';
         $dir    = UPLOAD_DIR . 'certificados/';
         if (!is_dir($dir)) @mkdir($dir, 0755, true);
-        // Nombre estable por folio para el archivo manual
-        $nombre  = $sufijo . '_MANUAL_' . preg_replace('/[^A-Za-z0-9._-]/', '', (string)$folio) . '.pdf';
+        // Nombre estable por folio para el archivo manual (con la parte al azar
+        // del registro si es de los nuevos: ver tokenDocumentos()).
+        $nombre  = $sufijo . '_MANUAL_' . preg_replace('/[^A-Za-z0-9._-]/', '', (string)$folio)
+                 . self::sufijoToken($this->tokenDocumentos($datos)) . '.pdf';
         $destino = $dir . $nombre;
         if (!move_uploaded_file($file['tmp_name'], $destino)) {
             return ['status' => 'error', 'message' => 'No se pudo guardar el PDF.'];
@@ -117,6 +155,73 @@ class Certificaciones {
             'message' => ($tipo === 'dict' ? 'Dictamen' : 'Certificado') . ' reemplazado correctamente.',
             'url'     => $urlAbs,
         ];
+    }
+
+    /**
+     * Parte aleatoria y fija del nombre de los documentos de un registro.
+     *
+     * uploads/certificados se sirve sin sesión y los nombres eran
+     * CERT_AVBA_<folio>.pdf: con el prefijo de la empresa y el consecutivo
+     * cualquiera podía adivinar el certificado de otro cliente. Ahora los
+     * documentos NUEVOS llevan además 16 caracteres al azar que se guardan en
+     * el registro (equipos.doc_token), así que regenerar sigue escribiendo el
+     * mismo nombre —de eso dependen anotarSiEsElVigente() y el portal—.
+     *
+     * Sólo se asigna a registros que aún no tienen ningún documento: los que
+     * ya los tienen conservan su nombre de siempre, porque si cambiara, ver o
+     * imprimir dejaría de reescribir el archivo que el cliente ya tiene y el
+     * control de documentos lo daría por desactualizado. Los archivos viejos
+     * no se renombran aquí.
+     */
+    private ?bool $docTokenListo = null;
+
+    private function asegurarColumnaDocToken(): bool {
+        if ($this->docTokenListo !== null) return $this->docTokenListo;
+        try {
+            $this->pdo->query("SELECT doc_token FROM equipos LIMIT 0");
+            return $this->docTokenListo = true;
+        } catch (\Throwable $e) { /* todavía no existe */ }
+        try {
+            $this->pdo->exec("ALTER TABLE equipos ADD COLUMN IF NOT EXISTS doc_token VARCHAR(32) NULL");
+            return $this->docTokenListo = true;
+        } catch (\Throwable $e) {
+            error_log('[Certificaciones] doc_token: ' . $e->getMessage());
+            return $this->docTokenListo = false;
+        }
+    }
+
+    /** Token de nombre de los documentos del equipo ('' = nombre de siempre). */
+    private function tokenDocumentos(array $datos): string {
+        $id = (int)($datos['id'] ?? 0);
+        if ($id <= 0 || !$this->asegurarColumnaDocToken()) return '';
+        $valido = fn($t) => preg_match('/^[a-f0-9]{16}$/', (string)$t) ? (string)$t : '';
+        try {
+            $st = $this->pdo->prepare(
+                "SELECT doc_token, certificado_url, dictamen_url, cert_manual_url, dict_manual_url FROM equipos WHERE id = ?"
+            );
+            $st->execute([$id]);
+            $r = $st->fetch();
+            if (!$r) return '';
+            $tok = trim((string)($r['doc_token'] ?? ''));
+            if ($tok !== '') return $valido($tok);
+            foreach (['certificado_url', 'dictamen_url', 'cert_manual_url', 'dict_manual_url'] as $c) {
+                if (trim((string)($r[$c] ?? '')) !== '') return '';   // ya tiene documentos: nombre de siempre
+            }
+            $this->pdo->prepare("UPDATE equipos SET doc_token = ? WHERE id = ? AND (doc_token IS NULL OR doc_token = '')")
+                ->execute([bin2hex(random_bytes(8)), $id]);
+            // Si dos peticiones lo asignan a la vez gana la primera; las dos leen la misma.
+            $st = $this->pdo->prepare("SELECT doc_token FROM equipos WHERE id = ?");
+            $st->execute([$id]);
+            return $valido(trim((string)$st->fetchColumn()));
+        } catch (\Throwable $e) {
+            error_log('[Certificaciones] tokenDocumentos: ' . $e->getMessage());
+            return '';
+        }
+    }
+
+    /** "_<token>" para pegar al nombre del archivo, o '' si el registro conserva el nombre de siempre. */
+    private static function sufijoToken(string $token): string {
+        return preg_match('/^[a-f0-9]{16}$/', $token) ? '_' . $token : '';
     }
 
     /** Devuelve la ruta local del PDF manual si existe para ese tipo, o ''. */
@@ -164,6 +269,9 @@ class Certificaciones {
     public function imprimirPDF(int $id, string $tipo, bool $sinSellos = false, string $usuario = ''): array {
         $datos = $this->obtenerDatosEquipo($id);
         if (!$datos) return ['status' => 'error', 'message' => 'Registro no encontrado.'];
+        // Con sellos es el documento oficial (y se escribe con el nombre del
+        // que está en el portal): sólo de registros aprobados o enviados.
+        if (!$sinSellos && ($bloqueo = $this->bloqueoDocumentos($datos)) !== null) return $bloqueo;
 
         try {
             $tipoPDF = ($tipo === 'dict') ? 'dictamen' : 'certificado';
@@ -172,7 +280,7 @@ class Certificaciones {
 
             if (!$sinSellos) $this->anotarSiEsElVigente($id, $tipo, $urlPdf, $usuario);
 
-            return ['status' => 'success', 'url' => $urlPdf, 'docx' => false];
+            return $this->conAvisosFirma(['status' => 'success', 'url' => $urlPdf, 'docx' => false]);
         } catch (Exception $e) {
             return ['status' => 'error', 'message' => $e->getMessage()];
         }
@@ -182,6 +290,9 @@ class Certificaciones {
     public function descargarDocx(int $id, string $tipo): array {
         $datos = $this->obtenerDatosEquipo($id);
         if (!$datos) return ['status' => 'error', 'message' => 'Registro no encontrado.'];
+        // El Word lleva el formato oficial y además se puede editar: mismas
+        // reglas que el PDF con sellos.
+        if (($bloqueo = $this->bloqueoDocumentos($datos)) !== null) return $bloqueo;
 
         try {
             $tipoPDF  = ($tipo === 'dict') ? 'dictamen' : 'certificado';
@@ -200,11 +311,16 @@ class Certificaciones {
     // Estrategia 3: Microservicio VPS (LibreOffice + qpdf, plantilla Word)
     // Estrategia 4: Fallback PHPWord → mPDF (PHP puro, plantilla Word)
     public function generarPdfDesdeWord(int $id, string $tipo, string $usuario = ''): array {
+        $datos = $this->obtenerDatosEquipo($id);
+        if (!$datos) return ['status' => 'error', 'message' => 'Registro no encontrado.'];
+        // Es el PDF con sellos (el mismo que se publica): sólo de registros
+        // aprobados o enviados; sin QR, sólo si hay uno subido a mano.
+        if (($bloqueo = $this->bloqueoDocumentos($datos, [$tipo === 'dict' ? 'dict' : 'cert'])) !== null) return $bloqueo;
         $r = $this->generarPdfDesdeWordSinAnotar($id, $tipo);
         if (($r['status'] ?? '') === 'success' && empty($r['docx'])) {
             $this->anotarSiEsElVigente($id, $tipo, (string)($r['url'] ?? ''), $usuario);
         }
-        return $r;
+        return $this->conAvisosFirma($r);
     }
 
     /**
@@ -268,7 +384,7 @@ class Certificaciones {
         try {
             $html    = $this->renderCertTemplate($datos, $qrB64);
             $folio   = $datos['control'] ?? (string)$id;
-            $rutaPdf = $this->htmlToPdfMpdf($html, $folio, 'CERT');
+            $rutaPdf = $this->htmlToPdfMpdf($html, $folio, 'CERT', $this->tokenDocumentos($datos));
             return ['status' => 'success', 'url' => UPLOAD_URL . 'certificados/' . basename($rutaPdf)];
         } catch (\Exception $e) {
             return ['status' => 'error', 'message' => 'Error al generar el certificado: ' . $e->getMessage()];
@@ -328,6 +444,109 @@ class Certificaciones {
         file_put_contents($rutaPdfProt, $response);
     }
 
+    /**
+     * Candado del envío por correo de un registro.
+     *
+     * Con un SMTP lento el primer clic no parecía responder; un segundo clic
+     * mandaba otro correo y, con «enviar credenciales» y una cuenta sin
+     * estrenar, le ponía otra contraseña: la del primer correo dejaba de
+     * servir. No se rechaza por ventana de tiempo, porque un reenvío legítimo
+     * debe poder salir en cuanto termine el anterior. GET_LOCK se suelta solo
+     * si la petición muere (la conexión no es persistente).
+     */
+    private const MSG_ENVIO_EN_CURSO = 'Ya hay un envío en curso de este registro. Espera a que termine antes de volver a enviarlo.';
+
+    /**
+     * Nombre del candado, en SQL (el ? es el id del equipo). GET_LOCK vale
+     * para todo el servidor MariaDB, no para una base, y cada división tiene
+     * su propia base con los mismos ids: sin la base en el nombre, dos
+     * divisiones que enviaban a la vez el equipo 123 se bloqueaban entre sí
+     * («Ya hay un envío en curso» sin motivo). MD5 deja el nombre en 54
+     * caracteres como mucho, dentro del límite de 64 de MySQL, sea cual sea el
+     * nombre de la base.
+     */
+    private const SQL_NOMBRE_CANDADO = "CONCAT('avba_envio_', MD5(COALESCE(DATABASE(), '')), '_', ?)";
+
+    private function tomarCandadoEnvio(int $id): bool {
+        try {
+            $st = $this->pdo->prepare("SELECT GET_LOCK(" . self::SQL_NOMBRE_CANDADO . ", 0)");
+            $st->execute([$id]);
+            return (int)$st->fetchColumn() === 1;
+        } catch (\Throwable $e) {
+            return true;   // motor sin candados con nombre: no se bloquea el envío
+        }
+    }
+
+    private function soltarCandadoEnvio(int $id): void {
+        try {
+            $st = $this->pdo->prepare("SELECT RELEASE_LOCK(" . self::SQL_NOMBRE_CANDADO . ")");
+            $st->execute([$id]);
+        } catch (\Throwable $e) { /* se suelta al cerrar la conexión */ }
+    }
+
+    /**
+     * Manda los documentos al correo del registro y, si se marcó «enviar
+     * credenciales», el acceso al portal. Devuelve el aviso de credenciales
+     * para la pantalla ('' si no hay nada que decir).
+     *
+     * El usuario y la contraseña viajan SÓLO al correo de contacto de la
+     * empresa (clientes.correo_contacto, del catálogo que lleva AVBA), nunca
+     * a equipos.correo: ése se captura en campo y llegó a poder cambiarlo
+     * cualquier cuenta, y así se tomaba la cuenta del portal de otra empresa.
+     * Si todos los destinatarios del registro son contactos de la empresa,
+     * las credenciales van en el mismo correo de los documentos, como
+     * siempre; si no, salen en un correo aparte sólo para el contacto.
+     */
+    private function enviarDocumentosCliente(array $payload, array $datos, string $correo, string $tipoDocs,
+                                             array $adjuntos, string $usuario): string {
+        $folio   = formatoFolio((string)($datos['control'] ?? $datos['id'] ?? ''), $datos['fecha_inspeccion'] ?? null);
+        $cliente = (string)($datos['cliente'] ?? '');
+        $cred    = [];
+        $aviso   = '';
+        if (!empty($payload['enviar_credenciales'])) {
+            $r     = $this->gestionarCredencialesCliente($datos, $usuario);
+            $aviso = (string)($r['aviso'] ?? '');
+            if (!empty($r['usuario'])) $cred = $r;
+        }
+        $juntas = $cred && self::soloContactos($correo, (string)$cred['correo']);
+
+        $this->enviarCorreo($correo, $cliente, $folio, $tipoDocs, $adjuntos, $juntas ? $cred : [], $datos, $usuario);
+
+        if ($cred && !$juntas) {
+            try {
+                $this->enviarCorreoCredenciales($cred, $datos, $folio, $usuario);
+                $aviso = 'El acceso al portal se mandó en un correo aparte, sólo al correo de contacto de la empresa ('
+                       . $cred['correo'] . '): las credenciales nunca se mandan a los destinatarios del registro.';
+            } catch (\Throwable $e) {
+                // Los documentos ya salieron: no se da por fallido el envío.
+                $aviso = 'Los documentos se enviaron, pero el correo con el acceso al portal para ' . $cred['correo']
+                       . ' no salió (' . $e->getMessage() . '). Vuelve a enviar con credenciales más tarde.';
+            }
+        }
+        return $aviso;
+    }
+
+    /** Correos de una lista "a@x, b@y" en minúsculas, sólo los válidos y sin comillas. */
+    private static function listaCorreos(string $texto): array {
+        $out = [];
+        foreach (preg_split('/[\s,;]+/', mb_strtolower(trim($texto))) ?: [] as $c) {
+            if ($c !== '' && !str_contains($c, '"') && filter_var($c, FILTER_VALIDATE_EMAIL)) $out[$c] = true;
+        }
+        return array_keys($out);
+    }
+
+    /** ¿Todos los destinatarios de $correo están entre los contactos de la empresa? */
+    private static function soloContactos(string $correo, string $contactos): bool {
+        $dest = self::listaCorreos($correo);
+        return $dest !== [] && array_diff($dest, self::listaCorreos($contactos)) === [];
+    }
+
+    /** Respuesta correcta de un envío, con los avisos (firma, credenciales) si los hubo. */
+    private function respuestaEnvio(array $r, string $avisoCred): array {
+        if ($avisoCred !== '') $r['aviso_credenciales'] = $avisoCred;
+        return $this->conAvisosFirma($r);
+    }
+
     // ── Generar y enviar certificado ───────────────────────
     public function generarCertEnviar(array $payload, string $usuario): array {
         ensurePublicado($this->pdo);
@@ -336,23 +555,20 @@ class Certificaciones {
 
         $datos = $this->obtenerDatosEquipo($id);
         if (!$datos) return ['status' => 'error', 'message' => 'Registro no encontrado.'];
+        // Sólo se envía lo que Calidad ya aprobó (o ya se entregó), con su QR
+        // (sin QR, sólo un PDF subido a mano): ver bloqueoDocumentos().
+        if (($bloqueo = $this->bloqueoDocumentos($datos, ['cert'])) !== null) return $bloqueo;
 
         $correo = trim($datos['correo'] ?? '');
         if (!$correo) return ['status' => 'error', 'message' => 'El registro no tiene correo registrado.'];
 
+        if (!$this->tomarCandadoEnvio($id)) return ['status' => 'error', 'message' => self::MSG_ENVIO_EN_CURSO, 'en_curso' => true];
         try {
-            $folio = $datos['control'] ?? $id;
-
             $rutaCert   = $this->resolverPdfEnvio('certificado', $id, $datos, $usuario);
             $nombreCert = basename($rutaCert);
             $urlCert    = UPLOAD_URL . 'certificados/' . $nombreCert;
 
-            $credenciales = [];
-            if (!empty($payload['enviar_credenciales'])) {
-                $credenciales = $this->gestionarCredencialesCliente($datos['cliente'], $correo);
-            }
-
-            $this->enviarCorreo($correo, $datos['cliente'], formatoFolio((string)$folio), 'certificado', [$rutaCert => $nombreCert], $credenciales);
+            $avisoCred = $this->enviarDocumentosCliente($payload, $datos, $correo, 'certificado', [$rutaCert => $nombreCert], $usuario);
             if (class_exists('Huella')) Huella::enviado($this->pdo, 'equipo', $id, 'certificado', $usuario, $correo);
 
             $this->pdo->prepare(
@@ -362,9 +578,11 @@ class Certificaciones {
             $this->registrarEnvio($datos, $nombreCert, $usuario);
             registrarHistorial($this->pdo, $usuario, $id, 'estado', $datos['estado'], 'ENVIADO');
 
-            return ['status' => 'success', 'url' => $urlCert];
+            return $this->respuestaEnvio(['status' => 'success', 'url' => $urlCert], $avisoCred);
         } catch (Exception $e) {
             return ['status' => 'error', 'message' => $e->getMessage()];
+        } finally {
+            $this->soltarCandadoEnvio($id);
         }
     }
 
@@ -376,13 +594,15 @@ class Certificaciones {
 
         $datos = $this->obtenerDatosEquipo($id);
         if (!$datos) return ['status' => 'error', 'message' => 'Registro no encontrado.'];
+        // Sólo se envía lo que Calidad ya aprobó (o ya se entregó), con su QR
+        // (sin QR, sólo un PDF subido a mano): ver bloqueoDocumentos().
+        if (($bloqueo = $this->bloqueoDocumentos($datos, ['cert', 'dict'])) !== null) return $bloqueo;
 
         $correo = trim($datos['correo'] ?? '');
         if (!$correo) return ['status' => 'error', 'message' => 'El registro no tiene correo registrado.'];
 
+        if (!$this->tomarCandadoEnvio($id)) return ['status' => 'error', 'message' => self::MSG_ENVIO_EN_CURSO, 'en_curso' => true];
         try {
-            $folio = $datos['control'] ?? $id;
-
             $rutaCert   = $this->resolverPdfEnvio('certificado', $id, $datos, $usuario);
             $nombreCert = basename($rutaCert);
             $urlCert    = UPLOAD_URL . 'certificados/' . $nombreCert;
@@ -391,15 +611,10 @@ class Certificaciones {
             $nombreDict = basename($rutaDict);
             $urlDict    = UPLOAD_URL . 'certificados/' . $nombreDict;
 
-            $credenciales = [];
-            if (!empty($payload['enviar_credenciales'])) {
-                $credenciales = $this->gestionarCredencialesCliente($datos['cliente'], $correo);
-            }
-
-            $this->enviarCorreo($correo, $datos['cliente'], formatoFolio((string)$folio), 'certificado y dictamen', [
+            $avisoCred = $this->enviarDocumentosCliente($payload, $datos, $correo, 'certificado y dictamen', [
                 $rutaCert => $nombreCert,
                 $rutaDict => $nombreDict,
-            ], $credenciales);
+            ], $usuario);
             if (class_exists('Huella')) {
                 Huella::enviado($this->pdo, 'equipo', $id, 'certificado', $usuario, $correo);
                 Huella::enviado($this->pdo, 'equipo', $id, 'dictamen', $usuario, $correo);
@@ -414,9 +629,11 @@ class Certificaciones {
             $this->registrarEnvio($datos, "{$nombreCert}, {$nombreDict}", $usuario);
             registrarHistorial($this->pdo, $usuario, $id, 'estado', $datos['estado'], 'ENVIADO');
 
-            return ['status' => 'success', 'urlCert' => $urlCert, 'urlDict' => $urlDict];
+            return $this->respuestaEnvio(['status' => 'success', 'urlCert' => $urlCert, 'urlDict' => $urlDict], $avisoCred);
         } catch (Exception $e) {
             return ['status' => 'error', 'message' => $e->getMessage()];
+        } finally {
+            $this->soltarCandadoEnvio($id);
         }
     }
 
@@ -428,23 +645,20 @@ class Certificaciones {
 
         $datos = $this->obtenerDatosEquipo($id);
         if (!$datos) return ['status' => 'error', 'message' => 'Registro no encontrado.'];
+        // Sólo se envía lo que Calidad ya aprobó (o ya se entregó), con su QR
+        // (sin QR, sólo un PDF subido a mano): ver bloqueoDocumentos().
+        if (($bloqueo = $this->bloqueoDocumentos($datos, ['dict'])) !== null) return $bloqueo;
 
         $correo = trim($datos['correo'] ?? '');
         if (!$correo) return ['status' => 'error', 'message' => 'El registro no tiene correo registrado.'];
 
+        if (!$this->tomarCandadoEnvio($id)) return ['status' => 'error', 'message' => self::MSG_ENVIO_EN_CURSO, 'en_curso' => true];
         try {
-            $folio = $datos['control'] ?? $id;
-
             $rutaDict   = $this->resolverPdfEnvio('dictamen', $id, $datos, $usuario);
             $nombreDict = basename($rutaDict);
             $urlDict    = UPLOAD_URL . 'certificados/' . $nombreDict;
 
-            $credenciales = [];
-            if (!empty($payload['enviar_credenciales'])) {
-                $credenciales = $this->gestionarCredencialesCliente($datos['cliente'], $correo);
-            }
-
-            $this->enviarCorreo($correo, $datos['cliente'], formatoFolio((string)$folio), 'dictamen', [$rutaDict => $nombreDict], $credenciales);
+            $avisoCred = $this->enviarDocumentosCliente($payload, $datos, $correo, 'dictamen', [$rutaDict => $nombreDict], $usuario);
             if (class_exists('Huella')) Huella::enviado($this->pdo, 'equipo', $id, 'dictamen', $usuario, $correo);
 
             $this->pdo->prepare(
@@ -454,9 +668,11 @@ class Certificaciones {
             $this->registrarEnvio($datos, $nombreDict, $usuario);
             registrarHistorial($this->pdo, $usuario, $id, 'estado', $datos['estado'], 'ENVIADO');
 
-            return ['status' => 'success', 'url' => $urlDict];
+            return $this->respuestaEnvio(['status' => 'success', 'url' => $urlDict], $avisoCred);
         } catch (Exception $e) {
             return ['status' => 'error', 'message' => $e->getMessage()];
+        } finally {
+            $this->soltarCandadoEnvio($id);
         }
     }
 
@@ -475,7 +691,14 @@ class Certificaciones {
         $datos = $this->obtenerDatosEquipo($id);
         if (!$datos) return ['status' => 'error', 'message' => 'Registro no encontrado.'];
 
-        $tipo = in_array(($payload['tipo'] ?? 'todo'), ['cert','dict','todo'], true) ? $payload['tipo'] : 'todo';
+        // Sin 'tipo' se publica todo (antes quedaba null, con un aviso de PHP
+        // que rompía el JSON de la respuesta).
+        $tipo = $payload['tipo'] ?? 'todo';
+        if (!in_array($tipo, ['cert', 'dict', 'todo'], true)) $tipo = 'todo';
+
+        // Publicar marca el registro ENVIADO y deja los documentos con sellos
+        // en el portal: sólo de lo que Calidad ya aprobó (o ya se entregó).
+        if (($bloqueo = $this->bloqueoEstado($datos)) !== null) return $bloqueo;
 
         // Sin QR no se publica nada que no sea un PDF subido a mano: el
         // documento generado saldría sin con qué validarlo.
@@ -523,7 +746,7 @@ class Certificaciones {
             registrarHistorial($this->pdo, $usuario, $id, 'estado', $datos['estado'] ?? null, 'ENVIADO');
         }
 
-        return ['status' => 'success', 'message' => 'Documentos habilitados en el portal del cliente (' . implode(' + ', $hechos) . ').'];
+        return $this->conAvisosFirma(['status' => 'success', 'message' => 'Documentos habilitados en el portal del cliente (' . implode(' + ', $hechos) . ').']);
     }
 
     // ── Rechazar a calidad ─────────────────────────────────
@@ -534,6 +757,16 @@ class Certificaciones {
         $datos = $this->obtenerDatosEquipo($id);
         if (!$datos) return ['status' => 'error', 'message' => 'Registro no encontrado.'];
 
+        // Sólo se retorna lo que está en Certificaciones (aprobado por Calidad
+        // o ya enviado). Antes se aceptaba cualquier estado: un registro
+        // pendiente o no conforme pasaba a RETORNADO y salía de su flujo.
+        $estado = strtoupper(trim((string)($datos['estado'] ?? '')));
+        if (!in_array($estado, self::ESTADOS_CON_DOCUMENTOS, true)) {
+            return ['status' => 'error', 'message' =>
+                'Sólo se puede retornar a Calidad un registro aprobado por Calidad o ya enviado; éste está '
+              . ($estado !== '' ? "en «{$estado}»" : 'sin estado') . '. Actualiza la lista.'];
+        }
+
         // Se CONSERVA el QR asignado (no se libera ni se borra del equipo): al
         // volver a Calidad y presionar "Aprobar registro", ese mismo QR aparece
         // precargado, con opción de mantenerlo o cambiarlo. El QR sigue
@@ -541,9 +774,15 @@ class Certificaciones {
         // Los documentos NO se borran ni se despublica el registro: el cliente
         // conserva en su portal lo que ya recibió mientras Calidad corrige. Se
         // sustituirán solos cuando Certificaciones vuelva a emitir.
-        $this->pdo->prepare(
-            "UPDATE equipos SET estado = 'RETORNADO' WHERE id = ?"
-        )->execute([$id]);
+        // La condición del estado va también en el UPDATE: si otro lo cambió
+        // entre la lectura y aquí, no se pisa.
+        $st = $this->pdo->prepare(
+            "UPDATE equipos SET estado = 'RETORNADO' WHERE id = ? AND estado IN ('APROBADO CALIDAD', 'ENVIADO')"
+        );
+        $st->execute([$id]);
+        if ($st->rowCount() === 0) {
+            return ['status' => 'error', 'message' => 'El registro cambió de estado mientras tanto. Actualiza la lista.'];
+        }
 
         registrarHistorial($this->pdo, $usuario, $id, 'estado', $datos['estado'], 'RETORNADO');
 
@@ -558,13 +797,26 @@ class Certificaciones {
         $sets   = [];
         $params = [];
 
-        if (isset($payload['envio'])) {
-            $sets[]  = 'envio_direccion = ?';
-            $params[] = $payload['envio'];
+        // Un campo vacío no borra lo que capturó el inspector en campo. La
+        // pestaña Envío se abría en blanco (leía otra clave) y al guardar
+        // mandaba '' encima de la dirección buena. Para vaciarla de verdad
+        // hay que pedirlo con 'borrar' => true.
+        $borrar = !empty($payload['borrar']);
+        $envio  = trim((string)($payload['envio'] ?? ''));
+        $coords = trim((string)($payload['coordenadas'] ?? ''));
+
+        // Las coordenadas van como "lat, lng": el mapa las parte por la coma.
+        if ($coords !== '' && !preg_match('/^-?\d{1,2}(\.\d+)?\s*,\s*-?\d{1,3}(\.\d+)?$/', $coords)) {
+            return ['status' => 'error', 'message' => 'Las coordenadas deben ir como "latitud, longitud" (por ejemplo 19.4326, -99.1332).'];
         }
-        if (isset($payload['coordenadas'])) {
-            $sets[]  = 'coordenadas_envio = ?';
-            $params[] = $payload['coordenadas'];
+
+        if ($envio !== '' || ($borrar && array_key_exists('envio', $payload))) {
+            $sets[]   = 'envio_direccion = ?';
+            $params[] = $envio !== '' ? mb_substr($envio, 0, 500) : null;
+        }
+        if ($coords !== '' || ($borrar && array_key_exists('coordenadas', $payload))) {
+            $sets[]   = 'coordenadas_envio = ?';
+            $params[] = $coords !== '' ? $coords : null;
         }
 
         if (empty($sets)) return ['status' => 'success'];
@@ -599,6 +851,44 @@ class Certificaciones {
         if (!$datos) return ['status' => 'error', 'message' => 'Registro no encontrado.'];
         return trim((string)($datos['qr_codigo'] ?? '')) === ''
             ? ['status' => 'error', 'message' => self::MSG_SIN_QR, 'sin_qr' => true] : null;
+    }
+
+    /** Estados en que los documentos con sellos de un equipo ya son oficiales. */
+    private const ESTADOS_CON_DOCUMENTOS = ['APROBADO CALIDAD', 'ENVIADO'];
+
+    /**
+     * ¿Se pueden generar con sellos, ver o mandar los documentos del registro?
+     * null si sí; si no, la respuesta de error.
+     *
+     * Sólo cuando Calidad ya lo aprobó (APROBADO CALIDAD) o ya se entregó
+     * (ENVIADO), y con su QR. Antes bastaba con pedirlo: un registro pendiente,
+     * no conforme o retornado salía con sellos y firma, y al regenerarlo se
+     * escribía encima del PDF que el cliente ya tiene en su portal.
+     *
+     * @param string[] $docsManual 'cert'/'dict' que, sin QR, se aceptan si ya
+     *                             tienen PDF subido a mano (como al publicar en
+     *                             el portal: ése no se genera). [] = QR siempre.
+     */
+    private function bloqueoDocumentos(array $datos, array $docsManual = []): ?array {
+        if (($bloqueo = $this->bloqueoEstado($datos)) !== null) return $bloqueo;
+        if (trim((string)($datos['qr_codigo'] ?? '')) === '') {
+            $id = (int)($datos['id'] ?? 0);
+            $todosManual = $docsManual !== [];
+            foreach ($docsManual as $t) {
+                if ($this->pdfManual($id, $t) === '') { $todosManual = false; break; }
+            }
+            if (!$todosManual) return ['status' => 'error', 'message' => self::MSG_SIN_QR, 'sin_qr' => true];
+        }
+        return null;
+    }
+
+    /** La parte del estado de bloqueoDocumentos(): null si el registro está aprobado o enviado. */
+    private function bloqueoEstado(array $datos): ?array {
+        $estado = strtoupper(trim((string)($datos['estado'] ?? '')));
+        if (in_array($estado, self::ESTADOS_CON_DOCUMENTOS, true)) return null;
+        return ['status' => 'error', 'message' =>
+            'Este registro está ' . ($estado !== '' ? "en «{$estado}»" : 'sin estado') . ': sus documentos con sellos '
+          . 'sólo se generan y se envían cuando Calidad ya lo aprobó (APROBADO CALIDAD) o ya se entregaron (ENVIADO).'];
     }
 
     public function generarPdfDesdeTemplatePdf(int $id, string $tipo): array {
@@ -646,7 +936,7 @@ class Certificaciones {
 
             $folio   = $datos['control'] ?? (string)($datos['id'] ?? 'doc');
             $sufijo  = strtoupper($tipo === 'dict' ? 'DICT' : 'CERT');
-            $rutaPdf = $rutaDir . $sufijo . '_PDF_' . $folio . '.pdf';
+            $rutaPdf = $rutaDir . $sufijo . '_PDF_' . $folio . self::sufijoToken($this->tokenDocumentos($datos)) . '.pdf';
 
             // Detectar dimensiones de la primera página del template
             $fpiDim = new \setasign\Fpdi\Fpdi();
@@ -715,6 +1005,16 @@ class Certificaciones {
                         if ($firmaRuta && file_exists($firmaRuta)) {
                             $alto = (float)($campo['alto'] ?? ($ancho ?: 20));
                             $pdf->Image($firmaRuta, $x, $y, $ancho ?: 40, $alto);
+                        } else {
+                            // Sin firma propia el hueco queda en blanco (nunca
+                            // la de otra persona) y la pantalla lo avisa.
+                            $insp = trim((string)($datos['inspector'] ?? ''));
+                            $this->avisosFirma[] = $insp === ''
+                                ? 'El documento salió sin firma de inspector: el registro no tiene inspector asignado.'
+                                : (!empty($valoresResueltos['firma_ajena'])
+                                    ? 'El documento salió sin la firma del inspector (' . $insp . '): la firma registrada en su perfil es idéntica a la del Director Técnico, así que no se usó. '
+                                    : 'El documento salió sin la firma del inspector (' . $insp . '): su cuenta no tiene firma registrada. ')
+                                  . 'Debe subir su propia firma en su perfil de usuario (Administración → Usuarios) y volver a generar el documento.';
                         }
                     } else {
                         $valor = (string)($valoresResueltos[$nombreCampo] ?? '');
@@ -747,26 +1047,37 @@ class Certificaciones {
             $vigencia = $v->format('d/m/Y');
         }
 
-        // Buscar firma del inspector (o cualquier inspector disponible para preview)
-        $firmaRuta = '';
-        $inspectorUsuario = $datos['inspector'] ?? '';
+        // Firma del inspector del registro, buscada por su cuenta. Sin
+        // inspector no hay firma: antes se tomaba la del primer inspector con
+        // firma registrada, y el documento salía firmado por alguien que no
+        // hizo la inspección (y la vista previa mostraba la firma real de esa
+        // persona). Quien llama dibuja el hueco o avisa.
+        $firmaRuta  = '';
+        $firmaAjena = false;
+        $inspectorUsuario = trim((string)($datos['inspector'] ?? ''));
         try {
-            if ($inspectorUsuario) {
-                $st = $this->pdo->prepare("SELECT firma_imagen FROM usuarios WHERE usuario = ? LIMIT 1");
+            if ($inspectorUsuario !== '') {
+                $st = $this->pdo->prepare("SELECT nombre, firma_imagen FROM usuarios WHERE usuario = ? LIMIT 1");
                 $st->execute([$inspectorUsuario]);
                 $row = $st->fetch();
-            } else {
-                $row = $this->pdo->query(
-                    "SELECT firma_imagen FROM usuarios WHERE rol = 'INSPECTOR' AND firma_imagen IS NOT NULL LIMIT 1"
-                )->fetch();
-            }
-            if (!empty($row['firma_imagen'])) {
-                $firmaRuta = __DIR__ . '/../' . $row['firma_imagen'];
+                if (!empty($row['firma_imagen'])) {
+                    // Una firma idéntica a la del titular en la cuenta de otro
+                    // inspector no es suya: no se estampa (ver esFirmaDelTitular).
+                    // Si el inspector ES el titular, es la suya: se decide con el
+                    // mismo criterio que el dictamen (ver firmaTitularEsDelInspector).
+                    if (!$this->firmaTitularEsDelInspector((string)($row['nombre'] ?: $inspectorUsuario), $inspectorUsuario)
+                        && $this->esFirmaDelTitular((string)$row['firma_imagen'])) {
+                        $firmaAjena = true;
+                    } else {
+                        $firmaRuta = __DIR__ . '/../' . ltrim((string)$row['firma_imagen'], '/');
+                    }
+                }
             }
         } catch (\Exception $e) {}
 
         return [
-            'folio'      => $datos['control']     ? 'AB.' . $datos['control'] . '-' . date('Y') . 'MX' : '',
+            // Folio y año con la fecha del registro (ver folioDocumento).
+            'folio'      => self::folioDocumento($datos),
             'cliente'    => $datos['cliente']     ?? '',
             'domicilio'  => $datos['direccion']   ?? '',
             'maquinaria' => textoEstandar($datos['maquinaria'] ?? ''),
@@ -777,9 +1088,10 @@ class Certificaciones {
             'capacidad'  => $datos['capacidad']   ?? '',
             'fecha'      => $fechaFmt,
             'vigencia'   => $vigencia,
-            'anio'       => date('Y'),
+            'anio'       => self::anioDocumento($datos),
             'qr_codigo'  => $datos['qr_codigo']   ?? '',
             'firma_ruta' => $firmaRuta,
+            'firma_ajena' => $firmaAjena,
         ];
     }
 
@@ -891,7 +1203,7 @@ class Certificaciones {
         // IMPORTANTE: PhpWord escapa XML internamente, pasar texto plano (sin htmlspecialchars).
         // qr_codigo NO se incluye aquí — se reemplaza como imagen más abajo.
         $vars = [
-            'folio'      => formatoFolio($datos['control']   ?? ''),
+            'folio'      => self::folioDocumento($datos),   // año de la inspección
             'cliente'    => $datos['cliente']    ?? '',
             'domicilio'  => $datos['direccion']  ?? '',
             'maquinaria' => textoEstandar($datos['maquinaria'] ?? ''),
@@ -902,7 +1214,7 @@ class Certificaciones {
             'capacidad'  => $datos['capacidad']  ?? '',
             'fecha'      => $datos['fecha_fmt']  ?? '',
             'vigencia'   => $vigencia,
-            'anio'       => date('Y'),
+            'anio'       => self::anioDocumento($datos),
         ];
         foreach ($vars as $key => $val) {
             try { $processor->setValue($key, (string)$val); } catch (\Exception $e) { /* placeholder no existe */ }
@@ -979,7 +1291,7 @@ class Certificaciones {
 
         // ── Guardar .docx procesado ───────────────────────────
         $folio   = $datos['control'] ?? (string)($datos['id'] ?? 'doc');
-        $nombre  = strtoupper($tipo) . '_AVBA_' . $folio . '.docx';
+        $nombre  = strtoupper($tipo) . '_AVBA_' . $folio . self::sufijoToken($this->tokenDocumentos($datos)) . '.docx';
         $rutaDir = UPLOAD_DIR . 'certificados/';
         if (!is_dir($rutaDir)) mkdir($rutaDir, 0755, true);
 
@@ -1014,11 +1326,20 @@ class Certificaciones {
      * @return string       ruta absoluta al PDF
      */
     public function pdfDesdeDatos(array $datos, string $tipo = 'certificado', array $items = []): string {
-        return $this->resolverPdf($tipo, $datos, false, $items);
+        // La fila no es de `equipos` (su id es de otra tabla): el token del
+        // nombre lo pone el llamador en 'doc_token' si quiere uno; aquí no se
+        // busca ni se guarda nada en equipos.
+        $token = preg_match('/^[a-f0-9]{16}$/', (string)($datos['doc_token'] ?? '')) ? (string)$datos['doc_token'] : '';
+        return $this->resolverPdf($tipo, $datos, false, $items, $token);
     }
 
-    private function resolverPdf(string $tipo, array $datos, bool $sinSellos = false, ?array $itemsPre = null): string {
+    /**
+     * @param ?string $token  parte al azar del nombre; null = la del equipo
+     *                        (tokenDocumentos), '' = nombre de siempre.
+     */
+    private function resolverPdf(string $tipo, array $datos, bool $sinSellos = false, ?array $itemsPre = null, ?string $token = null): string {
         if (trim((string)($datos['qr_codigo'] ?? '')) === '') throw new \RuntimeException(self::MSG_SIN_QR);
+        $token ??= $this->tokenDocumentos($datos);
         // Asegurar que mPDF esté disponible
         if (!class_exists('\\Mpdf\\Mpdf') && file_exists(__DIR__ . '/../vendor/autoload.php')) {
             require_once __DIR__ . '/../vendor/autoload.php';
@@ -1042,18 +1363,18 @@ class Certificaciones {
 
             if ($plantillaHtml) {
                 $html = $this->renderDictamenHtmlTemplate($plantillaHtml, $datos, $qrB64, $items, $sinSellos);
-                return $this->htmlToPdfMpdf($html, $datos['control'] ?? (string)($datos['id'] ?? 'doc'), $sufijo);
+                return $this->htmlToPdfMpdf($html, $datos['control'] ?? (string)($datos['id'] ?? 'doc'), $sufijo, $token);
             }
 
             // Fallback: dictamen programático
             $html = $this->htmlDictamen($datos, $qrB64, $items);
-            return $this->htmlAPdf($html, $datos['control'] ?? (string)($datos['id'] ?? 'doc'), $tipo);
+            return $this->htmlAPdf($html, $datos['control'] ?? (string)($datos['id'] ?? 'doc'), $tipo, $token);
         }
 
         // Certificado: usar plantilla HTML + mPDF
         $sufijo = $sinSellos ? 'PRINT_CERT' : 'CERT';
         $html   = $this->renderCertTemplate($datos, $qrB64, $sinSellos);
-        return $this->htmlToPdfMpdf($html, $datos['control'] ?? (string)($datos['id'] ?? 'doc'), $sufijo);
+        return $this->htmlToPdfMpdf($html, $datos['control'] ?? (string)($datos['id'] ?? 'doc'), $sufijo, $token);
     }
 
     /** Lee el archivo de plantilla HTML para dictamen configurado en maquinaria_tipos. */
@@ -1133,12 +1454,13 @@ class Certificaciones {
         // Construir normas desde maquinaria_tipos
         [$normasAcredHtml, $normasRefHtml] = $this->obtenerNormasHtml($d['maquinaria'] ?? '');
 
-        $folio = $e(formatoFolio($d['control'] ?? ''));
+        $folio = $e(self::folioDocumento($d));
 
         // Obtener número, nombre y firma del inspector
         $numeroInspector  = '';
         $nombreInspector  = '';
         $firmaInspectorImg = '';
+        $firmaInspectorAjena = false;
         if (!empty($d['inspector'])) {
             $stmt = $this->pdo->prepare("SELECT id, nombre, firma_imagen FROM usuarios WHERE usuario = ? LIMIT 1");
             $stmt->execute([$d['inspector']]);
@@ -1147,12 +1469,24 @@ class Certificaciones {
                 $numeroInspector = (string)$usr['id'];
                 $nombreInspector = $usr['nombre'] ?? '';
                 $firmaUrl = $usr['firma_imagen'] ?? '';
-                // Fallback: si el inspector no tiene firma_imagen en DB, intentar por nombre normalizado
-                if (!$firmaUrl) {
-                    $normNombre = $this->normalizarTexto($nombreInspector ?: $d['inspector']);
-                    if (strpos($normNombre, 'jose marcos') !== false || strpos($normNombre, 'marcos gonzalez') !== false) {
-                        $firmaUrl = 'uploads/firmas/firma_jose_marcos.jpg';
-                    }
+                $cuentaInsp  = (string)$d['inspector'];
+                $nombreBusca = $nombreInspector ?: $cuentaInsp;
+                // Respaldo en archivo sólo para el titular y con criterio estricto
+                // (nombre completo o su propia cuenta): con "contiene marcos
+                // gonzalez" bastaba que otro inspector se llamara parecido para
+                // salir con la firma ajena (ver puedeUsarFirmaArchivoTitular).
+                if (!$firmaUrl && $this->puedeUsarFirmaArchivoTitular($nombreBusca, $cuentaInsp)) {
+                    $firmaUrl = self::FIRMANTE_TITULAR['firma'];
+                }
+                // En la cuenta de cualquier otro inspector, una firma idéntica a
+                // la del titular no es suya (el archivo del sustituto era una
+                // copia byte por byte): no se estampa y se avisa. Si el inspector
+                // es el titular, la firma de su cuenta es suya aunque sea idéntica
+                // al archivo del titular (ver firmaTitularEsDelInspector).
+                if ($firmaUrl && !$this->firmaTitularEsDelInspector($nombreBusca, $cuentaInsp)
+                    && $this->esFirmaDelTitular((string)$firmaUrl)) {
+                    $firmaUrl = '';
+                    $firmaInspectorAjena = true;
                 }
                 if ($firmaUrl) {
                     $localPath = __DIR__ . '/../' . ltrim($firmaUrl, '/');
@@ -1171,6 +1505,20 @@ class Certificaciones {
         $nombreResponsable   = $resp['nombre'];
         $cargoResponsable    = $resp['cargo'];
         $firmaResponsableImg = $resp['firma_img'];
+
+        // Sin sellos no se imprime ninguna firma, así que no hay nada que avisar.
+        if (!$sinSellos) {
+            if ($resp['aviso'] !== '') $this->avisosFirma[] = $resp['aviso'];
+            if ($firmaInspectorImg === '') {
+                $quienInsp = $nombreInspector ?: (string)($d['inspector'] ?? '');
+                $this->avisosFirma[] = trim((string)($d['inspector'] ?? '')) === ''
+                    ? 'El dictamen salió sin firma de inspector: el registro no tiene inspector asignado.'
+                    : ($firmaInspectorAjena
+                        ? 'El dictamen salió sin la firma del inspector (' . $quienInsp . '): la firma registrada en su perfil es idéntica a la del Director Técnico, así que no se usó. '
+                        : 'El dictamen salió sin la firma del inspector (' . $quienInsp . '): su cuenta no tiene firma registrada. ')
+                      . 'Debe subir su propia firma en su perfil de usuario (Administración → Usuarios) y volver a generar el dictamen.';
+            }
+        }
 
         // La tabla del token {prueba_carga} sigue la misma regla que la sección:
         // sin las dos pruebas capturadas no se imprime nada.
@@ -2417,11 +2765,14 @@ SVG;
         'cargo'  => 'Director Técnico',
         'firma'  => 'uploads/firmas/firma_jose_marcos.jpg',
     ];
+    // Sin archivo de respaldo a propósito: su firma sólo puede venir de su
+    // cuenta (firma_imagen). uploads/firmas/firma_yoselin.jpg era una copia
+    // de la firma del titular y ya no se usa.
     private const FIRMANTE_SUSTITUTO = [
         'clave'  => 'yoselin',
         'nombre' => 'ING. YOSELIN MARTÍNEZ JUÁREZ',
         'cargo'  => 'Director Técnico Sustituto',
-        'firma'  => 'uploads/firmas/firma_yoselin.jpg',
+        'firma'  => '',
     ];
 
     /** ¿El texto corresponde a José Marcos González Calderón? */
@@ -2438,34 +2789,135 @@ SVG;
      * José Marcos. Se compara contra el nombre y contra la cuenta, porque el
      * inspector puede venir por cualquiera de los dos.
      *
-     * @return array{nombre:string,cargo:string,firma_img:string}
+     * Un dictamen NUNCA lleva la firma de otra persona. Si a quien autoriza le
+     * falta su firma, sale con su nombre y cargo y el recuadro sin imagen, y
+     * 'aviso' explica qué falta para que la pantalla lo diga.
+     *
+     * @return array{nombre:string,cargo:string,firma_img:string,aviso:string}
      */
     private function resolverResponsable(string $inspectorNombre, string $inspectorUsuario): array {
-        // El inspector puede llegar como nombre o como cuenta. Si sólo viene la
-        // cuenta se resuelve su nombre, porque una cuenta como "jmarcos" no se
-        // parece al nombre y la regla se decidiría mal.
-        if (!$this->esFirmanteTitular($inspectorNombre) && $inspectorUsuario !== '') {
-            $inspectorNombre = $this->nombreDeCuenta($inspectorUsuario) ?: $inspectorNombre;
-        }
-        $esTitular = $this->esFirmanteTitular($inspectorNombre)
-                  || $this->cuentaEsTitular($inspectorUsuario);
+        $esTitular = $this->inspectorEsTitular($inspectorNombre, $inspectorUsuario);
         $f = $esTitular ? self::FIRMANTE_SUSTITUTO : self::FIRMANTE_TITULAR;
+        $autorizaSustituto = $esTitular;
 
         // La base manda sobre la constante: si ahí está el nombre completo o una
         // firma cargada desde el perfil, es la buena.
         $nombre   = $f['nombre'];
-        $firmaRel = $f['firma'];
+        $firmaRel = '';
         foreach ($this->usuariosPorNombre($f['clave']) as $row) {
             if (!empty($row['nombre']))       $nombre   = mb_strtoupper($row['nombre'], 'UTF-8');
             if (!empty($row['firma_imagen'])) $firmaRel = ltrim((string)$row['firma_imagen'], '/');
             break;
         }
 
+        // Respaldo en archivo sólo para el titular: es su propia firma. El
+        // sustituto no tiene respaldo: el archivo fijo que había para ella era
+        // una copia de la firma del titular, y el dictamen salía con su nombre
+        // y cargo pero con la rúbrica de otra persona.
+        $motivo = '';
+        if ($firmaRel === '' && !$autorizaSustituto) $firmaRel = $f['firma'];
+        if ($autorizaSustituto && $firmaRel !== '' && $this->esFirmaDelTitular($firmaRel)) {
+            // La que tiene cargada en su perfil es la del titular: tampoco sirve.
+            $firmaRel = '';
+            $motivo   = 'identica';
+        }
+
+        $img   = $this->firmaImgTag($firmaRel);
+        $aviso = '';
+        if ($img === '') {
+            $quien = $nombre . ' (' . $f['cargo'] . ')';
+            $aviso = $motivo === 'identica'
+                ? "El dictamen salió sin la firma de quien lo autoriza: la firma registrada en el perfil de {$quien} "
+                  . 'es idéntica a la del Director Técnico, así que no se usó. '
+                : "El dictamen salió sin la firma de quien lo autoriza: {$quien} no tiene una firma propia registrada. ";
+            $aviso .= 'Debe subir su propia firma en su perfil de usuario (Administración → Usuarios) y volver a generar el dictamen; '
+                    . 'nunca se usa la firma de otra persona.';
+        }
+
         return [
             'nombre'    => $nombre,
             'cargo'     => $f['cargo'],
-            'firma_img' => $this->firmaImgTag($firmaRel),
+            'firma_img' => $img,
+            'aviso'     => $aviso,
         ];
+    }
+
+    /**
+     * ¿El texto es el nombre completo del titular? Más estricto que
+     * esFirmanteTitular(): éste decide qué firma se estampa, y un parecido
+     * ("Marcos González" a secas) no basta para poner la rúbrica del titular.
+     */
+    private function esNombreCompletoTitular(string $texto): bool {
+        $n = $this->normalizarTexto($texto);
+        return str_contains($n, 'jose marcos gonzalez') || str_contains($n, 'marcos gonzalez calderon');
+    }
+
+    /**
+     * ¿El inspector del documento es el titular? Lo usa resolverResponsable()
+     * para decidir quién autoriza. La firma del inspector
+     * (renderDictamenHtmlTemplate, resolverValoresCampos) usa la misma regla
+     * sin el último recurso de cuentaEsTitular() (ver
+     * firmaTitularEsDelInspector), para reconocer que la firma de su cuenta
+     * es la suya. Antes la firma se
+     * decidía con otro criterio (el nombre completo) y el mismo dictamen
+     * trataba a la misma persona como titular para elegir quién autoriza y
+     * como ajena para su propia rúbrica: con una cuenta de nombre abreviado
+     * ("JOSE MARCOS") su firma se descartaba por "idéntica a la del Director
+     * Técnico" y no había más salida que renombrar la cuenta.
+     */
+    private function inspectorEsTitular(string $inspectorNombre, string $inspectorUsuario): bool {
+        // El inspector puede llegar como nombre o como cuenta. Si sólo viene la
+        // cuenta se resuelve su nombre, porque una cuenta como "jmarcos" no se
+        // parece al nombre y la regla se decidiría mal.
+        if (!$this->esFirmanteTitular($inspectorNombre) && trim($inspectorUsuario) !== '') {
+            $inspectorNombre = $this->nombreDeCuenta($inspectorUsuario) ?: $inspectorNombre;
+        }
+        return $this->esFirmanteTitular($inspectorNombre)
+            || $this->cuentaEsTitular($inspectorUsuario);
+    }
+
+    /**
+     * ¿Se puede poner el archivo de firma del titular (FIRMANTE_TITULAR['firma'])
+     * como firma de este inspector, cuya cuenta no tiene firma_imagen?
+     *
+     * Más estricto que inspectorEsTitular(): aquí no se reconoce una firma que
+     * la cuenta ya trae, sino que se pondría la rúbrica del titular a nombre de
+     * alguien, y un parecido ("Marcos González" a secas, o una cuenta que
+     * contiene "marcos") no basta. Vale el nombre completo del titular, o que
+     * la cuenta sea la que el sistema toma como suya: la primera con "jose
+     * marcos" en el nombre, de la que salen su nombre y su firma en el recuadro
+     * de autorización (resolverResponsable) y en esFirmaDelTitular().
+     */
+    private function puedeUsarFirmaArchivoTitular(string $inspectorNombre, string $inspectorUsuario): bool {
+        if ($this->esNombreCompletoTitular($inspectorNombre)) return true;
+        $u = $this->normalizarTexto($inspectorUsuario);
+        if ($u === '') return false;
+        $titular = $this->usuariosPorNombre(self::FIRMANTE_TITULAR['clave'])[0] ?? null;
+        return $titular !== null && $this->normalizarTexto((string)($titular['usuario'] ?? '')) === $u;
+    }
+
+    /**
+     * ¿La imagen es la misma firma del titular (su archivo o la de su
+     * cuenta)? Se compara el contenido, no el nombre: el archivo del sustituto
+     * que venía en el repositorio era una copia byte por byte del titular.
+     */
+    private function esFirmaDelTitular(string $rel): bool {
+        $abs = __DIR__ . '/../' . ltrim($rel, '/');
+        if (!is_file($abs)) return false;
+        $huella = @sha1_file($abs);
+        if (!$huella) return false;
+
+        $delTitular = [self::FIRMANTE_TITULAR['firma']];
+        foreach ($this->usuariosPorNombre(self::FIRMANTE_TITULAR['clave']) as $row) {
+            if (!empty($row['firma_imagen'])) $delTitular[] = ltrim((string)$row['firma_imagen'], '/');
+            break;
+        }
+        foreach ($delTitular as $t) {
+            $absT = __DIR__ . '/../' . ltrim($t, '/');
+            if (realpath($absT) !== false && realpath($absT) === realpath($abs)) return true;
+            if (is_file($absT) && @sha1_file($absT) === $huella) return true;
+        }
+        return false;
     }
 
     /**
@@ -2475,14 +2927,35 @@ SVG;
     private function cuentaEsTitular(string $usuario): bool {
         if (trim($usuario) === '') return false;
         $u = $this->normalizarTexto($usuario);
-        foreach ($this->usuariosPorNombre(self::FIRMANTE_TITULAR['clave']) as $row) {
+        $filas = $this->usuariosPorNombre(self::FIRMANTE_TITULAR['clave']);
+        foreach ($filas as $row) {
             if ($this->normalizarTexto((string)($row['usuario'] ?? '')) === $u) return true;
         }
-        // Último recurso, para cuando el titular no está dado de alta: una
+        // Último recurso, SÓLO cuando el titular no está dado de alta: una
         // cuenta que lo nombra se toma como suya. Ante la duda conviene que
         // autorice el sustituto; el error contrario —que revisara su propio
-        // trabajo— es el que sí invalida el dictamen.
-        return str_contains($u, 'marcos');
+        // trabajo— es el que sí invalida el dictamen. Antes se aplicaba aunque
+        // el titular sí tuviera cuenta, y cualquier usuario con «marcos»
+        // («marcos.lopez») pasaba por el titular: autorizaba la sustituta y la
+        // defensa de firma ajena no se aplicaba a su cuenta.
+        return !$filas && str_contains($u, 'marcos');
+    }
+
+    /**
+     * ¿La firma idéntica a la del titular que trae la cuenta del inspector es
+     * la suya? Decide si se estampa (renderDictamenHtmlTemplate,
+     * resolverValoresCampos). Más estricto que inspectorEsTitular(): sin el
+     * último recurso de cuentaEsTitular() («la cuenta contiene marcos»), que
+     * sirve para elegir quién autoriza pero no para poner la rúbrica del
+     * titular a nombre de otro. Vale el nombre del titular (también el
+     * abreviado «JOSE MARCOS» de su propia cuenta) o su cuenta registrada.
+     */
+    private function firmaTitularEsDelInspector(string $inspectorNombre, string $inspectorUsuario): bool {
+        if (!$this->esFirmanteTitular($inspectorNombre) && trim($inspectorUsuario) !== '') {
+            $inspectorNombre = $this->nombreDeCuenta($inspectorUsuario) ?: $inspectorNombre;
+        }
+        return $this->esFirmanteTitular($inspectorNombre)
+            || $this->puedeUsarFirmaArchivoTitular($inspectorNombre, $inspectorUsuario);
     }
 
     /** Nombre completo de una cuenta, o '' si no existe. */
@@ -2558,6 +3031,19 @@ SVG;
             rtrim(UPLOAD_DIR, '/'),
             rtrim($evidenciaUrl, '/')
         ), '/') . '/';
+        // La liga puede estar guardada en otra forma que la de UPLOAD_URL
+        // (https con el dominio de producción, '/uploads/…' o 'uploads/…'
+        // cuando UPLOAD_URL es absoluta): entonces no se reconocía y el
+        // dictamen salía sin fotos. Se toma lo que sigue a uploads/ y se lee
+        // del disco, nunca por HTTP. Sólo carpetas dentro de uploads/.
+        if (!is_dir($localPath)) {
+            $ruta = rawurldecode((string)(parse_url(trim($evidenciaUrl), PHP_URL_PATH) ?: ''));
+            $base = realpath(rtrim(UPLOAD_DIR, '/\\'));
+            if ($base && preg_match('#(?:^|/)uploads/(.+)$#', $ruta, $m)) {
+                $dir = realpath($base . '/' . trim($m[1], '/'));
+                if ($dir && str_starts_with($dir, $base . DIRECTORY_SEPARATOR)) $localPath = $dir . '/';
+            }
+        }
 
         if (!is_dir($localPath)) return $html;
 
@@ -2904,14 +3390,17 @@ SVG;
      * Carga la plantilla de certificado correcta, sustituye los tokens {campo} y retorna HTML listo para mPDF.
      * El tipo de plantilla se resuelve así (mayor a menor prioridad):
      *   1. $d['plantilla_tipo']  — pasado explícitamente por el llamador
-     *   2. $_SESSION['plantilla_tipo'] — selección guardada por Calidad
-     *   3. 'equipos' — fallback por defecto
+     *   2. 'equipos' — el formato de los certificados de maquinaria
+     *
+     * Ya no se lee $_SESSION['plantilla_tipo']: la API nunca abre sesión PHP,
+     * así que la elección del selector de Calidad no llegaba aquí; y si algún
+     * día se abriera, una elección global por navegador cambiaría el formato
+     * de todos los equipos (con el de personal saldrían en blanco). El
+     * selector de Calidad queda sólo como vista previa de los formatos.
      */
     private function renderCertTemplate(array $d, string $qrB64, bool $sinSellos = false): string {
         $registros    = require __DIR__ . '/../config/plantillas.php';
-        $tipoPlantilla = $d['plantilla_tipo']
-            ?? ($_SESSION['plantilla_tipo'] ?? null)
-            ?? 'equipos';
+        $tipoPlantilla = $d['plantilla_tipo'] ?? 'equipos';
         if (!isset($registros[$tipoPlantilla])) $tipoPlantilla = 'equipos';
 
         $templatePath = __DIR__ . '/../' . $registros[$tipoPlantilla]['archivo'];
@@ -2934,7 +3423,7 @@ SVG;
 
         // Mapa común + campos específicos por tipo
         $map = [
-            '{folio}'           => $e(formatoFolio($d['control'] ?? '')),
+            '{folio}'           => $e(self::folioDocumento($d)),
             '{no_acreditacion}' => $e($noAcreditacion),
             '{anexo_acreditacion}' => $e(textoAnexoAcreditacion()),
             '{anexo_clausula}'  => $e(textoAnexoClausula()),
@@ -3028,7 +3517,7 @@ SVG;
      * Convierte HTML a PDF con mPDF (para plantillas CSS avanzadas como certificado_preview.html).
      * @return string  Ruta absoluta al .pdf generado
      */
-    private function htmlToPdfMpdf(string $html, string $folio, string $sufijo = 'CERT'): string {
+    private function htmlToPdfMpdf(string $html, string $folio, string $sufijo = 'CERT', string $token = ''): string {
         if (!class_exists('\\Mpdf\\Mpdf')) {
             $autoload = __DIR__ . '/../vendor/autoload.php';
             if (file_exists($autoload)) require_once $autoload;
@@ -3067,9 +3556,11 @@ SVG;
 
         ini_set('pcre.backtrack_limit', $prevBacktrack);
 
-        $mpdf->SetProtection(['print'], '', 'Avba@Cert2024!');
+        // Clave de propietario desde la configuración del servidor (ver
+        // clavePropietarioPdf en helpers.php), no escrita aquí: el código es público.
+        $mpdf->SetProtection(['print'], '', clavePropietarioPdf());
 
-        $nombre  = $sufijo . '_AVBA_' . $folio . '.pdf';
+        $nombre  = $sufijo . '_AVBA_' . $folio . self::sufijoToken($token) . '.pdf';
         $destino = $rutaDir . $nombre;
         $mpdf->Output($destino, 'F');
         return $destino;
@@ -3097,12 +3588,12 @@ SVG;
 
         $tipoTemplate = $esDict ? 'dict'      : 'certificado';
         $tipoHtml     = $esDict ? 'dictamen'  : 'certificado';
-        $sufijo       = $esDict ? 'DICT'      : 'CERT';
 
         $resultado = $this->generarPdfDesdeTemplatePdf($id, $tipoTemplate);
         if ($resultado['status'] === 'success') {
-            $folio = $datos['control'] ?? (string)$id;
-            $ruta  = UPLOAD_DIR . 'certificados/' . $sufijo . '_PDF_' . $folio . '.pdf';
+            // El nombre lo decide generarPdfDesdeTemplatePdf (puede llevar la
+            // parte al azar del registro); se toma de su URL en vez de rearmarlo.
+            $ruta = UPLOAD_DIR . 'certificados/' . basename((string)$resultado['url']);
         } else {
             $ruta = $this->resolverPdf($tipoHtml, $datos);
         }
@@ -3155,7 +3646,7 @@ SVG;
      * Convierte HTML a PDF con dompdf y guarda el archivo.
      * @return string  Ruta absoluta al .pdf generado
      */
-    private function htmlAPdf(string $html, string $folio, string $tipo): string {
+    private function htmlAPdf(string $html, string $folio, string $tipo, string $token = ''): string {
         $options = new Options();
         $options->set('defaultFont', 'DejaVu Sans');
         $options->set('isRemoteEnabled', false);   // imágenes como base64
@@ -3167,7 +3658,7 @@ SVG;
         $dompdf->setPaper('A4', 'portrait');
         $dompdf->render();
 
-        $nombre  = strtoupper($tipo) . '_AVBA_' . $folio . '.pdf';
+        $nombre  = strtoupper($tipo) . '_AVBA_' . $folio . self::sufijoToken($token) . '.pdf';
         $rutaDir = UPLOAD_DIR . 'certificados/';
         if (!is_dir($rutaDir)) mkdir($rutaDir, 0755, true);
 
@@ -3187,7 +3678,7 @@ SVG;
             $vigencia = $fv->format('d/m/Y');
         }
 
-        $folio     = $e(formatoFolio($d['control'] ?? ''));
+        $folio     = $e(self::folioDocumento($d));
         $cliente   = $e($d['cliente']    ?? '');
         $maq       = $e(textoEstandar($d['maquinaria'] ?? ''));
         $marca     = $e($d['marca']      ?? '');
@@ -3198,7 +3689,7 @@ SVG;
         $domicilio = $e($d['direccion']  ?? '');
         $fecha     = $e($d['fecha_fmt']  ?? '');
         $vig       = $e($vigencia);
-        $anio      = date('Y');
+        $anio      = self::anioDocumento($d);   // el de la inspección, como el folio
 
         return <<<HTML
 <!DOCTYPE html>
@@ -3345,7 +3836,7 @@ HTML;
             $vigencia = $fv->format('d/m/Y');
         }
 
-        $folio     = $e(formatoFolio($d['control'] ?? ''));
+        $folio     = $e(self::folioDocumento($d));
         $cliente   = $e($d['cliente']    ?? '');
         $maq       = $e(textoEstandar($d['maquinaria'] ?? ''));
         $marca     = $e($d['marca']      ?? '');
@@ -3356,7 +3847,7 @@ HTML;
         $domicilio = $e($d['direccion']  ?? '');
         $fecha     = $e($d['fecha_fmt']  ?? '');
         $vig       = $e($vigencia);
-        $anio      = date('Y');
+        $anio      = self::anioDocumento($d);   // el de la inspección, como el folio
 
         // Construir filas del checklist
         $checkRows  = '';
@@ -3521,19 +4012,65 @@ HTML;
     }
 
     /**
-     * Envía correo con PHPMailer.
-     * $adjuntos = ['/ruta/archivo.pdf' => 'nombre.pdf']
+     * Cuenta del portal que viaja en el correo cuando se marca «enviar
+     * credenciales».
+     *
+     * La empresa se toma del folio (los 5 dígitos antes del guion), no del
+     * nombre: Calidad puede corregir el nombre del cliente en el registro y,
+     * al no empatar con el catálogo, se creaba una cuenta 'cliNNNNN' sin
+     * empresa que al entrar sólo decía «id_cliente requerido.». Si el folio es
+     * de un registro sin empresa (00000) o la empresa no está en el catálogo,
+     * no se crea ninguna cuenta: los documentos salen sin credenciales y se
+     * devuelve 'aviso' para que la pantalla lo diga.
+     *
+     * Las credenciales sólo se mandan al correo de contacto de la empresa
+     * (clientes.correo_contacto), que se devuelve en 'correo'. Sin ese correo
+     * no se crea ni se toca ninguna cuenta: crearla o cambiarle la contraseña
+     * para mandársela a equipos.correo era la forma de tomar el portal de
+     * otra empresa. Cada alta o contraseña nueva queda en el historial del
+     * registro al hacerse, con quién la pidió y a qué correo va (si el correo
+     * no sale, el fallo queda además en la bitácora de envíos).
+     *
+     * @return array{usuario?:string,password?:string,es_nuevo?:bool,conservada?:bool,correo?:string,aviso?:string}
      */
-    private function gestionarCredencialesCliente(string $clienteNombre, string $correo): array {
-        // Buscar primera_parte del cliente y cero-padear a 5 dígitos (igual que el control)
-        $stmt = $this->pdo->prepare(
-            "SELECT primera_parte FROM clientes WHERE nombre_cliente = ? LIMIT 1"
-        );
-        $stmt->execute([$clienteNombre]);
-        $clienteRow = $stmt->fetch();
-        $idCliente  = $clienteRow
-            ? str_pad((string)($clienteRow['primera_parte'] ?? ''), 5, '0', STR_PAD_LEFT)
-            : '';
+    private function gestionarCredencialesCliente(array $datos, string $quien = ''): array {
+        $control       = trim((string)($datos['control'] ?? ''));
+        $clienteNombre = (string)($datos['cliente'] ?? '');
+        $idCliente     = '';
+        $prefijo       = preg_match('/^(\d{1,5})-\d+$/', $control, $m) ? str_pad($m[1], 5, '0', STR_PAD_LEFT) : '';
+
+        if ($prefijo !== '' && $prefijo !== CONTROL_PREFIJO_SIN_EMPRESA) {
+            // primera_parte puede estar guardada con o sin ceros a la izquierda.
+            $stmt = $this->pdo->prepare("SELECT primera_parte FROM clientes WHERE primera_parte IN (?, ?) LIMIT 1");
+            $stmt->execute([$prefijo, ltrim($prefijo, '0')]);
+            if ($stmt->fetch()) $idCliente = $prefijo;
+        } elseif ($control === '' && $clienteNombre !== '') {
+            // Registro sin folio (no debería pasar): sólo sirve el nombre exacto
+            // del catálogo, y si no empata tampoco se inventa cuenta.
+            $stmt = $this->pdo->prepare("SELECT primera_parte FROM clientes WHERE nombre_cliente = ? LIMIT 1");
+            $stmt->execute([$clienteNombre]);
+            $clienteRow = $stmt->fetch();
+            if ($clienteRow && trim((string)$clienteRow['primera_parte']) !== '') {
+                $idCliente = str_pad((string)$clienteRow['primera_parte'], 5, '0', STR_PAD_LEFT);
+            }
+        }
+
+        if ($idCliente === '') {
+            $folioTxt = $control !== '' ? ' ' . formatoFolio($control, $datos['fecha_inspeccion'] ?? null) : '';
+            return ['aviso' => 'Los documentos se enviaron sin usuario ni contraseña del portal: el folio' . $folioTxt
+                . ' no corresponde a ninguna empresa del catálogo de clientes, y una cuenta sin empresa no le mostraría nada al cliente. '
+                . 'Revisa el folio o da de alta la empresa y vuelve a enviar con credenciales.'];
+        }
+
+        $contactos = self::listaCorreos($this->correoContactoEmpresa($idCliente));
+        if (!$contactos) {
+            return ['aviso' => 'Los documentos se enviaron sin usuario ni contraseña del portal: la empresa ' . $idCliente
+                . ' no tiene correo de contacto en el catálogo de empresas (Calidad → Catálogos → Empresas DC-3). '
+                . 'Las credenciales sólo se mandan a ese correo, nunca a los destinatarios del registro. '
+                . 'Regístralo y vuelve a enviar con credenciales.'];
+        }
+        $correoCred = implode(',', $contactos);
+        $idEquipo   = (int)($datos['id'] ?? 0) ?: null;
 
         // Generar contraseña segura aleatoria
         $chars    = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
@@ -3545,20 +4082,33 @@ HTML;
         // usan, su contraseña NO se cambia: el correo recuerda el usuario y
         // dice que siga con la de siempre. Sólo a una cuenta que nunca ha
         // entrado se le pone contraseña nueva, para que la reciba funcionando.
-        if ($idCliente) {
-            $existing = cuentaPrincipalCliente($this->pdo, $idCliente);
-            if ($existing && $existing['usada']) {
-                return ['usuario' => $existing['usuario'], 'password' => '', 'es_nuevo' => false, 'conservada' => true];
-            }
-            if ($existing) {
-                $this->pdo->prepare("UPDATE usuarios SET password_hash = ? WHERE id = ?")
-                    ->execute([$hash, $existing['id']]);
-                return ['usuario' => $existing['usuario'], 'password' => $password, 'es_nuevo' => false];
-            }
+        $existing = cuentaPrincipalCliente($this->pdo, $idCliente);
+        if (!$existing && ($multi = $this->cuentaVariasEmpresas($idCliente))) {
+            // La empresa sólo entra con una cuenta de varias empresas
+            // ('99505,99506'): cuentaPrincipalCliente busca el id exacto y no
+            // la veía, y se daba de alta otra cuenta con usuario y contraseña
+            // nuevos. Se le recuerda su usuario y su contraseña NO se cambia
+            // nunca, aunque no se haya estrenado: esa cuenta abre también las
+            // otras empresas, y una contraseña nueva mandada a este contacto
+            // le daría acceso a ellas.
+            return ['usuario' => $multi['usuario'], 'password' => '', 'es_nuevo' => false, 'conservada' => true,
+                    'correo' => $correoCred];
+        }
+        if ($existing && $existing['usada']) {
+            return ['usuario' => $existing['usuario'], 'password' => '', 'es_nuevo' => false, 'conservada' => true,
+                    'correo' => $correoCred];
+        }
+        if ($existing) {
+            $this->pdo->prepare("UPDATE usuarios SET password_hash = ? WHERE id = ?")
+                ->execute([$hash, $existing['id']]);
+            $this->anotarCuentaPortal($quien, $idEquipo, "Cuenta {$existing['usuario']} sin estrenar",
+                "Contraseña nueva de la cuenta {$existing['usuario']} del portal (empresa {$idCliente}), para mandarla a {$correoCred}", 'UPDATE');
+            return ['usuario' => $existing['usuario'], 'password' => $password, 'es_nuevo' => false, 'correo' => $correoCred];
         }
 
-        // Username = primera_parte con cero-padding (ej. 00042); fallback a random si no hay id
-        $usuario = $idCliente ?: ('cli' . str_pad((string)random_int(1, 99999), 5, '0', STR_PAD_LEFT));
+        // Username = primera_parte con cero-padding (ej. 00042). Siempre hay
+        // empresa: sin ella ya se salió arriba con el aviso.
+        $usuario = $idCliente;
 
         // Garantizar unicidad del username
         $raiz   = $usuario;
@@ -3573,12 +4123,90 @@ HTML;
         $this->pdo->prepare(
             "INSERT INTO usuarios (usuario, password_hash, rol, nombre, id_cliente, activo)
              VALUES (?, ?, 'CLIENTE', ?, ?, 1)"
-        )->execute([$usuario, $hash, textoEstandar($clienteNombre), $idCliente ?: null]);
+        )->execute([$usuario, $hash, textoEstandar($clienteNombre), $idCliente]);
+        $this->anotarCuentaPortal($quien, $idEquipo, null,
+            "Alta de la cuenta {$usuario} del portal (empresa {$idCliente}), con usuario y contraseña para mandarlos a {$correoCred}", 'INSERT');
 
-        return ['usuario' => $usuario, 'password' => $password, 'es_nuevo' => true];
+        return ['usuario' => $usuario, 'password' => $password, 'es_nuevo' => true, 'correo' => $correoCred];
     }
 
-    private function enviarCorreo(string $to, string $cliente, string $folio, string $tipoDocs, array $adjuntos, array $credenciales = []): void {
+    /**
+     * Cuenta principal de cliente (sin usuario_padre_id) cuya lista de
+     * empresas incluye a ésta ('99505,99506', con o sin espacios); null si
+     * no hay. Complementa a cuentaPrincipalCliente(), que sólo ve el id exacto.
+     *
+     * Sólo la clave tal cual, nunca sin sus ceros a la izquierda: en
+     * producción hay listas que la columna de 10 caracteres cortó
+     * ('99505,9950'), y ese fragmento coincidiría con la clave de otra empresa
+     * sin sus ceros ('09950'): el contacto de esa otra empresa recibiría el
+     * usuario de una cuenta ajena. Igual que Personal::cuentaVariasEmpresas.
+     *
+     * Sólo cuentas activas: una cuenta de grupo desactivada no puede entrar, y
+     * reutilizarla mandaría un usuario inservible y dejaría a la empresa sin
+     * la cuenta propia que sí se le crea por el camino normal.
+     *
+     * @return array{id:int, usuario:string}|null
+     */
+    private function cuentaVariasEmpresas(string $idCliente): ?array {
+        $idCliente = trim($idCliente);
+        if ($idCliente === '') return null;
+        try {
+            $soloPrincipal = columnaExiste($this->pdo, 'usuarios', 'usuario_padre_id')
+                ? ' AND (usuario_padre_id IS NULL OR usuario_padre_id = 0)' : '';
+            $st = $this->pdo->prepare("SELECT id, usuario FROM usuarios
+                                        WHERE rol = 'CLIENTE' AND id_cliente LIKE '%,%'{$soloPrincipal}
+                                          AND COALESCE(activo, 1) = 1
+                                          AND FIND_IN_SET(?, REPLACE(id_cliente, ' ', '')) > 0
+                                        ORDER BY id LIMIT 1");
+            $st->execute([$idCliente]);
+            $r = $st->fetch(PDO::FETCH_ASSOC);
+            return $r ? ['id' => (int)$r['id'], 'usuario' => (string)$r['usuario']] : null;
+        } catch (\Throwable $e) {
+            error_log('[Certificaciones] cuentaVariasEmpresas: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Correo de contacto de la empresa en el catálogo (clientes.correo_contacto,
+     * que se captura en Calidad → Catálogos → Empresas DC-3); '' si no tiene.
+     */
+    private function correoContactoEmpresa(string $idCliente): string {
+        if ($idCliente === '' || !columnaExiste($this->pdo, 'clientes', 'correo_contacto')) return '';
+        try {
+            $st = $this->pdo->prepare("SELECT correo_contacto FROM clientes WHERE primera_parte IN (?, ?) LIMIT 1");
+            $st->execute([$idCliente, ltrim($idCliente, '0')]);
+            return trim((string)($st->fetchColumn() ?: ''));
+        } catch (\Throwable $e) {
+            error_log('[Certificaciones] correoContactoEmpresa: ' . $e->getMessage());
+            return '';
+        }
+    }
+
+    /**
+     * Deja en el historial del registro el alta o la contraseña nueva de la
+     * cuenta del portal. Nunca impide el envío: si no se puede anotar, queda
+     * en el log del servidor.
+     */
+    private function anotarCuentaPortal(string $quien, ?int $idEquipo, ?string $antes, string $despues, string $accion): void {
+        try {
+            registrarHistorial($this->pdo, $quien !== '' ? $quien : 'sistema', $idEquipo, 'cuenta_portal',
+                               $antes, mb_substr($despues, 0, 2000), $accion);
+        } catch (\Throwable $e) {
+            error_log('[Certificaciones] historial cuenta_portal: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Envía correo con PHPMailer.
+     * $adjuntos = ['/ruta/archivo.pdf' => 'nombre.pdf']
+     * $registro = fila del equipo y $usuario = quien envía: si el envío falla,
+     * la bitácora anota el fallo ligado al registro (módulo, id, cliente,
+     * folio y usuario). Antes quedaba una fila anónima que nadie podía ligar
+     * a un cliente para reintentarlo, y en la pestaña del registro no salía.
+     */
+    private function enviarCorreo(string $to, string $cliente, string $folio, string $tipoDocs, array $adjuntos,
+                                  array $credenciales = [], array $registro = [], string $usuario = ''): void {
         $mail = new PHPMailer(true);
 
         $cfg = getSmtpConfig($this->pdo);
@@ -3591,13 +4219,7 @@ HTML;
             }
         }
 
-        $asunto = trim($cfg['asunto_cert'] ?? '');
-        if ($asunto) {
-            $asunto = str_replace(['{folio}', '{cliente}'], [$folio, $cliente], $asunto);
-        } else {
-            $asunto = "Certificado de Inspección AVBA — Folio {$folio}";
-        }
-        $mail->Subject = $asunto;
+        $mail->Subject = $this->asuntoCorreoEquipo($cliente, $folio, $cfg);
         $mail->isHTML(true);
         $mail->Body    = $this->plantillaCorreo($cliente, $folio, $tipoDocs, $credenciales);
 
@@ -3605,8 +4227,19 @@ HTML;
             $mail->addAttachment($ruta, $nombre);
         }
 
-        // Lo anota registrarEnvio() con el id del registro, que aquí no se tiene.
-        enviarYRegistrar($this->pdo, $mail, ['sin_bitacora' => true]);
+        // El envío correcto lo anota registrarEnvio(), con el nombre de los
+        // archivos; aquí sólo se pasa el contexto para que un fallo no quede
+        // anónimo (enviarYRegistrar lo anota con estos datos y relanza).
+        $idReg = (int)($registro['id'] ?? 0);
+        enviarYRegistrar($this->pdo, $mail, [
+            'sin_bitacora' => true,
+            'modulo'       => 'equipo',
+            'registro_id'  => $idReg ?: null,
+            'cliente'      => $registro['cliente'] ?? $cliente,
+            'control'      => $registro['control'] ?? null,
+            'correo'       => $to,
+            'usuario'      => $usuario,
+        ]);
     }
 
     private function plantillaCorreo(string $cliente, string $folio, string $tipoDocs, array $credenciales = []): string {
@@ -3631,28 +4264,7 @@ HTML;
         }
 
         // Bloque de credenciales de acceso al portal
-        $credsHtml = '';
-        if (!empty($credenciales)) {
-            $portalUrl  = rtrim(defined('SITE_URL') ? SITE_URL : '', '/') . '/portal-cliente.html';
-            $esNuevo    = $credenciales['es_nuevo'] ?? false;
-            $textoTitulo = $esNuevo
-                ? 'Se ha creado su cuenta de acceso al portal de clientes AVBA:'
-                : 'Sus credenciales de acceso al portal de clientes AVBA:';
-            $usr = htmlspecialchars($credenciales['usuario'] ?? '');
-            $pwd = htmlspecialchars($credenciales['password'] ?? '');
-            if (!empty($credenciales['conservada'])) {
-                $textoTitulo = 'Su acceso al portal de clientes AVBA:';
-                $pwd = 'la que ya utiliza (no se cambió)';
-            }
-            $url = htmlspecialchars($portalUrl);
-            $credsHtml = "
-      <div style=\"margin-top:20px;padding:16px 18px;background:#F0F7ED;border-left:4px solid #2e7d32;border-radius:4px\">
-        <p style=\"font-size:13px;color:#1b5e20;font-weight:bold;margin:0 0 10px\">{$textoTitulo}</p>
-        <p style=\"font-size:13px;color:#333;margin:4px 0\"><strong>Usuario:</strong> {$usr}</p>
-        <p style=\"font-size:13px;color:#333;margin:4px 0\"><strong>Contraseña:</strong> {$pwd}</p>
-        <p style=\"font-size:13px;color:#555;margin:12px 0 0\">Acceda al portal en: <a href=\"{$url}\" style=\"color:#1B2A6B\">{$url}</a></p>
-      </div>";
-        }
+        $credsHtml = $this->bloqueCredencialesHtml($credenciales);
 
         $cuerpo = "
       <p style=\"font-size:15px;color:#1a1a2e;margin:0 0 12px\">Estimado(a) cliente <strong>" . htmlspecialchars($cliente) . "</strong>,</p>
@@ -3665,9 +4277,88 @@ HTML;
         return plantillaCorreoHtml($this->pdo, $cuerpo);
     }
 
-    /** Anota el envío en la bitácora, con el módulo y el id del registro. */
+    /** Recuadro con el usuario y la contraseña del portal ('' sin credenciales). */
+    private function bloqueCredencialesHtml(array $credenciales): string {
+        if (empty($credenciales)) return '';
+        $portalUrl  = rtrim(defined('SITE_URL') ? SITE_URL : '', '/') . '/portal-cliente.html';
+        $esNuevo    = $credenciales['es_nuevo'] ?? false;
+        $textoTitulo = $esNuevo
+            ? 'Se ha creado su cuenta de acceso al portal de clientes AVBA:'
+            : 'Sus credenciales de acceso al portal de clientes AVBA:';
+        $usr = htmlspecialchars($credenciales['usuario'] ?? '');
+        $pwd = htmlspecialchars($credenciales['password'] ?? '');
+        if (!empty($credenciales['conservada'])) {
+            $textoTitulo = 'Su acceso al portal de clientes AVBA:';
+            $pwd = 'la que ya utiliza (no se cambió)';
+        }
+        $url = htmlspecialchars($portalUrl);
+        return "
+      <div style=\"margin-top:20px;padding:16px 18px;background:#F0F7ED;border-left:4px solid #2e7d32;border-radius:4px\">
+        <p style=\"font-size:13px;color:#1b5e20;font-weight:bold;margin:0 0 10px\">{$textoTitulo}</p>
+        <p style=\"font-size:13px;color:#333;margin:4px 0\"><strong>Usuario:</strong> {$usr}</p>
+        <p style=\"font-size:13px;color:#333;margin:4px 0\"><strong>Contraseña:</strong> {$pwd}</p>
+        <p style=\"font-size:13px;color:#555;margin:12px 0 0\">Acceda al portal en: <a href=\"{$url}\" style=\"color:#1B2A6B\">{$url}</a></p>
+      </div>";
+    }
+
+    /**
+     * Correo aparte, sólo al contacto de la empresa, con el acceso al portal.
+     * Se usa cuando los documentos van a destinatarios que no son contactos de
+     * la empresa (ver enviarDocumentosCliente). Sin adjuntos: los documentos
+     * ya salieron en el otro correo y quedan en el portal. Lanza si no sale.
+     */
+    private function enviarCorreoCredenciales(array $cred, array $registro, string $folio, string $usuario): void {
+        $mail = new PHPMailer(true);
+        configurarMailer($mail, $this->pdo);
+        $destinos = self::listaCorreos((string)($cred['correo'] ?? ''));
+        if (!$destinos) throw new \RuntimeException('La empresa no tiene un correo de contacto válido.');
+        foreach ($destinos as $addr) $mail->addAddress($addr);
+
+        $cliente = (string)($registro['cliente'] ?? '');
+        $mail->Subject = 'Acceso al portal de clientes AVBA — Folio ' . $folio;
+        $mail->isHTML(true);
+        $mail->Body = plantillaCorreoHtml($this->pdo, "
+      <p style=\"font-size:15px;color:#1a1a2e;margin:0 0 12px\">Estimado(a) cliente <strong>" . htmlspecialchars($cliente) . "</strong>,</p>
+      <p style=\"font-size:14px;color:#5a6072;line-height:1.7;margin:0 0 20px\">
+        Le compartimos su acceso al portal de clientes AVBA, donde puede consultar y descargar los documentos
+        de inspección de su empresa, entre ellos los del folio <strong style=\"color:#1B2A6B\">" . htmlspecialchars($folio) . "</strong>.
+      </p>" . $this->bloqueCredencialesHtml($cred));
+
+        // El alta o la contraseña nueva ya quedaron en el historial del
+        // registro; aquí sólo se anota si el correo falla (sin archivo que
+        // reenviar desde la bitácora).
+        enviarYRegistrar($this->pdo, $mail, [
+            'sin_bitacora' => true,
+            'modulo'       => 'equipo',
+            'registro_id'  => (int)($registro['id'] ?? 0) ?: null,
+            'cliente'      => $cliente,
+            'control'      => $registro['control'] ?? null,
+            'correo'       => implode(',', $destinos),
+            'usuario'      => $usuario,
+        ]);
+    }
+
+    /**
+     * Asunto del correo de documentos de un equipo: el configurado
+     * (asunto_cert, con {folio} y {cliente}) o el de siempre.
+     */
+    private function asuntoCorreoEquipo(string $cliente, string $folio, ?array $cfg = null): string {
+        $cfg    = $cfg ?? getSmtpConfig($this->pdo);
+        $asunto = trim($cfg['asunto_cert'] ?? '');
+        if ($asunto) return str_replace(['{folio}', '{cliente}'], [$folio, $cliente], $asunto);
+        return "Certificado de Inspección AVBA — Folio {$folio}";
+    }
+
+    /**
+     * Anota el envío en la bitácora, con el módulo y el id del registro. Con
+     * el mismo asunto que llevó el correo (enviarDocumentosCliente arma el
+     * folio igual): sin él, el reenvío desde Envíos salía con el asunto
+     * genérico «Documento de inspección — AVBA Inspections».
+     */
     private function registrarEnvio(array $datos, string $archivo, string $usuario): void {
+        $folio = formatoFolio((string)($datos['control'] ?? $datos['id'] ?? ''), $datos['fecha_inspeccion'] ?? null);
         Envios::anotar($this->pdo, [
+            'asunto'      => $this->asuntoCorreoEquipo((string)($datos['cliente'] ?? ''), $folio),
             'cliente'     => $datos['cliente'] ?? null,
             'control'     => $datos['control'] ?? null,
             'correo'      => $datos['correo']  ?? null,
@@ -3899,11 +4590,16 @@ HTML;
                             }
                         }
                     } elseif ($nombreCampo === 'firma_inspector') {
-                        $firmaRuta = $valoresResueltos['firma_ruta'] ?? '';
-                        if ($firmaRuta && file_exists($firmaRuta)) {
-                            $alto = (float)($campo['alto'] ?? ($ancho ?: 20));
-                            $pdf->Image($firmaRuta, $x, $y, $ancho ?: 40, $alto);
-                        }
+                        // Vista previa: sólo se marca dónde irá la firma. Antes
+                        // se estampaba la firma real del primer inspector con
+                        // firma, en un PDF de muestra que queda en uploads/.
+                        $anchoF = $ancho ?: 40;
+                        $altoF  = (float)($campo['alto'] ?? ($ancho ?: 20));
+                        $pdf->SetDrawColor(150, 150, 150);
+                        $pdf->Rect($x, $y, $anchoF, $altoF);
+                        $pdf->SetTextColor(120, 120, 120);
+                        $pdf->SetFont('Helvetica', 'I', 7);
+                        pdfCell($pdf, $x, $y + max(0, $altoF / 2 - 2), $anchoF, 7, fpdfStr('Firma del inspector'));
                     } else {
                         $valor = (string)($valoresResueltos[$nombreCampo] ?? '');
                         if ($valor === '') continue;

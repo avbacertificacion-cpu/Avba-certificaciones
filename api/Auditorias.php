@@ -111,24 +111,37 @@ class Auditorias {
                 elseif ($d <= 30) { $eq['por_vencer']++; $venc['equipos'][] = $this->detItem($r, 'equipo', $d); }
                 else              { $eq['vigentes']++; }
             }
-        } catch (\PDOException $e) {}
+        } catch (\PDOException $e) {
+            // Un error aquí no puede pasar por "cero equipos": la auditoría
+            // sugeriría «Satisfactoria» sin haber revisado nada.
+            error_log('[Auditorias] vigencias de equipos: ' . $e->getMessage());
+        }
 
-        // Personal certificado (con fecha de curso)
+        /* Personal certificado. Las credenciales viven en participantes_cursos,
+           la misma tabla que valida el QR y que emite Personal: aprobadas por
+           Calidad o ya emitidas. Se consultaba una tabla «personal» que no
+           existe; el error se callaba y la auditoría salía siempre con cero
+           personas, sin vencidos y con el resultado sugerido sólo por equipos.
+           Una credencial sin fecha de curso no se puede fechar: cuenta en el
+           total y en «sin fecha», como los equipos. */
         try {
             $rows = $this->pdo->query("
                 SELECT nombre_completo, empresa_nombre, control, fecha_curso,
                        DATEDIFF(DATE_ADD(fecha_curso, INTERVAL 1 YEAR), CURDATE()) AS dias
-                FROM personal
-                WHERE fecha_curso IS NOT NULL AND fecha_curso <> '' AND fecha_curso <> '0000-00-00'
+                FROM participantes_cursos
+                WHERE estatus IN ('APROBADO_CALIDAD','EMITIDO')
             ")->fetchAll(PDO::FETCH_ASSOC);
             foreach ($rows as $r) {
                 $pe['total']++;
+                if (empty($r['fecha_curso']) || $r['dias'] === null) { $pe['sin_fecha']++; continue; }
                 $d = (int)$r['dias'];
                 if ($d < 0)       { $pe['vencidos']++;   $venc['personal'][] = $this->detItem($r, 'personal', $d); }
                 elseif ($d <= 30) { $pe['por_vencer']++; $venc['personal'][] = $this->detItem($r, 'personal', $d); }
                 else              { $pe['vigentes']++; }
             }
-        } catch (\PDOException $e) {}
+        } catch (\PDOException $e) {
+            error_log('[Auditorias] vigencias de personal: ' . $e->getMessage());
+        }
 
         return ['equipos' => $eq, 'personal' => $pe, 'detalle' => $venc];
     }
@@ -176,7 +189,8 @@ class Auditorias {
                 FROM auditorias ORDER BY anio DESC, trimestre DESC
             ")->fetchAll(PDO::FETCH_ASSOC);
         } catch (\PDOException $e) { $rows = []; }
-        foreach ($rows as &$r) { $r['pdf_url'] = $r['pdf_url'] ? (rtrim(SITE_URL,'/').'/'.ltrim($r['pdf_url'],'/')) : ''; }
+        foreach ($rows as &$r) { $r['pdf_url'] = $this->urlPdf($r['pdf_url']); }
+        unset($r);
         return ['status' => 'success', 'auditorias' => $rows, 'pendientes' => $this->pendientes((int)date('Y')), 'trimestre_actual' => (int)ceil((int)date('n')/3)];
     }
 
@@ -187,8 +201,24 @@ class Auditorias {
         if (!$a) return ['status' => 'error', 'message' => 'Auditoría no encontrada.'];
         $a['hallazgos'] = json_decode($a['hallazgos'] ?? '[]', true) ?: [];
         $a['stats']     = json_decode($a['stats'] ?? '{}', true) ?: [];
-        $a['pdf_url']   = $a['pdf_url'] ? (rtrim(SITE_URL,'/').'/'.ltrim($a['pdf_url'],'/')) : '';
+        $a['pdf_url']   = $this->urlPdf($a['pdf_url']);
         return ['status' => 'success', 'auditoria' => $a];
+    }
+
+    /**
+     * La liga pública del PDF de una auditoría.
+     *
+     * El PDF se escribe en uploads/auditorias/, pero se guardaba como
+     * «auditorias/<archivo>» y la liga salía sin «uploads/»: 404 aunque el
+     * archivo existiera. Ahora se guarda con la ruta completa, y las
+     * auditorías que ya estaban guardadas con la ruta corta se corrigen aquí
+     * al leerlas, sin reescribir la tabla en cada petición.
+     */
+    private function urlPdf(?string $rel): string {
+        $rel = ltrim(trim((string)$rel), '/');
+        if ($rel === '') return '';
+        if (strncmp($rel, 'auditorias/', 11) === 0) $rel = 'uploads/' . $rel;
+        return rtrim(SITE_URL, '/') . '/' . $rel;
     }
 
     public function crear(array $data, array $usr): array {
@@ -220,11 +250,23 @@ class Auditorias {
         $pdf = $this->pdfAuditoria($id);
         if ($pdf) $this->pdo->prepare("UPDATE auditorias SET pdf_url=? WHERE id=?")->execute([$pdf, $id]);
 
-        return ['status' => 'success', 'id' => $id, 'pdf_url' => $pdf ? (rtrim(SITE_URL,'/').'/'.ltrim($pdf,'/')) : ''];
+        return ['status' => 'success', 'id' => $id, 'pdf_url' => $this->urlPdf($pdf)];
     }
 
     public function eliminar(int $id): array {
+        $s = $this->pdo->prepare("SELECT pdf_url FROM auditorias WHERE id=?");
+        $s->execute([$id]);
+        $pdf = basename(trim((string)($s->fetchColumn() ?: '')));
         $this->pdo->prepare("DELETE FROM auditorias WHERE id=?")->execute([$id]);
+        /* El PDF se va con su auditoría. Lleva nombre al azar, así que ya no
+           lo pisa la siguiente del mismo trimestre, y se quedaría en la carpeta
+           pública con los nombres del personal. Sólo se borra un PDF de
+           auditoría y sólo dentro de su carpeta, aunque el valor guardado
+           diga otra cosa. */
+        if ($pdf !== '' && preg_match('/^Auditoria_[A-Za-z0-9_]+\.pdf$/', $pdf)) {
+            $abs = rtrim(UPLOAD_DIR, '/') . '/auditorias/' . $pdf;
+            if (is_file($abs) && !@unlink($abs)) error_log('[Auditorias] no se pudo borrar ' . $abs);
+        }
         return ['status' => 'success'];
     }
 
@@ -1167,9 +1209,13 @@ class Auditorias {
             $mpdf->WriteHTML($body, \Mpdf\HTMLParserMode::HTML_BODY);
             $dir = rtrim(UPLOAD_DIR,'/') . '/auditorias/';
             if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $nombre = 'Auditoria_' . (int)$a['anio'] . '_T' . (int)$a['trimestre'] . '.pdf';
+            // Lleva nombres del personal con credencial vencida y la carpeta se
+            // sirve sin sesión: con sólo año y trimestre el nombre se adivinaba.
+            $nombre = 'Auditoria_' . (int)$a['anio'] . '_T' . (int)$a['trimestre']
+                    . '_' . bin2hex(random_bytes(8)) . '.pdf';
             $mpdf->Output($dir . $nombre, 'F');
-            return 'auditorias/' . $nombre;
+            // Con «uploads/»: es donde está el archivo (ver urlPdf).
+            return 'uploads/auditorias/' . $nombre;
         } catch (\Throwable $e) {
             error_log('[Auditorias] pdf: ' . $e->getMessage());
             return null;

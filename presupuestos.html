@@ -46,6 +46,9 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--gris-bg)}
 .sec-hdr{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px}
 .btn-prim{padding:9px 16px;border-radius:9px;border:none;background:var(--azul);color:#fff;font-size:13px;font-weight:600;cursor:pointer}
 .btn-prim:hover{background:var(--azul-dark)}
+/* Un botón apagado tiene que verse apagado: si no, parece que no responde. */
+.btn-prim:disabled,.btn-sec:disabled,.btn-del:disabled{opacity:.5;cursor:not-allowed}
+.btn-prim:disabled:hover{background:var(--azul)}
 .btn-sec{padding:8px 12px;border-radius:8px;border:1.5px solid var(--borde);background:var(--blanco);color:var(--texto-sub);font-size:12px;font-weight:600;cursor:pointer}
 .btn-del{padding:8px 10px;border-radius:8px;border:1.5px solid var(--rojo);background:var(--rojo-light);color:var(--rojo);font-size:12px;font-weight:600;cursor:pointer}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
@@ -443,6 +446,15 @@ textarea.finput{resize:vertical;min-height:80px;font-family:inherit;line-height:
         <select class="finput" id="mf-metodo"></select>
         <div class="fhint">PUE si ya está pagada; PPD si se pagará después o en parcialidades.</div></div>
       <div class="aviso" id="mf-resumen"></div>
+      <div class="aviso" id="mf-verificar" style="display:none">
+        <strong>El intento anterior de timbrar no se confirmó.</strong> Al pulsar «Timbrar factura»,
+        primero se busca en Facturama si aquel CFDI llegó a emitirse: si existe, se recupera y no se
+        emite otro; si no, se timbra.
+        <label style="display:flex;gap:7px;align-items:flex-start;margin-top:8px;font-weight:600">
+          <input type="checkbox" id="mf-revisado" style="margin-top:2px">
+          Ya revisé en el portal de Facturama: no hay ningún CFDI con la referencia de este presupuesto.
+        </label>
+      </div>
     </div>
     <div class="fact">
       <button class="btn-sec" onclick="cerrar('m-fact')">Cancelar</button>
@@ -458,7 +470,10 @@ const API = 'api/index.php';
 const _origFetch = window.fetch.bind(window);
 const _sesion = JSON.parse(localStorage.getItem('avba_session') || '{}');
 if (!_sesion.token) location.href = 'login.html';
-if (!['ADMINISTRATIVO','ADMIN'].includes(_sesion.rol)) { localStorage.removeItem('avba_session'); location.href = 'login.html'; }
+// Otro rol: sólo se manda al login, que cierra la sesión también en el
+// servidor (aquí todavía no carga js/movil.js). Borrarla aquí dejaba el token
+// vivo en el servidor hasta que venciera.
+if (!['ADMINISTRATIVO','ADMIN'].includes(_sesion.rol)) { location.href = 'login.html'; }
 document.getElementById('hdr-user').textContent = _sesion.nombre || _sesion.usuario || '';
 
 window.fetch = function(url, opts = {}) {
@@ -481,7 +496,12 @@ window.fetch = function(url, opts = {}) {
   return _origFetch(url, opts);
 };
 
-function cerrarSesion(){ localStorage.removeItem('avba_session'); location.href='login.html'; }
+// Primero se cierra la sesión en el servidor (necesita el token): borrar sólo
+// el localStorage dejaba el token vivo hasta que venciera.
+async function cerrarSesion(){
+  if(window.avbaLogoutServidor) await window.avbaLogoutServidor();
+  localStorage.removeItem('avba_session'); location.href='login.html';
+}
 function esc(s){ return (s==null?'':String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 let _toastT;
 function toast(m){ const t=document.getElementById('toast'); t.textContent=m; t.classList.add('show'); clearTimeout(_toastT); _toastT=setTimeout(()=>t.classList.remove('show'),3200); }
@@ -663,8 +683,12 @@ async function buscarSat(tipo){
     return;
   }
   const destino = tipo === 'unidad' ? 'ms-cunidad' : 'ms-prodserv';
+  // Los valores van en data-* (escapados como atributo) y no dentro del
+  // onclick: ahí el navegador decodifica el &#39; de esc() y una comilla en
+  // la clave o la descripción del catálogo cerraba la cadena de JS.
   caja.innerHTML = r.map(x =>
-    `<button type="button" class="sat-item" onclick="usarClaveSat('${esc(destino)}','${esc(x.clave)}','${esc(tipo)}')">`
+    `<button type="button" class="sat-item" data-destino="${esc(destino)}" data-clave="${esc(x.clave)}" data-tipo="${esc(tipo)}"`
+    + ` onclick="usarClaveSat(this.dataset.destino,this.dataset.clave,this.dataset.tipo)">`
     + `<b>${esc(x.clave)}</b>${x.descripcion ? ' — ' + esc(x.descripcion) : ''}</button>`
   ).join('');
 }
@@ -841,6 +865,21 @@ function llenarSelectorClientes(){
       .map(c=>`<option value="${c.id}">${esc(c.nombre_comercial)}</option>`).join('');
   if (actual) sel.value = actual;
 }
+/* El selector sólo ofrece clientes activos. Si el de un presupuesto se
+   desactivó después, se agrega marcado «(inactivo)» al abrirlo: así se ve quién
+   es y se puede volver a guardar sin tener que cambiarlo. Antes de cada
+   apertura se quita el agregado anterior, para que no se ofrezca en uno nuevo. */
+function asegurarClienteEnSelector(id, nombre){
+  const sel = document.getElementById('mp-cliente');
+  sel.querySelectorAll('option[data-inactivo]').forEach(o => o.remove());
+  if (!id || [...sel.options].some(o => o.value === String(id))) return;
+  const c = _clientes.find(x => String(x.id) === String(id));
+  const o = document.createElement('option');
+  o.value = String(id);
+  o.textContent = ((c && c.nombre_comercial) || nombre || 'Cliente') + ' (inactivo)';
+  o.dataset.inactivo = '1';
+  sel.appendChild(o);
+}
 function llenarSelectorServicios(){
   const sel = document.getElementById('mp-add');
   const act = _servicios.filter(s=>Number(s.activo));
@@ -917,27 +956,38 @@ async function cargarPres(){
           ${p.enviado_at ? '<span class="chip">Enviado</span>' : ''}
         </div>
       </div>
+      ${(p.factura_estado === 'por_verificar' && !p.factura_id) ? `<div class="card-body" style="border-top:1px solid var(--borde);padding-top:10px">
+        <div style="font-size:11.5px;color:var(--ambar);font-weight:600">⚠ Timbrado sin confirmar</div>
+        <div style="font-size:11px;color:var(--texto-sub);margin-top:3px">El último intento no recibió respuesta de
+          Facturama. Antes de volver a timbrar revisa en su portal si hay un CFDI con la referencia ${esc(p.folio)};
+          al pulsar «Facturar» se busca primero ahí para no emitir dos.</div>
+      </div>` : ''}
       ${p.factura_uuid ? `<div class="card-body" style="border-top:1px solid var(--borde);padding-top:10px">
         <div style="font-size:11px;color:var(--texto-sub);font-weight:600">
-          ${p.factura_estado === 'canceled' ? '🚫 CFDI CANCELADO' : '🧾 CFDI timbrado'}
+          ${p.factura_estado === 'canceled' ? '🚫 CFDI CANCELADO'
+            : p.factura_estado === 'pending' ? '⏳ Cancelación en proceso: el CFDI sigue vigente hasta que el receptor la acepte'
+            : '🧾 CFDI timbrado'}
           ${p.factura_modo === 'pruebas' ? '<span class="chip" style="color:var(--ambar)">PRUEBA · sin validez fiscal</span>' : ''}
         </div>
         <div style="font-size:10.5px;color:var(--texto-hint);word-break:break-all;margin-top:3px">${esc(p.factura_uuid)}</div>
         <div class="card-foot" style="padding:8px 0 0">
           ${p.factura_pdf ? `<a class="btn-sec" style="text-decoration:none" href="${esc(p.factura_pdf)}" target="_blank" rel="noopener">PDF CFDI</a>` : ''}
           ${p.factura_xml ? `<a class="btn-sec" style="text-decoration:none" href="${esc(p.factura_xml)}" target="_blank" rel="noopener">XML</a>` : ''}
-          ${p.factura_estado !== 'canceled' ? `<button class="btn-sec" onclick="enviarFactura(${p.id},'${esc(p.cliente_correo||'')}')">Enviar CFDI</button>` : ''}
-          ${(p.factura_estado !== 'canceled' && esAdmin) ? `<button class="btn-del" onclick="cancelarFactura(${p.id})">Cancelar CFDI</button>` : ''}
+          ${p.factura_estado !== 'canceled' ? `<button class="btn-sec" data-correo="${esc(p.cliente_correo||'')}" onclick="enviarFactura(${+p.id||0},this.dataset.correo)">Enviar CFDI</button>` : ''}
+          ${(p.factura_estado === 'pending' && esAdmin) ? `<button class="btn-sec" onclick="consultarCancelacion(${+p.id||0})">Consultar cancelación</button>`
+            : (p.factura_estado !== 'canceled' && esAdmin) ? `<button class="btn-del" onclick="cancelarFactura(${+p.id||0})">Cancelar CFDI</button>` : ''}
         </div>
       </div>` : ''}
       <div class="card-foot">
         <button class="btn-sec" onclick="abrirPres(${p.id})">Abrir</button>
         <button class="btn-sec" onclick="pdfPres(${p.id})">PDF</button>
         <button class="btn-sec" onclick="generarPropuesta(${p.id})">✨ Propuesta</button>
-        <button class="btn-sec" onclick="enviarPres(${p.id},'${esc(p.cliente_correo||'')}')">Enviar</button>
-        ${(p.estado!=='FACTURADO' && p.estado!=='CANCELADO') ? `<button class="btn-prim" onclick="abrirFacturar(${p.id})">🧾 Facturar</button>
-        <button class="btn-sec" onclick="cambiarEstado(${p.id})">Estado</button>
-        <button class="btn-del" onclick="borrarPres(${p.id})">Eliminar</button>` : ''}
+        <button class="btn-sec" data-correo="${esc(p.cliente_correo||'')}" onclick="enviarPres(${+p.id||0},this.dataset.correo)">Enviar</button>
+        ${(p.estado!=='FACTURADO' && p.estado!=='CANCELADO' && !p.factura_id) ? `${_fact.disponible
+            ? `<button class="btn-prim" onclick="abrirFacturar(${+p.id||0})">🧾 Facturar</button>`
+            : `<button class="btn-prim" disabled title="La facturación no está configurada en el servidor (ver el aviso de arriba)">🧾 Facturar</button>`}
+        ${p.factura_estado !== 'por_verificar' ? `<button class="btn-sec" onclick="cambiarEstado(${+p.id||0})">Estado</button>
+        <button class="btn-del" onclick="borrarPres(${+p.id||0})">Eliminar</button>` : ''}` : ''}
       </div>
     </div>`).join('') + '</div>';
 }
@@ -969,23 +1019,27 @@ function campo(i, k, v){
   _partidas[i][k] = (k==='descripcion'||k==='unidad') ? v : (parseFloat(v)||0);
   recalcular();
 }
+/* Redondea a centavos como round() de PHP, que es quien guarda las cifras.
+   Math.round(x*100) a secas falla con el error de punto flotante: 476.615 se
+   guarda como 476.61499999… y bajaba un centavo que el servidor sí sube. */
+const r2 = x => Math.round(Number((x * 100).toPrecision(15))) / 100;
 function recalcular(){
   let sub = 0;
   _partidas.forEach((d,i) => {
-    d.importe = Math.round(d.cantidad * d.precio_unitario * (1 - d.descuento_pct/100) * 100)/100;
+    d.importe = r2(d.cantidad * d.precio_unitario * (1 - d.descuento_pct/100));
     sub += d.importe;
     const c = document.getElementById('imp-'+i);
     if (c) c.textContent = money(d.importe);
   });
-  sub = Math.round(sub*100)/100;
+  sub = r2(sub);
   const descGlobal = Math.min(parseFloat(document.getElementById('mp-descuento').value)||0, sub);
   const factor = sub > 0 ? (1 - descGlobal/sub) : 1;
   let iva = 0;
-  _partidas.forEach(d => { iva += Math.round(d.importe * factor * (d.tasa_iva/100) * 100)/100; });
-  iva = Math.round(iva*100)/100;
+  _partidas.forEach(d => { iva += r2(d.importe * factor * (d.tasa_iva/100)); });
+  iva = r2(iva);
   document.getElementById('t-sub').textContent   = money(sub);
   document.getElementById('t-iva').textContent   = money(iva);
-  document.getElementById('t-total').textContent = money(Math.round((sub - descGlobal + iva)*100)/100);
+  document.getElementById('t-total').textContent = money(r2(r2(sub - descGlobal) + iva));
 }
 function agregarDelCatalogo(sel){
   const s = _servicios.find(x=>String(x.id)===sel.value);
@@ -1136,7 +1190,10 @@ async function abrirPres(id){
   _partidas = [];
   _inspecciones = [];
 
+  const btnGuardar = document.getElementById('mp-guardar');
+  btnGuardar.title = '';
   if (!id) {
+    asegurarClienteEnSelector(0);
     document.getElementById('mp-cliente').value = '';
     ['mp-atencion','mp-correo','mp-lugar','mp-condiciones','mp-notas'].forEach(k=>document.getElementById(k).value='');
     document.getElementById('mp-fecha').value = hoyLocal();
@@ -1151,6 +1208,7 @@ async function abrirPres(id){
   if (d.status !== 'ok') { toast(d.message||'No se pudo abrir.'); return; }
   const p = d.presupuesto;
   document.getElementById('mp-title').textContent = p.folio + ' · ' + p.estado;
+  asegurarClienteEnSelector(p.cliente_pres_id, p.cliente_nombre);
   document.getElementById('mp-cliente').value    = p.cliente_pres_id || '';
   document.getElementById('mp-atencion').value   = p.atencion || '';
   document.getElementById('mp-correo').value     = p.cliente_correo || '';
@@ -1171,8 +1229,16 @@ async function abrirPres(id){
     equipo_id: Number(i.equipo_id), control: i.control||'', maquinaria: i.maquinaria||'',
     detalle: i.detalle||'', fecha_inspeccion: i.fecha_inspeccion||'',
   }));
-  // Un presupuesto facturado sostiene un CFDI: se puede ver, no editar.
-  document.getElementById('mp-guardar').disabled = (p.estado === 'FACTURADO');
+  // Un presupuesto que sostiene un CFDI (vigente o ya cancelado) se puede ver,
+  // no editar; tampoco mientras un timbrado está sin confirmar. El servidor lo
+  // rechaza igual: aquí sólo se evita que llenen el formulario para nada.
+  const bloqueo = (p.factura_id ? (p.factura_estado === 'canceled' || p.estado === 'CANCELADO'
+                      ? 'Tuvo un CFDI que ya se canceló: queda como constancia. Para rehacer el trabajo, haz un presupuesto nuevo.'
+                      : 'Ya está facturado: no se puede modificar.')
+                 : p.factura_estado === 'por_verificar' ? 'Hay un timbrado sin confirmar: pulsa «Facturar» para revisarlo en Facturama.'
+                 : p.estado === 'FACTURADO' ? 'Ya está facturado: no se puede modificar.' : '');
+  btnGuardar.disabled = !!bloqueo;
+  btnGuardar.title = bloqueo;
   clienteElegido();
   renderPartidas();
   renderInspecciones();
@@ -1304,6 +1370,8 @@ async function abrirFacturar(id){
   document.getElementById('mf-modo').innerHTML = '';
   document.getElementById('mf-form').style.display = 'none';
   document.getElementById('mf-btn').style.display = 'none';
+  document.getElementById('mf-verificar').style.display = 'none';
+  document.getElementById('mf-revisado').checked = false;
   abrir('m-fact');
 
   if (!_fact.disponible) {
@@ -1341,6 +1409,7 @@ async function abrirFacturar(id){
     `<strong>${esc(cli.razon_social)}</strong> · ${esc(cli.rfc)}<br>`
     + `Régimen ${esc(cli.regimen_fiscal)} · Uso ${esc(cli.uso_cfdi)} · CP ${esc(cli.cp_fiscal)}<br>`
     + `Total a facturar: <strong>${money(p.total)} ${esc(p.moneda)}</strong>`;
+  if (p.factura_estado === 'por_verificar') document.getElementById('mf-verificar').style.display = '';
   document.getElementById('mf-form').style.display = '';
   document.getElementById('mf-btn').style.display = '';
 }
@@ -1354,6 +1423,9 @@ async function confirmarFacturar(){
   const d = await post('PRES_FACTURAR', {
     id, forma_pago: document.getElementById('mf-forma').value,
     metodo_pago: document.getElementById('mf-metodo').value,
+    // Sólo cuenta si el intento anterior quedó sin confirmar y la búsqueda
+    // automática en Facturama no pudo resolverlo.
+    confirmar_no_emitida: document.getElementById('mf-revisado').checked ? 1 : 0,
   });
   btn.disabled = false; btn.textContent = 'Timbrar factura';
   if (d.status !== 'ok') {
@@ -1361,6 +1433,9 @@ async function confirmarFacturar(){
     document.getElementById('mf-problemas').innerHTML =
       `<div class="aviso"><strong>${esc(d.message||'No se pudo facturar.')}</strong>`
       + (extra ? `<ul style="margin:6px 0 0 16px">${extra}</ul>` : '') + `</div>`;
+    // Respuesta dudosa del PAC: la tarjeta tiene que mostrar el aviso y no
+    // ofrecer Estado ni Eliminar mientras no se aclare.
+    if (d.por_verificar) { document.getElementById('mf-verificar').style.display = ''; cargarPres(); }
     return;
   }
   cerrar('m-fact');
@@ -1386,8 +1461,20 @@ async function cancelarFactura(id){
     sust = prompt('El motivo 01 exige el UUID de la factura que sustituye a ésta:', '') || '';
     if (!sust.trim()) { toast('Sin ese UUID el SAT rechaza la cancelación.'); return; }
   }
-  if (!confirm('Cancelar el CFDI ante el SAT es irreversible y queda registrado.\n\nEl presupuesto pasará a CANCELADO y no volverá a edición. ¿Continuar?')) return;
+  if (!confirm('Cancelar el CFDI ante el SAT es irreversible y queda registrado.\n\n'
+      + 'Si el SAT pide que el receptor la acepte, la cancelación queda en proceso hasta que conteste (tiene 3 días hábiles) y mientras tanto el CFDI sigue vigente.\n\n'
+      + 'Cuando quede cancelada, el presupuesto pasará a CANCELADO y no volverá a edición. ¿Continuar?')) return;
   const d = await post('PRES_CANCELAR_FACTURA', {id, motivo: motivo.trim(), sustitucion: sust.trim()});
+  toast(d.message || 'Listo.');
+  if (d.status === 'ok') cargarPres();
+}
+
+/* Una cancelación que espera al receptor se sigue desde aquí: el servidor, al
+   recibir el motivo vacío con la cancelación en proceso, sólo pregunta a
+   Facturama cómo va (cancelada, todavía en proceso o rechazada). */
+async function consultarCancelacion(id){
+  toast('Consultando a Facturama…');
+  const d = await post('PRES_CANCELAR_FACTURA', {id, motivo: '', sustitucion: ''});
   toast(d.message || 'Listo.');
   if (d.status === 'ok') cargarPres();
 }

@@ -391,7 +391,10 @@ const API = 'api/index.php';
 const _origFetch = window.fetch.bind(window);
 const _sesion = JSON.parse(localStorage.getItem('avba_session') || '{}');
 if (!_sesion.token) location.href = 'login.html';
-if (!['ADMINISTRATIVO','ADMIN'].includes(_sesion.rol)) { localStorage.removeItem('avba_session'); location.href = 'login.html'; }
+// Otro rol: sólo se manda al login, que cierra la sesión también en el
+// servidor (aquí todavía no carga js/movil.js). Borrarla aquí dejaba el token
+// vivo en el servidor hasta que venciera.
+if (!['ADMINISTRATIVO','ADMIN'].includes(_sesion.rol)) { location.href = 'login.html'; }
 document.getElementById('hdr-user').textContent = _sesion.nombre || _sesion.usuario || '';
 
 window.fetch = function(url, opts = {}) {
@@ -414,8 +417,30 @@ window.fetch = function(url, opts = {}) {
   return _origFetch(url, opts);
 };
 
-function cerrarSesion(){ localStorage.removeItem('avba_session'); location.href='login.html'; }
+// Primero se cierra la sesión en el servidor (necesita el token): borrar sólo
+// el localStorage dejaba el token vivo hasta que venciera.
+async function cerrarSesion(){
+  if(window.avbaLogoutServidor) await window.avbaLogoutServidor();
+  localStorage.removeItem('avba_session'); location.href='login.html';
+}
 function esc(s){ return (s==null?'':String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+/* Documentos del expediente (INE, NSS, contratos… en avba/personal, carpeta
+   protegida): el servidor los manda como descargar.php con un ticket, nunca
+   como ruta de uploads/, que se cierra al acceso directo. Esos enlaces llevan
+   data-descarga y al tocarlos se abren con avbaAbrirDescarga (js/movil.js):
+   la pestaña se abre en el mismo clic —el navegador no la bloquea— y con un
+   ticket vigente, aunque el expediente lleve horas abierto (el que trajo
+   vence en unas horas). En la app, js/app-shell.js atiende data-descarga
+   primero. Sin movil.js queda el enlace normal, con el ticket que trajo. */
+function attrDescarga(u){
+  return /(^|\/)descargar\.php$/i.test(String(u||'').split(/[?#]/)[0]) ? ' data-descarga="1"' : '';
+}
+document.addEventListener('click', ev=>{
+  const a = ev.target && ev.target.closest ? ev.target.closest('a[data-descarga]') : null;
+  if(!a || ev.defaultPrevented || typeof window.avbaAbrirDescarga!=='function') return;
+  ev.preventDefault();
+  window.avbaAbrirDescarga(a.getAttribute('href')).catch(()=>{});
+});
 let _toastT;
 function toast(m){ const t=document.getElementById('toast'); t.textContent=m; t.classList.add('show'); clearTimeout(_toastT); _toastT=setTimeout(()=>t.classList.remove('show'),2600); }
 function verTab(id,btn){ document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active')); document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active')); document.getElementById('tab-'+id).classList.add('active'); btn.classList.add('active'); }
@@ -444,6 +469,10 @@ function vigBadge(p){
   if(p.total_docs>0) return `<span class="badge b-ok">✔ Al día</span>`;
   return `<span class="badge b-off">Sin documentos</span>`;
 }
+/* Los botones de cada tarjeta sólo llevan el id. Con el nombre o el JSON de la
+   fila dentro del onclick, el navegador decodificaba el &#39;/&quot; de esc() y
+   la comilla cerraba la cadena de JS: un "D'ANGELO" dejaba los botones sin
+   funcionar y un &quot; en Notas ejecutaba código al pulsar ✏. */
 function renderPersonal(){
   const cont=document.getElementById('per-lista');
   if(!_perData.length){ cont.innerHTML='<div class="empty"><div class="empty-t">Sin empleados</div><div class="empty-s">Agrega el primer empleado interno.</div></div>'; return; }
@@ -471,9 +500,9 @@ function renderPersonal(){
           ⚠ Expediente incompleto: falta ${p.faltan.map(esc).join(', ')}</div>`:''}
       </div>
       <div class="card-foot">
-        <button class="btn-prim" style="flex:1;font-size:12px;padding:8px" onclick="verDetalle(${p.id},'${esc(p.nombre).replace(/'/g,"\\'")}')">📁 Documentos</button>
-        <button class="btn-sec" onclick='abrirModalPer(${JSON.stringify(p).replace(/'/g,"&#39;")})'>✏</button>
-        <button class="btn-del" onclick="eliminarPer(${p.id},'${esc(p.nombre).replace(/'/g,"\\'")}')">🗑</button>
+        <button class="btn-prim" style="flex:1;font-size:12px;padding:8px" onclick="verDetalle(${+p.id||0})">📁 Documentos</button>
+        <button class="btn-sec" onclick="editarPer(${+p.id||0})">✏</button>
+        <button class="btn-del" onclick="eliminarPer(${+p.id||0})">🗑</button>
       </div>
     </div>`).join('')+'</div>';
 }
@@ -490,11 +519,14 @@ async function cargarOcupaciones(){
   if(_ocupaciones.length) return;
   try{
     const r=await fetch(API+'?action=LISTAR_OCUPACIONES'); const d=await r.json();
-    _ocupaciones = d.data || d.ocupaciones || [];
+    // La API responde la lista sola (un arreglo), no {data}: leyendo sólo
+    // d.data el selector quedaba siempre vacío y, al guardar, la ocupación se
+    // mandaba en blanco.
+    _ocupaciones = Array.isArray(d) ? d : (d.data || d.ocupaciones || []);
   }catch(_){ _ocupaciones = []; }
   const sel=document.getElementById('per-ocupacion');
   if(sel) sel.innerHTML='<option value="">—</option>'+_ocupaciones
-    .map(o=>`<option value="${o.id}">${esc(o.nombre)}</option>`).join('');
+    .map(o=>`<option value="${+o.id||0}">${esc(o.nombre)}</option>`).join('');
 }
 
 /* Avisa en vivo qué le falta. Es una ayuda, no un candado: el expediente se
@@ -516,8 +548,36 @@ function perRevisar(){
                + 'Se puede guardar así y completarlo después.';
 }
 
+/* ✏ abre el expediente COMPLETO, no la fila de la lista: la lista no trae CURP,
+   RFC, ocupación, nacimiento, escolaridad ni cuenta, y abrir el modal con ella
+   los mostraba vacíos; al guardar se borraban y ya no se podía emitir la DC-3. */
+async function editarPer(id){
+  try{
+    const r=await fetch(API+'?action=DETALLE_AVBA_PERSONAL&id='+encodeURIComponent(id)); const d=await r.json();
+    if(d.status!=='success'||!d.personal){ toast(d.message||'No se pudo abrir el empleado.'); return; }
+    abrirModalPer(d.personal);
+  }catch(_){ toast('Error de red.'); }
+}
 function abrirModalPer(p){
-  cargarOcupaciones().then(()=>{ if(p) document.getElementById('per-ocupacion').value=p.ocupacion_id||''; });
+  cargarOcupaciones().then(()=>{
+    const sel=document.getElementById('per-ocupacion');
+    // Lo que se agregó para el empleado anterior no se ofrece a otro.
+    sel.querySelectorAll('option[data-extra]').forEach(o=>o.remove());
+    const oid = p ? (+p.ocupacion_id||0) : 0;
+    if(oid && ![...sel.options].some(o=>+o.value===oid)){
+      // El catálogo sólo trae las ocupaciones activas. Si la de este empleado
+      // se desactivó después, el selector quedaba en «—» y guardar la borraba
+      // (y sin ocupación ya no sale la DC-3): se agrega marcada para que se
+      // vea y se conserve, salvo que se elija otra a propósito.
+      const o=document.createElement('option');
+      o.value=String(oid);
+      o.textContent=(p.ocupacion_nombre||'Ocupación actual')+' (desactivada en el catálogo)';
+      o.dataset.extra='1';
+      sel.appendChild(o);
+    }
+    sel.value = oid ? String(oid) : '';
+    perRevisar();
+  });
   document.getElementById('modal-per-title').textContent=p?'Editar empleado':'Nuevo empleado';
   document.getElementById('per-id').value=p?p.id:'';
   document.getElementById('per-curp').value=p?(p.curp||''):'';
@@ -553,12 +613,15 @@ async function guardarPer(){
     estado:document.getElementById('per-estado').value,
     notas:document.getElementById('per-notas').value.trim(),
     curp:document.getElementById('per-curp').value.trim(),
-    ocupacion_id:+document.getElementById('per-ocupacion').value||0,
     rfc:document.getElementById('per-rfc').value.trim(),
     fecha_nacimiento:document.getElementById('per-nac').value,
     escolaridad:document.getElementById('per-escolaridad').value.trim(),
     cuenta_usuario:document.getElementById('per-cuenta').value.trim(),
   };
+  // Si el catálogo de ocupaciones no cargó, el selector está vacío: no se manda
+  // y el servidor conserva la que tenía (al editar sólo escribe lo que llega).
+  const selOcup=document.getElementById('per-ocupacion');
+  if(selOcup.options.length>1) data.ocupacion_id=+selOcup.value||0;
   try{
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'GUARDAR_AVBA_PERSONAL',payload:data})});
     const d=await r.json();
@@ -566,8 +629,10 @@ async function guardarPer(){
     cerrarModalPer(); toast('Empleado guardado.'); cargarPersonal();
   }catch(_){ toast('Error de red.'); }
 }
-async function eliminarPer(id,nombre){
-  if(!confirm(`¿Eliminar a "${nombre}" y sus documentos?`)) return;
+async function eliminarPer(id){
+  const p=_perData.find(x=>x.id===+id);
+  const nombre=p?p.nombre:'este empleado';
+  if(!confirm(`¿Eliminar a "${nombre}" con sus documentos, capacitaciones y certificaciones?\n\nSi ya se le emitió algún documento no se podrá borrar: márcalo como Baja.`)) return;
   try{
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'ELIMINAR_AVBA_PERSONAL',payload:{id}})});
     const d=await r.json();
@@ -584,6 +649,11 @@ async function eliminarPer(id,nombre){
    ═══════════════════════════════════════════════════════════ */
 let _cursos = [];
 let _detFaltantes = {};
+// Lo último que pintó el expediente: los botones ✏ pasan sólo el id.
+let _detCaps = [], _detCerts = [];
+// Lo aprobado o emitido ya tiene número de control y QR: se corrige desde
+// Calidad (que lo devuelve), igual que cualquier participante.
+const CAP_CERRADA = ['APROBADO_CALIDAD','EMITIDO'];
 
 const DOC_NOMBRE = { dc3:'DC-3', diploma:'Diploma', certificado:'Certificado', credencial:'Credencial' };
 
@@ -591,11 +661,13 @@ async function cargarCursos(){
   if(_cursos.length) return;
   try{
     const r=await fetch(API+'?action=LISTAR_CURSOS'); const d=await r.json();
-    _cursos = d.data || d.cursos || [];
+    // Igual que las ocupaciones: la API responde un arreglo. Con d.data el
+    // selector de curso salía vacío y no se podía registrar ninguna capacitación.
+    _cursos = Array.isArray(d) ? d : (d.data || d.cursos || []);
   }catch(_){ _cursos=[]; }
   const sel=document.getElementById('cap-curso');
   if(sel) sel.innerHTML='<option value="">—</option>'+_cursos
-    .map(c=>`<option value="${c.id}">${esc(c.nombre)} · ${c.duracion_horas} h</option>`).join('');
+    .map(c=>`<option value="${+c.id||0}">${esc(c.nombre)} · ${esc(c.duracion_horas)} h</option>`).join('');
 }
 
 /* Resumen de qué se le puede emitir. Lo que falta se dice por su nombre, no
@@ -618,6 +690,7 @@ function renderEstado(f){
 }
 
 function renderCaps(caps){
+  _detCaps = caps || [];
   const cont=document.getElementById('det-caps');
   if(!caps.length){ cont.innerHTML='<div style="font-size:12.5px;color:var(--texto-sub);padding:10px 0">Sin capacitaciones registradas.</div>'; return; }
   cont.innerHTML = caps.map(c=>{
@@ -627,7 +700,7 @@ function renderCaps(caps){
       const ya=emitidos.includes(k);
       return `<button class="btn-sec" style="font-size:11px;padding:4px 9px;${e.puede?'':'opacity:.5'}"
         ${e.puede?'':`title="Falta: ${esc((e.falta||[]).join(', '))}"`}
-        onclick="emitirDoc(${c.id},'${k}')">${ya?'↻':'📄'} ${DOC_NOMBRE[k]}</button>`;
+        onclick="emitirDoc(${+c.id||0},'${k}')">${ya?'↻':'📄'} ${DOC_NOMBRE[k]}</button>`;
     }).join('');
     const enCola = ['PENDIENTE','APROBADO_CALIDAD','EMITIDO'].includes(c.estatus);
     return `<div class="card" style="margin-bottom:9px">
@@ -636,15 +709,19 @@ function renderCaps(caps){
           <div style="min-width:0">
             <div style="font-weight:600;font-size:13px">${esc(c.curso||'—')}</div>
             <div style="font-size:11.5px;color:var(--texto-sub)">${esc(c.fecha||'')}
-              ${c.duracion_horas?' · '+c.duracion_horas+' h':''}${c.control?' · '+esc(c.control):''}</div>
+              ${c.duracion_horas?' · '+esc(c.duracion_horas)+' h':''}${c.control?' · '+esc(c.control):''}${c.instructor_nombre?' · instructor: '+esc(c.instructor_nombre):''}</div>
           </div>
           <span class="badge ${c.estatus==='EMITIDO'?'b-ok':(enCola?'b-warn':'b-off')}">${esc(c.estatus||'BORRADOR')}</span>
         </div>
         <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:9px">${botones}</div>
         <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px">
-          <button class="btn-sec" style="font-size:11px;padding:4px 9px" onclick='abrirModalCap(${JSON.stringify(c).replace(/'/g,"&#39;")})'>✏ Editar</button>
-          ${enCola?'':`<button class="btn-sec" style="font-size:11px;padding:4px 9px" onclick="enviarCalidad(${c.id})">→ Enviar a Calidad</button>`}
-          <button class="btn-del" style="font-size:11px;padding:4px 9px" onclick="eliminarCap(${c.id})">🗑</button>
+          ${CAP_CERRADA.includes(c.estatus)
+            ? `<button class="btn-sec" style="font-size:11px;padding:4px 9px;opacity:.5" disabled title="Ya tiene número de control y QR: para corregirla, pide a Calidad que la devuelva">✏ Editar</button>`
+            : `<button class="btn-sec" style="font-size:11px;padding:4px 9px" onclick="abrirModalCap(${+c.id||0})">✏ Editar</button>`}
+          ${enCola?'':`<button class="btn-sec" style="font-size:11px;padding:4px 9px" onclick="enviarCalidad(${+c.id||0})">→ Enviar a Calidad</button>`}
+          ${(CAP_CERRADA.includes(c.estatus) || emitidos.length)
+            ? `<button class="btn-del" style="font-size:11px;padding:4px 9px;opacity:.5" disabled title="Ya tiene documentos emitidos o número de control y QR: no se borra (lo entregado se valida con su QR). Para corregirla, pide a Calidad que la devuelva">🗑</button>`
+            : `<button class="btn-del" style="font-size:11px;padding:4px 9px" onclick="eliminarCap(${+c.id||0})">🗑</button>`}
         </div>
       </div>
     </div>`;
@@ -652,6 +729,7 @@ function renderCaps(caps){
 }
 
 function renderCerts(certs){
+  _detCerts = certs || [];
   const cont=document.getElementById('det-certs');
   if(!certs.length){ cont.innerHTML='<div style="font-size:12.5px;color:var(--texto-sub);padding:10px 0">Sin certificaciones internas.</div>'; return; }
   const cfg={vigente:['b-ok','✔ Vigente'],por_vencer:['b-warn','⏰ Por vencer'],vencida:['b-bad','⚠ Vencida'],sin_vigencia:['b-off','Sin vigencia']};
@@ -668,19 +746,27 @@ function renderCerts(certs){
         <span class="badge ${cls}">${txt}</span>
       </div>
       <div style="display:flex;gap:5px;margin-top:8px">
-        <button class="btn-sec" style="font-size:11px;padding:4px 9px" onclick='abrirModalCert(${JSON.stringify(c).replace(/'/g,"&#39;")})'>✏ Editar</button>
+        <button class="btn-sec" style="font-size:11px;padding:4px 9px" onclick="abrirModalCert(${+c.id||0})">✏ Editar</button>
         <button class="btn-del" style="font-size:11px;padding:4px 9px" onclick="eliminarCert(${c.id})">🗑</button>
       </div>
     </div></div>`;
   }).join('');
 }
 
-function abrirModalCap(c){
+function abrirModalCap(id){
+  const c = id ? (_detCaps.find(x=>+x.id===+id)||null) : null;
   cargarCursos().then(()=>{ if(c) document.getElementById('cap-curso').value=c.curso_id||''; });
   document.getElementById('modal-cap-title').textContent=c?'Editar capacitación':'Nueva capacitación';
   document.getElementById('cap-id').value=c?c.id:'';
   document.getElementById('cap-fecha').value=c?(c.fecha_iso||''):'';
-  document.getElementById('cap-instructor').value='';
+  // El instructor se precarga: antes el campo se abría vacío y, al guardar,
+  // la DC-3 pasaba a llevar el nombre y la firma de quien editaba. En una
+  // nueva se ve de una vez que, si no se cambia, va la cuenta de quien captura.
+  const inpInstr=document.getElementById('cap-instructor');
+  inpInstr.value=c?(c.usuario_registro||''):(_sesion.usuario||'');
+  // La ayuda dice lo que hace el servidor con el campo vacío: al editar
+  // conserva el instructor que ya tenía; al dar de alta pone a quien captura.
+  inpInstr.placeholder=(c&&c.usuario_registro)?'vacío = se conserva el instructor actual':'se usa la tuya si lo dejas vacío';
   document.getElementById('modal-cap').classList.add('open');
 }
 function cerrarModalCap(){ document.getElementById('modal-cap').classList.remove('open'); }
@@ -699,22 +785,41 @@ async function guardarCap(){
 }
 
 async function eliminarCap(id){
-  if(!confirm('¿Eliminar esta capacitación y los documentos que se le hayan emitido?')) return;
+  // Lo emitido o aprobado ya no se borra (el servidor lo rechaza): aquí sólo
+  // llegan capacitaciones sin documentos.
+  if(!confirm('¿Eliminar esta capacitación?')) return;
   await accionDet('ELIMINAR_CAPACITACION_AVBA', {id, personal_id:_detPid}, 'Capacitación eliminada.');
 }
 
 async function emitirDoc(capId, tipo){
+  const c=_detCaps.find(x=>+x.id===+capId);
+  if(c && !CAP_CERRADA.includes(c.estatus)
+     && !confirm('Emitir desde aquí aprueba la capacitación: se le asignan su número de control y su QR '
+               + 'de validación, y ya no pasa por la revisión de Calidad.\n\n¿Emitir '+DOC_NOMBRE[tipo]+'?')) return;
   toast('Generando '+DOC_NOMBRE[tipo]+'…');
-  try{
-    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},
+  // La pestaña del PDF se abre en el mismo clic (avbaAbrirDescarga, js/movil.js)
+  // y recibe la dirección cuando el servidor termina. Abrirla después de
+  // esperar —generar el PDF tarda unos segundos— hacía que el navegador la
+  // bloqueara: el documento quedaba emitido pero no se veía. Si la emisión
+  // falla, la pestaña se cierra sola y aquí se dice por qué. Si ya se sabe
+  // que faltan datos (botón atenuado), no se abre pestaña: sólo el aviso.
+  const f=_detFaltantes[tipo];
+  const abrirYa=!(f && f.puede===false);
+  let motivo='';
+  const url=fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({action:'EMITIR_DOC_AVBA_PERSONAL',
-        payload:{capacitacion_id:capId, personal_id:_detPid, tipo}})});
-    const d=await r.json();
-    if(d.status!=='success'){ toast(d.message||'No se pudo emitir.'); return; }
-    if(d.url) window.open(d.url,'_blank');
+        payload:{capacitacion_id:capId, personal_id:_detPid, tipo}})})
+    .then(r=>r.json())
+    .then(d=>{
+      if(d.status!=='success'){ motivo=d.message||'No se pudo emitir.'; throw new Error(motivo); }
+      return d.url||'';
+    });
+  try{
+    if(abrirYa && window.avbaAbrirDescarga) await window.avbaAbrirDescarga(url);
+    else { const u=await url; if(u) window.open(u,'_blank'); }
     toast(DOC_NOMBRE[tipo]+' emitido.');
     cargarDocs();
-  }catch(_){ toast('Error de red.'); }
+  }catch(_){ toast(motivo||'Error de red.'); }
 }
 
 async function enviarCalidad(capId){
@@ -722,7 +827,8 @@ async function enviarCalidad(capId){
   await accionDet('ENVIAR_CAPACITACION_CALIDAD', {capacitacion_id:capId, personal_id:_detPid}, 'Enviado a Calidad.');
 }
 
-function abrirModalCert(c){
+function abrirModalCert(id){
+  const c = id ? (_detCerts.find(x=>+x.id===+id)||null) : null;
   document.getElementById('modal-cert-title').textContent=c?'Editar certificación':'Nueva certificación';
   document.getElementById('cert-id').value=c?c.id:'';
   document.getElementById('cert-nombre').value=c?(c.nombre||''):'';
@@ -804,8 +910,10 @@ async function guardarCfg(){
 
 // ── Documentos ──
 let _detPid=0;
-async function verDetalle(id,nombre){
-  _detPid=id;
+async function verDetalle(id){
+  const p=_perData.find(x=>x.id===+id);
+  const nombre=p?p.nombre:'';
+  _detPid=+id;
   document.getElementById('det-nombre').textContent='Expediente — '+nombre;
   document.getElementById('modal-det').classList.add('open');
   cargarDocs();
@@ -838,7 +946,7 @@ function renderDocs(docs){
         <div style="font-size:11px;color:var(--texto-hint);margin-top:3px">${esc(dc.tipo_doc)}${dc.vigencia?' · vence '+esc(dc.vigencia):''}${dc.notas?' · '+esc(dc.notas):''}</div>
       </div>
       <div style="display:flex;gap:6px;flex-shrink:0">
-        ${dc.archivo_url?`<a class="btn-sec" style="text-decoration:none" href="${esc(dc.archivo_url)}" target="_blank">Ver</a>`:''}
+        ${dc.archivo_url?`<a class="btn-sec" style="text-decoration:none" href="${esc(dc.archivo_url)}"${attrDescarga(dc.archivo_url)} target="_blank" rel="noopener">Ver</a>`:''}
         <button class="btn-del" onclick="eliminarDoc(${dc.id})">🗑</button>
       </div>
     </div>`).join('');
@@ -957,7 +1065,7 @@ function renderVales(lista){
         ${v.estado==='DENTRO'
           ? `<button class="btn-sec" title="Marcar retirado" onclick="abrirModalRetiro(${v.id})">📤</button>`
           : `<button class="btn-sec" title="Volver a marcar en planta" onclick="reabrirVale(${v.id})">↩</button>`}
-        <button class="btn-sec" onclick='abrirModalVale(${JSON.stringify(v).replace(/'/g,"&#39;")})'>✏</button>
+        <button class="btn-sec" onclick="abrirModalVale(${+v.id||0})">✏</button>
         <button class="btn-del" onclick="eliminarVale(${v.id})">🗑</button>
       </div>
     </div>`).join('')+'</div>';
@@ -971,7 +1079,10 @@ function hoyLocal() {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
-function abrirModalVale(v){
+function abrirModalVale(id){
+  // Sólo llega el id: el JSON del vale dentro del onclick se rompía con un
+  // &quot; o &#39; escrito en sus textos (y podía ejecutar código).
+  const v = id ? (_valesData.find(x=>+x.id===+id)||null) : null;
   document.getElementById('modal-vale-title').textContent = v?'Editar ingreso':'Nuevo ingreso de material';
   document.getElementById('v-id').value          = v?v.id:'';
   document.getElementById('v-planta').value      = v?(v.planta||''):'';
@@ -1106,7 +1217,7 @@ function renderMdocs(docs){
         <div style="font-size:11px;color:var(--texto-hint);margin-top:3px">${esc(MD_ETIQUETAS[dc.tipo_doc]||dc.tipo_doc)}${dc.fecha_subida?' · subido '+esc(dc.fecha_subida):''}${dc.notas?' · '+esc(dc.notas):''}</div>
       </div>
       <div style="display:flex;gap:6px;flex-shrink:0">
-        ${dc.archivo_url?`<a class="btn-sec" style="text-decoration:none" href="${esc(dc.archivo_url)}" target="_blank">Ver</a>`:''}
+        ${dc.archivo_url?`<a class="btn-sec" style="text-decoration:none" href="${esc(dc.archivo_url)}"${attrDescarga(dc.archivo_url)} target="_blank" rel="noopener">Ver</a>`:''}
         <button class="btn-del" onclick="eliminarMdoc(${dc.id})">🗑</button>
       </div>
     </div>`).join('');

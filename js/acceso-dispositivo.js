@@ -13,7 +13,9 @@
    Flujo:
      1. La persona entra con su contraseña.
      2. Si el dispositivo puede, se le ofrece activar el acceso (una vez;
-        si dice «Ahora no», se vuelve a ofrecer en 30 días).
+        si dice «Ahora no», se vuelve a ofrecer en 30 días). El servidor
+        pide la contraseña para darlo de alta: se manda la que acaba de
+        escribir, y si no se tiene, la ventana la pide. No se guarda.
      3. Las siguientes veces entra con un toque. La contraseña sigue
         funcionando siempre.
 
@@ -158,6 +160,12 @@
   }
 
   function error(msg, cancelado) { var e = new Error(msg); e.propio = true; if (cancelado) e.cancelado = true; return e; }
+  /** Error del servidor; requiereClave: hay que (volver a) escribir la contraseña. */
+  function errorServidor(r, defecto) {
+    var e = error((r && r.message) || defecto);
+    if (r && r.requiere_password) e.requiereClave = true;
+    return e;
+  }
   function traducirWebAuthn(e) {
     var n = e && e.name;
     if (e && e.propio) return e;
@@ -178,9 +186,12 @@
   }
 
   /* ── Activar en este dispositivo ─────────────────────────────────────── */
-  function activarPasskey(ses) {
-    return llamar('PASSKEY_OPCIONES_REGISTRO', {}, ses.token).then(function (o) {
-      if (o.status !== 'success') throw error(o.message || 'No se pudo preparar el acceso.');
+  // clave: la contraseña de la cuenta. El servidor la pide para dar de alta el
+  // acceso (un token solo no basta: pudo copiarse). Va en el cuerpo de la
+  // petición, nunca en la dirección, y no se guarda en ningún lado.
+  function activarPasskey(ses, clave) {
+    return llamar('PASSKEY_OPCIONES_REGISTRO', { password: clave || '' }, ses.token).then(function (o) {
+      if (o.status !== 'success') throw errorServidor(o, 'No se pudo preparar el acceso.');
       var pk = o.publicKey;
       pk.challenge = aBytes(pk.challenge);
       pk.user.id = aBytes(pk.user.id);
@@ -194,9 +205,10 @@
         attestationObject: aB64u(r.attestationObject),
         nombre: nombreDispositivo(),
         plataforma: plataforma(),
+        password: clave || '',
       }, ses.token);
     }).then(function (res) {
-      if (res.status !== 'success') throw error(res.message || 'No se pudo activar.');
+      if (res.status !== 'success') throw errorServidor(res, 'No se pudo activar.');
       var l = activado();
       var creds = (l && l.usuario === ses.usuario && l.credenciales) || [];
       creds.push(res.credencial_id);
@@ -213,7 +225,7 @@
     });
   }
 
-  function activarApp(ses, info) {
+  function activarApp(ses, info, clave) {
     var Bio = plugin('NativeBiometric');
     if (!Bio) return Promise.reject(error('La app no tiene acceso al sensor.'));
     var reg = null;
@@ -223,9 +235,12 @@
       ? Bio.verifyIdentity({ reason: 'Activar la entrada con ' + info.etiqueta, useFallback: false })
       : Promise.resolve();
     return paso.catch(function (e) { throw traducirNativo(e); })
-      .then(function () { return llamar('APP_REGISTRAR_DISPOSITIVO', { nombre: nombreDispositivo(), plataforma: plataforma() }, ses.token); })
+      .then(function () {
+        return llamar('APP_REGISTRAR_DISPOSITIVO',
+          { nombre: nombreDispositivo(), plataforma: plataforma(), password: clave || '' }, ses.token);
+      })
       .then(function (r) {
-        if (r.status !== 'success') throw error(r.message || 'No se pudo activar.');
+        if (r.status !== 'success') throw errorServidor(r, 'No se pudo activar.');
         reg = r;
         return Bio.deleteCredentials({ server: LLAVERO }).catch(function () {}).then(function () {
           return Bio.setCredentials({
@@ -248,11 +263,11 @@
       });
   }
 
-  function activar(ses) {
+  function activar(ses, clave) {
     return disponible().then(function (info) {
       if (!info.ok) throw error('Este dispositivo no tiene huella, rostro ni Windows Hello disponibles.');
       borrarNo(ses.usuario);
-      return esApp ? activarApp(ses, info) : activarPasskey(ses);
+      return esApp ? activarApp(ses, info, clave) : activarPasskey(ses, clave);
     });
   }
 
@@ -366,11 +381,26 @@
   }
 
   /**
+   * La contraseña que se acaba de escribir en la pantalla de entrada
+   * (login.html, campo «password»), para no pedirla dos veces seguidas.
+   * Vacía en cualquier otra pantalla.
+   */
+  function claveRecienEscrita() {
+    var c = document.getElementById('password');
+    return c && c.tagName === 'INPUT' && typeof c.value === 'string' ? c.value.trim() : '';
+  }
+
+  /**
    * Después de entrar con contraseña. Resuelve cuando la persona decide (o de
    * inmediato si no aplica). Nunca rechaza: entrar no depende de esto.
+   *
+   * clave (opcional): la contraseña con que acaba de entrar. Sin ella se toma
+   * la del campo de la pantalla de entrada, y si tampoco hay, la ventana la
+   * pide. Si el servidor la rechaza, la ventana la pide otra vez.
    */
-  function ofrecer(ses) {
+  function ofrecer(ses, clave) {
     if (!ses || !ses.token || ses.rol === 'PARTICIPANTE') return Promise.resolve(false);
+    clave = (typeof clave === 'string' && clave.trim()) ? clave.trim() : claveRecienEscrita();
     var l = activado();
     if (l && l.usuario === ses.usuario) return Promise.resolve(false);
     if (dijoNo(ses.usuario)) return Promise.resolve(false);
@@ -394,6 +424,13 @@
             '<div style="font-size:14px;color:#5a6072;line-height:1.5;margin-bottom:18px">' +
               'La próxima vez entra con <strong>' + esc(info.etiqueta) + '</strong> en este dispositivo, ' +
               'sin escribir tu contraseña.' + (esApp ? ' También funciona sin señal.' : '') + '</div>' +
+            '<div data-clave style="display:none;text-align:left;margin:-6px 0 14px">' +
+              '<label for="avba-acceso-clave" style="display:block;font-size:13px;color:#5a6072;margin-bottom:6px">' +
+              'Confirma tu contraseña para activarlo</label>' +
+              '<input id="avba-acceso-clave" type="password" autocomplete="current-password" ' +
+              'style="width:100%;box-sizing:border-box;padding:12px;border:1px solid #cdd3df;border-radius:10px;' +
+              'font-size:16px;min-height:46px;font-family:inherit">' +
+            '</div>' +
             '<div data-msg style="display:none;font-size:13px;margin:-6px 0 12px;line-height:1.45"></div>' +
             '<button data-si type="button" style="width:100%;padding:13px;border:none;border-radius:10px;background:#185FA5;' +
             'color:#fff;font-size:15px;font-weight:600;cursor:pointer;min-height:48px">Activar ' + esc(info.etiqueta) + '</button>' +
@@ -402,25 +439,45 @@
           '</div>';
         document.body.appendChild(fondo);
         var si = fondo.querySelector('[data-si]'), no = fondo.querySelector('[data-no]'), msg = fondo.querySelector('[data-msg]');
-        function cerrar(r) { if (fondo.parentNode) fondo.parentNode.removeChild(fondo); listo(r); }
+        var cajaClave = fondo.querySelector('[data-clave]'), campo = fondo.querySelector('#avba-acceso-clave');
+        function cerrar(r) { clave = ''; if (fondo.parentNode) fondo.parentNode.removeChild(fondo); listo(r); }
+        function pedirClave() {
+          clave = '';
+          campo.value = '';
+          cajaClave.style.display = 'block';
+          campo.focus();
+        }
         no.onclick = function () { anotarNo(ses.usuario); cerrar(false); };
         si.onclick = function () {
-          si.disabled = no.disabled = true;
+          if (cajaClave.style.display !== 'none') {
+            clave = campo.value.trim();
+            if (!clave) {
+              msg.style.display = 'block'; msg.style.color = '#A32D2D';
+              msg.textContent = 'Escribe tu contraseña.';
+              campo.focus();
+              return;
+            }
+          }
+          si.disabled = no.disabled = campo.disabled = true;
           si.textContent = 'Activando…';
-          activar(ses).then(function () {
+          activar(ses, clave).then(function () {
             msg.style.display = 'block'; msg.style.color = '#3B6D11';
             msg.textContent = '¡Listo! La próxima vez entra con ' + info.etiqueta + '.';
             si.textContent = 'Entrando…';
             setTimeout(function () { cerrar(true); }, 900);
           }, function (e) {
-            si.disabled = no.disabled = false;
+            si.disabled = no.disabled = campo.disabled = false;
             si.textContent = 'Intentar de nuevo';
             msg.style.display = 'block'; msg.style.color = e.cancelado ? '#5a6072' : '#A32D2D';
             msg.textContent = e.message;
             no.textContent = 'Seguir sin activarlo';
+            if (e.requiereClave) pedirClave();
           });
         };
-        si.focus();
+        campo.onkeydown = function (ev) {
+          if (ev.key === 'Enter') { ev.preventDefault(); if (!si.disabled) si.onclick(); }
+        };
+        if (clave) si.focus(); else pedirClave();
       });
     }).catch(function () { return false; });
   }

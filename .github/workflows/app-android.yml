@@ -66,7 +66,7 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4 (v4.4.3)
 
       - name: Dependencias
         run: npm ci
@@ -123,7 +123,7 @@ jobs:
       # de ahí en adelante este paso la deja como borrador en pruebas internas.
       - name: Subir a Google Play (pruebas internas)
         if: env.TIENE_FIRMA == 'true' && env.TIENE_PLAY == 'true' && (inputs.subir_a_play || startsWith(github.ref, 'refs/tags/app-v'))
-        uses: r0adkll/upload-google-play@v1
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: mx.com.avba.certificaciones

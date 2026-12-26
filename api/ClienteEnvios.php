@@ -103,17 +103,26 @@ class ClienteEnvios {
         $like = $idCliente . '-%';
         $out  = [];
 
+        // Crea/rellena la columna `publicado` si hace falta (una vez por petición).
+        if (function_exists('ensurePublicado')) ensurePublicado($this->pdo);
+
         try {
             switch ($tipo) {
 
                 case 'equipo':      // certificado + dictamen de una máquina
+                    // Lo que el portal enseña: publicado o ENVIADO. Un equipo
+                    // RETORNADO a Calidad sigue publicado a propósito, así que se
+                    // puede mandar. Uno NO CONFORME no: el portal oculta su
+                    // certificado viejo (link_cert vacío).
                     $s = $this->pdo->prepare(
-                        "SELECT control, maquinaria, serie, certificado_url, dictamen_url
-                         FROM equipos WHERE id = ? AND control LIKE ? AND estado = 'ENVIADO'"
+                        "SELECT control, maquinaria, serie, certificado_url, dictamen_url, fecha_inspeccion
+                         FROM equipos WHERE id = ? AND control LIKE ?
+                          AND " . $this->visible('equipos', '', "estado = 'ENVIADO'") . "
+                          AND COALESCE(estado, '') <> 'NO CONFORME'"
                     );
                     $s->execute([$id, $like]);
                     if ($r = $s->fetch(PDO::FETCH_ASSOC)) {
-                        $base = $this->etiqueta($r['control'], $r['maquinaria'] ?: 'Equipo', $r['serie']);
+                        $base = $this->etiqueta($r['control'], $r['maquinaria'] ?: 'Equipo', $r['serie'], $r['fecha_inspeccion']);
                         if ($r['certificado_url']) $out["Certificado $base"] = $r['certificado_url'];
                         if ($r['dictamen_url'])    $out["Dictamen $base"]    = $r['dictamen_url'];
                     }
@@ -126,12 +135,13 @@ class ClienteEnvios {
                     $col = columnaExiste($this->pdo, 'accesorios_sesiones', 'docs_ocultos')
                         ? 'docs_ocultos' : "'' AS docs_ocultos";
                     $s = $this->pdo->prepare(
-                        "SELECT control, cert_url, informe_url, informe_cumple_url, $col
-                         FROM accesorios_sesiones WHERE id = ? AND control LIKE ?"
+                        "SELECT control, fecha, cert_url, informe_url, informe_cumple_url, $col
+                         FROM accesorios_sesiones WHERE id = ? AND control LIKE ?
+                          AND " . $this->visible('accesorios_sesiones', '', "estatus = 'EMITIDO'")
                     );
                     $s->execute([$id, $like]);
                     if ($r = $s->fetch(PDO::FETCH_ASSOC)) {
-                        $base    = $this->etiqueta($r['control'], 'Accesorios');
+                        $base    = $this->etiqueta($r['control'], 'Accesorios', null, $r['fecha']);
                         $ocultos = array_filter(array_map('trim', explode(',', (string)($r['docs_ocultos'] ?? ''))));
                         $visible = fn(string $clave, string $campo) =>
                             !in_array($clave, $ocultos, true) && !empty($r[$campo]);
@@ -143,12 +153,13 @@ class ClienteEnvios {
 
                 case 'arnes':       // dictamen del lote + certificado de cada pieza
                     $s = $this->pdo->prepare(
-                        "SELECT id, control, dictamen_url FROM arneses_sesiones
-                         WHERE id = ? AND control LIKE ? AND estatus = 'EMITIDO'"
+                        "SELECT id, control, fecha, dictamen_url FROM arneses_sesiones
+                         WHERE id = ? AND control LIKE ?
+                          AND " . $this->visible('arneses_sesiones', '', "estatus = 'EMITIDO'")
                     );
                     $s->execute([$id, $like]);
                     if ($r = $s->fetch(PDO::FETCH_ASSOC)) {
-                        $base = $this->etiqueta($r['control'], 'Arneses');
+                        $base = $this->etiqueta($r['control'], 'Arneses', null, $r['fecha']);
                         if ($r['dictamen_url']) $out["Dictamen $base"] = $r['dictamen_url'];
                         $pz = $this->pdo->prepare(
                             "SELECT serie, cert_url FROM arneses_items
@@ -162,10 +173,13 @@ class ClienteEnvios {
                     break;
 
                 case 'arnes_pieza': // certificado de una pieza suelta
+                    // Sólo si su sesión ya se ve en el portal: el certificado de
+                    // la pieza puede existir antes de emitir.
                     $s = $this->pdo->prepare(
                         "SELECT i.serie, i.cert_url, se.control
                          FROM arneses_items i JOIN arneses_sesiones se ON se.id = i.sesion_id
-                         WHERE i.id = ? AND se.control LIKE ?"
+                         WHERE i.id = ? AND se.control LIKE ?
+                          AND " . $this->visible('arneses_sesiones', 'se', "se.estatus = 'EMITIDO'")
                     );
                     $s->execute([$id, $like]);
                     if (($r = $s->fetch(PDO::FETCH_ASSOC)) && $r['cert_url']) {
@@ -176,7 +190,8 @@ class ClienteEnvios {
                 case 'personal':    // constancias de un participante
                     $s = $this->pdo->prepare(
                         "SELECT control, nombre_completo FROM participantes_cursos
-                         WHERE id = ? AND control LIKE ?"
+                         WHERE id = ? AND control LIKE ?
+                          AND " . $this->visible('participantes_cursos', '', "estatus = 'EMITIDO'")
                     );
                     $s->execute([$id, $like]);
                     if ($r = $s->fetch(PDO::FETCH_ASSOC)) {
@@ -198,13 +213,16 @@ class ClienteEnvios {
                     break;
 
                 case 'pnd':         // reporte de prueba no destructiva
+                    // Calidad genera el reporte antes de aprobarlo; uno
+                    // rechazado o sin publicar no se manda.
                     $s = $this->pdo->prepare(
-                        "SELECT control, componente, reporte_url FROM pnd_inspecciones
-                         WHERE id = ? AND control LIKE ?"
+                        "SELECT control, componente, reporte_url, fecha_inspeccion FROM pnd_inspecciones
+                         WHERE id = ? AND control LIKE ?
+                          AND " . $this->visible('pnd_inspecciones', '', "estado = 'APROBADO'")
                     );
                     $s->execute([$id, $like]);
                     if (($r = $s->fetch(PDO::FETCH_ASSOC)) && $r['reporte_url']) {
-                        $out['Reporte PND ' . $this->etiqueta($r['control'], $r['componente'] ?: '')] = $r['reporte_url'];
+                        $out['Reporte PND ' . $this->etiqueta($r['control'], $r['componente'] ?: '', null, $r['fecha_inspeccion'])] = $r['reporte_url'];
                     }
                     break;
 
@@ -289,6 +307,21 @@ class ClienteEnvios {
         return $out;
     }
 
+    /**
+     * Condición de "se ve en el portal", la misma de Auth::obtenerDatosCliente:
+     * publicado, o en su estado de entregado. Antes cada tipo pedía otra cosa:
+     * un equipo RETORNADO (sigue publicado a propósito) no se podía mandar
+     * aunque el portal lo mostraba, y un reporte PND rechazado sí, aunque el
+     * portal ya no lo enseñaba. Sin la columna `publicado` (migración que no
+     * corrió) queda sólo el estado.
+     */
+    private function visible(string $tabla, string $alias, string $entregado): string {
+        $p = $alias !== '' ? $alias . '.' : '';
+        return columnaExiste($this->pdo, $tabla, 'publicado')
+            ? "({$p}publicado = 1 OR {$entregado})"
+            : "({$entregado})";
+    }
+
     /** Evita que dos documentos con el mismo nombre se pisen en el correo. */
     private function unico(array $out, string $nombre): string {
         if (!isset($out[$nombre])) return $nombre;
@@ -315,26 +348,56 @@ class ClienteEnvios {
         return [(string)($r['nombre'] ?: 'Documento') => $r['archivo_url']];
     }
 
-    /** "AB.00042-00017-2026MX · Grúa · S/N 123" */
-    private function etiqueta(?string $control, string $que, ?string $serie = null): string {
+    /**
+     * "AB.00042-00017-2025MX · Grúa · S/N 123". El año del folio es el de la
+     * fecha del propio registro ($fecha: la de inspección en equipos y PND, la
+     * de la sesión en accesorios y arneses), la misma que lleva su documento;
+     * con el año en curso, un certificado de diciembre mandado en enero
+     * llegaba con un folio que no era el impreso. Se pasa la de la fila y no
+     * se busca por el número de control: hay folios viejos repetidos entre
+     * módulos (arneses quedaba fuera de consecutivoControl) y el año sería el
+     * de otro registro. Sólo sin fecha válida se busca por el control
+     * (formatoFolioDe).
+     */
+    private function etiqueta(?string $control, string $que, ?string $serie = null, ?string $fecha = null): string {
         $partes = [];
-        if ($control) $partes[] = function_exists('formatoFolio') ? formatoFolio($control) : $control;
+        if ($control) {
+            // Con un helpers.php anterior (sin formatoFolioDe) la fecha de más se ignora.
+            if (!function_exists('formatoFolioDe'))  $partes[] = formatoFolio($control, $fecha);
+            elseif (anioDeFecha($fecha) !== null)    $partes[] = formatoFolio($control, $fecha);
+            else                                     $partes[] = formatoFolioDe($this->pdo, $control);
+        }
         if ($que !== '') $partes[] = $que;
         if ($serie)      $partes[] = 'S/N ' . $serie;
         return implode(' · ', $partes);
     }
 
-    /** Ruta local de un documento a partir de la URL o ruta guardada. */
+    /**
+     * Ruta en disco de un documento a partir de la URL o ruta guardada.
+     *
+     * Siempre del disco, nunca por HTTP: las carpetas con documentos
+     * personales (personal_cliente/docs, …) quedan cerradas al acceso web y
+     * sólo se sirven por descargar.php. La base guarda la ubicación de muchas
+     * formas —'uploads/…', '/uploads/…', http o https con el dominio de
+     * producción (SITE_URL es http y la URL puede ser https)— y quizá un
+     * enlace descargar.php?tipo=archivo&f=… (urlArchivoOriginal lo vuelve
+     * 'uploads/…'): de todas se toma lo que sigue a /uploads/. Sólo archivos
+     * de uploads/: antes valía cualquier archivo del proyecto, así que un
+     * enlace de descargar.php adjuntaba el propio descargar.php.
+     */
     private function rutaLocal(?string $url): string {
         $url = trim((string)$url);
         if ($url === '') return '';
-        $rel = ltrim(str_replace(rtrim(SITE_URL, '/'), '', $url), '/');
-        $rel = ltrim(parse_url($rel, PHP_URL_PATH) ?: $rel, '/');
-        // Nunca salir de la carpeta del proyecto
-        if (strpos($rel, '..') !== false) return '';
-        $abs = realpath(__DIR__ . '/../' . $rel);
-        $raiz = realpath(__DIR__ . '/..');
-        if ($abs === false || $raiz === false || strpos($abs, $raiz) !== 0) return '';
+        if (function_exists('urlArchivoOriginal')) $url = trim((string)urlArchivoOriginal($url));
+        $ruta = '/' . ltrim(rawurldecode((string)(parse_url($url, PHP_URL_PATH) ?: '')), '/');
+        $i    = strpos($ruta, '/uploads/');
+        if ($i === false) return '';
+        $rel  = substr($ruta, $i + strlen('/uploads/'));
+        // Nunca salir de uploads/, ni con '..' ni con un enlace simbólico.
+        if ($rel === '' || strpos($rel, '..') !== false || strpos($rel, "\0") !== false) return '';
+        $base = realpath(rtrim(defined('UPLOAD_DIR') ? (string)UPLOAD_DIR : __DIR__ . '/../uploads/', '/\\'));
+        $abs  = $base ? realpath($base . '/' . $rel) : false;
+        if ($abs === false || !str_starts_with($abs, $base . DIRECTORY_SEPARATOR)) return '';
         return is_file($abs) ? $abs : '';
     }
 

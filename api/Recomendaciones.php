@@ -285,29 +285,45 @@ class Recomendaciones {
         if ($r['estado'] === 'DESCARTADA')
             return ['status' => 'error', 'message' => 'Esta recomendación fue descartada.'];
 
-        $sets = [];
-        $vals = [];
+        $sets    = [];
+        $vals    = [];
+        $cambios = [];   // [campo, antes, después]: se anotan después de guardar
 
         if (array_key_exists('texto', $campos)) {
+            if (!is_scalar($campos['texto'])) return ['status' => 'error', 'message' => 'El texto no es válido.'];
             $nuevo = trim((string)$campos['texto']);
             if ($nuevo === '') return ['status' => 'error', 'message' => 'El texto no puede quedar vacío.'];
             if ($nuevo !== $r['texto']) {
                 $sets[] = 'texto = ?'; $vals[] = $nuevo;
-                $this->anotar($id, $usuario, 'texto', $r['texto'], $nuevo);
+                $cambios[] = ['texto', $r['texto'], $nuevo];
             }
         }
         if (array_key_exists('prioridad', $campos)) {
-            $nueva = self::limpiarPrioridad($campos['prioridad']);
+            $nueva = self::limpiarPrioridad(is_scalar($campos['prioridad']) ? (string)$campos['prioridad'] : null);
             if ($nueva !== $r['prioridad']) {
                 $sets[] = 'prioridad = ?'; $vals[] = $nueva;
-                $this->anotar($id, $usuario, 'prioridad', $r['prioridad'], $nueva);
+                $cambios[] = ['prioridad', $r['prioridad'], $nueva];
             }
         }
         if (!$sets) return ['status' => 'success', 'message' => 'Sin cambios.', 'id' => $id];
 
+        // Sólo si no la descartaron entretanto (ver cambiarEstado): corregir el
+        // texto de una descartada no tiene a quién llegarle.
         $vals[] = $id;
-        $this->pdo->prepare("UPDATE recomendaciones SET " . implode(', ', $sets) . " WHERE id = ?")
-                  ->execute($vals);
+        $up = $this->pdo->prepare("UPDATE recomendaciones SET " . implode(', ', $sets) . " WHERE id = ? AND estado <> 'DESCARTADA'");
+        $up->execute($vals);
+        if ($up->rowCount() !== 1) {
+            // Cero renglones: o la descartaron entretanto, o alguien acababa de
+            // guardar exactamente lo mismo (MySQL no cuenta los renglones que
+            // quedan igual). Sólo lo primero es un error.
+            $ahora = $this->obtener($id);
+            if (!$ahora || $ahora['estado'] === 'DESCARTADA')
+                return ['status' => 'error', 'message' => 'Esta recomendación fue descartada.'];
+            return ['status' => 'success', 'message' => 'Sin cambios.', 'id' => $id];
+        }
+        // El historial, ya con el cambio hecho: antes se anotaba antes de
+        // guardar y, si el guardado fallaba, quedaba un cambio que no ocurrió.
+        foreach ($cambios as [$campo, $antes, $despues]) $this->anotar($id, $usuario, $campo, $antes, $despues);
         return ['status' => 'success', 'id' => $id, 'message' => 'Recomendación actualizada.'];
     }
 
@@ -316,10 +332,16 @@ class Recomendaciones {
         if (!$r) return ['status' => 'error', 'message' => 'Recomendación no encontrada.'];
         if (in_array($r['estado'], self::VISIBLES, true))
             return ['status' => 'success', 'id' => $id, 'message' => 'Ya estaba aprobada.'];
+        // Una descartada no se revive aprobándola: editar ya la rechaza, y por
+        // aquí se publicaba al cliente lo que otro revisor decidió no mandarle.
+        if ($r['estado'] === 'DESCARTADA')
+            return ['status' => 'error', 'message' => self::porQueNo('aprobar', 'DESCARTADA')];
 
-        $this->pdo->prepare(
-            "UPDATE recomendaciones SET estado='APROBADA', aprobada_por=?, aprobada_at=NOW() WHERE id=?"
-        )->execute([$usuario, $id]);
+        // Sólo si sigue como se leyó: si otro revisor la acaba de descartar,
+        // no se aprueba encima de esa decisión.
+        if (!$this->cambiarEstado($id, $r['estado'],
+                "estado='APROBADA', aprobada_por=?, aprobada_at=NOW()", [$usuario]))
+            return ['status' => 'error', 'message' => self::OTRO_REVISOR];
         $this->anotar($id, $usuario, 'estado', $r['estado'], 'APROBADA');
 
         // No se avisa a nadie aquí: la recomendación viaja con la
@@ -331,7 +353,11 @@ class Recomendaciones {
     public function descartar(int $id, string $usuario, string $motivo = ''): array {
         $r = $this->obtener($id);
         if (!$r) return ['status' => 'error', 'message' => 'Recomendación no encontrada.'];
-        $this->pdo->prepare("UPDATE recomendaciones SET estado='DESCARTADA' WHERE id=?")->execute([$id]);
+        // Descartar dos veces no es un cambio: no se anota otra vez.
+        if ($r['estado'] === 'DESCARTADA')
+            return ['status' => 'success', 'id' => $id, 'message' => 'Ya estaba descartada.'];
+        if (!$this->cambiarEstado($id, $r['estado'], "estado='DESCARTADA'"))
+            return ['status' => 'error', 'message' => self::OTRO_REVISOR];
         $this->anotar($id, $usuario, 'estado', $r['estado'], 'DESCARTADA' . ($motivo ? ': ' . $motivo : ''));
         return ['status' => 'success', 'id' => $id, 'message' => 'Recomendación descartada. El cliente no la verá.'];
     }
@@ -520,25 +546,35 @@ class Recomendaciones {
     private function guardarEvidencia(array $files, int $recId, int $respId,
                                       string $idCliente, string $usuario): int {
         if (empty($files['evidencia']) || empty($files['evidencia']['tmp_name'])) return 0;
+        $ev = $files['evidencia'];
+        // Un solo archivo llega sin arreglo; se trata igual que varios.
+        if (!is_array($ev['tmp_name'])) $ev = array_map(fn($v) => [$v], $ev);
 
         $dir = rtrim(UPLOAD_DIR, '/') . "/recomendaciones/$recId/";
         if (!is_dir($dir)) @mkdir($dir, 0755, true);
 
-        $nombres = (array)$files['evidencia']['name'];
+        $nombres = (array)$ev['name'];
         $ins = $this->pdo->prepare(
             "INSERT INTO recomendaciones_evidencia
                (recomendacion_id, respuesta_id, url, nombre, subida_por) VALUES (?,?,?,?,?)"
         );
+        $finfo = function_exists('finfo_open') ? finfo_open(FILEINFO_MIME_TYPE) : false;
         $n = 0;
         foreach ($nombres as $i => $orig) {
             if ($n >= 6) break;
-            $tmp = $files['evidencia']['tmp_name'][$i] ?? '';
-            if (!$tmp || ($files['evidencia']['error'][$i] ?? 1) !== 0) continue;
+            $tmp = $ev['tmp_name'][$i] ?? '';
+            if (!$tmp || ($ev['error'][$i] ?? 1) !== 0 || !is_uploaded_file($tmp)) continue;
 
             $ext = strtolower(pathinfo((string)$orig, PATHINFO_EXTENSION));
             if (!in_array($ext, ['jpg','jpeg','png','webp','pdf'], true)) continue;
+            // Lo sube el cliente y se sirve sin sesión: el tipo se decide
+            // leyendo el archivo, no por cómo se llama.
+            $mime = $finfo ? (string)finfo_file($finfo, $tmp) : '';
+            if ($finfo && ($ext === 'pdf' ? $mime !== 'application/pdf'
+                                          : !in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true))) continue;
 
-            $fn   = 'ev_' . $respId . '_' . ($i + 1) . '_' . date('His');
+            // El sufijo al azar hace que el nombre no se pueda adivinar.
+            $fn   = 'ev_' . $respId . '_' . ($i + 1) . '_' . date('His') . '_' . bin2hex(random_bytes(8));
             $dest = $dir . $fn . ($ext === 'pdf' ? '.pdf' : '.jpg');
 
             if ($ext === 'pdf') {
@@ -554,6 +590,7 @@ class Recomendaciones {
             $ins->execute([$recId, $respId, $url, mb_substr((string)$orig, 0, 200), $usuario]);
             $n++;
         }
+        if ($finfo) finfo_close($finfo);
         return $n;
     }
 
@@ -564,11 +601,17 @@ class Recomendaciones {
         if (!$r) return ['status' => 'error', 'message' => 'Recomendación no encontrada.'];
         if ($r['estado'] === 'CERRADA')
             return ['status' => 'success', 'id' => $id, 'message' => 'Ya estaba cerrada.'];
+        /* Se cierra lo que el cliente ya contestó. Antes se cerraba desde
+           cualquier estado: una en borrador o descartada quedaba visible al
+           cliente sin que nadie la aprobara, y desde una pantalla vieja se
+           cerraba la que otro revisor acababa de devolverle. */
+        if (!in_array($r['estado'], ['ENTERADO', 'ATENDIDA'], true))
+            return ['status' => 'error', 'message' => self::porQueNo('cerrar', $r['estado'])];
 
+        if (!$this->cambiarEstado($id, $r['estado'],
+                "estado='CERRADA', cerrada_por=?, cerrada_at=NOW()", [$usuario]))
+            return ['status' => 'error', 'message' => self::OTRO_REVISOR];
         if (trim($comentario) !== '') $this->respuestaAvba($id, 'avba', $comentario, $usuario);
-        $this->pdo->prepare(
-            "UPDATE recomendaciones SET estado='CERRADA', cerrada_por=?, cerrada_at=NOW() WHERE id=?"
-        )->execute([$usuario, $id]);
         $this->anotar($id, $usuario, 'estado', $r['estado'], 'CERRADA');
         return ['status' => 'success', 'id' => $id, 'message' => 'Recomendación cerrada.'];
     }
@@ -584,11 +627,16 @@ class Recomendaciones {
         $motivo = trim($motivo);
         if ($motivo === '')
             return ['status' => 'error', 'message' => 'Explica qué falta para poder reabrirla.'];
+        // Se devuelve lo que el cliente reportó atendido o lo que ya se cerró.
+        // Desde otro estado se publicaba sin aprobar (borrador o descartada).
+        if (!in_array($r['estado'], ['ATENDIDA', 'CERRADA'], true))
+            return ['status' => 'error', 'message' => self::porQueNo('reabrir', $r['estado'])];
 
+        if (!$this->cambiarEstado($id, $r['estado'],
+                "estado='APROBADA', cerrada_por=NULL, cerrada_at=NULL"))
+            return ['status' => 'error', 'message' => self::OTRO_REVISOR];
+        // El comentario lo ve el cliente: sólo se guarda si sí se le devolvió.
         $this->respuestaAvba($id, 'avba', $motivo, $usuario);
-        $this->pdo->prepare(
-            "UPDATE recomendaciones SET estado='APROBADA', cerrada_por=NULL, cerrada_at=NULL WHERE id=?"
-        )->execute([$id]);
         $this->anotar($id, $usuario, 'estado', $r['estado'], 'APROBADA (reabierta): ' . $motivo);
         return ['status' => 'success', 'id' => $id, 'message' => 'Devuelta al cliente con tu comentario.'];
     }
@@ -598,6 +646,33 @@ class Recomendaciones {
             "INSERT INTO recomendaciones_respuesta
                (recomendacion_id, tipo, comentario, usuario, es_cliente) VALUES (?,?,?,?,0)"
         )->execute([$id, $tipo, mb_substr(trim($comentario), 0, 2000), $usuario]);
+    }
+
+    private const OTRO_REVISOR =
+        'Otra persona la acaba de cambiar y no se aplicó lo tuyo. Recarga para ver cómo quedó.';
+
+    /**
+     * Cambia el estado sólo si sigue siendo el que se leyó.
+     *
+     * Dos revisores con la misma recomendación abierta: el segundo no pisa lo
+     * que el primero acaba de decidir. Devuelve false si ya no coincidía.
+     */
+    private function cambiarEstado(int $id, string $estadoLeido, string $sets, array $vals = []): bool {
+        $st = $this->pdo->prepare("UPDATE recomendaciones SET $sets WHERE id = ? AND estado = ?");
+        $st->execute(array_merge($vals, [$id, $estadoLeido]));
+        return $st->rowCount() === 1;
+    }
+
+    /** Por qué no se puede hacer algo en el estado en que está, en palabras de la pantalla. */
+    private static function porQueNo(string $accion, string $estado): string {
+        $verbo = ['aprobar' => 'aprobar', 'cerrar' => 'cerrar', 'reabrir' => 'devolver al cliente'][$accion] ?? $accion;
+        $por = [
+            'BORRADOR'   => 'todavía no se aprueba y el cliente no la ha visto',
+            'APROBADA'   => 'está con el cliente y todavía no la contesta',
+            'ENTERADO'   => 'el cliente dio el acuse pero todavía no la reporta atendida',
+            'DESCARTADA' => 'fue descartada',
+        ][$estado] ?? ('está en estado ' . $estado);
+        return 'No se puede ' . $verbo . ': ' . $por . '. Recarga para ver cómo está.';
     }
 
     // ── La hoja en PDF ────────────────────────────────────
@@ -743,7 +818,9 @@ class Recomendaciones {
         ]);
         $mpdf->SetBasePath(__DIR__ . '/../');
         $mpdf->WriteHTML($html);
-        $nombre = 'RECOM_AVBA_' . $folio . '_' . date('Ymd_His') . '.pdf';
+        // Trae el nombre del cliente y lo que contestó, y la carpeta se sirve
+        // sin sesión: con el folio y la hora el nombre se adivinaba.
+        $nombre = 'RECOM_AVBA_' . $folio . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(8)) . '.pdf';
         $mpdf->Output($dir . $nombre, 'F');
         return 'uploads/reportes/' . $nombre;
     }

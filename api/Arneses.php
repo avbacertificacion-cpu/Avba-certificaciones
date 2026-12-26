@@ -35,6 +35,42 @@ class Arneses {
     /** Resultado de la inspección de una pieza. */
     private const RESULTADOS = ['APTO', 'CONDICIONADO', 'NO APTO'];
 
+    /** Estatus desde los que Certificaciones puede emitir o retornar. */
+    private const EMITIBLES = ['APROBADO_CALIDAD', 'EMITIDO'];
+
+    /**
+     * Versión del esquema del módulo. Las tablas y columnas se revisaban en
+     * CADA petición (este constructor corre en todas, incluida la de iniciar
+     * sesión): seis CREATE TABLE, seis ALTER que fallaban porque la columna ya
+     * existía y un ALTER ... MODIFY que pide arneses_items en exclusiva; si
+     * otra conexión tenía la tabla ocupada, todas las demás consultas hacían
+     * fila detrás de él. Ahora se revisan una vez por base: al terminar sin
+     * errores se guarda esta clave en arneses_catalogo_seed. Si se agrega una
+     * tabla o columna, se sube el número para que la revisión corra otra vez.
+     */
+    private const ESQUEMA_VERSION = 'esquema_arn_v1';
+
+    /**
+     * Marca con la hora del último intento fallido de revisar el esquema o de
+     * una limpieza única.
+     */
+    private const MARCA_INTENTO_FALLIDO = 'mantenimiento_ultimo_intento';
+
+    /**
+     * Cada cuántos segundos, como mucho, se reintenta una revisión del esquema
+     * o una limpieza única que falló (sin permiso de ALTER, tabla ocupada por
+     * otra conexión). Sin esta pausa cada petición la repetía, con hasta cinco
+     * segundos de espera por bloqueo: el mismo costo por petición que la
+     * versión del esquema quería quitar.
+     */
+    private const ESPERA_REINTENTO = 60;
+
+    /**
+     * Limpieza única de los certificados que quedaron publicados en piezas
+     * NO APTO (ver retirarCertsNoAptosAntiguos).
+     */
+    private const LIMPIEZA_NO_APTOS = 'limpieza_cert_noapto_v1';
+
     public function __construct(PDO $pdo) {
         $this->pdo = $pdo;
         $this->migrate();
@@ -45,6 +81,142 @@ class Arneses {
     // ════════════════════════════════════════════════════════
 
     private function migrate(): void {
+        try {
+            // Una sola consulta en la petición normal: si la versión del
+            // esquema y todo el catálogo base ya están marcados, no hay nada
+            // más que hacer.
+            $aplicadas = $this->marcasAplicadas();
+            // Lo que falló hace poco (esquema o limpieza) no se repite en cada
+            // petición: como mucho cada ESPERA_REINTENTO segundos.
+            $edad = $aplicadas[self::MARCA_INTENTO_FALLIDO] ?? null;
+            $puedeReintentar = $edad === null || $edad >= self::ESPERA_REINTENTO;
+            if ($aplicadas !== null && isset($aplicadas[self::ESQUEMA_VERSION])) {
+                if (!isset($aplicadas[self::LIMPIEZA_NO_APTOS]) && $puedeReintentar) $this->retirarCertsNoAptosAntiguos();
+                if (!array_diff_key($this->catalogoBase(), $aplicadas)) return;
+                $this->seedCatalogo();
+                return;
+            }
+            if (!$puedeReintentar) return;
+            $ok = $this->conEsperaCorta(fn(): bool => $this->migrarEsquema());
+            $this->seedCatalogo();
+            if ($ok) {
+                try {
+                    $this->pdo->prepare("INSERT IGNORE INTO arneses_catalogo_seed (clave) VALUES (?)")
+                        ->execute([self::ESQUEMA_VERSION]);
+                    $this->retirarCertsNoAptosAntiguos();
+                } catch (\Throwable $e) {
+                    error_log('[Arneses] versión del esquema: ' . $e->getMessage());
+                }
+            } else {
+                $this->anotarIntentoFallido();
+            }
+        } catch (\Throwable $e) {
+            // Se atrapa Throwable, no sólo PDOException: este constructor corre
+            // en TODAS las peticiones, incluida la de iniciar sesión, así que un
+            // fallo de migración no puede tumbar el sistema entero.
+            error_log('[Arneses] migrate: ' . $e->getMessage()
+                . ' en ' . basename($e->getFile()) . ':' . $e->getLine());
+        }
+    }
+
+    /**
+     * Claves ya aplicadas (catálogo, versión del esquema, limpiezas, último
+     * intento): clave => segundos desde que se anotó. null si la tabla aún no
+     * existe.
+     */
+    private function marcasAplicadas(): ?array {
+        try {
+            $out = [];
+            foreach ($this->pdo->query(
+                "SELECT clave, TIMESTAMPDIFF(SECOND, aplicado, NOW()) AS edad FROM arneses_catalogo_seed"
+            )->fetchAll(PDO::FETCH_ASSOC) as $f) {
+                $out[(string)$f['clave']] = $f['edad'] === null ? PHP_INT_MAX : (int)$f['edad'];
+            }
+            return $out;
+        } catch (\Throwable $e) {
+            // Sin la hora (tabla de otra forma) se leen sólo las claves: sin
+            // esto cada petición correría la migración completa.
+            try {
+                return array_fill_keys($this->pdo->query("SELECT clave FROM arneses_catalogo_seed")
+                    ->fetchAll(PDO::FETCH_COLUMN), PHP_INT_MAX);
+            } catch (\Throwable $e2) {
+                return null;
+            }
+        }
+    }
+
+    /**
+     * Limpieza única por base (LIMPIEZA_NO_APTOS). Hoy editar una pieza a NO
+     * APTO o volver a emitir retiran su certificado, pero lo que cambió antes
+     * de esa corrección se quedó publicado: el portal del cliente y su envío
+     * de documentos ofrecen cert_url sin mirar el resultado, así que esas
+     * piezas seguían mostrando el certificado de una emisión anterior hasta
+     * que alguien volviera a emitir. Se aplica una vez la misma regla que al
+     * emitir (emitirSesion). El archivo no se borra. Si algo falla no se
+     * marca y se reintenta más tarde (ESPERA_REINTENTO).
+     */
+    private function retirarCertsNoAptosAntiguos(): void {
+        try {
+            $this->conEsperaCorta(fn() => $this->pdo->exec(
+                "UPDATE arneses_items SET cert_url = NULL
+                  WHERE resultado = 'NO APTO' AND cert_url IS NOT NULL AND cert_url <> ''"
+            ));
+            $this->pdo->prepare("INSERT IGNORE INTO arneses_catalogo_seed (clave) VALUES (?)")
+                ->execute([self::LIMPIEZA_NO_APTOS]);
+        } catch (\Throwable $e) {
+            error_log('[Arneses] limpieza de certificados no aptos: ' . $e->getMessage());
+            $this->anotarIntentoFallido();
+        }
+    }
+
+    /** Anota la hora de un intento fallido, para no repetirlo en cada petición. */
+    private function anotarIntentoFallido(): void {
+        try {
+            $this->pdo->prepare(
+                "INSERT INTO arneses_catalogo_seed (clave) VALUES (?)
+                 ON DUPLICATE KEY UPDATE aplicado = CURRENT_TIMESTAMP"
+            )->execute([self::MARCA_INTENTO_FALLIDO]);
+        } catch (\Throwable $e) {
+            error_log('[Arneses] intento fallido: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Corre las migraciones con una espera de bloqueo corta. Un ALTER TABLE
+     * necesita la tabla en exclusiva: si otra conexión la tiene ocupada, por
+     * omisión espera hasta un día y, mientras tanto, todas las consultas a esa
+     * tabla hacen fila detrás de él. Con cinco segundos se rinde, la versión
+     * no se marca y se reintenta en otra petición.
+     */
+    private function conEsperaCorta(callable $fn) {
+        $previo = null;
+        try {
+            $previo = $this->pdo->query("SELECT @@SESSION.lock_wait_timeout")->fetchColumn();
+            $this->pdo->exec("SET SESSION lock_wait_timeout = 5");
+        } catch (\Throwable $e) { $previo = null; }
+        // Las limpiezas de datos (UPDATE) esperan por renglones, no por la
+        // tabla: también con un tope corto en vez de los 50 s de siempre.
+        $previoFilas = null;
+        try {
+            $previoFilas = $this->pdo->query("SELECT @@SESSION.innodb_lock_wait_timeout")->fetchColumn();
+            $this->pdo->exec("SET SESSION innodb_lock_wait_timeout = 5");
+        } catch (\Throwable $e) { $previoFilas = null; }
+        try {
+            return $fn();
+        } finally {
+            if ($previo !== null && $previo !== false) {
+                try { $this->pdo->exec("SET SESSION lock_wait_timeout = " . (int)$previo); }
+                catch (\Throwable $e) { /* la conexión se cierra al terminar la petición */ }
+            }
+            if ($previoFilas !== null && $previoFilas !== false) {
+                try { $this->pdo->exec("SET SESSION innodb_lock_wait_timeout = " . (int)$previoFilas); }
+                catch (\Throwable $e) { /* ídem */ }
+            }
+        }
+    }
+
+    /** Tablas y columnas del módulo. true si todo quedó en su lugar. */
+    private function migrarEsquema(): bool {
         try {
             $this->pdo->exec("
                 CREATE TABLE IF NOT EXISTS arneses_tipos (
@@ -130,31 +302,55 @@ class Arneses {
                   KEY idx_item (item_id)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             ");
-            // Al pasar la norma a seleccion multiple hace falta mas espacio
-            try { $this->pdo->exec("ALTER TABLE arneses_items MODIFY norma VARCHAR(400) NULL"); } catch (\Throwable $e) {}
-
-            // Columnas que alinean el flujo con el de grúas (envío por correo,
-            // sustitución manual de documentos e inspector firmante).
-            foreach ([
-                "ALTER TABLE arneses_sesiones ADD COLUMN correo VARCHAR(300) NULL",
-                "ALTER TABLE arneses_sesiones ADD COLUMN inspector_firma VARCHAR(150) NULL",
-                // El usuario, además del nombre: la firma se resuelve por cuenta,
-                // no emparejando nombres, que cambian y se escriben distinto.
-                "ALTER TABLE arneses_sesiones ADD COLUMN inspector_usuario VARCHAR(100) NULL",
-                "ALTER TABLE arneses_sesiones ADD COLUMN dictamen_manual_url VARCHAR(500) NULL",
-                "ALTER TABLE arneses_sesiones ADD COLUMN fecha_enviado DATETIME NULL",
-                "ALTER TABLE arneses_items ADD COLUMN cert_manual_url VARCHAR(500) NULL",
-            ] as $sql) {
-                try { $this->pdo->exec($sql); } catch (\Throwable $e) {}
-            }
-            $this->seedCatalogo();
+            $this->pdo->exec("
+                CREATE TABLE IF NOT EXISTS arneses_catalogo_seed (
+                  clave   VARCHAR(40) NOT NULL PRIMARY KEY,
+                  aplicado TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
         } catch (\Throwable $e) {
-            // Se atrapa Throwable, no sólo PDOException: este constructor corre
-            // en TODAS las peticiones, incluida la de iniciar sesión, así que un
-            // fallo de migración no puede tumbar el sistema entero.
-            error_log('[Arneses] migrate: ' . $e->getMessage()
-                . ' en ' . basename($e->getFile()) . ':' . $e->getLine());
+            error_log('[Arneses] tablas: ' . $e->getMessage());
+            return false;
         }
+
+        $ok = true;
+        // Al pasar la norma a selección múltiple hace falta más espacio. Sólo
+        // si todavía es más corta: el MODIFY reescribe la tabla y la pide en
+        // exclusiva aunque ya mida 400.
+        try {
+            $largo = $this->pdo->query(
+                "SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS
+                  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'arneses_items' AND COLUMN_NAME = 'norma'"
+            )->fetchColumn();
+            if ($largo !== false && $largo !== null && (int)$largo < 400) {
+                $this->pdo->exec("ALTER TABLE arneses_items MODIFY norma VARCHAR(400) NULL");
+            }
+        } catch (\Throwable $e) {
+            error_log('[Arneses] columna norma: ' . $e->getMessage());
+            $ok = false;
+        }
+
+        // Columnas que alinean el flujo con el de grúas (envío por correo,
+        // sustitución manual de documentos e inspector firmante). Se pregunta
+        // antes de lanzar el ALTER, en lugar de lanzarlo y dejar que falle.
+        foreach ([
+            ['arneses_sesiones', 'correo',              "ALTER TABLE arneses_sesiones ADD COLUMN correo VARCHAR(300) NULL"],
+            ['arneses_sesiones', 'inspector_firma',     "ALTER TABLE arneses_sesiones ADD COLUMN inspector_firma VARCHAR(150) NULL"],
+            // El usuario, además del nombre: la firma se resuelve por cuenta,
+            // no emparejando nombres, que cambian y se escriben distinto.
+            ['arneses_sesiones', 'inspector_usuario',   "ALTER TABLE arneses_sesiones ADD COLUMN inspector_usuario VARCHAR(100) NULL"],
+            ['arneses_sesiones', 'dictamen_manual_url', "ALTER TABLE arneses_sesiones ADD COLUMN dictamen_manual_url VARCHAR(500) NULL"],
+            ['arneses_sesiones', 'fecha_enviado',       "ALTER TABLE arneses_sesiones ADD COLUMN fecha_enviado DATETIME NULL"],
+            ['arneses_items',    'cert_manual_url',     "ALTER TABLE arneses_items ADD COLUMN cert_manual_url VARCHAR(500) NULL"],
+        ] as [$tabla, $col, $ddl]) {
+            try {
+                if (!columnaExiste($this->pdo, $tabla, $col)) $this->pdo->exec($ddl);
+            } catch (\Throwable $e) {
+                error_log("[Arneses] columna $col: " . $e->getMessage());
+                $ok = false;
+            }
+        }
+        return $ok;
     }
 
     /**
@@ -481,13 +677,19 @@ class Arneses {
     public function crearSesion(array $p, string $usuario): array {
         $cliente = trim((string)($p['cliente'] ?? ''));
         if ($cliente === '') return ['status' => 'error', 'message' => 'El cliente es obligatorio.'];
-        $fecha = trim((string)($p['fecha'] ?? '')) ?: date('Y-m-d');
+        // Sin fecha, la de hoy (la app manda la del día). Con una que no existe
+        // se avisa, en vez de guardar 1969-12-31.
+        $fRaw  = trim((string)($p['fecha'] ?? ''));
+        $fecha = $fRaw === '' ? date('Y-m-d') : self::fechaInspeccion($fRaw);
+        if ($fecha === null) {
+            return ['status' => 'error', 'message' => "La fecha «{$fRaw}» no es válida. Usa dd/mm/aaaa."];
+        }
 
         $this->pdo->prepare("
             INSERT INTO arneses_sesiones (cliente, fecha, coordenadas, direccion, correo, usuario, estatus)
             VALUES (?,?,?,?,?,?, 'PENDIENTE')
         ")->execute([
-            textoEstandar($cliente), date('Y-m-d', strtotime(str_replace('/', '-', $fecha))),
+            textoEstandar($cliente), $fecha,
             trim((string)($p['coordenadas'] ?? '')) ?: null,
             formatoDireccion($p['direccion'] ?? '') ?: null,
             trim((string)($p['correo'] ?? '')) ?: null,
@@ -513,7 +715,7 @@ class Arneses {
         $sesionId = (int)($post['sesion_id'] ?? 0);
         if (!$sesionId) return ['status' => 'error', 'message' => 'Sesión no indicada.'];
 
-        $chk = $this->pdo->prepare("SELECT id, estatus FROM arneses_sesiones WHERE id = ?");
+        $chk = $this->pdo->prepare("SELECT id, estatus, fecha FROM arneses_sesiones WHERE id = ?");
         $chk->execute([$sesionId]);
         $ses = $chk->fetch(PDO::FETCH_ASSOC);
         if (!$ses) return ['status' => 'error', 'message' => 'Sesión no encontrada.'];
@@ -525,8 +727,25 @@ class Arneses {
         $tipoId = (int)($post['tipo_id'] ?? 0);
         if (!$tipoId) return ['status' => 'error', 'message' => 'Selecciona el tipo de equipo.'];
 
+        // Un resultado que no es uno de los tres no se guarda como APTO: eso
+        // certificaría una pieza cuyo dictamen nadie dio. Si el campo no viene
+        // se conserva el valor por omisión de siempre (la app lo manda).
         $resultado = strtoupper(trim((string)($post['resultado'] ?? 'APTO')));
-        if (!in_array($resultado, self::RESULTADOS, true)) $resultado = 'APTO';
+        if (!in_array($resultado, self::RESULTADOS, true)) {
+            return ['status' => 'error', 'message' =>
+                'Resultado no válido: usa APTO, CONDICIONADO o NO APTO.'];
+        }
+        // Checklist: llega como JSON {"TAG":"C"|"NC"|"NA"}. Un solo punto no
+        // conforme basta para que la pieza deje de ser apta (la misma regla que
+        // aplica la pantalla del inspector): APTO con un NC se guarda NO APTO
+        // en vez de certificarla. CONDICIONADO se respeta: es una decisión.
+        $chkRaw  = $post['checklist'] ?? '';
+        $valores = is_string($chkRaw) ? json_decode($chkRaw, true) : (is_array($chkRaw) ? $chkRaw : []);
+        $forzadoNoApto = false;
+        if ($resultado === 'APTO' && self::hayNoConforme($valores)) {
+            $resultado = 'NO APTO';
+            $forzadoNoApto = true;
+        }
 
         $fFab    = $this->fecha($post['fecha_fabricacion'] ?? '');
         $fRetiro = $this->fecha($post['fecha_retiro'] ?? '');
@@ -534,9 +753,9 @@ class Arneses {
         // de 5 años de vida útil para equipo textil contra caídas.
         if (!$fRetiro && $fFab) $fRetiro = date('Y-m-d', strtotime($fFab . ' +5 years'));
 
-        // Vigencia del certificado: un año, o el retiro del equipo si cae antes.
-        $vigencia = date('Y-m-d', strtotime('+1 year'));
-        if ($fRetiro && strtotime($fRetiro) < strtotime($vigencia)) $vigencia = $fRetiro;
+        // Vigencia del certificado: un año desde la inspección, o el retiro del
+        // equipo si cae antes.
+        $vigencia = self::vigenciaDe($ses['fecha'] ?? null, $fRetiro);
 
         // El QR es opcional al capturar, pero si viene no puede estar ocupado
         $qrItem = trim((string)($post['qr_codigo'] ?? ''));
@@ -569,9 +788,7 @@ class Arneses {
         $itemId = (int)$this->pdo->lastInsertId();
         $this->ocuparQr($qrItem);
 
-        // Checklist: llega como JSON {"TAG":"C"|"NC"|"NA"}
-        $chkRaw = $post['checklist'] ?? '';
-        $valores = is_string($chkRaw) ? json_decode($chkRaw, true) : (is_array($chkRaw) ? $chkRaw : []);
+        // Checklist (ya leído arriba para revisar los no conformes)
         if (is_array($valores) && $valores) {
             $ins = $this->pdo->prepare("INSERT INTO arneses_item_checklist (item_id, tag, valor) VALUES (?,?,?)");
             foreach ($valores as $tag => $val) {
@@ -585,12 +802,26 @@ class Arneses {
 
         $this->guardarFotos($itemId, $sesionId, $files);
 
-        return [
-            'status'   => 'success',
-            'item_id'  => $itemId,
-            'estatus'  => $ses['estatus'],
-            'reemitir' => !$abierta,   // la sesión ya estaba cerrada
+        $r = [
+            'status'    => 'success',
+            'item_id'   => $itemId,
+            'estatus'   => $ses['estatus'],
+            'resultado' => $resultado,
+            'reemitir'  => !$abierta,   // la sesión ya estaba cerrada
         ];
+        if ($forzadoNoApto) {
+            $r['message'] = 'Pieza registrada como NO APTO: su lista de verificación tiene puntos no conformes.';
+        }
+        return $r;
+    }
+
+    /** ¿La lista de verificación {"TAG": "C"|"NC"|"NA"} trae algún no conforme? */
+    private static function hayNoConforme($valores): bool {
+        if (!is_array($valores)) return false;
+        foreach ($valores as $v) {
+            if (strtoupper(trim((string)$v)) === 'NC') return true;
+        }
+        return false;
     }
 
     /**
@@ -606,7 +837,8 @@ class Arneses {
         if (!$itemId) return ['status' => 'error', 'message' => 'Pieza no indicada.'];
 
         $s = $this->pdo->prepare(
-            "SELECT i.id, i.sesion_id, i.serie, i.id_arnes, i.qr_codigo, se.estatus, se.control
+            "SELECT i.id, i.sesion_id, i.serie, i.id_arnes, i.qr_codigo, i.cert_url, i.cert_manual_url,
+                    se.estatus, se.control
              FROM arneses_items i JOIN arneses_sesiones se ON se.id = i.sesion_id
              WHERE i.id = ?"
         );
@@ -655,6 +887,11 @@ class Arneses {
         $this->pdo->prepare("DELETE FROM arneses_item_checklist WHERE item_id = ?")->execute([$itemId]);
         $this->pdo->prepare("DELETE FROM arneses_fotos WHERE item_id = ?")->execute([$itemId]);
         $this->pdo->prepare("DELETE FROM arneses_items WHERE id = ?")->execute([$itemId]);
+        // Su certificado (generado o subido a mano) tampoco debe seguir
+        // abriéndose con la liga.
+        $this->borrarPdfsReporte(array_merge([$it['cert_url'] ?? '', $it['cert_manual_url'] ?? ''], $this->versionesPdf(
+            (string)($it['control'] ?? ''), str_pad((string)$itemId, 4, '0', STR_PAD_LEFT)
+        )));
 
         if (function_exists('registrarEliminacion')) {
             registrarEliminacion(
@@ -822,6 +1059,15 @@ class Arneses {
             } catch (\PDOException $e) { /* tabla aún no existe */ }
         }
 
+        // Los QR adicionales de un equipo también son suyos: la validación
+        // pública los resuelve a ese equipo. Sin esta consulta, la placa extra
+        // de una grúa podía asignarse a un arnés y el código quedaba repetido.
+        try {
+            $r = $this->pdo->prepare("SELECT 1 FROM equipos_qr_extra WHERE qr = ? LIMIT 1");
+            $r->execute([$qr]);
+            if ($r->fetch()) return false;
+        } catch (\PDOException $e) { /* la tabla aún no existe: no hay adicionales */ }
+
         $sql = "SELECT id FROM arneses_items WHERE qr_codigo = ?";
         $params = [$qr];
         if ($excluirItem > 0) { $sql .= " AND id != ?"; $params[] = $excluirItem; }
@@ -853,6 +1099,41 @@ class Arneses {
         if ($v === '') return null;
         $t = strtotime(str_replace('/', '-', $v));
         return $t ? date('Y-m-d', $t) : null;
+    }
+
+    /**
+     * Fecha de la inspección en Y-m-d, o null si no es una fecha real.
+     *
+     * Acepta AAAA-MM-DD y DD/MM/AAAA (también con guiones o puntos) y comprueba
+     * que el día exista. La de la sesión no pasa por strtotime(): un texto que
+     * no fuera fecha se guardaba como 1969-12-31 y salía así en el dictamen,
+     * en la vigencia de cada pieza y en el año del folio.
+     */
+    private static function fechaInspeccion($v): ?string {
+        $v = trim((string)$v);
+        if ($v === '') return null;
+        if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T][\d:.]*)?$/', $v, $m)) {
+            [$anio, $mes, $dia] = [(int)$m[1], (int)$m[2], (int)$m[3]];
+        } elseif (preg_match('#^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$#', $v, $m)) {
+            [$dia, $mes, $anio] = [(int)$m[1], (int)$m[2], (int)$m[3]];
+        } else {
+            return null;
+        }
+        if ($anio < 1990 || $anio > 2999 || !checkdate($mes, $dia, $anio)) return null;
+        return sprintf('%04d-%02d-%02d', $anio, $mes, $dia);
+    }
+
+    /**
+     * Vigencia del certificado de una pieza: un año desde la fecha de la
+     * INSPECCIÓN —no desde el día en que se captura, se corrige o se aprueba—,
+     * recortada a la fecha de retiro si ésta cae antes. Es la misma regla con
+     * que la validación pública calcula la vigencia cuando la pieza no la trae.
+     */
+    private static function vigenciaDe(?string $fechaInspeccion, ?string $retiro): string {
+        $base = ($fechaInspeccion && strtotime($fechaInspeccion)) ? substr($fechaInspeccion, 0, 10) : date('Y-m-d');
+        $vig  = date('Y-m-d', strtotime($base . ' +1 year'));
+        if ($retiro && strtotime($retiro) && strtotime($retiro) < strtotime($vig)) $vig = $retiro;
+        return $vig;
     }
 
     // ════════════════════════════════════════════════════════
@@ -954,6 +1235,18 @@ class Arneses {
         $id = (int)($p['id'] ?? 0);
         if (!$id) return ['status' => 'error', 'message' => 'Pieza no indicada.'];
 
+        // La pieza como está, con la fecha y el estatus de su sesión: la
+        // vigencia se cuenta desde la inspección y el aviso de reemitir depende
+        // de si ya se emitió.
+        $act = $this->pdo->prepare(
+            "SELECT i.*, se.fecha AS sesion_fecha, se.estatus AS sesion_estatus
+               FROM arneses_items i LEFT JOIN arneses_sesiones se ON se.id = i.sesion_id
+              WHERE i.id = ?"
+        );
+        $act->execute([$id]);
+        $actual = $act->fetch(PDO::FETCH_ASSOC);
+        if (!$actual) return ['status' => 'error', 'message' => 'Pieza no encontrada.'];
+
         $campos = [];
         $vals   = [];
         foreach (['id_arnes','marca','modelo','serie','talla','norma','longitud'] as $c) {
@@ -964,10 +1257,38 @@ class Arneses {
         }
         if (array_key_exists('observaciones', $p)) { $campos[] = "observaciones = ?"; $vals[] = trim((string)$p['observaciones']) ?: null; }
         if (array_key_exists('tipo_id', $p) && (int)$p['tipo_id']) { $campos[] = "tipo_id = ?"; $vals[] = (int)$p['tipo_id']; }
+        $resultadoNuevo = (string)$actual['resultado'];
+        $resultadoPedido = false;
         if (array_key_exists('resultado', $p)) {
             $r = strtoupper(trim((string)$p['resultado']));
-            if (in_array($r, self::RESULTADOS, true)) { $campos[] = "resultado = ?"; $vals[] = $r; }
+            // Vacío deja el que tenía; algo que no es uno de los tres se avisa
+            // en vez de ignorarlo en silencio.
+            if ($r !== '' && !in_array($r, self::RESULTADOS, true)) {
+                return ['status' => 'error', 'message' => 'Resultado no válido: usa APTO, CONDICIONADO o NO APTO.'];
+            }
+            if ($r !== '') { $resultadoNuevo = $r; $resultadoPedido = true; }
         }
+        // La lista de verificación que va a quedar: la que llega o, si no
+        // llega, la guardada. Con un punto no conforme la pieza no queda APTA
+        // (misma regla que al capturarla).
+        $valoresChk = null;
+        if (array_key_exists('checklist', $p)) {
+            $raw = $p['checklist'];
+            $valoresChk = is_string($raw) ? json_decode($raw, true) : (is_array($raw) ? $raw : []);
+            if (!is_array($valoresChk)) $valoresChk = null;
+        }
+        $forzadoNoApto = false;
+        if ($resultadoNuevo === 'APTO' && ($resultadoPedido || $valoresChk !== null)) {
+            if ($valoresChk !== null) {
+                $hayNc = self::hayNoConforme($valoresChk);
+            } else {
+                $nc = $this->pdo->prepare("SELECT COUNT(*) FROM arneses_item_checklist WHERE item_id = ? AND valor = 'NC'");
+                $nc->execute([$id]);
+                $hayNc = (int)$nc->fetchColumn() > 0;
+            }
+            if ($hayNc) { $resultadoNuevo = 'NO APTO'; $forzadoNoApto = true; }
+        }
+        if ($resultadoPedido || $forzadoNoApto) { $campos[] = "resultado = ?"; $vals[] = $resultadoNuevo; }
         // Fechas. Si cambia la fabricación y no se indica un retiro explícito, se
         // recalcula igual que al capturar: los cinco años de vida útil del equipo
         // textil, y la vigencia recortada si el retiro cae antes. Sin esto, una
@@ -988,10 +1309,11 @@ class Arneses {
 
         if (array_key_exists('vigencia', $p)) {
             $campos[] = "vigencia = ?"; $vals[] = $this->fecha($p['vigencia']);
-        } elseif ($retFinal !== null) {
-            $vig = date('Y-m-d', strtotime('+1 year'));
-            if (strtotime($retFinal) < strtotime($vig)) $vig = $retFinal;
-            $campos[] = "vigencia = ?"; $vals[] = $vig;
+        } elseif ($retFinal !== null || array_key_exists('fecha_retiro', $p)) {
+            // Desde la fecha de la inspección, no desde hoy: corregir el retiro
+            // de una pieza meses después le alargaba la vigencia un año entero.
+            // Si el retiro se borra, la vigencia vuelve al año completo.
+            $campos[] = "vigencia = ?"; $vals[] = self::vigenciaDe($actual['sesion_fecha'] ?? null, $retFinal);
         }
         if (array_key_exists('qr_codigo', $p)) {
             $q = trim((string)$p['qr_codigo']);
@@ -1008,6 +1330,11 @@ class Arneses {
             $qrPrevio->execute([$id]);
             $this->ocuparQr($q, (string)($qrPrevio->fetchColumn() ?: ''));
         }
+        // Una pieza NO APTA no conserva el certificado de una emisión anterior:
+        // se retira del portal con el cambio, no hasta que alguien reemita.
+        $retirarCert = $resultadoNuevo === 'NO APTO' && trim((string)($actual['cert_url'] ?? '')) !== '';
+        if ($retirarCert) $campos[] = "cert_url = NULL";
+
         if ($campos) {
             $vals[] = $id;
             $this->pdo->prepare("UPDATE arneses_items SET " . implode(', ', $campos) . " WHERE id = ?")->execute($vals);
@@ -1017,8 +1344,7 @@ class Arneses {
         // capturar. Se reemplaza completo porque al cambiar el tipo de equipo
         // los puntos anteriores ya no corresponden a los del tipo nuevo.
         if (array_key_exists('checklist', $p)) {
-            $raw     = $p['checklist'];
-            $valores = is_string($raw) ? json_decode($raw, true) : (is_array($raw) ? $raw : []);
+            $valores = $valoresChk;
             if (is_array($valores)) {
                 $this->pdo->prepare("DELETE FROM arneses_item_checklist WHERE item_id = ?")->execute([$id]);
                 $ins = $this->pdo->prepare("INSERT INTO arneses_item_checklist (item_id, tag, valor) VALUES (?,?,?)");
@@ -1034,7 +1360,21 @@ class Arneses {
         }
 
         if (!$campos) return ['status' => 'success', 'message' => 'Sin cambios.'];
-        return ['status' => 'success', 'message' => 'Pieza actualizada.'];
+        $msg = 'Pieza actualizada.';
+        if ($forzadoNoApto) {
+            $msg .= ' Quedó NO APTO: su lista de verificación tiene puntos no conformes.';
+        }
+        if ($retirarCert) {
+            $msg .= ' Se retiró su certificado del portal del cliente: una pieza NO APTA no se certifica.';
+        }
+        // El dictamen ya emitido cuenta aptos y no aptos: con otro resultado
+        // hay que volver a emitir.
+        $reemitir = ($actual['sesion_estatus'] ?? '') === 'EMITIDO' && $resultadoNuevo !== (string)$actual['resultado'];
+        if ($reemitir) {
+            $msg .= ' La inspección ya está emitida: pide a Certificaciones que vuelva a emitir los documentos.';
+        }
+        return ['status' => 'success', 'message' => $msg, 'resultado' => $resultadoNuevo,
+                'reemitir' => $reemitir, 'cert_retirado' => $retirarCert];
     }
 
     /**
@@ -1105,7 +1445,17 @@ class Arneses {
         if (!$id) return ['status' => 'error', 'message' => 'Sesión no indicada.'];
         $ant = $this->pdo->prepare("SELECT estatus FROM arneses_sesiones WHERE id = ?");
         $ant->execute([$id]);
-        $anterior = (string)($ant->fetchColumn() ?: '');
+        $anterior = $ant->fetchColumn();
+        if ($anterior === false) return ['status' => 'error', 'message' => 'Sesión no encontrada.'];
+        $anterior = (string)$anterior;
+        // Sólo lo que está en manos de Calidad vuelve al inspector. Una
+        // inspección ya aprobada o emitida salía de la bandeja de
+        // Certificaciones sin que nadie la retornara.
+        if (!in_array($anterior, ['PENDIENTE', 'DEVUELTO', 'RETORNADO', ''], true)) {
+            return ['status' => 'error', 'message' =>
+                'La inspección está en ' . $anterior . ' y no puede devolverse al inspector. '
+              . 'Si ya está en Certificaciones, primero debe retornarse a Calidad.'];
+        }
         $this->pdo->prepare("UPDATE arneses_sesiones SET estatus='DEVUELTO', motivo=? WHERE id=?")
             ->execute([$motivo ?: null, $id]);
         $this->historial($usuario, $id, $anterior, 'DEVUELTO');
@@ -1127,6 +1477,11 @@ class Arneses {
         $s->execute([$id]);
         $anterior = $s->fetchColumn();
         if ($anterior === false) return ['status' => 'error', 'message' => 'Sesión no encontrada.'];
+        // Sólo se retorna lo que está en Certificaciones (aprobado o emitido).
+        if (!in_array((string)$anterior, self::EMITIBLES, true)) {
+            return ['status' => 'error', 'message' =>
+                'La inspección está en ' . ($anterior ?: 'PENDIENTE') . ': sólo se retorna a Calidad una inspección aprobada o emitida.'];
+        }
 
         // Los documentos NO se borran ni se despublica el expediente: el cliente
         // conserva en su portal lo que ya recibió mientras Calidad corrige, y se
@@ -1154,8 +1509,27 @@ class Arneses {
             'correo'          => fn($v) => trim((string)$v) ?: null,
             'inspector_firma' => fn($v) => trim((string)$v) ?: null,
             'inspector_usuario' => fn($v) => trim((string)$v) ?: null,
-            'fecha'           => fn($v) => $this->fecha($v),
+            'fecha'           => fn($v) => self::fechaInspeccion($v),
         ];
+
+        $act = $this->pdo->prepare("SELECT * FROM arneses_sesiones WHERE id = ?");
+        $act->execute([$id]);
+        $actual = $act->fetch(PDO::FETCH_ASSOC);
+        if (!$actual) return ['status' => 'error', 'message' => 'Sesión no encontrada.'];
+
+        // El cliente no admite vacío (la columna lo rechazaba con un 500). Una
+        // fecha que no existe se rechaza con su motivo; vacía se deja como
+        // estaba, en vez de borrar la fecha de la inspección.
+        if (array_key_exists('cliente', $p) && textoEstandar($p['cliente'] ?? '') === '') {
+            return ['status' => 'error', 'message' => 'El cliente no puede quedar vacío.'];
+        }
+        if (array_key_exists('fecha', $p)) {
+            $fRaw = trim((string)$p['fecha']);
+            if ($fRaw === '') unset($p['fecha']);
+            elseif (self::fechaInspeccion($fRaw) === null) {
+                return ['status' => 'error', 'message' => "La fecha «{$fRaw}» no es válida. Usa dd/mm/aaaa."];
+            }
+        }
 
         $campos = []; $vals = [];
         foreach ($mapa as $campo => $norm) {
@@ -1174,10 +1548,242 @@ class Arneses {
             }
         }
 
+        // Cliente corregido: si la sesión ya tiene folio, cambia con él (ver
+        // folioConCliente). Sin esto seguía en el portal del cliente anterior.
+        /* Una empresa que no está en el catálogo no se da de alta sin
+           preguntar (igual que en equipos, Calidad::actualizarCalidad): casi
+           siempre es la misma empresa mal escrita, y darla de alta le cambia
+           el número de cliente al folio y saca la inspección —con su dictamen
+           y sus certificados— del portal de la empresa. Se contesta
+           'confirmar' sin guardar nada; calidad.html pregunta y reenvía con
+           confirmar_cliente_nuevo. */
+        $altaAutorizada = !empty($p['confirmar_cliente_nuevo']);
+        $controlNuevo = null;
+        if (array_key_exists('cliente', $p)) {
+            $clienteNuevo = textoEstandar($p['cliente']);
+            // Los dos lados normalizados: un nombre guardado antes de normalizar
+            // («&», comillas, guiones tipográficos) no cuenta como cambio si
+            // Calidad guarda el formulario sin tocar el cliente.
+            if (textoEstandar((string)$actual['cliente']) !== $clienteNuevo) {
+                $faltaAlta = false;
+                $controlNuevo = $this->folioConCliente((string)($actual['control'] ?? ''), $clienteNuevo,
+                                                       $altaAutorizada, $faltaAlta);
+                if ($faltaAlta) return $this->respuestaConfirmarAlta($actual, $clienteNuevo);
+                if ($controlNuevo !== null) { $campos[] = 'control = ?'; $vals[] = $controlNuevo; }
+            }
+        }
+        $fechaNueva = array_key_exists('fecha', $p) ? self::fechaInspeccion($p['fecha']) : null;
+
         $vals[] = $id;
         $this->pdo->prepare("UPDATE arneses_sesiones SET " . implode(', ', $campos) . " WHERE id = ?")->execute($vals);
         $this->historial($usuario, $id, null, 'datos actualizados');
-        return ['status' => 'success', 'message' => 'Datos de la inspección actualizados.'];
+
+        // La vigencia de cada pieza se cuenta desde la inspección: si la fecha
+        // cambió, se recalcula (recortada a su retiro, como al capturarla).
+        if ($fechaNueva !== null && $fechaNueva !== substr((string)($actual['fecha'] ?? ''), 0, 10)) {
+            try {
+                $its = $this->pdo->prepare("SELECT id, fecha_retiro FROM arneses_items WHERE sesion_id = ?");
+                $its->execute([$id]);
+                $upd = $this->pdo->prepare("UPDATE arneses_items SET vigencia = ? WHERE id = ?");
+                foreach ($its->fetchAll(PDO::FETCH_ASSOC) as $it) {
+                    $upd->execute([self::vigenciaDe($fechaNueva, $it['fecha_retiro'] ?: null), (int)$it['id']]);
+                }
+            } catch (\Throwable $e) {
+                error_log('[Arneses] vigencia tras cambio de fecha: ' . $e->getMessage());
+            }
+        }
+
+        $msg = 'Datos de la inspección actualizados.';
+        $reemitir = false;
+        if ($controlNuevo !== null) {
+            if (function_exists('registrarHistorial')) {
+                try {
+                    registrarHistorial($this->pdo, $usuario, null, "arnes#$id.control",
+                                       (string)$actual['control'], $controlNuevo);
+                } catch (\Throwable $e) { error_log('[Arneses] historial folio: ' . $e->getMessage()); }
+            }
+            $msg .= ' El folio pasó de ' . $actual['control'] . ' a ' . $controlNuevo
+                  . ' porque cambió el cliente: la inspección ya aparece en el portal del cliente correcto.';
+            $reemitir = ($actual['estatus'] ?? '') === 'EMITIDO' || trim((string)($actual['dictamen_url'] ?? '')) !== '';
+            if ($reemitir) {
+                $msg .= ' Los documentos ya emitidos llevan el cliente y el folio anteriores: hay que volver a emitirlos.';
+            }
+        }
+        return ['status' => 'success', 'message' => $msg,
+                'control' => $controlNuevo ?? ($actual['control'] ?? null), 'reemitir' => $reemitir];
+    }
+
+    /**
+     * El folio que corresponde a la sesión con el cliente corregido.
+     *
+     * El folio es «número de cliente – consecutivo», y el portal de cada
+     * cliente lista las inspecciones por ese primer número: corregir el nombre
+     * sin tocar el folio dejaba la inspección —con su dictamen y sus
+     * certificados— en el portal del cliente equivocado. Se conserva el
+     * consecutivo y sólo cambia la parte del cliente. Si el cliente no está en
+     * el catálogo (ni con el nombre exacto ni con su texto estándar) se da de
+     * alta igual que al aprobar (el consecutivo que aparta generarControl no
+     * se usa y vuelve a quedar libre).
+     *
+     * No cambia si es el mismo cliente escrito de otra forma: el nombre que
+     * tiene en el catálogo el número que ya lleva el folio, pasado a texto
+     * estándar, es el cliente nuevo («Grúas & Co» → «GRUAS Y CO»). Mismo
+     * criterio que folioConCliente en Calidad.
+     *
+     * El consecutivo no siempre fue único (el cálculo no contaba las
+     * inspecciones de arneses y dos aprobaciones seguidas lo repetían): si el
+     * folio que resulta ya lo lleva otro registro, las dos inspecciones se
+     * mezclarían en todo lo que busca por folio —portal, huella, envíos—, así
+     * que entonces se da un folio completo nuevo, como al aprobar.
+     *
+     * Con $permitirAlta = false no da de alta al cliente que no está en el
+     * catálogo: deja $faltaAlta = true y devuelve null (ver
+     * respuestaConfirmarAlta). Lo deja igual cuando la inspección todavía no
+     * tiene folio, porque el alta llegaría al aprobarla.
+     *
+     * @return string|null El folio nuevo, o null si no hay nada que cambiar
+     *                     (por ejemplo, la sesión todavía no tiene folio).
+     */
+    private function folioConCliente(string $control, string $cliente,
+                                     bool $permitirAlta = true, bool &$faltaAlta = false): ?string {
+        $faltaAlta = false;
+        $control = trim($control);
+        $cliente = textoEstandar($cliente);   // ya viene así; pasarlo dos veces no lo cambia
+        if ($cliente === '') return null;
+        if ($control === '') {
+            /* Sin folio todavía no hay número que mover, pero el que le toque
+               al aprobar saldrá de este nombre (generarControl): una empresa
+               que no está en el catálogo se daría de alta entonces, sin
+               preguntar, con otro número, y el dictamen y los certificados
+               irían al portal de ese duplicado. Se pide confirmarlo ahora,
+               igual que cuando ya hay folio; el alta la sigue haciendo la
+               aprobación. */
+            if (!$permitirAlta && $this->prefijoDeCatalogo($cliente) === '') $faltaAlta = true;
+            return null;
+        }
+        if (!preg_match('/^(\d+)-(.+)$/', $control, $m)) return null;   // folio antiguo sin número de cliente: se conserva
+
+        // El número que ya lleva el folio es de esta misma empresa, escrita en
+        // el catálogo con «&», acentos o comillas: el folio ya es el correcto.
+        $numActual = ltrim($m[1], '0');
+        if ($numActual !== '') {
+            $st = $this->pdo->prepare("SELECT nombre_cliente FROM clientes WHERE primera_parte IN (?, ?)");
+            $st->execute([$m[1], $numActual]);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $nombre) {
+                if (textoEstandar($nombre) === $cliente) return null;
+            }
+        }
+
+        // La misma búsqueda que generarControl, para dar con el número que
+        // tendría una inspección nueva de ese cliente (ver prefijoDeCatalogo).
+        $pref = $this->prefijoDeCatalogo($cliente);
+        if ($pref === '') {
+            // Sin autorización no se da de alta: quien llama pide confirmarlo.
+            if (!$permitirAlta) { $faltaAlta = true; return null; }
+            $pref = (string)strstr(generarControl($this->pdo, $cliente), '-', true);
+        }
+        if ($pref === '' || !ctype_digit($pref)) return null;
+        $pref  = str_pad($pref, 5, '0', STR_PAD_LEFT);
+        $nuevo = $pref . '-' . $m[2];
+        if ($nuevo === $control) return null;
+        if ($this->controlEnUso($nuevo)) {
+            // Consecutivo nuevo con el número ya encontrado, que es lo que
+            // devuelve generarControl para un cliente del catálogo. Llamarla
+            // aquí volvía a buscar sólo el nombre exacto y, con la empresa
+            // hallada por su texto estándar, daba de alta el duplicado.
+            $otro = $pref . '-' . consecutivoControl($this->pdo);
+            return $otro !== $control ? $otro : null;
+        }
+        return $nuevo;
+    }
+
+    /**
+     * El número de cliente que el catálogo ya tiene para ese nombre, o '' si
+     * no está. La misma búsqueda que generarControl: primero el nombre exacto
+     * (sin distinguir mayúsculas) y luego el texto estándar. Una empresa del
+     * catálogo con «&», acentos o comillas en el nombre no coincide con su
+     * texto estándar, que es lo que guarda la inspección («GRÚAS & CO» →
+     * «GRUAS Y CO»): sin la segunda búsqueda se tomaba por empresa nueva y
+     * se daba de alta otra vez con otro número.
+     */
+    private function prefijoDeCatalogo(string $cliente): string {
+        $cliente = textoEstandar($cliente);
+        if ($cliente === '') return '';
+        $st = $this->pdo->prepare(
+            "SELECT primera_parte FROM clientes WHERE UPPER(TRIM(nombre_cliente)) = UPPER(TRIM(?)) ORDER BY id LIMIT 1"
+        );
+        $st->execute([$cliente]);
+        $pref = trim((string)($st->fetchColumn() ?: ''));
+        if ($pref !== '') return $pref;
+        foreach ($this->pdo->query("SELECT nombre_cliente, primera_parte FROM clientes ORDER BY id")
+                           ->fetchAll(PDO::FETCH_ASSOC) as $c) {
+            if (trim((string)$c['primera_parte']) !== '' && textoEstandar((string)$c['nombre_cliente']) === $cliente) {
+                return trim((string)$c['primera_parte']);
+            }
+        }
+        return '';
+    }
+
+    /**
+     * La respuesta cuando corregir el cliente obligaría a dar de alta una
+     * empresa nueva: no se guardó nada, y se dice qué pasaría para que Calidad
+     * decida (calidad.html lo pregunta y, si acepta, reenvía lo mismo con
+     * confirmar_cliente_nuevo). Mismo texto que en equipos
+     * (Calidad::respuestaConfirmarAlta). Se nombra el portal del que saldría
+     * la inspección: el de la empresa que hoy tiene el número del folio.
+     */
+    private function respuestaConfirmarAlta(array $row, string $clienteNuevo): array {
+        $control = trim((string)($row['control'] ?? ''));
+        $portal  = trim((string)($row['cliente'] ?? ''));
+        if (preg_match('/^(\d+)-/', $control, $m)) {
+            try {
+                $st = $this->pdo->prepare("SELECT nombre_cliente FROM clientes WHERE primera_parte IN (?, ?) ORDER BY id LIMIT 1");
+                $st->execute([$m[1], ltrim($m[1], '0')]);
+                $enCatalogo = trim((string)($st->fetchColumn() ?: ''));
+                if ($enCatalogo !== '') $portal = $enCatalogo;
+            } catch (\Throwable $e) { /* se nombra el cliente capturado */ }
+        }
+        $nuevo = textoEstandar($clienteNuevo);
+        if ($control === '') {
+            /* Todavía sin folio: el alta llegaría al aprobar. El portal que se
+               nombra es el de la empresa capturada hoy, si está en el catálogo. */
+            $portal = '';
+            try {
+                $pref = $this->prefijoDeCatalogo((string)($row['cliente'] ?? ''));
+                if ($pref !== '') {
+                    $st = $this->pdo->prepare("SELECT nombre_cliente FROM clientes WHERE primera_parte IN (?, ?) ORDER BY id LIMIT 1");
+                    $st->execute([$pref, ltrim($pref, '0')]);
+                    $portal = trim((string)($st->fetchColumn() ?: ''));
+                }
+            } catch (\Throwable $e) { /* sin nombre de portal */ }
+            return ['status' => 'confirmar', 'cliente_nuevo' => $nuevo,
+                'message' => "No se guardó nada todavía. «{$nuevo}» no está en el catálogo de clientes: si continúas, "
+                           . 'al aprobar la inspección se dará de alta como cliente nuevo con su propio número'
+                           . ($portal !== '' ? " y la inspección (con sus documentos) no se verá en el portal de «{$portal}»" : '')
+                           . '. Si es una empresa del catálogo con el nombre mal escrito, cancela y elígela en el buscador de clientes.'];
+        }
+        return ['status' => 'confirmar', 'cliente_nuevo' => $nuevo,
+            'message' => "No se guardó nada todavía. «{$nuevo}» no está en el catálogo de clientes: si continúas, "
+                       . 'se dará de alta como cliente nuevo con otro número, el folio ' . ($control !== '' ? "{$control} " : '')
+                       . 'cambiará de número de cliente y la inspección (con sus documentos) dejará de verse en el portal de '
+                       . ($portal !== '' ? "«{$portal}»" : 'la empresa actual') . '. Si es la misma empresa con el nombre '
+                       . 'mal escrito, cancela y elígela en el buscador de clientes.'];
+    }
+
+    /**
+     * ¿Algún registro (equipo, sesión de accesorios o de arneses, curso, PND)
+     * lleva ya ese folio? Son las mismas tablas de las que sale el
+     * consecutivo (consecutivoControl).
+     */
+    private function controlEnUso(string $control): bool {
+        foreach (['equipos', 'accesorios_sesiones', 'arneses_sesiones', 'participantes_cursos', 'pnd_inspecciones'] as $tabla) {
+            try {
+                $st = $this->pdo->prepare("SELECT 1 FROM `$tabla` WHERE control = ? LIMIT 1");
+                $st->execute([$control]);
+                if ($st->fetchColumn() !== false) return true;
+            } catch (\Throwable $e) { /* tabla de un módulo que aún no existe en esta división */ }
+        }
+        return false;
     }
 
     /**
@@ -1235,7 +1841,9 @@ class Arneses {
         ini_set('pcre.backtrack_limit', 10000000);
         $mpdf->WriteHTML($html);
         ini_set('pcre.backtrack_limit', $prev);
-        $mpdf->SetProtection(['print'], '', 'Avba@Cert2024!');
+        // La contraseña de propietario sale de la configuración del servidor
+        // (clavePropietarioPdf), no del código publicado en el repositorio.
+        $mpdf->SetProtection(['print'], '', clavePropietarioPdf());
 
         $nombre = $sufijo . '_AVBA_' . preg_replace('/[^A-Za-z0-9._-]/', '', $folio) . '_' . date('Ymd_His') . '.pdf';
         $mpdf->Output($dir . $nombre, 'F');   // mPDF: (nombre, destino)
@@ -1269,7 +1877,10 @@ class Arneses {
         foreach ($campos as $clave => $valor) {
             $mapa['{' . $clave . '}'] = $this->esc($valor === '' || $valor === null ? '—' : $valor);
         }
-        $mapa['{folio}']           = $this->esc(formatoFolio((string)($campos['folio'] ?? '')));
+        // El año del folio es el de la inspección (no el del día de emisión):
+        // un certificado reemitido después conserva su folio.
+        $mapa['{folio}']           = $this->esc(formatoFolio((string)($campos['folio'] ?? ''),
+                                                             $campos['fecha_inspeccion'] ?? null));
         $mapa['{no_acreditacion}'] = $this->esc(numeroAcreditacion());
         $mapa['{anexo_acreditacion}'] = $this->esc(textoAnexoAcreditacion());
         $mapa['{anexo_clausula}'] = $this->esc(textoAnexoClausula());
@@ -1389,7 +2000,7 @@ class Arneses {
     }
 
     /** Banda superior, barra de título y folio: encabezado común. */
-    private function encabezado(string $titulo, string $folio, string $subtitulo = ''): string {
+    private function encabezado(string $titulo, string $folio, string $subtitulo = '', ?string $fecha = null): string {
         // Membrete en blanco: el logotipo es azul oscuro y sobre la banda azul
         // quedaba ilegible.
         $logo  = $this->activo('assets/logos/avba.png');
@@ -1414,7 +2025,7 @@ class Arneses {
           <h2>' . $this->esc($titulo) . '</h2>
           <div class="sub">' . $this->esc($sub) . '</div>
         </div>
-        <div class="folio-bar"><span>Folio: ' . $this->esc(formatoFolio($folio)) . '</span></div>';
+        <div class="folio-bar"><span>Folio: ' . $this->esc(formatoFolio($folio, $fecha)) . '</span></div>';
     }
 
     /** Franja de acreditaciones al pie de los documentos. */
@@ -1475,6 +2086,11 @@ class Arneses {
         $ses = $det['sesion']; $items = $det['items'];
         if (!$items) return ['status' => 'error', 'message' => 'La inspección no tiene piezas.'];
         if (empty($ses['control'])) return ['status' => 'error', 'message' => 'La inspección aún no tiene folio; debe aprobarse en Calidad.'];
+        // Guardarlo es emitirlo: sólo desde una inspección aprobada por Calidad.
+        if ($persistir && !in_array((string)($ses['estatus'] ?? ''), self::EMITIBLES, true)) {
+            return ['status' => 'error', 'message' =>
+                'La inspección está en ' . (($ses['estatus'] ?? '') ?: 'PENDIENTE') . ': sólo se emite una inspección aprobada por Calidad.'];
+        }
 
         $total  = count($items);
         $aptos  = count(array_filter($items, fn($i) => $i['resultado'] === 'APTO'));
@@ -1546,7 +2162,7 @@ class Arneses {
 
         $html = '<html><head><meta charset="UTF-8">' . $this->estilosDoc() . '</head><body>'
           . $this->encabezado('DICTAMEN TÉCNICO DE INSPECCIÓN', $ses['control'],
-                              'Equipo de protección personal contra caídas')
+                              'Equipo de protección personal contra caídas', $ses['fecha'] ?? null)
 
           . '<div class="slabel">DATOS DEL CLIENTE Y DE LA INSPECCIÓN</div>
              <table class="dt">
@@ -1663,12 +2279,12 @@ class Arneses {
                   observadas al momento de la inspección. Pierde validez si el equipo sufre un
                   evento de caída, alteración, reparación no autorizada o daño, o al llegar su
                   fecha de retiro obligatorio, lo que ocurra primero.
-                  Folio <strong>' . $this->esc(formatoFolio($ses['control'])) . '</strong> · '
+                  Folio <strong>' . $this->esc(formatoFolio($ses['control'], $ses['fecha'] ?? null)) . '</strong> · '
                   . date('Y') . ' AVBA Inspections, Certifications and Maintenance S.A.S. de C.V.
                 </div></div>
              </body></html>';
 
-        $pie = 'Dictamen técnico ' . $this->esc(formatoFolio($ses['control']))
+        $pie = 'Dictamen técnico ' . $this->esc(formatoFolio($ses['control'], $ses['fecha'] ?? null))
              . ' · ' . $this->esc($ses['cliente']);
         $url = $this->htmlToPdf($html, $ses['control'], 'DICT_ARN', $pie);
         $abs = rtrim(SITE_URL, '/') . '/' . $url;
@@ -1698,6 +2314,10 @@ class Arneses {
         $it = $s->fetch(PDO::FETCH_ASSOC);
         if (!$it) return ['status' => 'error', 'message' => 'Pieza no encontrada.'];
         if (empty($it['control'])) return ['status' => 'error', 'message' => 'La inspección aún no tiene folio; debe aprobarse en Calidad.'];
+        if ($persistir && !in_array((string)($it['estatus'] ?? ''), self::EMITIBLES, true)) {
+            return ['status' => 'error', 'message' =>
+                'La inspección está en ' . (($it['estatus'] ?? '') ?: 'PENDIENTE') . ': sólo se emite una inspección aprobada por Calidad.'];
+        }
         if ($it['resultado'] === 'NO APTO') {
             return ['status' => 'error', 'message' => 'No se emite certificado para equipo NO APTO; debe retirarse de servicio.'];
         }
@@ -1771,8 +2391,9 @@ class Arneses {
             $itemId = (int)($p['item_id'] ?? 0);
             if (!$itemId) return ['status' => 'error', 'message' => 'Pieza no indicada.'];
             $s = $this->pdo->prepare(
-                "SELECT i.id, i.serie, se.control FROM arneses_items i
-                 JOIN arneses_sesiones se ON se.id = i.sesion_id WHERE i.id = ?"
+                "SELECT i.id, i.serie, i.cert_url AS publicado, i.cert_manual_url AS previo, se.control
+                   FROM arneses_items i
+                   JOIN arneses_sesiones se ON se.id = i.sesion_id WHERE i.id = ?"
             );
             $s->execute([$itemId]);
             $row = $s->fetch(PDO::FETCH_ASSOC);
@@ -1782,32 +2403,45 @@ class Arneses {
         } else {
             $sesionId = (int)($p['id'] ?? 0);
             if (!$sesionId) return ['status' => 'error', 'message' => 'Sesión no indicada.'];
-            $s = $this->pdo->prepare("SELECT control FROM arneses_sesiones WHERE id = ?");
+            $s = $this->pdo->prepare(
+                "SELECT control, dictamen_url AS publicado, dictamen_manual_url AS previo FROM arneses_sesiones WHERE id = ?"
+            );
             $s->execute([$sesionId]);
-            $control = $s->fetchColumn();
-            if ($control === false) return ['status' => 'error', 'message' => 'Sesión no encontrada.'];
-            $folio  = $control ?: ('S' . $sesionId);
+            $row = $s->fetch(PDO::FETCH_ASSOC);
+            if (!$row) return ['status' => 'error', 'message' => 'Sesión no encontrada.'];
+            $folio  = $row['control'] ?: ('S' . $sesionId);
             $sufijo = 'DICT_ARN';
         }
 
         $dir = UPLOAD_DIR . 'reportes/';
         if (!is_dir($dir)) @mkdir($dir, 0755, true);
-        $nombre  = $sufijo . '_MANUAL_' . preg_replace('/[^A-Za-z0-9._-]/', '', (string)$folio) . '.pdf';
+        // El nombre lleva fecha y una parte aleatoria: con sólo el folio
+        // (CERT_ARN_MANUAL_00123-0456-0012.pdf) cualquiera podía adivinar el de
+        // otro cliente en una carpeta que se sirve sin sesión, y el documento
+        // lleva el nombre y la firma del inspector.
+        $nombre  = $sufijo . '_MANUAL_' . preg_replace('/[^A-Za-z0-9._-]/', '', (string)$folio)
+                 . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(8)) . '.pdf';
         $destino = $dir . $nombre;
         if (!move_uploaded_file($file['tmp_name'], $destino)) {
             return ['status' => 'error', 'message' => 'No se pudo guardar el PDF.'];
         }
 
-        $abs = rtrim(SITE_URL, '/') . '/uploads/reportes/' . $nombre;
+        $abs    = rtrim(SITE_URL, '/') . '/uploads/reportes/' . $nombre;
+        $previo = trim((string)($row['previo'] ?? ''));
+        // Antes el archivo nuevo sobrescribía al anterior (mismo nombre) y el
+        // portal mostraba el nuevo al instante. Con nombre nuevo, lo publicado
+        // con el manual anterior pasa al nuevo, y el anterior se borra.
+        $sigue = $previo !== '' && $previo !== $abs && trim((string)($row['publicado'] ?? '')) === $previo;
         if ($tipo === 'cert') {
-            $this->pdo->prepare("UPDATE arneses_items SET cert_manual_url = ? WHERE id = ?")
-                ->execute([$abs, $itemId]);
+            $this->pdo->prepare("UPDATE arneses_items SET cert_manual_url = ?" . ($sigue ? ", cert_url = ?" : '') . " WHERE id = ?")
+                ->execute($sigue ? [$abs, $abs, $itemId] : [$abs, $itemId]);
             $msg = 'Certificado reemplazado correctamente.';
         } else {
-            $this->pdo->prepare("UPDATE arneses_sesiones SET dictamen_manual_url = ? WHERE id = ?")
-                ->execute([$abs, $sesionId]);
+            $this->pdo->prepare("UPDATE arneses_sesiones SET dictamen_manual_url = ?" . ($sigue ? ", dictamen_url = ?" : '') . " WHERE id = ?")
+                ->execute($sigue ? [$abs, $abs, $sesionId] : [$abs, $sesionId]);
             $msg = 'Dictamen reemplazado correctamente.';
         }
+        if ($previo !== '' && $previo !== $abs) $this->borrarPdfsReporte([$previo]);
 
         return ['status' => 'success', 'message' => $msg, 'url' => $abs];
     }
@@ -1851,6 +2485,140 @@ class Arneses {
     }
 
     /**
+     * Borra del disco los PDF de una pieza o inspección que se da de baja.
+     *
+     * uploads/reportes se sirve sin sesión: el dictamen o el certificado de un
+     * expediente eliminado seguía abriéndose con su liga. Sólo se borra lo que
+     * de verdad está dentro de esa carpeta y es PDF. Al volver a emitir NO se
+     * borra la versión anterior: el reenvío de un correo ya mandado adjunta
+     * ese mismo archivo.
+     *
+     * Nunca se borra un archivo que todavía enlaza una inspección o una pieza
+     * vigente (ver pdfsEnUso): las piezas que una fusión pasó a otra
+     * inspección conservan el certificado con el folio de la de origen, y
+     * hay datos viejos con el consecutivo repetido.
+     */
+    private function borrarPdfsReporte(array $urls): void {
+        $base = realpath(__DIR__ . '/../uploads/reportes');
+        if ($base === false) return;
+        $borrar = [];
+        foreach (array_unique(array_filter(array_map(fn($u) => trim((string)$u), $urls))) as $url) {
+            $abs  = $this->rutaLocal($url);
+            $real = $abs !== '' ? realpath($abs) : false;
+            if ($real === false || strpos($real, $base . DIRECTORY_SEPARATOR) !== 0) continue;
+            if (strtolower(pathinfo($real, PATHINFO_EXTENSION)) !== 'pdf') continue;
+            $borrar[basename($real)] = $real;
+        }
+        if (!$borrar) return;
+        $enUso = $this->pdfsEnUso(array_keys($borrar));
+        if ($enUso === null) return;   // no se pudo comprobar: mejor no borrar nada
+        foreach ($borrar as $nombre => $real) {
+            if (!isset($enUso[$nombre])) @unlink($real);
+        }
+    }
+
+    /**
+     * De esos nombres de archivo, los que alguna inspección o pieza vigente
+     * todavía enlaza (dictamen, certificado, generado o subido a mano).
+     * Se llama cuando el expediente ya soltó esos archivos (sus renglones se
+     * borraron o su liga cambió), así que lo que aparezca aquí es de otro.
+     * null si la consulta falla: ante la duda, el llamador no borra.
+     *
+     * @param string[] $nombres Nombres de archivo (sin carpeta).
+     * @return array<string,true>|null
+     */
+    private function pdfsEnUso(array $nombres): ?array {
+        $enUso = [];
+        if (!$nombres) return $enUso;
+        $columnas = [['arneses_sesiones', 'dictamen_url'], ['arneses_sesiones', 'dictamen_manual_url'],
+                     ['arneses_items', 'cert_url'], ['arneses_items', 'cert_manual_url']];
+        foreach (array_chunk(array_values($nombres), 200) as $lote) {
+            $marcas = implode(',', array_fill(0, count($lote), '?'));
+            foreach ($columnas as [$tabla, $col]) {
+                try {
+                    // Se guardan como URL completa o relativa: se compara el nombre.
+                    $st = $this->pdo->prepare(
+                        "SELECT DISTINCT SUBSTRING_INDEX(`$col`, '/', -1) FROM `$tabla`
+                          WHERE `$col` IS NOT NULL AND SUBSTRING_INDEX(`$col`, '/', -1) IN ($marcas)"
+                    );
+                    $st->execute($lote);
+                    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $n) $enUso[(string)$n] = true;
+                } catch (\Throwable $e) {
+                    // Una columna que aún no existe no enlaza nada; otro error,
+                    // no se puede saber qué sigue en uso.
+                    if (columnaExiste($this->pdo, $tabla, $col)) {
+                        error_log('[Arneses] PDF en uso: ' . $e->getMessage());
+                        return null;
+                    }
+                }
+            }
+        }
+        return $enUso;
+    }
+
+    /**
+     * ¿Otra inspección de arneses lleva ese consecutivo de folio?
+     *
+     * Debería ser único, pero no siempre lo fue: el cálculo del consecutivo
+     * (consecutivoControl) no contaba arneses_sesiones, así que aprobar dos
+     * inspecciones seguidas repetía el número —y con el mismo cliente, el
+     * folio completo—. En una base con esos datos, borrar por consecutivo al
+     * eliminar una inspección se llevaba el dictamen y los certificados de la
+     * otra, que sigue vigente. Si la consulta falla se responde que sí: vale
+     * más dejar un PDF huérfano que borrar uno vigente.
+     */
+    private function consecutivoCompartido(string $consecutivo, int $excepto): bool {
+        try {
+            $st = $this->pdo->prepare(
+                "SELECT 1 FROM arneses_sesiones WHERE id <> ? AND TRIM(control) LIKE ? LIMIT 1"
+            );
+            $st->execute([$excepto, '%-' . $consecutivo]);
+            return $st->fetchColumn() !== false;
+        } catch (\Throwable $e) {
+            error_log('[Arneses] consecutivo compartido: ' . $e->getMessage());
+            return true;
+        }
+    }
+
+    /**
+     * Las versiones anteriores de los PDF de una inspección (o de una pieza)
+     * que se da de baja. Cada emisión escribe un archivo nuevo y deja el
+     * anterior para los reenvíos de correo; eliminado el expediente ya no hay
+     * reenvío que valga. Se reconocen por el prefijo de este módulo y el
+     * consecutivo del folio (el número de cliente pudo cambiar al corregir el
+     * cliente). Si el número había sido de un expediente borrado antes, sus
+     * PDF también son huérfanos: borrarlos es lo correcto.
+     *
+     * Los de una inspección completa sólo se buscan si ninguna otra inspección
+     * lleva el mismo consecutivo (consecutivoCompartido): con datos viejos
+     * repetidos no hay forma de saber de cuál es cada archivo, y entonces sólo
+     * se borra lo que la inspección tenía guardado. Los de una pieza llevan
+     * además su número, que es único, y se buscan siempre.
+     *
+     * @param string      $control  Folio de la sesión (00123-004567).
+     * @param string|null $pieza    Número de pieza como va en el folio (0054), o
+     *                              null para todos los documentos de la sesión.
+     * @param int         $sesionId La inspección que se da de baja (para no
+     *                              contarla a ella misma al buscar repetidos).
+     * @return string[] Rutas relativas (uploads/reportes/…).
+     */
+    private function versionesPdf(string $control, ?string $pieza = null, int $sesionId = 0): array {
+        if (!preg_match('/^\d+-(\d+)$/', trim($control), $m)) return [];
+        if ($pieza === null && $this->consecutivoCompartido($m[1], $sesionId)) return [];
+        $consec = preg_quote($m[1], '/');
+        $re = $pieza === null
+            ? '/^(DICT_ARN|CERT_ARN)_(AVBA|MANUAL)_\d+-' . $consec . '[-_.]/'
+            : '/^CERT_ARN_(AVBA|MANUAL)_\d+-' . $consec . '-' . preg_quote($pieza, '/') . '[_.]/';
+        $out = [];
+        foreach (['DICT_ARN_', 'CERT_ARN_'] as $pre) {
+            foreach (glob(__DIR__ . '/../uploads/reportes/' . $pre . '*.pdf') ?: [] as $f) {
+                if (preg_match($re, basename($f))) $out[] = 'uploads/reportes/' . basename($f);
+            }
+        }
+        return $out;
+    }
+
+    /**
      * Emite todo: dictamen del lote + certificado de cada pieza apta, y publica
      * el expediente en el portal del cliente (estatus EMITIDO). Si
      * $p['enviar'] viene activo, además manda el correo con los adjuntos,
@@ -1866,6 +2634,13 @@ class Arneses {
         $det = $this->detalleSesion($sesionId);
         if ($det['status'] !== 'success') return $det;
         $ses = $det['sesion'];
+        // Sólo se emite lo que Calidad aprobó. Antes cualquier inspección —una
+        // devuelta al inspector o retornada a Calidad— quedaba EMITIDA y
+        // publicada con datos que alguien estaba corrigiendo.
+        if (!in_array((string)($ses['estatus'] ?? ''), self::EMITIBLES, true)) {
+            return ['status' => 'error', 'message' =>
+                'La inspección está en ' . (($ses['estatus'] ?? '') ?: 'PENDIENTE') . ': sólo se emite una inspección aprobada por Calidad.'];
+        }
 
         $enviar = !empty($p['enviar']);
         $correo = trim((string)($ses['correo'] ?? ''));
@@ -1885,6 +2660,12 @@ class Arneses {
         }
 
         // ── Certificado por pieza (manual si lo hay) ──────────
+        // Una pieza que quedó NO APTA no conserva el certificado de una emisión
+        // anterior: antes se saltaba y su certificado seguía en el portal.
+        $this->pdo->prepare(
+            "UPDATE arneses_items SET cert_url = NULL
+              WHERE sesion_id = ? AND resultado = 'NO APTO' AND cert_url IS NOT NULL AND cert_url <> ''"
+        )->execute([$sesionId]);
         $ok = 0; $errores = []; $adjuntos = [];
         foreach ($det['items'] as $i) {
             if ($i['resultado'] === 'NO APTO') continue;
@@ -1919,7 +2700,7 @@ class Arneses {
             $rutaDict = $this->rutaLocal($dictUrl);
             if ($rutaDict !== '') $adjuntos = [$rutaDict => basename($rutaDict)] + $adjuntos;
             try {
-                $this->enviarCorreo($correo, (string)$ses['cliente'], (string)($ses['control'] ?: $sesionId), $adjuntos);
+                $this->enviarCorreo($correo, $ses, $adjuntos, $usuario);
                 $this->pdo->prepare("UPDATE arneses_sesiones SET fecha_enviado = NOW() WHERE id = ?")
                     ->execute([$sesionId]);
                 $this->registrarEnvio($ses, implode(', ', $adjuntos), $usuario);
@@ -1939,8 +2720,14 @@ class Arneses {
         ];
     }
 
-    /** Correo al cliente con el dictamen y los certificados adjuntos. */
-    private function enviarCorreo(string $to, string $cliente, string $folio, array $adjuntos): void {
+    /**
+     * Correo al cliente con el dictamen y los certificados adjuntos. Recibe la
+     * sesión completa para que el folio lleve el año de la inspección y para
+     * que un envío fallido quede ligado a la sesión en la bitácora.
+     */
+    private function enviarCorreo(string $to, array $ses, array $adjuntos, string $usuario = ''): void {
+        $cliente = (string)($ses['cliente'] ?? '');
+        $folio   = (string)(($ses['control'] ?? '') ?: ($ses['id'] ?? ''));
         if (!class_exists('\\PHPMailer\\PHPMailer\\PHPMailer')) {
             $autoload = __DIR__ . '/../vendor/autoload.php';
             if (file_exists($autoload)) require_once $autoload;
@@ -1958,7 +2745,7 @@ class Arneses {
         }
         if (!$hay) throw new \RuntimeException('No hay destinatarios válidos.');
 
-        $folioFmt = function_exists('formatoFolio') ? formatoFolio($folio) : $folio;
+        $folioFmt = !empty($ses['control']) ? formatoFolio((string)$ses['control'], $ses['fecha'] ?? null) : $folio;
         $mail->Subject = "Inspección de equipo contra caídas AVBA — Folio {$folioFmt}";
         $mail->isHTML(true);
 
@@ -1983,8 +2770,18 @@ class Arneses {
             : $cuerpo;
 
         foreach ($adjuntos as $ruta => $nombre) $mail->addAttachment($ruta, $nombre);
-        // Lo anota registrarEnvio() con el id del registro, que aquí no se tiene.
-        enviarYRegistrar($this->pdo, $mail, ['sin_bitacora' => true]);
+        // El envío correcto lo anota registrarEnvio() con la lista de archivos;
+        // aquí va el contexto para que un FALLO no quede anónimo en la bitácora
+        // (enviarYRegistrar lo anota con estos datos y relanza la excepción).
+        enviarYRegistrar($this->pdo, $mail, [
+            'sin_bitacora' => true,
+            'modulo'       => 'arnes',
+            'registro_id'  => (int)($ses['id'] ?? 0) ?: null,
+            'cliente'      => $ses['cliente'] ?? null,
+            'control'      => $ses['control'] ?? null,
+            'correo'       => $to,
+            'usuario'      => $usuario,
+        ]);
     }
 
     /** Deja constancia del envío en la bitácora, como en grúas. */
@@ -2039,7 +2836,7 @@ class Arneses {
     public function eliminarSesion(int $id, string $usuario = '', string $motivo = ''): array {
         if (!$id) return ['status' => 'error', 'message' => 'Sesión no indicada.'];
 
-        $s = $this->pdo->prepare("SELECT cliente, control, estatus, qr_codigo FROM arneses_sesiones WHERE id = ?");
+        $s = $this->pdo->prepare("SELECT * FROM arneses_sesiones WHERE id = ?");
         $s->execute([$id]);
         $ses = $s->fetch(PDO::FETCH_ASSOC);
         if (!$ses) return ['status' => 'error', 'message' => 'Inspección no encontrada.'];
@@ -2064,7 +2861,7 @@ class Arneses {
 
         $libera($ses['qr_codigo']);
 
-        $items = $this->pdo->prepare("SELECT id, qr_codigo FROM arneses_items WHERE sesion_id = ?");
+        $items = $this->pdo->prepare("SELECT id, qr_codigo, cert_url, cert_manual_url FROM arneses_items WHERE sesion_id = ?");
         $items->execute([$id]);
         $filas = $items->fetchAll(PDO::FETCH_ASSOC);
         foreach ($filas as $it) {
@@ -2084,6 +2881,12 @@ class Arneses {
         }
         $this->pdo->prepare("DELETE FROM arneses_items WHERE sesion_id = ?")->execute([$id]);
         $this->pdo->prepare("DELETE FROM arneses_sesiones WHERE id = ?")->execute([$id]);
+
+        // El dictamen y los certificados (generados y subidos a mano) dejan de
+        // servirse: ya no hay registro que los respalde.
+        $pdfs = [$ses['dictamen_url'] ?? '', $ses['dictamen_manual_url'] ?? ''];
+        foreach ($filas as $it) { $pdfs[] = $it['cert_url'] ?? ''; $pdfs[] = $it['cert_manual_url'] ?? ''; }
+        $this->borrarPdfsReporte(array_merge($pdfs, $this->versionesPdf((string)($ses['control'] ?? ''), null, $id)));
 
         if (function_exists('registrarEliminacion')) {
             registrarEliminacion(

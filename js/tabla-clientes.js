@@ -41,8 +41,10 @@
     return a < b ? -1 : a > b ? 1 : 0;
   }
 
+  // También la comilla simple: el nombre del cliente va en data-g="…" y así
+  // queda a salvo aunque algún día se use entre comillas simples.
   function esc(s) {
-    return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   }
 
   let _n = 0;

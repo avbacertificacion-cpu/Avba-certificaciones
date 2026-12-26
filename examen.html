@@ -184,6 +184,8 @@
       <p id="r-detalle" style="margin-top:12px"></p>
       <p id="r-nota" style="font-size:12.5px"></p>
     </div>
+    <!-- Sólo cuando volvió a una evaluación sin tiempo (ver mostrarTiempoTerminado) -->
+    <button class="btn btn-sec oculto" id="r-entregar-vacia" style="margin-bottom:9px" onclick="entregarSinRespuestas()">Entregar sin respuestas</button>
     <button class="btn btn-sec" onclick="location.href='participante.html'">Salir</button>
   </div>
 
@@ -302,6 +304,14 @@ function descartarAvance() {
   cargarDisponibles();
 }
 
+/* Volver al inicio de sesión. Antes de borrar la sesión del dispositivo se
+   avisa al servidor para que el token deje de valer (si sigue vigente). */
+async function irALogin() {
+  if (window.avbaLogoutServidor) await window.avbaLogoutServidor();
+  localStorage.removeItem('avba_session');
+  location.href = 'login.html';
+}
+
 // ══════════ ARRANQUE ══════════
 (function () {
   if (!_sesion.token || _sesion.rol !== 'PARTICIPANTE') { mostrar('p-sin'); return; }
@@ -323,7 +333,7 @@ async function cargarDisponibles() {
     // Sesión vencida o cerrada por el instructor: no es que falte la evaluación.
     $('p-sin').innerHTML = `<h1>Tu sesión terminó</h1>
       <p>${esc(d.message || 'La sesión expiró o fue cerrada.')} Vuelve a entrar con tu código de acceso.</p>
-      <button class="btn" onclick="localStorage.removeItem('avba_session');location.href='login.html'">Ir a iniciar sesión</button>`;
+      <button class="btn" onclick="irALogin()">Ir a iniciar sesión</button>`;
     mostrar('p-sin');
     return;
   }
@@ -373,17 +383,34 @@ async function iniciar() {
 
   if (d.status !== 'success') { errDatos(d.message || 'No se pudo iniciar.'); return; }
 
+  // El servidor dice cuánto le queda: si ya tenía esta evaluación abierta (en
+  // otro dispositivo), el reloj sigue desde que la abrió, no desde cero.
+  const seg      = d.segundos_restantes;
+  const minutos  = Number(d.examen.minutos) || 0;
+  const sinTiempo = minutos > 0 && seg !== null && seg !== undefined && Number(seg) <= 0;
+
+  // Reanudó una evaluación cuyo tiempo ya terminó: se le muestra un estado
+  // final propio en vez de las preguntas (ver mostrarTiempoTerminado).
+  if (d.reanudado && sinTiempo) { mostrarTiempoTerminado(d.token); return; }
+
   _token     = d.token;
   _preguntas = d.preguntas;
   _candidato = nombre;
-  _info      = { nombre: d.examen.nombre, minutos: Number(d.examen.minutos) || 0 };
-  _fin       = _info.minutos > 0 ? Date.now() + _info.minutos * 60000 : 0;
+  _info      = { nombre: d.examen.nombre, minutos };
+  _fin       = minutos > 0
+    ? Date.now() + (seg !== null && seg !== undefined ? Math.max(0, Number(seg)) : minutos * 60) * 1000
+    : 0;
   _enCurso   = true; _entregando = false;
   pintarPreguntas({});
   guardarAvance();
   mostrar('p-examen');
+  if (d.reanudado && !sinTiempo) {
+    alert('Ya tenías esta evaluación abierta: continúas con las mismas preguntas y el tiempo que te quedaba.\n\n'
+      + 'Las respuestas que marcaste en el otro dispositivo no se trasladan: márcalas de nuevo.');
+  }
 
-  if (_fin) arrancarReloj();
+  if (sinTiempo || (_fin && _fin <= Date.now())) { $('crono-t').textContent = 'Tiempo agotado'; entregar(true); }
+  else if (_fin) arrancarReloj();
   else $('crono-t').textContent = 'Sin límite de tiempo';
 
   // En computadora, cerrar o recargar la pestaña pide confirmación. En teléfono
@@ -393,6 +420,60 @@ async function iniciar() {
 
 function errDatos(m) { $('d-error').textContent = m; ver('d-error'); window.scrollTo(0,0); }
 function avisarSalida(e) { if (_enCurso && !_entregando) { e.preventDefault(); e.returnValue = ''; } }
+
+/* ══════════ VOLVIÓ A UNA EVALUACIÓN SIN TIEMPO ══════════
+   La abrió en otro dispositivo, se le acabó el tiempo y vuelve desde aquí antes
+   de que venza el plazo de entrega. Sus respuestas se quedaron en el dispositivo
+   donde la empezó: el servidor no las tiene hasta que se entrega. Antes se le
+   decía «continúas con las mismas preguntas…» y acto seguido se entregaba en
+   blanco, con 0 y el intento gastado; después, una pregunta del navegador que,
+   si decía que no, lo dejaba en el formulario con un error (y si decía que sí,
+   le enseñaba las preguntas mientras se entregaba). Ahora es un estado final
+   claro: qué pasó, qué puede hacer y, sólo si él lo pide, la entrega sin
+   respuestas. No se guarda nada en este dispositivo. */
+let _tokenSinTiempo = '';
+
+function mostrarTiempoTerminado(token) {
+  _tokenSinTiempo = token || '';
+  $('r-caja').className = 'res no';
+  $('r-icono').textContent = '⏱';
+  $('r-calif').textContent = '';
+  $('r-lbl').textContent = 'Se terminó el tiempo';
+  $('r-detalle').textContent = 'Se terminó el tiempo de la evaluación que abriste antes. Las respuestas que marcaste '
+    + 'se quedaron en el dispositivo donde la empezaste: si todavía lo tienes, ábrela ahí para entregar lo que contestaste.';
+  $('r-nota').textContent = 'Si ya no tienes ese dispositivo, avisa al instructor. También puedes entregarla desde aquí '
+    + 'sin respuestas: quedará registrada como no aprobada.';
+  ver('r-entregar-vacia', !!_tokenSinTiempo);
+  mostrar('p-fin');
+}
+
+async function entregarSinRespuestas() {
+  if (!_tokenSinTiempo) return;
+  if (!confirm('¿Entregar la evaluación sin respuestas?\n\nQuedará registrada como no aprobada '
+      + 'y ya no podrás entregar desde el otro dispositivo lo que contestaste.')) return;
+  const b = $('r-entregar-vacia');
+  b.disabled = true; b.textContent = 'Entregando…';
+  let d;
+  try { d = await api('EXAMEN_ENVIAR', { token: _tokenSinTiempo, respuestas: [] }); }
+  catch (e) { d = null; }                       // sin conexión
+  b.disabled = false; b.textContent = 'Entregar sin respuestas';
+  if (d && d.status === 'success') { _tokenSinTiempo = ''; mostrarResultado(d); return; }
+  // Ya no hay nada que entregar desde aquí: venció el plazo o ya se entregó
+  // (desde el otro dispositivo, por ejemplo).
+  if (d && (d.vencido || /ya fue entregad/i.test(d.message || ''))) {
+    _tokenSinTiempo = '';
+    ver('r-entregar-vacia', false);
+    $('r-lbl').textContent = d.vencido ? 'Plazo vencido' : 'Evaluación entregada';
+    $('r-detalle').textContent = d.vencido
+      ? (d.message || 'El plazo para entregar esta evaluación venció.')
+      : 'Esta evaluación ya había sido entregada. Tu resultado quedó registrado.';
+    $('r-nota').textContent = '';
+    return;
+  }
+  $('r-nota').textContent = d
+    ? (d.message || 'No se pudo entregar. Intenta de nuevo.')
+    : 'No hay conexión: no se entregó. Revisa tu señal y vuelve a tocar «Entregar sin respuestas».';
+}
 
 // ══════════ EXAMEN ══════════
 function pintarPreguntas(marcadas) {
@@ -510,6 +591,17 @@ async function entregar(porTiempo = false) {
     return;
   }
 
+  // Venció el plazo final de entrega: reintentar no sirve de nada.
+  if (d && d.vencido) {
+    terminar();
+    $('r-caja').className = 'res no';
+    $('r-icono').textContent = '✕'; $('r-calif').textContent = ''; $('r-lbl').textContent = 'Plazo vencido';
+    $('r-detalle').textContent = d.message || 'El plazo para entregar esta evaluación venció.';
+    $('r-nota').textContent = '';
+    mostrar('p-fin');
+    return;
+  }
+
   // Ya estaba entregada (por ejemplo, desde otra pestaña): no hay nada más que mandar.
   if (d && /ya fue entregad/i.test(d.message || '')) {
     terminar();
@@ -545,16 +637,24 @@ function terminar() {
 }
 
 function mostrarResultado(d) {
+  ver('r-entregar-vacia', false);
   const caja = $('r-caja');
   caja.className = 'res ' + (d.aprobado ? 'ok' : 'no');
   $('r-icono').textContent = d.aprobado ? '✓' : '✕';
   $('r-calif').textContent = Number(d.calificacion).toFixed(0);
   $('r-lbl').textContent   = d.aprobado ? 'Aprobado' : 'No aprobado';
   $('r-detalle').textContent =
-    `${d.aciertos} de ${d.total} respuestas correctas. Mínima para aprobar: ${Number(d.minima).toFixed(0)}.`;
+    `${Number(d.aciertos) || 0} de ${Number(d.total) || 0} respuestas correctas. Mínima para aprobar: ${Number(d.minima).toFixed(0)}.`
+    + (d.fuera_tiempo ? ' Se entregó después del tiempo límite; así quedó registrado.' : '');
+  // en_cola dice si de verdad quedó turnado a revisión. Si no, el resultado
+  // está guardado y AVBA lo ve marcado en sus resultados; no se le promete
+  // al candidato algo que no ocurrió.
   $('r-nota').textContent = d.aprobado
-    ? 'Tu resultado quedó registrado. AVBA revisará tu caso y se pondrá en contacto contigo. '
-    + 'Esta evaluación es teórica: no constituye una certificación.'
+    ? (d.en_cola
+        ? 'Tu resultado quedó registrado. AVBA revisará tu caso y se pondrá en contacto contigo. '
+        : 'Tu resultado quedó registrado, pero no se pudo turnar a revisión en este momento. '
+        + 'AVBA lo verá en sus resultados; si no te contactan, comunícate con AVBA. ')
+      + 'Esta evaluación es teórica: no constituye una certificación.'
     : 'Tu resultado quedó registrado. Si deseas presentarla de nuevo, solicítalo a AVBA.';
   mostrar('p-fin');
 }

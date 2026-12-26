@@ -335,6 +335,15 @@ class AvbaAdmin {
 
         if ($id) {
             if (!$this->own($id)) return ['status' => 'error', 'message' => 'Empleado no encontrado.'];
+            // Al actualizar sólo se escribe lo que llega en la petición. Antes
+            // toda columna ausente quedaba en NULL: el ✏ de la lista abría el
+            // modal sin CURP, RFC, ocupación, nacimiento, escolaridad ni cuenta
+            // —la lista no los trae— y guardar un teléfono borraba todo eso, y
+            // vigencia_credencial, que el formulario nunca manda, se perdía en
+            // cada guardado. El nombre siempre llega (se valida arriba).
+            foreach (array_keys($campos) as $c) {
+                if ($c !== 'nombre' && !array_key_exists($c, $data)) unset($campos[$c]);
+            }
             $sets = implode(', ', array_map(fn($c) => "`$c` = ?", array_keys($campos)));
             $vals = array_values($campos);
             $vals[] = $id;
@@ -396,16 +405,124 @@ class AvbaAdmin {
         return $out;
     }
 
+    /**
+     * Ruta en disco de un archivo guardado como 'uploads/…' (o con la URL
+     * completa), sólo si existe y cae dentro de UPLOAD_DIR; null si no.
+     *
+     * Antes se armaba UPLOAD_DIR . 'uploads/…' —uploads/uploads/…—, el archivo
+     * nunca se encontraba y los documentos borrados se quedaban en el disco.
+     */
+    private function rutaEnUploads(?string $url): ?string {
+        $u = str_replace('\\', '/', trim((string)$url));
+        if ($u === '') return null;
+        if (($p = strpos($u, 'uploads/')) !== false) $u = substr($u, $p + 8);
+        $u = ltrim($u, '/');
+        if ($u === '' || strpos($u, '..') !== false) return null;
+        $base = realpath(rtrim(UPLOAD_DIR, '/'));
+        $f    = $base ? realpath($base . '/' . $u) : false;
+        if (!$base || !$f || strpos($f, $base . DIRECTORY_SEPARATOR) !== 0 || !is_file($f)) return null;
+        return $f;
+    }
+
+    /**
+     * Borra al empleado con todo lo suyo: documentos escaneados, certificaciones
+     * internas, capacitaciones (participantes_cursos) y su carpeta de archivos.
+     *
+     * Antes sólo se borraban sus documentos y la ficha: sus capacitaciones se
+     * quedaban en la cola de Calidad sin expediente y sus certificaciones,
+     * sueltas en la base. Si ya se le emitió algo (o Calidad lo aprobó) no se
+     * borra: ese documento lleva un QR que alguien puede estar validando, y lo
+     * que corresponde es marcarlo como Baja.
+     */
     public function eliminarPersonal(int $id): array {
         if (!$this->own($id)) return ['status' => 'error', 'message' => 'Empleado no encontrado.'];
+
+        $caps = [];
+        if ($this->hayColumna('participantes_cursos', 'avba_personal_id')) {
+            $st = $this->pdo->prepare(
+                "SELECT p.id, p.estatus,
+                        (SELECT COUNT(*) FROM participantes_documentos d WHERE d.participante_id = p.id) AS docs
+                   FROM participantes_cursos p WHERE p.avba_personal_id = ?"
+            );
+            $st->execute([$id]);
+            $caps = $st->fetchAll(PDO::FETCH_ASSOC);
+        }
+        foreach ($caps as $c) {
+            if ((int)$c['docs'] > 0
+                || in_array(strtoupper(trim((string)$c['estatus'])), ['APROBADO_CALIDAD', 'EMITIDO'], true)) {
+                return ['status' => 'error', 'message' =>
+                    'Este empleado tiene capacitaciones aprobadas o documentos emitidos (DC-3, diploma, certificado o '
+                  . 'credencial) que se validan con su QR, así que no se puede borrar. Márcalo con estado «Baja».'];
+            }
+        }
+
+        // Los archivos se juntan antes y se borran después de confirmar en la
+        // base: si algo falla a medias, no queda una ficha apuntando a nada.
+        $archivos = [];
         $s = $this->pdo->prepare("SELECT archivo_url FROM avba_personal_doc WHERE personal_id=?");
         $s->execute([$id]);
-        foreach ($s->fetchAll(PDO::FETCH_COLUMN) as $u) {
-            if ($u) { $f = rtrim(UPLOAD_DIR,'/').'/'.ltrim($u,'/'); if (is_file($f)) @unlink($f); }
+        $archivos = array_merge($archivos, $s->fetchAll(PDO::FETCH_COLUMN));
+        $s = $this->pdo->prepare("SELECT url FROM avba_personal_cert WHERE personal_id=?");
+        $s->execute([$id]);
+        $archivos = array_merge($archivos, $s->fetchAll(PDO::FETCH_COLUMN));
+        $per = $this->personal($id) ?: [];
+        foreach (['foto_url', 'foto_doc_url'] as $c) $archivos[] = $per[$c] ?? null;
+
+        try {
+            $this->pdo->beginTransaction();
+            if ($caps) {
+                $ids = array_map('intval', array_column($caps, 'id'));
+                $ph  = implode(',', array_fill(0, count($ids), '?'));
+                $this->pdo->prepare("DELETE FROM participantes_documentos WHERE participante_id IN ($ph)")->execute($ids);
+                $this->pdo->prepare("DELETE FROM participantes_cursos WHERE id IN ($ph) AND avba_personal_id = ?")
+                          ->execute(array_merge($ids, [$id]));
+            }
+            $this->pdo->prepare("DELETE FROM avba_personal_cert WHERE personal_id=?")->execute([$id]);
+            $this->pdo->prepare("DELETE FROM avba_personal_doc WHERE personal_id=?")->execute([$id]);
+            $this->pdo->prepare("DELETE FROM avba_personal WHERE id=?")->execute([$id]);
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            error_log('[AvbaAdmin] eliminarPersonal: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'No se pudo eliminar al empleado. No se borró nada.'];
         }
-        $this->pdo->prepare("DELETE FROM avba_personal_doc WHERE personal_id=?")->execute([$id]);
-        $this->pdo->prepare("DELETE FROM avba_personal WHERE id=?")->execute([$id]);
+
+        foreach ($archivos as $u) {
+            if ($u && ($f = $this->rutaEnUploads((string)$u))) @unlink($f);
+        }
+        // Lo que quede en su carpeta (fotos reemplazadas, identificaciones) es
+        // suyo y nadie más lo usa: sus capacitaciones ya se borraron.
+        $dir = rtrim(UPLOAD_DIR, '/') . "/avba/personal/$id";
+        if (is_dir($dir) && !is_link($dir)) {
+            foreach (glob($dir . '/*') ?: [] as $f) {
+                if (is_file($f) && !is_link($f)) @unlink($f);
+            }
+            @rmdir($dir);
+        }
         return ['status' => 'success'];
+    }
+
+    /**
+     * URL con la que la pantalla abre un archivo del expediente. La foto, la
+     * identificación y los documentos de RH viven en avba/personal, carpeta
+     * protegida (AVBA_CARPETAS_PROTEGIDAS): salen por descargar.php con el
+     * ticket de esta sesión (urlArchivoProtegido), porque esa carpeta se
+     * cierra al acceso directo. Cualquier otra ruta sale como antes, con el
+     * dominio delante; lo ya guardado con dominio (http/https) no se le vuelve
+     * a anteponer, que daba 'http://dominio/https://dominio/uploads/…'.
+     *
+     * El router también envuelve estas respuestas; hacerlo aquí da lo mismo
+     * (es idempotente) y no depende de que cada ruta se acuerde. Sólo para lo
+     * que se RESPONDE: en la base se queda la ruta cruda ('uploads/…'), que es
+     * la que copia guardarCapacitacion y leen los PDF (el ticket caduca).
+     */
+    private function urlPantalla(?string $ruta): string {
+        $ruta = trim((string)$ruta);
+        if ($ruta === '') return '';
+        $url = preg_match('#^(?:[a-z][a-z0-9+.\-]*:)?//#i', $ruta)
+            ? $ruta
+            : rtrim(SITE_URL, '/') . '/' . ltrim($ruta, '/');
+        return function_exists('urlArchivoProtegido') ? (string)urlArchivoProtegido($this->pdo, $url) : $url;
     }
 
     public function detallePersonal(int $id): array {
@@ -423,11 +540,12 @@ class AvbaAdmin {
         ");
         $d->execute([$id]);
         $docs = $d->fetchAll(PDO::FETCH_ASSOC);
-        foreach ($docs as &$doc) { $doc['archivo_url'] = $doc['archivo_url'] ? (rtrim(SITE_URL,'/').'/'.ltrim($doc['archivo_url'],'/')) : ''; }
+        // Documentos, foto e identificación: por descargar.php (urlPantalla).
+        foreach ($docs as &$doc) { $doc['archivo_url'] = $this->urlPantalla($doc['archivo_url'] ?? null); }
         unset($doc);
 
         foreach (['foto_url', 'foto_doc_url'] as $f) {
-            if (!empty($p[$f])) $p[$f] = rtrim(SITE_URL, '/') . '/' . ltrim((string)$p[$f], '/');
+            if (!empty($p[$f])) $p[$f] = $this->urlPantalla((string)$p[$f]);
         }
         // Las fechas, en el formato que el formulario espera.
         foreach (['fecha_ingreso', 'fecha_nacimiento', 'vigencia_credencial'] as $f) {
@@ -471,7 +589,9 @@ class AvbaAdmin {
 
         $dir = rtrim(UPLOAD_DIR, '/') . "/avba/personal/$pid/";
         if (!is_dir($dir)) mkdir($dir, 0755, true);
-        $base = ($cual === 'foto_url' ? 'foto_' : 'ident_') . date('YmdHis');
+        // La parte al azar evita adivinar la ruta de la foto o la INE de
+        // alguien a partir de la hora en que se subió.
+        $base = ($cual === 'foto_url' ? 'foto_' : 'ident_') . date('YmdHis') . '_' . bin2hex(random_bytes(8));
         $fn   = $base . '.jpg';
         $real = function_exists('comprimirImagen') ? comprimirImagen($files['archivo']['tmp_name'], $dir . $fn, 1200, 1200, 82) : null;
         if ($real) {
@@ -482,8 +602,9 @@ class AvbaAdmin {
                 return ['status' => 'error', 'message' => 'No se pudo guardar la imagen.'];
         }
         $url = "uploads/avba/personal/$pid/$fn";
+        // En la base, la ruta cruda; a la pantalla, el enlace de descarga.
         $this->pdo->prepare("UPDATE avba_personal SET `$cual` = ? WHERE id = ?")->execute([$url, $pid]);
-        return ['status' => 'success', 'url' => rtrim(SITE_URL, '/') . '/' . $url, 'faltantes' => $this->faltantes($pid)];
+        return ['status' => 'success', 'url' => $this->urlPantalla($url), 'faltantes' => $this->faltantes($pid)];
     }
 
     public function subirDocPersonal(array $post, array $files): array {
@@ -505,19 +626,25 @@ class AvbaAdmin {
                 return ['status' => 'error', 'message' => 'El archivo no debe superar 10 MB.'];
             $dir = rtrim(UPLOAD_DIR,'/') . "/avba/personal/$pid/";
             if (!is_dir($dir)) mkdir($dir, 0755, true);
+            // Documentos de RH (INE, NSS, contratos): nombre con parte al azar
+            // para que no se pueda adivinar por la hora de subida.
+            $base = 'doc_' . date('YmdHis') . '_' . bin2hex(random_bytes(8));
             if ($ext === 'pdf') {
-                $fn = 'doc_' . date('YmdHis') . '.pdf';
+                $fn = $base . '.pdf';
                 if (!move_uploaded_file($files['archivo']['tmp_name'], $dir.$fn)) return ['status'=>'error','message'=>'No se pudo guardar.'];
             } else {
-                $fn = 'doc_' . date('YmdHis') . '.jpg';
+                $fn = $base . '.jpg';
                 $real = comprimirImagen($files['archivo']['tmp_name'], $dir.$fn, 1600, 1600, 75);
                 if ($real) {
                     $fn = $real;
                 } else {
-                    $fn = 'doc_' . date('YmdHis') . ".$ext";
+                    $fn = "$base.$ext";
                     if (!move_uploaded_file($files['archivo']['tmp_name'], $dir.$fn)) return ['status'=>'error','message'=>'No se pudo guardar.'];
                 }
             }
+            // Se guarda la ruta cruda y no se devuelve: la pantalla vuelve a
+            // pedir el expediente (detallePersonal), que la entrega por
+            // descargar.php con ticket (urlPantalla).
             $url = "uploads/avba/personal/$pid/$fn";
         }
 
@@ -561,14 +688,19 @@ class AvbaAdmin {
         if (!$this->hayColumna('participantes_cursos', 'avba_personal_id')) {
             return ['status' => 'success', 'capacitaciones' => []];
         }
+        // usuario_registro es el instructor: la pantalla lo precarga al editar.
+        // Sin él, el campo se abría vacío y al guardar la DC-3 pasaba a llevar
+        // el nombre y la firma de quien editaba.
         $s = $this->pdo->prepare(
             "SELECT p.id, p.curso_id, c.nombre AS curso, c.duracion_horas, c.area_tematica,
                     DATE_FORMAT(p.fecha_curso,'%d/%m/%Y') AS fecha,
                     p.fecha_curso AS fecha_iso, p.control, p.estatus,
+                    p.usuario_registro, COALESCE(ui.nombre, p.usuario_registro, '') AS instructor_nombre,
                     (SELECT GROUP_CONCAT(d.tipo_doc) FROM participantes_documentos d
                       WHERE d.participante_id = p.id) AS emitidos
              FROM participantes_cursos p
              LEFT JOIN cursos c ON c.id = p.curso_id
+             LEFT JOIN usuarios ui ON ui.usuario COLLATE utf8mb4_general_ci = p.usuario_registro
              WHERE p.avba_personal_id = ?
              ORDER BY p.fecha_curso DESC, p.id DESC"
         );
@@ -628,20 +760,58 @@ class AvbaAdmin {
         if ($this->hayColumna('participantes_cursos', 'empresa_rep_trabajadores')) {
             $campos['empresa_rep_trabajadores'] = $cfg['rep_trabajadores'];
         }
+        $id = (int)($data['id'] ?? 0);
+        $actual = null;
+        if ($id) {
+            $chk = $this->pdo->prepare(
+                "SELECT id, estatus, usuario_registro FROM participantes_cursos WHERE id = ? AND avba_personal_id = ?"
+            );
+            $chk->execute([$id, $pid]);
+            $actual = $chk->fetch(PDO::FETCH_ASSOC);
+            if (!$actual) return ['status' => 'error', 'message' => 'Esa capacitación no es de este empleado.'];
+            // Igual que con cualquier participante (Personal::guardarParticipante):
+            // lo aprobado o emitido ya tiene número de control y QR, y cambiarle
+            // aquí el curso o la fecha dejaba la DC-3 entregada sin coincidir.
+            if (in_array(strtoupper(trim((string)($actual['estatus'] ?? ''))), ['APROBADO_CALIDAD', 'EMITIDO'], true)) {
+                return ['status' => 'error', 'message' =>
+                    'Esta capacitación ya fue aprobada (tiene número de control y QR): para corregirla, pide a Calidad que la devuelva.'];
+            }
+        }
+
         // El instructor firma por su cuenta de usuario: así la DC-3 lleva su
         // firma y su registro STPS, igual que en los cursos de clientes.
-        $instructor = strtolower(trim((string)($data['instructor'] ?? ''))) ?: $usuario;
+        // Vacío al editar = el que ya tenía (antes se ponía a quien editaba, y
+        // el documento salía con otro nombre y otra firma); vacío al dar de
+        // alta = quien captura, como dice el formulario.
+        $instructor = strtolower(trim((string)($data['instructor'] ?? '')));
+        $previo     = $actual ? strtolower(trim((string)($actual['usuario_registro'] ?? ''))) : '';
+        if ($instructor === '') $instructor = $previo !== '' ? $previo : strtolower(trim($usuario));
+        if ($instructor !== $previo) {
+            // Una cuenta que no existe deja la DC-3 sin nombre, firma ni
+            // registro STPS del instructor: se avisa al capturar.
+            $u = $this->pdo->prepare("SELECT usuario FROM usuarios WHERE usuario = ? LIMIT 1");
+            $u->execute([$instructor]);
+            $cuenta = $u->fetchColumn();
+            if ($cuenta === false) {
+                return ['status' => 'error', 'message' =>
+                    "No existe una cuenta de usuario «{$instructor}» para el instructor. Escribe su usuario del sistema (de ahí salen su firma y su registro STPS)."];
+            }
+            $instructor = (string)$cuenta;
+        }
         $campos['usuario_registro'] = $instructor;
 
-        $id = (int)($data['id'] ?? 0);
         if ($id) {
-            $chk = $this->pdo->prepare("SELECT id FROM participantes_cursos WHERE id = ? AND avba_personal_id = ?");
-            $chk->execute([$id, $pid]);
-            if (!$chk->fetch()) return ['status' => 'error', 'message' => 'Esa capacitación no es de este empleado.'];
             $sets = implode(', ', array_map(fn($c) => "`$c` = ?", array_keys($campos)));
             $vals = array_values($campos); $vals[] = $id;
             $this->pdo->prepare("UPDATE participantes_cursos SET $sets WHERE id = ?")->execute($vals);
         } else {
+            // Nace como BORRADOR: sin estatus tomaba el DEFAULT 'PENDIENTE' de la
+            // columna, que es justo la cola de Calidad. Toda capacitación caía
+            // sola en esa cola y "→ Enviar a Calidad" nunca aparecía; si además
+            // se emitía aquí, Calidad la aprobaba otra vez y salía un segundo
+            // documento con otro QR. Ahora entra a la cola sólo con
+            // enviarACalidad(), y emitir aquí la aprueba (emitirDocumento).
+            $campos['estatus'] = 'BORRADOR';
             $cols = implode(', ', array_map(fn($c) => "`$c`", array_keys($campos)));
             $ph   = implode(', ', array_fill(0, count($campos), '?'));
             $this->pdo->prepare("INSERT INTO participantes_cursos ($cols) VALUES ($ph)")
@@ -652,9 +822,25 @@ class AvbaAdmin {
     }
 
     public function eliminarCapacitacion(int $id, int $personalId): array {
-        $chk = $this->pdo->prepare("SELECT id FROM participantes_cursos WHERE id = ? AND avba_personal_id = ?");
+        $chk = $this->pdo->prepare(
+            "SELECT p.id, p.estatus,
+                    (SELECT COUNT(*) FROM participantes_documentos d WHERE d.participante_id = p.id) AS docs
+               FROM participantes_cursos p WHERE p.id = ? AND p.avba_personal_id = ?"
+        );
         $chk->execute([$id, $personalId]);
-        if (!$chk->fetch()) return ['status' => 'error', 'message' => 'Capacitación no encontrada.'];
+        $cap = $chk->fetch(PDO::FETCH_ASSOC);
+        if (!$cap) return ['status' => 'error', 'message' => 'Capacitación no encontrada.'];
+        // Mismo criterio que eliminarPersonal() y guardarCapacitacion(): lo
+        // aprobado o con documentos emitidos lleva un QR que alguien puede estar
+        // validando. Borrarlo dejaba la DC-3 o el diploma entregado sin
+        // registro, y además permitía borrar al empleado saltándose el «márcalo
+        // como Baja» (primero sus capacitaciones, luego él).
+        if ((int)$cap['docs'] > 0
+            || in_array(strtoupper(trim((string)$cap['estatus'])), ['APROBADO_CALIDAD', 'EMITIDO'], true)) {
+            return ['status' => 'error', 'message' =>
+                'Esta capacitación ya fue aprobada o tiene documentos emitidos (se validan con su QR), así que no '
+              . 'se puede borrar. Si hay que corregirla, pide a Calidad que la devuelva.'];
+        }
         $this->pdo->prepare("DELETE FROM participantes_documentos WHERE participante_id = ?")->execute([$id]);
         $this->pdo->prepare("DELETE FROM participantes_cursos WHERE id = ?")->execute([$id]);
         return ['status' => 'success'];
@@ -670,16 +856,47 @@ class AvbaAdmin {
         $tipo = strtolower(trim($tipo));
         if (!in_array($tipo, self::DOCS, true)) return ['status' => 'error', 'message' => 'Documento no válido.'];
 
-        $chk = $this->pdo->prepare("SELECT id FROM participantes_cursos WHERE id = ? AND avba_personal_id = ?");
+        $chk = $this->pdo->prepare("SELECT id, estatus, qr_codigo FROM participantes_cursos WHERE id = ? AND avba_personal_id = ?");
         $chk->execute([$capacitacionId, $personalId]);
-        if (!$chk->fetch()) return ['status' => 'error', 'message' => 'Esa capacitación no es de este empleado.'];
+        $cap = $chk->fetch(PDO::FETCH_ASSOC);
+        if (!$cap) return ['status' => 'error', 'message' => 'Esa capacitación no es de este empleado.'];
 
         $falta = $this->faltantes($personalId)[$tipo] ?? ['puede' => true, 'falta' => []];
         if (!$falta['puede']) {
             return ['status' => 'error', 'message' =>
                 'Faltan datos para emitir este documento: ' . implode(', ', $falta['falta']) . '.'];
         }
-        return $personal->generarDocumento($capacitacionId, $tipo, $usuario);
+
+        // Emitir aquí es aprobarla. El QR de la serie de personal y el número
+        // de control sólo los asigna aprobarParticipante(); sin ese paso el
+        // documento salía sin QR y con folio PART-000xx, y validar.html no lo
+        // encontraba. Se usa el mismo método que Calidad (mismo QR, mismo
+        // control) y así además sale de su cola: ya no la aprueba otra vez con
+        // otro QR. Una ya aprobada conserva el suyo.
+        $estatus = strtoupper(trim((string)($cap['estatus'] ?? '')));
+        if (!in_array($estatus, ['APROBADO_CALIDAD', 'EMITIDO'], true)) {
+            $ap = $personal->aprobarParticipante($capacitacionId, $usuario);
+            if (($ap['status'] ?? '') !== 'success' && empty($ap['ya_aprobado'])) return $ap;
+        } elseif (trim((string)($cap['qr_codigo'] ?? '')) === '') {
+            // Registro viejo aprobado sin QR: lo mismo que exige Certificaciones.
+            return ['status' => 'error', 'message' =>
+                'Esta capacitación está aprobada pero no tiene código QR asignado: pídelo a Calidad antes de emitir.'];
+        }
+
+        $r = $personal->generarDocumento($capacitacionId, $tipo, $usuario);
+        if (($r['status'] ?? '') === 'success') {
+            // Emitida y entregada, igual que cuando la emite Certificaciones
+            // (Personal::emitirDocumentoPersonal).
+            if (function_exists('ensurePublicado')) ensurePublicado($this->pdo);
+            try {
+                $this->pdo->prepare("UPDATE participantes_cursos SET estatus = 'EMITIDO', publicado = 1 WHERE id = ?")
+                          ->execute([$capacitacionId]);
+            } catch (\Throwable $e) {
+                $this->pdo->prepare("UPDATE participantes_cursos SET estatus = 'EMITIDO' WHERE id = ?")
+                          ->execute([$capacitacionId]);
+            }
+        }
+        return $r;
     }
 
     /**
@@ -723,7 +940,7 @@ class AvbaAdmin {
             $dias = $r['dias'];
             $r['estado'] = $dias === null ? 'sin_vigencia'
                          : ($dias < 0 ? 'vencida' : ($dias <= 30 ? 'por_vencer' : 'vigente'));
-            if ($r['url']) $r['url'] = rtrim(SITE_URL, '/') . '/' . ltrim($r['url'], '/');
+            if ($r['url']) $r['url'] = $this->urlPantalla((string)$r['url']);
         }
         return ['status' => 'success', 'certificaciones' => $rows];
     }
@@ -776,7 +993,7 @@ class AvbaAdmin {
         $s->execute([$id]);
         $u = $s->fetchColumn();
         if ($u === false) return ['status' => 'error', 'message' => 'Certificación no encontrada.'];
-        if ($u) { $f = rtrim(UPLOAD_DIR, '/') . '/' . ltrim((string)$u, '/'); if (is_file($f)) @unlink($f); }
+        if ($u && ($f = $this->rutaEnUploads((string)$u))) @unlink($f);
         $this->pdo->prepare("DELETE FROM avba_personal_cert WHERE id = ?")->execute([$id]);
         return ['status' => 'success'];
     }
@@ -786,7 +1003,7 @@ class AvbaAdmin {
         $s->execute([$id]);
         $u = $s->fetchColumn();
         if ($u === false) return ['status' => 'error', 'message' => 'Documento no encontrado.'];
-        if ($u) { $f = rtrim(UPLOAD_DIR,'/').'/'.ltrim($u,'/'); if (is_file($f)) @unlink($f); }
+        if ($u && ($f = $this->rutaEnUploads((string)$u))) @unlink($f);
         $this->pdo->prepare("DELETE FROM avba_personal_doc WHERE id=?")->execute([$id]);
         return ['status' => 'success'];
     }

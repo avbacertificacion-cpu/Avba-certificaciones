@@ -252,6 +252,39 @@
     return n;
   }
 
+  /* Registros que esperan su turno para enviarse. Los que el servidor ya
+     rechazó ('error') o que dependen de uno rechazado ('bloqueado') no cuentan:
+     procesarSalida los salta, así que no sirven para conservar el orden. Antes
+     contaban, y bastaba un registro rechazado (un QR ocupado) para que todo lo
+     que se guardaba después, aun con señal, se quedara en el teléfono con un
+     «guardado» falso y los errores del servidor no llegaran a la pantalla. */
+  function enEspera() { return Math.max(0, pendientes.total - pendientes.errores); }
+
+  /* Llave de envío: cada captura que puede ir a la bandeja lleva una, la misma
+     en el intento directo y en cada reenvío. Si el servidor guardó el registro
+     pero la respuesta se perdió (señal mala), al reenviarlo con la misma llave
+     puede reconocerlo y contestar con el que ya existe en lugar de crear otro.
+     Va en el cuerpo (campo llave_envio, fuera de payload en JSON) y no en una
+     cabecera: una cabecera nueva haría fallar la verificación CORS de la app. */
+  function nuevaLlave() {
+    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+    return 'b' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 10);
+  }
+  function ponerLlave(cuerpo) {
+    if (!cuerpo) return '';
+    if (cuerpo.tipo === 'json' && cuerpo.datos && typeof cuerpo.datos === 'object' && !Array.isArray(cuerpo.datos)) {
+      if (!cuerpo.datos.llave_envio) cuerpo.datos.llave_envio = nuevaLlave();
+      return String(cuerpo.datos.llave_envio);
+    }
+    if (cuerpo.tipo === 'form' && Array.isArray(cuerpo.datos)) {
+      for (var i = 0; i < cuerpo.datos.length; i++) if (cuerpo.datos[i].k === 'llave_envio' && !cuerpo.datos[i].archivo) return String(cuerpo.datos[i].v);
+      var llave = nuevaLlave();
+      cuerpo.datos.push({ k: 'llave_envio', v: llave });
+      return llave;
+    }
+    return '';
+  }
+
   /* Reemplaza los números provisionales ya enviados por los reales, y dice si
      queda alguno todavía sin enviar. */
   function esProvisional(v) { var n = Number(v); return isFinite(n) && n <= -1000000000 && String(v).trim() !== ''; }
@@ -318,16 +351,28 @@
     return cuerpo;
   }
   /* El cuerpo listo para enviar, con el token de la sesión de AHORA (lo guardado
-     pudo capturarse con un token que ya venció). */
+     pudo capturarse con un token que ya venció) y, si lo trae, 'enviado_ms' con
+     el reloj de AHORA: el servidor lo compara con el suyo para corregir un
+     reloj del teléfono que está mal (ControlAccesos::horaDeCaptura); con el
+     valor de cuando se guardó en la bandeja, horas antes, creería que el reloj
+     está atrasado esas horas. */
   function armarCuerpo(cuerpo) {
     var tk = sesion().token || '';
-    if (cuerpo.tipo === 'json') { var d = cuerpo.datos || {}; if (d && typeof d === 'object' && 'token' in d) d.token = tk; return JSON.stringify(d); }
+    if (cuerpo.tipo === 'json') {
+      var d = cuerpo.datos || {};
+      if (d && typeof d === 'object') {
+        if ('token' in d) d.token = tk;
+        if ('enviado_ms' in d) d.enviado_ms = Date.now();
+        if (d.payload && typeof d.payload === 'object' && 'enviado_ms' in d.payload) d.payload.enviado_ms = Date.now();
+      }
+      return JSON.stringify(d);
+    }
     if (cuerpo.tipo === 'texto') return cuerpo.datos;
     if (cuerpo.tipo === 'form') {
       var fd = new FormData();
       cuerpo.datos.forEach(function (c) {
         if (c.archivo) fd.append(c.k, new Blob([c.datos], { type: c.mime }), c.nombre);
-        else fd.append(c.k, c.k === 'token' ? tk : c.v);
+        else fd.append(c.k, c.k === 'token' ? tk : c.k === 'enviado_ms' ? String(Date.now()) : c.v);
       });
       return fd;
     }
@@ -385,7 +430,7 @@
   function procesarSalida() {
     if (procesando || !enLinea) return Promise.resolve();
     procesando = true;
-    var enviados = 0;
+    var enviados = 0, rechazados = 0;
     return tx('salida', 'readonly', function (s) { return s.getAll(); }).then(function (items) {
       items = (items || []).sort(function (a, b) { return a.n - b.n; });
       var cadena = Promise.resolve(true);
@@ -405,6 +450,17 @@
           return _fetch(url, { method: 'POST', headers: cab, body: armarCuerpo(cuerpo) }).then(function (resp) {
             if (resp.status === 401) { avisoSesion(); return false; }   // se queda; se envía al volver a entrar
             return resp.json().catch(function () { return null; }).then(function (data) {
+              // 409 con 'reintentar': el servidor todavía está guardando este
+              // mismo envío (la misma llave_envio; la respuesta del intento
+              // anterior se perdió y ese intento sigue trabajando después de
+              // esperarlo 25 s, ver atenderLlaveEnvio en api/index.php). No es
+              // un rechazo: como sin señal, se queda pendiente sin contar
+              // intento ni marcarse 'error', y se corta la cadena para no
+              // adelantar lo que depende de él. En el siguiente ciclo el
+              // servidor ya contesta lo guardado (success con duplicado: true).
+              // Antes quedaba como «con error» hasta que alguien tocaba
+              // «Reintentar los que fallaron».
+              if (resp.status === 409 && data && data.reintentar === true) return false;
               if (data && data.status === 'success') {
                 var nuevos = [];
                 if (CREA[it.accion] && it.provisionales[0] !== undefined && data[CREA[it.accion]] !== undefined) {
@@ -419,7 +475,7 @@
                   .then(function () { return tx('salida', 'readwrite', function (s) { return s.delete(it.n); }); })
                   .then(function () { return true; });
               }
-              it.estado = 'error'; it.intentos++;
+              it.estado = 'error'; it.intentos++; rechazados++;
               it.error = (data && data.message) || ('El servidor respondió ' + resp.status + '.');
               return tx('salida', 'readwrite', function (s) { return s.put(it); }).then(function () { return true; });
             });
@@ -433,6 +489,15 @@
         if (enviados) {
           aviso(enviados + (enviados === 1 ? ' registro enviado' : ' registros enviados') + ' al servidor.', 'ok');
           oyentes.forEach(function (f) { try { f(true, 'enviados'); } catch (e) {} });
+        }
+        // Un rechazo del servidor no se arregla solo: se avisa en el momento
+        // (antes sólo cambiaba el contador de la esquina y pasaba de largo).
+        if (rechazados) {
+          setTimeout(function () {
+            aviso((rechazados === 1 ? 'El servidor rechazó 1 registro guardado en el teléfono'
+                                    : 'El servidor rechazó ' + rechazados + ' registros guardados en el teléfono')
+                  + ': toca «⚠ con error» para ver el motivo.', 'err');
+          }, enviados ? 2500 : 0);
         }
       });
     });
@@ -481,6 +546,9 @@
     // POST: lectura (se guarda copia) o escritura (bandeja de salida si aplica)
     return leerCuerpo(init.body).then(function (cuerpo) {
       var accion = accionDe(url, cuerpo);
+      // La llave se pone antes de copiar el cuerpo: así el intento directo y lo
+      // que se guarde en la bandeja llevan la misma (ver nuevaLlave).
+      if (vaABandeja(accion)) ponerLlave(cuerpo);
       var info = {};
       var url2 = mapearUrl(url, info), cuerpo2 = mapearCuerpo(cuerpo, info);
 
@@ -500,8 +568,10 @@
 
       if (vaABandeja(accion)) {
         // Si hay algo esperando, lo nuevo va detrás: el orden importa (una
-        // pieza no puede llegar después de cerrar su sesión).
-        if (!enLinea || info.sinEnviar || pendientes.total > 0) return aBandeja(url, init, cuerpo, accion);
+        // pieza no puede llegar después de cerrar su sesión). Lo que el
+        // servidor ya rechazó no espera turno (ver enEspera): con señal, lo
+        // nuevo se manda directo y la pantalla recibe la respuesta real.
+        if (!enLinea || info.sinEnviar || enEspera() > 0) return aBandeja(url, init, cuerpo, accion);
         return _fetch(url2, Object.assign({}, init, { body: armarCuerpo(cuerpo2), headers: cabeceras(init, cuerpo2) }))
           .catch(function () { return aBandeja(url, init, cuerpo, accion); });
       }
@@ -585,6 +655,16 @@
     if (!a) return;
     var href = a.getAttribute('href') || '';
     if (/^(#|javascript:|mailto:|tel:)/i.test(href)) return;
+    // Documento de descargar.php cuyo enlace no lleva credencial (data-descarga,
+    // p. ej. los PDF de control de accesos): se le pone el ticket de descarga
+    // al tocarlo (avbaAbrirDescarga, js/movil.js). Abierto tal cual, el
+    // navegador interno lo pedía sin sesión y el servidor contestaba 401.
+    // Este oyente corre antes que el de la pantalla: por eso se resuelve aquí.
+    if (a.hasAttribute('data-descarga') && typeof window.avbaAbrirDescarga === 'function') {
+      e.preventDefault();
+      window.avbaAbrirDescarga(href);
+      return;
+    }
     var srv = aServidor(href) || (/^https?:\/\//i.test(href) ? href : null);
     if (srv || a.target === '_blank' || a.hasAttribute('download')) {
       e.preventDefault();
@@ -605,7 +685,8 @@
     if (!forzar && Date.now() - ultima < PRECARGA_CADA) return Promise.resolve();
     localStorage.setItem(marca, String(Date.now()));
     var api = 'api/index.php?action=';
-    var tk = '&token=' + encodeURIComponent(s.token);
+    // El token va sólo en la cabecera X-Token: en la URL quedaba en los
+    // registros del servidor y de los proxies.
     var h = { headers: { 'X-Token': s.token } };
     var json = function (u) { return window.fetch(u, h).then(function (r) { return r.json(); }).catch(function () { return null; }); };
     var serie = function (urls) {
@@ -619,14 +700,14 @@
       .then(function () { return json(api + 'LISTAR_TIPOS_ACCESORIO'); })
       .then(function (r) {
         var tipos = (r && (r.data || r.tipos)) || (Array.isArray(r) ? r : []);
-        return serie(tipos.map(function (t) { return api + 'SUGERENCIAS_ACC&tipo_id=' + encodeURIComponent(t.id) + tk; }));
+        return serie(tipos.map(function (t) { return api + 'SUGERENCIAS_ACC&tipo_id=' + encodeURIComponent(t.id); }));
       })
-      .then(function () { return json(api + 'LISTAR_TIPOS_ARNES' + tk); })
+      .then(function () { return json(api + 'LISTAR_TIPOS_ARNES'); })
       .then(function (r) {
         var tipos = (r && (r.data || r.tipos)) || (Array.isArray(r) ? r : []);
         return serie(tipos.reduce(function (l, t) {
-          return l.concat([api + 'LISTAR_CHECKLIST_ARNES&tipo_id=' + encodeURIComponent(t.id) + tk,
-                           api + 'SUGERENCIAS_ARNES&tipo_id=' + encodeURIComponent(t.id) + tk]);
+          return l.concat([api + 'LISTAR_CHECKLIST_ARNES&tipo_id=' + encodeURIComponent(t.id),
+                           api + 'SUGERENCIAS_ARNES&tipo_id=' + encodeURIComponent(t.id)]);
         }, []));
       })
       .catch(function () {});
@@ -841,7 +922,7 @@
       });
     } catch (e) {}
   }
-  setInterval(function () { if (enLinea && pendientes.total) procesarSalida(); }, 60000);
+  setInterval(function () { if (enLinea && enEspera()) procesarSalida(); }, 60000);
 
   window.AVBAApp = {
     esApp: true,

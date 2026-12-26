@@ -18,7 +18,13 @@
        rostro no se puede leer. Aquí se guarda sólo su huella SHA-256.
 
    La contraseña sigue funcionando siempre. Un acceso de dispositivo se puede
-   quitar desde Administración, y deja de valer si la cuenta se desactiva.
+   quitar desde Administración, y deja de valer si la cuenta se desactiva o se
+   elimina, si le cambian la contraseña (Auth::cerrarSesiones) o si es un
+   sub-usuario y la cuenta principal de su cliente se da de baja.
+
+   Darlo de alta pide volver a escribir la contraseña de la cuenta: el acceso
+   no vence y abre sesiones nuevas, así que no basta con tener una sesión
+   abierta —un token copiado— para crearlo (Auth::verificarClaveCuenta).
    ══════════════════════════════════════════════════════════════ */
 
 class Dispositivos {
@@ -60,9 +66,13 @@ class Dispositivos {
                reto       VARCHAR(64) NOT NULL PRIMARY KEY,
                tipo       VARCHAR(10) NOT NULL,               -- registro | acceso
                usuario_id INT         NULL,
-               expira     DATETIME    NOT NULL
+               expira     DATETIME    NOT NULL,
+               clave_ok   TINYINT(1)  NOT NULL DEFAULT 0      -- registro: ya confirmó su contraseña
              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
         );
+        try {
+            $pdo->exec("ALTER TABLE retos_dispositivo ADD COLUMN IF NOT EXISTS clave_ok TINYINT(1) NOT NULL DEFAULT 0");
+        } catch (\Throwable $e) { /* ya existe */ }
         $hecho[$k] = true;
     }
 
@@ -92,26 +102,50 @@ class Dispositivos {
         return $esquema === 'http' && $rpId === 'localhost';
     }
 
-    private function nuevoReto(string $tipo, ?int $usuarioId): string {
+    private function nuevoReto(string $tipo, ?int $usuarioId, bool $claveOk = false): string {
         self::asegurarTablas($this->pdo);
         $this->pdo->prepare("DELETE FROM retos_dispositivo WHERE expira < ?")->execute([date('Y-m-d H:i:s')]);
         $reto = self::b64u(random_bytes(32));
-        $this->pdo->prepare("INSERT INTO retos_dispositivo (reto, tipo, usuario_id, expira) VALUES (?, ?, ?, ?)")
-                  ->execute([$reto, $tipo, $usuarioId, date('Y-m-d H:i:s', time() + self::RETO_TTL)]);
+        $this->pdo->prepare("INSERT INTO retos_dispositivo (reto, tipo, usuario_id, expira, clave_ok) VALUES (?, ?, ?, ?, ?)")
+                  ->execute([$reto, $tipo, $usuarioId, date('Y-m-d H:i:s', time() + self::RETO_TTL), $claveOk ? 1 : 0]);
         return $reto;
     }
 
-    /** Cada reto sirve una sola vez: se borra al usarlo, valga o no. */
-    private function consumirReto(string $reto, string $tipo, ?int $usuarioId): bool {
+    /**
+     * Cada reto sirve una sola vez: se borra al usarlo, valga o no.
+     * Devuelve el reto (con clave_ok) si era válido para esto, o null.
+     */
+    private function consumirReto(string $reto, string $tipo, ?int $usuarioId): ?array {
         self::asegurarTablas($this->pdo);
-        $st = $this->pdo->prepare("SELECT tipo, usuario_id, expira FROM retos_dispositivo WHERE reto = ?");
+        $st = $this->pdo->prepare("SELECT tipo, usuario_id, expira, clave_ok FROM retos_dispositivo WHERE reto = ?");
         $st->execute([$reto]);
         $r = $st->fetch(PDO::FETCH_ASSOC);
-        if (!$r) return false;
+        if (!$r) return null;
         $this->pdo->prepare("DELETE FROM retos_dispositivo WHERE reto = ?")->execute([$reto]);
-        if ($r['tipo'] !== $tipo || strtotime((string)$r['expira']) < time()) return false;
-        if ($usuarioId !== null && (int)$r['usuario_id'] !== $usuarioId) return false;
-        return true;
+        if ($r['tipo'] !== $tipo || strtotime((string)$r['expira']) < time()) return null;
+        if ($usuarioId !== null && (int)$r['usuario_id'] !== $usuarioId) return null;
+        return $r;
+    }
+
+    /**
+     * La contraseña que la persona vuelve a escribir para dar de alta un
+     * acceso de dispositivo. null si es correcta; si no, la respuesta de error
+     * (requiere_password: la pantalla pide escribirla; espera: demasiados
+     * intentos, igual que en el LOGIN).
+     */
+    private function negativaClave(array $usr, array $p): ?array {
+        $clave = is_scalar($p['password'] ?? null) ? (string)$p['password'] : '';
+        if (trim($clave) === '') {
+            return ['status' => 'error', 'requiere_password' => true,
+                    'message' => 'Para activarlo, confirma tu contraseña.'];
+        }
+        if (!class_exists('Auth')) require_once __DIR__ . '/Auth.php';
+        $v = (new Auth($this->pdo))->verificarClaveCuenta($usr, $clave);
+        if (!empty($v['ok'])) return null;
+        $r = ['status' => 'error', 'requiere_password' => true,
+              'message' => (string)($v['message'] ?? 'La contraseña no es correcta.')];
+        if (!empty($v['espera'])) $r['espera'] = (int)$v['espera'];
+        return $r;
     }
 
     private static function nombreLimpio($v, string $defecto = 'Dispositivo'): string {
@@ -125,14 +159,25 @@ class Dispositivos {
     }
 
     /* ── Navegador: alta de la llave de acceso ──────────────────────────── */
-    public function opcionesRegistro(array $usr): array {
+    /**
+     * Si la petición ya trae la contraseña ($p['password']), se comprueba
+     * aquí, antes de que el navegador cree la llave, y el reto queda marcado
+     * como confirmado. Si no la trae, se pide en PASSKEY_REGISTRAR.
+     */
+    public function opcionesRegistro(array $usr, array $p = []): array {
         self::asegurarTablas($this->pdo);
+        $claveOk = false;
+        if (array_key_exists('password', $p)) {
+            $negativa = $this->negativaClave($usr, $p);
+            if ($negativa) return $negativa;
+            $claveOk = true;
+        }
         $st = $this->pdo->prepare("SELECT credencial_id FROM accesos_dispositivo WHERE usuario_id = ? AND tipo = 'passkey' AND activo = 1");
         $st->execute([(int)$usr['id']]);
         $excluir = array_map(fn($c) => ['type' => 'public-key', 'id' => $c], $st->fetchAll(PDO::FETCH_COLUMN));
 
         return ['status' => 'success', 'publicKey' => [
-            'challenge' => $this->nuevoReto('registro', (int)$usr['id']),
+            'challenge' => $this->nuevoReto('registro', (int)$usr['id'], $claveOk),
             'rp'        => ['id' => self::rpId(), 'name' => self::RP_NOMBRE],
             'user'      => [
                 'id'          => self::handle($usr),
@@ -163,8 +208,14 @@ class Dispositivos {
             if (strlen($cdRaw) > 4096 || strlen($attRaw) > 65536) throw new \RuntimeException('Respuesta demasiado grande.');
             $cd = json_decode($cdRaw, true);
             if (!is_array($cd) || ($cd['type'] ?? '') !== 'webauthn.create') throw new \RuntimeException('Respuesta inválida.');
-            if (!$this->consumirReto((string)($cd['challenge'] ?? ''), 'registro', (int)$usr['id'])) {
+            $reto = $this->consumirReto((string)($cd['challenge'] ?? ''), 'registro', (int)$usr['id']);
+            if (!$reto) {
                 throw new \RuntimeException('La solicitud venció. Vuelve a intentarlo.');
+            }
+            // La contraseña, si no se confirmó ya al pedir el reto.
+            if (empty($reto['clave_ok'])) {
+                $negativa = $this->negativaClave($usr, $p);
+                if ($negativa) return $negativa;
             }
             $rpId = self::rpId();
             if (!self::origenValido((string)($cd['origin'] ?? ''), $rpId)) throw new \RuntimeException('Origen no permitido.');
@@ -246,7 +297,7 @@ class Dispositivos {
             }
             $cd = json_decode($cdRaw, true);
             if (!is_array($cd) || ($cd['type'] ?? '') !== 'webauthn.get') throw new \RuntimeException('Respuesta inválida.');
-            if (!$this->consumirReto((string)($cd['challenge'] ?? ''), 'acceso', null)) {
+            if ($this->consumirReto((string)($cd['challenge'] ?? ''), 'acceso', null) === null) {
                 throw new \RuntimeException('La solicitud venció. Vuelve a intentarlo.');
             }
             $rpId = self::rpId();
@@ -257,6 +308,14 @@ class Dispositivos {
             $contador = unpack('N', substr($authRaw, 33, 4))[1];
 
             [$pdo, $div, $c] = self::buscarCredencial($conexiones, $credB64, 'passkey');
+            $suspendida = false;
+            if (!$c) {
+                // ¿Sólo está en pausa? (sub-usuario con la cuenta principal
+                // desactivada). Se comprueba la firma igual, más abajo, antes
+                // de decirlo.
+                [$pdo, $div, $c] = self::credencialSuspendida($conexiones, $credB64, 'passkey');
+                $suspendida = (bool)$c;
+            }
             if (!$c) {
                 return ['status' => 'error', 'revocado' => true,
                         'message' => 'Este dispositivo ya no tiene acceso. Entra con tu contraseña y vuelve a activarlo.'];
@@ -268,6 +327,7 @@ class Dispositivos {
             }
             $ok = openssl_verify($authRaw . hash('sha256', $cdRaw, true), $firma, (string)$c['llave_publica'], OPENSSL_ALGO_SHA256);
             if ($ok !== 1) throw new \RuntimeException('No se pudo comprobar la identidad.');
+            if ($suspendida) return self::respuestaSuspendida();
 
             // Contador: si el dispositivo lo lleva y retrocede, la llave pudo copiarse.
             if ($contador > 0 || (int)$c['contador'] > 0) {
@@ -286,6 +346,11 @@ class Dispositivos {
     /* ── App: credencial del dispositivo en el llavero ──────────────────── */
     public function registrarApp(array $usr, array $p): array {
         self::asegurarTablas($this->pdo);
+        // Antes bastaba el token: con una sesión robada se sacaba una
+        // credencial que no vence y que seguía entrando después de cambiar la
+        // contraseña. Ahora hay que escribirla.
+        $negativa = $this->negativaClave($usr, $p);
+        if ($negativa) return $negativa;
         $credId  = self::b64u(random_bytes(18));
         $secreto = self::b64u(random_bytes(32));
         $plat = strtolower(preg_replace('/[^a-z]/i', '', (string)($p['plataforma'] ?? '')));
@@ -305,6 +370,15 @@ class Dispositivos {
             return ['status' => 'error', 'message' => 'Acceso inválido.'];
         }
         [$pdo, $div, $c] = self::buscarCredencial($conexiones, $credId, 'app');
+        if (!$c) {
+            // En pausa (sub-usuario con la cuenta principal desactivada): sólo
+            // se dice a quien tiene el secreto, y sin «revocado» para que la
+            // app no borre la credencial del llavero (ver respuestaSuspendida).
+            [, , $s] = self::credencialSuspendida($conexiones, $credId, 'app');
+            if ($s && hash_equals((string)$s['secreto_hash'], hash('sha256', $secreto))) {
+                return self::respuestaSuspendida();
+            }
+        }
         if (!$c || !hash_equals((string)$c['secreto_hash'], hash('sha256', $secreto))) {
             return ['status' => 'error', 'revocado' => true,
                     'message' => 'Este teléfono ya no tiene acceso con huella o rostro. Entra con tu contraseña y vuelve a activarlo.'];
@@ -330,11 +404,24 @@ class Dispositivos {
         foreach ($conexiones as $div => $pdo) {
             try {
                 self::asegurarTablas($pdo);
-                $st = $pdo->prepare(
-                    "SELECT d.* FROM accesos_dispositivo d INNER JOIN usuarios u ON u.id = d.usuario_id
-                      WHERE d.credencial_id = ? AND d.tipo = ? AND d.activo = 1 AND u.activo = 1 LIMIT 1"
-                );
-                $st->execute([$credId, $tipo]);
+                // Un sub-usuario cuyo cliente se dio de baja tampoco entra con
+                // su huella (SQL_PADRE_ACTIVO, helpers.php).
+                try {
+                    $st = $pdo->prepare(
+                        "SELECT d.* FROM accesos_dispositivo d INNER JOIN usuarios u ON u.id = d.usuario_id
+                           LEFT JOIN usuarios p ON p.id = u.usuario_padre_id
+                          WHERE d.credencial_id = ? AND d.tipo = ? AND d.activo = 1 AND u.activo = 1
+                            AND " . SQL_PADRE_ACTIVO . " LIMIT 1"
+                    );
+                    $st->execute([$credId, $tipo]);
+                } catch (\PDOException $e) {
+                    // Base sin la columna de sub-usuarios todavía.
+                    $st = $pdo->prepare(
+                        "SELECT d.* FROM accesos_dispositivo d INNER JOIN usuarios u ON u.id = d.usuario_id
+                          WHERE d.credencial_id = ? AND d.tipo = ? AND d.activo = 1 AND u.activo = 1 LIMIT 1"
+                    );
+                    $st->execute([$credId, $tipo]);
+                }
                 $c = $st->fetch(PDO::FETCH_ASSOC);
                 if ($c) return [$pdo, $div, $c];
             } catch (\Throwable $e) {
@@ -342,6 +429,43 @@ class Dispositivos {
             }
         }
         return [null, null, null];
+    }
+
+    /**
+     * La credencial vigente de un sub-usuario activo cuya cuenta principal
+     * está desactivada: [pdo, división, fila] o [null, null, null].
+     *
+     * Es la única causa pasajera por la que buscarCredencial no la encuentra:
+     * al reactivar al cliente vuelve a servir sola (SQL_PADRE_ACTIVO, sin
+     * desactivar a nadie en cascada). Responderle «revocado» hacía que la app
+     * borrara la credencial del teléfono y la persona tuviera que volver a
+     * activar la huella. Si la principal se eliminó, no entra aquí (el NOT de
+     * una comparación con NULL no es verdadero) y se trata como retirada.
+     */
+    private static function credencialSuspendida(array $conexiones, string $credId, string $tipo): array {
+        foreach ($conexiones as $div => $pdo) {
+            try {
+                $st = $pdo->prepare(
+                    "SELECT d.* FROM accesos_dispositivo d INNER JOIN usuarios u ON u.id = d.usuario_id
+                       LEFT JOIN usuarios p ON p.id = u.usuario_padre_id
+                      WHERE d.credencial_id = ? AND d.tipo = ? AND d.activo = 1 AND u.activo = 1
+                        AND NOT " . SQL_PADRE_ACTIVO . " LIMIT 1"
+                );
+                $st->execute([$credId, $tipo]);
+                $c = $st->fetch(PDO::FETCH_ASSOC);
+                if ($c) return [$pdo, $div, $c];
+            } catch (\Throwable $e) {
+                // Base sin la columna de sub-usuarios: ahí no hay pausas.
+            }
+        }
+        return [null, null, null];
+    }
+
+    /** Lo que se responde a un acceso en pausa: sin «revocado», la app conserva la credencial. */
+    private static function respuestaSuspendida(): array {
+        return ['status' => 'error', 'suspendido' => true,
+                'message' => 'La cuenta principal de tu empresa está desactivada, así que por ahora no puedes entrar. '
+                           . 'Cuando la reactiven, tu huella o rostro volverá a funcionar en este dispositivo.'];
     }
 
     /* ── Administración ─────────────────────────────────────────────────── */

@@ -336,7 +336,10 @@ class MaterialControl {
         if (!is_dir($dir) && !@mkdir($dir, 0755, true))
             return ['status' => 'error', 'message' => 'No se pudo preparar la carpeta del expediente.'];
 
-        $base = $tipo . '_' . date('YmdHis') . '_' . random_int(100, 999);
+        // Sufijo al azar de 16 caracteres: con la fecha y un número de 3 cifras
+        // la ruta del vale (firmas y nombres de quien entrega y recibe) se
+        // podía adivinar en la carpeta pública.
+        $base = $tipo . '_' . date('YmdHis') . '_' . bin2hex(random_bytes(8));
         if ($ext === 'pdf') {
             $fn = "$base.pdf";
             if (!$this->guardarSubida($archivo['tmp_name'], $dir . $fn))

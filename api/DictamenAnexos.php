@@ -59,13 +59,17 @@ class DictamenAnexos {
         if (preg_match('#<td class="d-logo">(.*?)</td>#s', $html, $m)) $logo = $m[1];
 
         $e     = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+        // El año del folio es el de la inspección, no el de hoy (formatoFolio):
+        // un dictamen de diciembre que se vuelve a generar en enero conserva
+        // el mismo folio que la portada y que el certificado ya entregado.
+        $folio = formatoFolio((string)($d['control'] ?? ''), $d['fecha_inspeccion'] ?? null);
         $salto = '<div style="page-break-after:always;height:0;line-height:0;font-size:0;overflow:hidden;"></div>';
         $hdr   = fn($t, $s) => '<table class="d-hdr"><tr><td class="d-logo">' . $logo . '</td>'
             . '<td class="d-emp"><div class="d-emp-n">AVBA INSPECTIONS</div>'
             . '<div class="d-emp-s">Certifications and Maintenance S.A.S. de C.V.</div>'
             . '<div class="d-emp-a">Unidad de Inspección Tipo A · Acreditada ante la EMA</div></td>'
             . '<td class="d-doc"><div class="d-doc-t">' . $t . '</div><div class="d-doc-e">' . $s . '</div>'
-            . '<div class="d-doc-f"><span>FOLIO <b>' . $e(formatoFolio($d['control'] ?? '')) . '</b></span></div></td>'
+            . '<div class="d-doc-f"><span>FOLIO <b>' . $e($folio) . '</b></span></div></td>'
             . '</tr></table><div class="d-regla"></div>';
 
         $equipo = $e(textoEstandar($d['maquinaria'] ?? '') . ' ' . ($d['marca'] ?? '') . ' ' . ($d['modelo'] ?? ''));
@@ -200,7 +204,7 @@ class DictamenAnexos {
         $dd .= '<table class="ax-val"><tr><td class="ax-val-qr">' . $qr . '</td><td class="ax-val-t">'
             . '<div class="ax-val-h">Valide este dictamen</div>'
             . '<div>Escanee el código QR o ingrese en <b>gestion.avba.com.mx/validar.html</b> el folio '
-            . '<b class="ax-or">' . $e(formatoFolio($d['control'] ?? '')) . '</b> para confirmar que el documento es auténtico y está vigente.</div>'
+            . '<b class="ax-or">' . $e($folio) . '</b> para confirmar que el documento es auténtico y está vigente.</div>'
             . '<div class="ax-val-s">Un dictamen que no aparece en la validación, o cuyos datos no coinciden, no debe considerarse válido.</div>'
             . '</td></tr></table>';
 

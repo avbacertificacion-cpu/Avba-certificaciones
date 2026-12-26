@@ -27,7 +27,7 @@ class Envios {
                   fecha_envio DATETIME     DEFAULT CURRENT_TIMESTAMP,
                   cliente     VARCHAR(150) DEFAULT NULL,
                   control     VARCHAR(20)  DEFAULT NULL,
-                  correo      VARCHAR(150) DEFAULT NULL,
+                  correo      VARCHAR(500) DEFAULT NULL,
                   archivo     VARCHAR(255) DEFAULT NULL,
                   usuario     VARCHAR(50)  DEFAULT NULL,
                   equipo_id   INT          DEFAULT NULL
@@ -56,6 +56,60 @@ class Envios {
                 error_log('[Envios] columna ' . $col . ': ' . $e->getMessage());
             }
         }
+        // El correo de un equipo admite ya hasta 500 caracteres (varios
+        // destinatarios) y la columna medía 150: la bitácora guardaba la lista
+        // cortada y al reenviar se proponía con una dirección partida a la
+        // mitad. Sólo se agranda (nunca se achica) y una sola vez por base.
+        // Va aquí y no en anotar(): un ALTER confirma cualquier transacción
+        // abierta, y anotar() puede correr en medio de una.
+        try {
+            if (self::largoCorreo($this->pdo) < self::LARGO_CORREO) {
+                $this->pdo->exec("ALTER TABLE historico_envios MODIFY correo VARCHAR(" . self::LARGO_CORREO . ") NULL DEFAULT NULL");
+                self::$largos[$this->pdo] = self::LARGO_CORREO;
+            }
+        } catch (\Throwable $e) {
+            error_log('[Envios] correo VARCHAR(' . self::LARGO_CORREO . '): ' . $e->getMessage());
+        }
+    }
+
+    /** Lo que cabe en historico_envios.correo cuando la migración ya corrió. */
+    private const LARGO_CORREO = 500;
+
+    /** Largo real de la columna por conexión (WeakMap, como columnaExiste). */
+    private static ?\WeakMap $largos = null;
+
+    /**
+     * Cuántos caracteres caben hoy en historico_envios.correo. En una base
+     * donde la migración aún no corrió siguen siendo 150: guardar más haría
+     * fallar el INSERT en modo estricto y se perdería la fila entera.
+     */
+    private static function largoCorreo(PDO $pdo): int {
+        if (self::$largos === null) self::$largos = new \WeakMap();
+        if (isset(self::$largos[$pdo])) return self::$largos[$pdo];
+        $largo = 150;
+        try {
+            $st = $pdo->query(
+                "SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS
+                  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'historico_envios' AND COLUMN_NAME = 'correo'"
+            );
+            $n = (int)$st->fetchColumn();
+            if ($n > 0) $largo = $n;
+        } catch (\Throwable $e) { /* se queda en 150, lo de siempre */ }
+        return self::$largos[$pdo] = $largo;
+    }
+
+    /**
+     * La lista de destinatarios recortada a lo que cabe, sin dejar una
+     * dirección a medias: si no cabe entera se quita completa (reenviar con
+     * la lista guardada mandaría a una dirección partida).
+     */
+    private static function correoQueCabe(string $correo, int $max): string {
+        $correo = trim($correo);
+        if (mb_strlen($correo) <= $max) return $correo;
+        $corte = mb_substr($correo, 0, $max);
+        if (mb_substr($correo, $max, 1) === ',') return rtrim($corte, " ,");   // terminó justo en una dirección
+        $coma  = mb_strrpos($corte, ',');
+        return $coma === false ? $corte : rtrim(mb_substr($corte, 0, $coma), " ,");
     }
 
     /**
@@ -74,7 +128,9 @@ class Envios {
             $vals = [
                 $d['cliente'] ?? null, $d['control'] ?? null,
                 // Varios destinatarios caben en una línea: es como se mandan.
-                mb_substr(trim((string)($d['correo'] ?? '')), 0, 150),
+                // Hasta 500 caracteres (lo que admite equipos.correo), o lo
+                // que mida la columna si su migración aún no corrió.
+                self::correoQueCabe((string)($d['correo'] ?? ''), min(self::LARGO_CORREO, self::largoCorreo($pdo))),
                 mb_substr((string)($d['archivo'] ?? ''), 0, 255),
                 mb_substr((string)($d['usuario'] ?? ''), 0, 50),
                 isset($d['equipo_id']) ? (int)$d['equipo_id'] : null,
@@ -87,12 +143,24 @@ class Envios {
                 $cols[] = $c;
                 $vals[] = in_array($c, ['ok'], true) ? (int)(bool)$d[$c]
                         : (in_array($c, ['registro_id','reenvio_de'], true) ? (int)$d[$c]
-                        : mb_substr((string)$d[$c], 0, 500));
+                        // asunto mide 255 (error, 500): en una base estricta el
+                        // INSERT entero fallaría con un asunto configurado largo.
+                        : mb_substr((string)$d[$c], 0, $c === 'asunto' ? 255 : 500));
             }
-            $pdo->prepare(
-                "INSERT INTO historico_envios (" . implode(',', $cols) . ")
-                 VALUES (" . implode(',', array_fill(0, count($cols), '?')) . ")"
-            )->execute($vals);
+            $sql = "INSERT INTO historico_envios (" . implode(',', $cols) . ")
+                    VALUES (" . implode(',', array_fill(0, count($cols), '?')) . ")";
+            try {
+                $pdo->prepare($sql)->execute($vals);
+            } catch (\PDOException $e) {
+                // equipo_id tiene llave foránea a equipos (ON DELETE SET NULL).
+                // Reenviar algo de un equipo ya borrado (su registro_id conserva
+                // el número) hacía fallar el INSERT entero y el correo, que sí
+                // salió, se quedaba sin anotar. Se guarda sin equipo_id: modulo
+                // y registro_id siguen diciendo de qué registro era.
+                if ($vals[5] === null || (int)($e->errorInfo[1] ?? 0) !== 1452) throw $e;
+                $vals[5] = null;
+                $pdo->prepare($sql)->execute($vals);
+            }
         } catch (\Throwable $e) {
             error_log('[Envios] anotar: ' . $e->getMessage());
         }
@@ -262,12 +330,21 @@ class Envios {
               . '.</p>');
             foreach ($rutas as $r) $mail->addAttachment($r, basename($r));
 
+            // Los envíos viejos de maquinaria sólo tienen equipo_id (modulo y
+            // registro_id en NULL). Si el reenvío heredaba sólo esos dos, se
+            // guardaba sin ningún registro y el historial del equipo
+            // (deRegistro) no lo mostraba. equipo_id nunca lo escribió otro
+            // módulo, así que de él se deduce 'equipo'; enviarYRegistrar copia
+            // después registro_id a equipo_id, como en los envíos nuevos.
+            $modulo   = ($orig['modulo'] ?? null) ?: (!empty($orig['equipo_id']) ? 'equipo' : null);
+            $registro = ($orig['registro_id'] ?? null) ?: ($modulo === 'equipo' ? ($orig['equipo_id'] ?? null) : null);
+
             enviarYRegistrar($this->pdo, $mail, [
                 'cliente'     => $orig['cliente'] ?? null,
                 'control'     => $orig['control'] ?? null,
                 'usuario'     => $usuario,
-                'modulo'      => $orig['modulo'] ?? null,
-                'registro_id' => $orig['registro_id'] ?? null,
+                'modulo'      => $modulo,
+                'registro_id' => $registro,
                 'reenvio_de'  => $id,
             ]);
         } catch (\Throwable $e) {

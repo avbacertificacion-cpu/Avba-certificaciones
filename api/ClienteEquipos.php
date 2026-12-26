@@ -134,9 +134,13 @@ class ClienteEquipos {
                    COUNT(DISTINCT d.id)  AS total_docs,
                    COALESCE(hm.horas, 0) AS horas_actuales,
                    COUNT(DISTINCT c.id)  AS total_certs,
-                   COALESCE(SUM(c.fecha_vigencia >= CURDATE()), 0)                                                                          AS certs_vigentes,
-                   COALESCE(SUM(c.fecha_vigencia < CURDATE() AND c.fecha_vigencia IS NOT NULL), 0)                                          AS certs_vencidas,
-                   COALESCE(SUM(c.fecha_vigencia >= CURDATE() AND c.fecha_vigencia <= DATE_ADD(CURDATE(), INTERVAL 30 DAY)), 0)              AS certs_por_vencer
+                   -- COUNT(DISTINCT …) y no SUM(): con el LEFT JOIN a documentos
+                   -- cada certificación se repite una vez por documento, y una
+                   -- grúa con 3 documentos y 1 certificado vencido decía
+                   -- «3 certs vencidas».
+                   COUNT(DISTINCT CASE WHEN c.fecha_vigencia >= CURDATE() THEN c.id END)                                                    AS certs_vigentes,
+                   COUNT(DISTINCT CASE WHEN c.fecha_vigencia < CURDATE() THEN c.id END)                                                     AS certs_vencidas,
+                   COUNT(DISTINCT CASE WHEN c.fecha_vigencia >= CURDATE() AND c.fecha_vigencia <= DATE_ADD(CURDATE(), INTERVAL 30 DAY) THEN c.id END) AS certs_por_vencer
             FROM cliente_equipos e
             LEFT JOIN cliente_equipos_docs d ON d.equipo_id = e.id
             LEFT JOIN (
@@ -174,6 +178,22 @@ class ClienteEquipos {
             'certs_vencidas'   => (int)$r['certs_vencidas'],
             'certs_por_vencer' => (int)$r['certs_por_vencer'],
         ], $stmt->fetchAll());
+
+        // El espejo de un equipo AVBA cuenta también su certificado AVBA, igual
+        // que la tarjeta AVBA a la que reemplaza (ver vigenciaAvbaEspejos).
+        $vigAvba = $this->vigenciaAvbaEspejos(array_column($equipos, 'avba_equipo_id'), $idCliente);
+        foreach ($equipos as &$eq) {
+            $v = $eq['avba_equipo_id'] ? ($vigAvba[$eq['avba_equipo_id']] ?? null) : null;
+            if ($v === null) continue;
+            $dias = $v['dias'];
+            $eq['total_certs']++;
+            if ($dias !== null && $dias >= 0)               $eq['certs_vigentes']++;
+            if ($dias !== null && $dias < 0)                $eq['certs_vencidas']++;
+            if ($dias !== null && $dias >= 0 && $dias <= 30) $eq['certs_por_vencer']++;
+            $eq['vencimiento'] = $v['vencimiento'];
+            $eq['dias']        = $dias;
+        }
+        unset($eq);
 
         // Equipos certificados por AVBA del cliente que aún NO tienen espejo.
         // Solo cuando NO hay restricción de sub-usuario.
@@ -226,6 +246,7 @@ class ClienteEquipos {
             $stmt = $this->pdo->prepare("
                 SELECT id, cliente, maquinaria, marca, modelo, serie, capacidad, id_equipo,
                        DATE_FORMAT(fecha_inspeccion,'%d/%m/%Y') AS fecha_registro,
+                       DATE_FORMAT(fecha_inspeccion,'%Y-%m-%d') AS fecha_insp,
                        control, qr_codigo, certificado_url, dictamen_url
                 FROM equipos
                 WHERE control LIKE ? AND estado = 'ENVIADO'
@@ -239,7 +260,15 @@ class ClienteEquipos {
         } catch (\PDOException $e) {
             return [];
         }
-        return array_map(fn($r) => [
+        return array_map(function ($r) {
+            // La vigencia del certificado sale de la fecha de inspección con
+            // calcularVigencia(), la misma cuenta de la pestaña Maquinaria.
+            // Antes se mandaba siempre «1 vigente»: un certificado vencido se
+            // veía aquí como vigente mientras Maquinaria decía VENCIDA. Sin
+            // fecha válida no cuenta en ningún estado.
+            $v = $this->vigenciaInspeccion($r['fecha_insp'] ?? null);
+            $dias = $v['dias'];
+            return [
             'id'             => (int)$r['id'],
             'origen'         => 'avba',
             'certificado_avba' => true,
@@ -258,12 +287,75 @@ class ClienteEquipos {
             'total_docs'     => 0,
             'horas_actuales' => 0,
             'total_certs'    => 1,
-            'certs_vigentes'   => 1,
-            'certs_vencidas'   => 0,
-            'certs_por_vencer' => 0,
+            'certs_vigentes'   => ($dias !== null && $dias >= 0) ? 1 : 0,
+            'certs_vencidas'   => ($dias !== null && $dias < 0) ? 1 : 0,
+            'certs_por_vencer' => ($dias !== null && $dias >= 0 && $dias <= 30) ? 1 : 0,
+            'vencimiento'      => $v['vencimiento'],
+            'dias'             => $dias,
             'certificado_url'  => $r['certificado_url'] ?? '',
             'dictamen_url'     => $r['dictamen_url'] ?? '',
-        ], $stmt->fetchAll());
+            ];
+        }, $stmt->fetchAll());
+    }
+
+    /**
+     * calcularVigencia() de una fecha de inspección 'AAAA-MM-DD'. Sin fecha
+     * válida (NULL, '0000-00-00') devuelve dias = null: no cuenta en ningún
+     * estado.
+     */
+    private function vigenciaInspeccion(?string $f): array {
+        $f = (string)$f;
+        return preg_match('/^(199\d|2\d{3})-\d{2}-\d{2}$/', $f) ? calcularVigencia($f)
+                                                               : ['dias' => null, 'vencimiento' => '', 'vigente' => false];
+    }
+
+    /**
+     * Vigencia del certificado AVBA de los equipos que ya tienen espejo en
+     * cliente_equipos (avba_equipo_id), con la misma cuenta que
+     * listarEquiposAvba(). Sin esto el equipo «perdía» su certificado en
+     * cuanto se le creaba el espejo (al tocar «＋ Agregar info» o al pedir su
+     * recertificación desde el portal): la tarjeta pasaba a decir «Sin
+     * certificaciones» y el tablero dejaba de contarlo en vigentes, por vencer
+     * y próximas a vencer, justo cuando estaba por vencer.
+     * Sólo cuenta si el registro AVBA sigue siendo de la empresa y enviado,
+     * las mismas condiciones con que se crea el espejo (vincularAvba).
+     *
+     * @return array<int,array{dias:?int,vencimiento:string,vigente:bool}> por id de `equipos`
+     */
+    private function vigenciaAvbaEspejos(array $avbaIds, string $idCliente): array {
+        $avbaIds = array_values(array_unique(array_filter(array_map('intval', $avbaIds))));
+        if (!$avbaIds || $idCliente === '') return [];
+        try {
+            $in = implode(',', array_fill(0, count($avbaIds), '?'));
+            $s = $this->pdo->prepare(
+                "SELECT id, DATE_FORMAT(fecha_inspeccion,'%Y-%m-%d') AS fecha_insp
+                 FROM equipos WHERE id IN ($in) AND control LIKE ? AND estado = 'ENVIADO'"
+            );
+            $s->execute(array_merge($avbaIds, [$idCliente . '-%']));
+            $out = [];
+            foreach ($s->fetchAll() as $r) $out[(int)$r['id']] = $this->vigenciaInspeccion($r['fecha_insp'] ?? null);
+            return $out;
+        } catch (\PDOException $e) {
+            return [];
+        }
+    }
+
+    /**
+     * Suma un certificado AVBA (resultado de calcularVigencia) a los contadores
+     * del tablero y, si vence en 90 días o menos, a «próximas a vencer». Mismos
+     * cortes que las certificaciones propias: «vigentes» son las que tienen
+     * más de 30 días por delante.
+     */
+    private function sumarCertAvbaTablero(array &$certs, array &$prox, array $v, string $equipo): void {
+        $dias = $v['dias'] ?? null;
+        if ($dias === null)  $certs['sin_fecha']++;
+        elseif ($dias < 0)   $certs['vencidas']++;
+        elseif ($dias <= 30) $certs['por_vencer']++;
+        else                 $certs['vigentes']++;
+        if ($dias !== null && $dias >= 0 && $dias <= 90) {
+            $prox[] = ['equipo' => $equipo, 'tipo_cert' => 'Certificado AVBA',
+                       'fecha_vigencia' => (string)($v['vencimiento'] ?? ''), 'dias_vig' => (int)$dias];
+        }
     }
 
     public function guardar(array $data, array $files, string $idCliente): array {
@@ -305,14 +397,11 @@ class ClienteEquipos {
 
             if ($fotoNueva) {
                 // Borrar foto anterior
-                if ($fotoActual) {
-                    $f = rtrim(UPLOAD_DIR, '/') . '/' . ltrim($fotoActual, '/');
-                    if (file_exists($f)) @unlink($f);
-                }
+                if ($fotoActual) $this->borrarArchivoSubido($fotoActual);
                 $dir = rtrim(UPLOAD_DIR, '/') . "/equipos_cliente/fotos/$id/";
                 if (!is_dir($dir)) mkdir($dir, 0755, true);
                 $ext = strtolower(pathinfo($files['foto']['name'], PATHINFO_EXTENSION));
-                $fn  = 'foto_' . date('YmdHis') . ".$ext";
+                $fn  = 'foto_' . date('YmdHis') . '_' . bin2hex(random_bytes(8)) . ".$ext";   // nombre imposible de adivinar
                 move_uploaded_file($files['foto']['tmp_name'], $dir . $fn);
                 $fotoUrl = "uploads/equipos_cliente/fotos/$id/$fn";
                 $this->pdo->prepare(
@@ -320,10 +409,7 @@ class ClienteEquipos {
                 )->execute([$nombre, $tipo, $marca, $modelo, $serie, $capacidad, $anio, $notas, $estado, $fotoUrl, $id]);
             } elseif (isset($data['foto_actual']) && $data['foto_actual'] === '') {
                 // Usuario quitó la foto
-                if ($fotoActual) {
-                    $f = rtrim(UPLOAD_DIR, '/') . '/' . ltrim($fotoActual, '/');
-                    if (file_exists($f)) @unlink($f);
-                }
+                if ($fotoActual) $this->borrarArchivoSubido($fotoActual);
                 $this->pdo->prepare(
                     "UPDATE cliente_equipos SET nombre=?,tipo=?,marca=?,modelo=?,serie=?,capacidad=?,anio=?,notas=?,estado=?,foto_url=NULL WHERE id=?"
                 )->execute([$nombre, $tipo, $marca, $modelo, $serie, $capacidad, $anio, $notas, $estado, $id]);
@@ -343,13 +429,39 @@ class ClienteEquipos {
                 $dir = rtrim(UPLOAD_DIR, '/') . "/equipos_cliente/fotos/$id/";
                 if (!is_dir($dir)) mkdir($dir, 0755, true);
                 $ext = strtolower(pathinfo($files['foto']['name'], PATHINFO_EXTENSION));
-                $fn  = 'foto_' . date('YmdHis') . ".$ext";
+                $fn  = 'foto_' . date('YmdHis') . '_' . bin2hex(random_bytes(8)) . ".$ext";   // nombre imposible de adivinar
                 move_uploaded_file($files['foto']['tmp_name'], $dir . $fn);
                 $fotoUrl = "uploads/equipos_cliente/fotos/$id/$fn";
                 $this->pdo->prepare("UPDATE cliente_equipos SET foto_url=? WHERE id=?")->execute([$fotoUrl, $id]);
             }
         }
         return ['status' => 'success', 'id' => $id];
+    }
+
+    /**
+     * Borra del disco un archivo subido, a partir de la URL guardada.
+     *
+     * Las URL se guardan como 'uploads/…' (a veces con el dominio delante).
+     * Antes se armaba rtrim(UPLOAD_DIR,'/').'/'.ltrim($url,'/'), que da
+     * '…/uploads/uploads/…': el archivo nunca se encontraba, se borraba sólo la
+     * fila y el archivo seguía en el servidor. Aquí se toma lo que va después
+     * de 'uploads/' y se exige, ya resuelto con realpath, que quede dentro de
+     * UPLOAD_DIR (un '..' guardado no sale de ahí).
+     */
+    private function borrarArchivoSubido(?string $url): void {
+        $u = trim((string)$url);
+        if ($u === '') return;
+        $u = (string)preg_replace('#^(?:[a-z][a-z0-9+.\-]*:)?//[^/]*#i', '', $u);   // sin esquema ni dominio
+        $u = '/' . ltrim(rawurldecode((string)preg_replace('/[?#].*$/s', '', $u)), '/');
+        $i = strpos($u, '/uploads/');
+        $rel = $i !== false ? substr($u, $i + strlen('/uploads/')) : ltrim($u, '/');
+        $base = realpath(rtrim(UPLOAD_DIR, '/\\'));
+        $abs  = ($rel !== '' && $base) ? realpath($base . '/' . $rel) : false;
+        if (!$abs || !is_file($abs) || !str_starts_with($abs, $base . DIRECTORY_SEPARATOR)) {
+            error_log('[ClienteEquipos] archivo a borrar no encontrado: ' . $rel);
+            return;
+        }
+        if (!@unlink($abs)) error_log('[ClienteEquipos] no se pudo borrar: ' . $rel);
     }
 
     public function eliminar(int $id, string $idCliente): array {
@@ -360,24 +472,25 @@ class ClienteEquipos {
         $sf = $this->pdo->prepare("SELECT foto_url FROM cliente_equipos WHERE id=?");
         $sf->execute([$id]);
         $fotoUrl = $sf->fetchColumn();
-        if ($fotoUrl) {
-            $f = rtrim(UPLOAD_DIR, '/') . '/' . ltrim($fotoUrl, '/');
-            if (file_exists($f)) @unlink($f);
-        }
+        if ($fotoUrl) $this->borrarArchivoSubido($fotoUrl);
 
         foreach (['cliente_equipos_docs', 'cliente_equipos_cert'] as $tabla) {
             $s = $this->pdo->prepare("SELECT archivo_url FROM $tabla WHERE equipo_id=?");
             $s->execute([$id]);
             foreach ($s->fetchAll() as $row) {
-                if (!empty($row['archivo_url'])) {
-                    $f = rtrim(UPLOAD_DIR, '/') . '/' . ltrim($row['archivo_url'], '/');
-                    if (file_exists($f)) @unlink($f);
-                }
+                if (!empty($row['archivo_url'])) $this->borrarArchivoSubido($row['archivo_url']);
             }
         }
-        foreach (['cliente_equipos_docs', 'cliente_equipos_horometro', 'cliente_equipos_cert'] as $t) {
+        // También su plan de mantenimiento: antes se quedaba huérfano, con el
+        // equipo_id de un equipo que ya no existe.
+        foreach (['cliente_equipos_docs', 'cliente_equipos_horometro', 'cliente_equipos_cert', 'cliente_equipos_plan_mant'] as $t) {
             $this->pdo->prepare("DELETE FROM $t WHERE equipo_id=?")->execute([$id]);
         }
+        // Y las asignaciones de sub-usuarios a este equipo (si la tabla ya
+        // existe): seguían contando en «N equipos» del sub-usuario.
+        try {
+            $this->pdo->prepare("DELETE FROM cliente_subusuario_acceso WHERE tipo='equipo' AND recurso_id=?")->execute([$id]);
+        } catch (\PDOException $e) { /* aún no hay sub-usuarios en esta base */ }
         $this->pdo->prepare("DELETE FROM cliente_equipos WHERE id=?")->execute([$id]);
         return ['status' => 'success'];
     }
@@ -609,7 +722,8 @@ class ClienteEquipos {
             }
             $dir = rtrim(UPLOAD_DIR, '/') . "/equipos_cliente/docs/$equipoId/";
             if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $fn = date('YmdHis') . '_' . preg_replace('/[^a-z0-9_\-]/i', '_', pathinfo($files['archivo']['name'], PATHINFO_FILENAME)) . ".$ext";
+            // Un sufijo al azar: con sólo fecha y nombre original la ruta se podía adivinar.
+            $fn = date('YmdHis') . '_' . bin2hex(random_bytes(8)) . '_' . preg_replace('/[^a-z0-9_\-]/i', '_', pathinfo($files['archivo']['name'], PATHINFO_FILENAME)) . ".$ext";
             if (!move_uploaded_file($files['archivo']['tmp_name'], $dir . $fn)) {
                 return ['status' => 'error', 'message' => 'Error al guardar el archivo.'];
             }
@@ -635,10 +749,7 @@ class ClienteEquipos {
         $doc = $s->fetch();
         if (!$doc) return ['status' => 'error', 'message' => 'Documento no encontrado.'];
 
-        if ($doc['archivo_url']) {
-            $f = rtrim(UPLOAD_DIR, '/') . '/' . ltrim($doc['archivo_url'], '/');
-            if (file_exists($f)) @unlink($f);
-        }
+        if ($doc['archivo_url']) $this->borrarArchivoSubido($doc['archivo_url']);
         $this->pdo->prepare("DELETE FROM cliente_equipos_docs WHERE id=?")->execute([$id]);
         return ['status' => 'success'];
     }
@@ -714,7 +825,7 @@ class ClienteEquipos {
             }
             $dir = rtrim(UPLOAD_DIR, '/') . "/equipos_cliente/certs/$equipoId/";
             if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $fn = date('YmdHis') . "_cert.$ext";
+            $fn = date('YmdHis') . '_' . bin2hex(random_bytes(8)) . "_cert.$ext";   // nombre imposible de adivinar
             if (!move_uploaded_file($files['archivo']['tmp_name'], $dir . $fn)) {
                 return ['status' => 'error', 'message' => 'Error al guardar el archivo.'];
             }
@@ -734,10 +845,7 @@ class ClienteEquipos {
             $ex = $s2->fetch();
             if (!$ex) return ['status' => 'error', 'message' => 'Certificación no encontrada.'];
 
-            if ($archivoUrl && $ex['archivo_url']) {
-                $f = rtrim(UPLOAD_DIR, '/') . '/' . ltrim($ex['archivo_url'], '/');
-                if (file_exists($f)) @unlink($f);
-            }
+            if ($archivoUrl && $ex['archivo_url']) $this->borrarArchivoSubido($ex['archivo_url']);
             $urlSave = $archivoUrl ?? $ex['archivo_url'];
             $this->pdo->prepare(
                 "UPDATE cliente_equipos_cert SET tipo_cert=?,folio=?,fecha_emision=?,fecha_vigencia=?,archivo_url=?,notas=? WHERE id=?"
@@ -763,10 +871,7 @@ class ClienteEquipos {
         $cert = $s->fetch();
         if (!$cert) return ['status' => 'error', 'message' => 'Certificación no encontrada.'];
 
-        if ($cert['archivo_url']) {
-            $f = rtrim(UPLOAD_DIR, '/') . '/' . ltrim($cert['archivo_url'], '/');
-            if (file_exists($f)) @unlink($f);
-        }
+        if ($cert['archivo_url']) $this->borrarArchivoSubido($cert['archivo_url']);
         $this->pdo->prepare("DELETE FROM cliente_equipos_cert WHERE id=?")->execute([$id]);
         return ['status' => 'success'];
     }
@@ -775,12 +880,62 @@ class ClienteEquipos {
     //  DASHBOARD / ESTADÍSTICAS
     // ════════════════════════════════════════════════════════
 
+    /**
+     * Tablero de «Mis Equipos». Cuenta también los equipos certificados por
+     * AVBA que aún no tienen espejo, porque listar() los enseña en la misma
+     * lista: antes un cliente con sólo equipos AVBA veía «0 equipos» y sus
+     * certificados vencidos no aparecían en vencidas ni en el aviso de la
+     * pestaña. Igual que en listar(), no aplica al sub-usuario (que sólo ve
+     * lo que tiene asignado).
+     */
     public function dashboard(string $idCliente, ?array $soloIds = null): array {
+        $r = $this->dashboardPropios($idCliente, $soloIds);
+        if (($r['status'] ?? '') !== 'success' || $soloIds !== null) return $r;
+        $avba = $this->listarEquiposAvba($this->norm($idCliente));
+        if (!$avba) return $r;
+
+        $certs = $r['certs'] ?? ['vigentes' => 0, 'por_vencer' => 0, 'vencidas' => 0, 'sin_fecha' => 0];
+        // Los tipos se juntan sin distinguir mayúsculas, como ya los agrupa la
+        // base: el de AVBA llega como 'MONTACARGAS' y el capturado por el
+        // cliente como 'Montacargas', y la gráfica los enseñaba como dos tipos.
+        // Se queda el rótulo que apareció primero.
+        $tipos = []; $rotTipo = [];
+        $sumaTipo = function (string $tipo, int $n) use (&$tipos, &$rotTipo) {
+            $k = mb_strtoupper($tipo, 'UTF-8');
+            if (!isset($rotTipo[$k])) $rotTipo[$k] = $tipo;
+            $tipos[$k] = ($tipos[$k] ?? 0) + $n;
+        };
+        foreach (($r['equipos_por_tipo'] ?? []) as $t) $sumaTipo((string)$t['tipo'], (int)$t['total']);
+        // Por nombre de estado: los espejos ya traen 'Certificado AVBA' desde
+        // dashboardPropios() y se suman a esa misma entrada (antes salía otra
+        // aparte y «Estado de flota» enseñaba dos «Certificado AVBA»).
+        $estados = [];
+        foreach (($r['equipos_por_estado'] ?? []) as $e) $estados[$e['estado']] = ($estados[$e['estado']] ?? 0) + (int)$e['total'];
+        $prox  = $r['proximas_certs'] ?? [];
+        foreach ($avba as $a) {
+            $this->sumarCertAvbaTablero($certs, $prox, $a, (string)$a['nombre']);
+            $sumaTipo(trim((string)$a['tipo']) !== '' ? trim((string)$a['tipo']) : 'Sin tipo', 1);
+        }
+        $estados['Certificado AVBA'] = ($estados['Certificado AVBA'] ?? 0) + count($avba);
+        arsort($tipos);
+        arsort($estados);
+        usort($prox, fn($x, $y) => $x['dias_vig'] <=> $y['dias_vig']);
+
+        $r['total_equipos']      = (int)($r['total_equipos'] ?? 0) + count($avba);
+        $r['certs']              = $certs;
+        $r['equipos_por_tipo']   = array_map(fn($k, $n) => ['tipo' => (string)$rotTipo[$k], 'total' => $n], array_keys($tipos), array_values($tipos));
+        $r['equipos_por_estado'] = array_map(fn($e, $n) => ['estado' => (string)$e, 'total' => $n], array_keys($estados), array_values($estados));
+        $r['proximas_certs']     = $prox;
+        return $r;
+    }
+
+    /** Tablero de los equipos capturados por el cliente (cliente_equipos). */
+    private function dashboardPropios(string $idCliente, ?array $soloIds = null): array {
         $idCliente = $this->norm($idCliente);
         if (!$idCliente) return ['status' => 'error', 'message' => 'id_cliente requerido.'];
 
         [$frag, $fragParams] = $this->restro($soloIds, 'id');
-        $s = $this->pdo->prepare("SELECT id, nombre FROM cliente_equipos WHERE id_cliente=?$frag");
+        $s = $this->pdo->prepare("SELECT id, nombre, avba_equipo_id FROM cliente_equipos WHERE id_cliente=?$frag");
         $s->execute(array_merge([$idCliente], $fragParams));
         $equipos = $s->fetchAll();
         $total   = count($equipos);
@@ -822,17 +977,20 @@ class ClienteEquipos {
         ");
         $hStmt->execute($ids);
 
-        // Equipment by type (restringido al conjunto ya filtrado)
+        // Equipment by type (restringido al conjunto ya filtrado). Se agrupa por
+        // el rótulo que se enseña y no por la columna: con GROUP BY tipo, un
+        // tipo NULL y uno vacío salían como dos «Sin tipo» en la gráfica.
         $tipoStmt = $this->pdo->prepare(
-            "SELECT COALESCE(NULLIF(TRIM(tipo),''),'Sin tipo') AS tipo, COUNT(*) AS total
-             FROM cliente_equipos WHERE id IN ($in) GROUP BY tipo ORDER BY total DESC"
+            "SELECT COALESCE(NULLIF(TRIM(tipo),''),'Sin tipo') AS tipo_rot, COUNT(*) AS total
+             FROM cliente_equipos WHERE id IN ($in) GROUP BY tipo_rot ORDER BY total DESC"
         );
         $tipoStmt->execute($ids);
 
-        // Equipment by estado (restringido al conjunto ya filtrado)
+        // Equipment by estado (restringido al conjunto ya filtrado); mismo
+        // motivo: se agrupa por el rótulo (NULL, '' y 'Activo' son «Activo»).
         $estadoStmt = $this->pdo->prepare(
-            "SELECT COALESCE(NULLIF(TRIM(estado),''),'Activo') AS estado, COUNT(*) AS total
-             FROM cliente_equipos WHERE id IN ($in) GROUP BY estado ORDER BY total DESC"
+            "SELECT COALESCE(NULLIF(TRIM(estado),''),'Activo') AS estado_rot, COUNT(*) AS total
+             FROM cliente_equipos WHERE id IN ($in) GROUP BY estado_rot ORDER BY total DESC"
         );
         $estadoStmt->execute($ids);
 
@@ -885,16 +1043,35 @@ class ClienteEquipos {
             return $va <=> $vb;
         });
 
+        $certs = [
+            'vigentes'   => (int)($cs['vigentes']   ?? 0),
+            'por_vencer' => (int)($cs['por_vencer'] ?? 0),
+            'vencidas'   => (int)($cs['vencidas']   ?? 0),
+            'sin_fecha'  => (int)($cs['sin_fecha']  ?? 0),
+        ];
+        $prox = array_map(fn($r) => [
+            'equipo'         => $r['equipo'],
+            'tipo_cert'      => $r['tipo_cert'],
+            'fecha_vigencia' => $r['fecha_vigencia'],
+            'dias_vig'       => (int)$r['dias_vig'],
+        ], $proxStmt->fetchAll());
+        // El espejo de un equipo AVBA cuenta su certificado AVBA, como en
+        // listar(): pedir su recertificación (que crea el espejo) no debe
+        // sacarlo de «por vencer» ni de «próximas a vencer».
+        $vigAvba = $this->vigenciaAvbaEspejos(array_column($equipos, 'avba_equipo_id'), $idCliente);
+        if ($vigAvba) {
+            foreach ($equipos as $e) {
+                $v = !empty($e['avba_equipo_id']) ? ($vigAvba[(int)$e['avba_equipo_id']] ?? null) : null;
+                if ($v !== null) $this->sumarCertAvbaTablero($certs, $prox, $v, (string)$e['nombre']);
+            }
+            usort($prox, fn($x, $y) => $x['dias_vig'] <=> $y['dias_vig']);
+        }
+
         return [
             'status'        => 'success',
             'total_equipos' => $total,
             'mant_alertas'  => $mantAlertas,
-            'certs'         => [
-                'vigentes'   => (int)($cs['vigentes']   ?? 0),
-                'por_vencer' => (int)($cs['por_vencer'] ?? 0),
-                'vencidas'   => (int)($cs['vencidas']   ?? 0),
-                'sin_fecha'  => (int)($cs['sin_fecha']  ?? 0),
-            ],
+            'certs'         => $certs,
             'docs_por_tipo' => array_map(fn($d) => [
                 'tipo'     => $d['tipo_doc'],
                 'total'    => (int)$d['total'],
@@ -905,19 +1082,14 @@ class ClienteEquipos {
                 'horas'  => (float)$h['horas'],
             ], $hStmt->fetchAll()),
             'equipos_por_tipo'  => array_map(fn($r) => [
-                'tipo'  => $r['tipo'],
+                'tipo'  => $r['tipo_rot'],
                 'total' => (int)$r['total'],
             ], $tipoStmt->fetchAll()),
             'equipos_por_estado' => array_map(fn($r) => [
-                'estado' => $r['estado'],
+                'estado' => $r['estado_rot'],
                 'total'  => (int)$r['total'],
             ], $estadoStmt->fetchAll()),
-            'proximas_certs'    => array_map(fn($r) => [
-                'equipo'         => $r['equipo'],
-                'tipo_cert'      => $r['tipo_cert'],
-                'fecha_vigencia' => $r['fecha_vigencia'],
-                'dias_vig'       => (int)$r['dias_vig'],
-            ], $proxStmt->fetchAll()),
+            'proximas_certs'    => $prox,
             'docs_por_vencer'   => array_map(fn($r) => [
                 'equipo'   => $r['equipo'],
                 'nombre'   => $r['nombre'],

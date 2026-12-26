@@ -107,6 +107,16 @@ class ClienteMantenimiento {
                   PRIMARY KEY (mant_id, sol_id)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             ");
+            // Último consecutivo entregado por cliente y prefijo (SM, SE, OM;
+            // SolicitudesCert usa SC en esta misma tabla). Ver siguienteFolio().
+            $this->pdo->exec("
+                CREATE TABLE IF NOT EXISTS cliente_folio_consecutivo (
+                  id_cliente VARCHAR(20) NOT NULL,
+                  prefijo    VARCHAR(10) NOT NULL,
+                  ultimo     INT UNSIGNED NOT NULL DEFAULT 0,
+                  PRIMARY KEY (id_cliente, prefijo)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
         } catch (\PDOException $e) {
             error_log('[ClienteMantenimiento] migrate: ' . $e->getMessage());
         }
@@ -117,14 +127,40 @@ class ClienteMantenimiento {
         return (ctype_digit($id)) ? str_pad($id, 5, '0', STR_PAD_LEFT) : $id;
     }
 
-    /** Genera el siguiente folio secuencial por cliente y tipo. */
+    /**
+     * Genera el siguiente folio secuencial por cliente y tipo. Antes era
+     * COUNT(*)+1: al borrar una solicitud o un reporte el conteo bajaba y el
+     * siguiente repetía un folio que ya existía (en los envíos, además, el PDF
+     * nuevo sobrescribía el que ya se le había mandado a otro proveedor).
+     *
+     * Se guarda el último consecutivo entregado (cliente_folio_consecutivo):
+     * así tampoco se repite el de una solicitud borrada que tenía el folio más
+     * alto (su envío SE ya pudo llegarle a un proveedor), y dos altas al mismo
+     * tiempo reciben números distintos, porque el UPSERT con LAST_INSERT_ID()
+     * toma el renglón con candado. El número nunca baja del más alto que ya
+     * existe en la tabla (folios de antes de este cambio). Si la tabla de
+     * consecutivos no está, queda el más alto + 1.
+     */
     private function siguienteFolio(string $idCliente, string $prefijo, string $tabla): string {
+        $pre = $prefijo . '-' . $idCliente . '-';
         try {
-            $s = $this->pdo->prepare("SELECT COUNT(*) FROM $tabla WHERE id_cliente = ?");
-            $s->execute([$idCliente]);
+            $s = $this->pdo->prepare(
+                "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(folio, '-', -1) AS UNSIGNED)), 0)
+                 FROM $tabla WHERE id_cliente = ? AND folio LIKE ?"
+            );
+            $s->execute([$idCliente, $pre . '%']);
             $n = (int)$s->fetchColumn() + 1;
         } catch (\PDOException $e) { $n = 1; }
-        return sprintf('%s-%s-%04d', $prefijo, $idCliente, $n);
+        try {
+            $this->pdo->prepare(
+                "INSERT INTO cliente_folio_consecutivo (id_cliente, prefijo, ultimo) VALUES (?, ?, LAST_INSERT_ID(?))
+                 ON DUPLICATE KEY UPDATE ultimo = LAST_INSERT_ID(GREATEST(ultimo + 1, VALUES(ultimo)))"
+            )->execute([$idCliente, $prefijo, $n]);
+            $n = max($n, (int)$this->pdo->query("SELECT LAST_INSERT_ID()")->fetchColumn());
+        } catch (\PDOException $e) {
+            error_log('[ClienteMantenimiento] consecutivo ' . $prefijo . ': ' . $e->getMessage());
+        }
+        return sprintf('%s%04d', $pre, $n);
     }
 
     /** Resuelve los datos de un equipo según origen ('cliente' | 'avba'). */
@@ -248,7 +284,7 @@ class ClienteMantenimiento {
         $en->execute([$idCliente, $solId]);
         $envios = $en->fetchAll(PDO::FETCH_ASSOC);
         foreach ($envios as &$ev) {
-            $ev['pdf_url'] = $ev['pdf_url'] ? (rtrim(SITE_URL, '/') . '/' . ltrim($ev['pdf_url'], '/')) : '';
+            $ev['pdf_url'] = $this->urlPublica($ev['pdf_url']);
         }
         $sol['envios'] = $envios;
         return ['status' => 'success', 'solicitud' => $sol];
@@ -305,6 +341,7 @@ class ClienteMantenimiento {
             // no debe tumbar a los demás ni dejar ítems marcados como
             // enviados sin PDF/correo real.
             $envioId = null;
+            $pdfUrl  = null;
             try {
                 $folioEnvio = $this->siguienteFolio($idCliente, 'SE', 'cliente_sol_envio');
                 $this->pdo->prepare(
@@ -314,7 +351,7 @@ class ClienteMantenimiento {
                 $envioId = (int)$this->pdo->lastInsertId();
 
                 // PDF
-                $pdfUrl = $this->pdfSolicitudProveedor($sol, $proveedor, $provItems, $folioEnvio, $idCliente);
+                $pdfUrl = $this->pdfSolicitudProveedor($sol, $proveedor, $provItems, $folioEnvio, $idCliente, $envioId);
                 $this->pdo->prepare("UPDATE cliente_sol_envio SET pdf_url=? WHERE id=?")->execute([$pdfUrl, $envioId]);
 
                 // Marcar ítems como enviados
@@ -329,6 +366,7 @@ class ClienteMantenimiento {
             } catch (\Throwable $e) {
                 error_log('[Mantenimiento] generarEnvios proveedor ' . $provId . ': ' . $e->getMessage());
                 if ($envioId) { $this->pdo->prepare("DELETE FROM cliente_sol_envio WHERE id=?")->execute([$envioId]); }
+                if ($pdfUrl)  { $this->borrarArchivoSubido($pdfUrl); }   // el PDF de un envío que no quedó
                 $resultados[] = ['proveedor' => $proveedor['nombre'], 'folio' => null, 'correo' => 'error: no se pudo generar el envío'];
             }
         }
@@ -359,8 +397,8 @@ class ClienteMantenimiento {
                 . "<p>Adjuntamos la solicitud de material <strong>{$folio}</strong> de <strong>" . htmlspecialchars($nombreCli) . "</strong>. "
                 . "Agradeceremos su cotización y disponibilidad.</p>"
                 . "<p style='font-size:12px;color:#888'>Documento emitido a través del sistema de AVBA Inspección · www.avba.com.mx</p>";
-            $abs = rtrim(UPLOAD_DIR, '/') . '/' . ltrim(str_replace(UPLOAD_URL, '', $pdfUrl), '/');
-            if (is_file($abs)) $mail->addAttachment($abs, "Solicitud_{$folio}.pdf");
+            $abs = $this->rutaLocal($pdfUrl);
+            if ($abs !== null) $mail->addAttachment($abs, "Solicitud_{$folio}.pdf");
             $mail->send();
             $this->pdo->prepare("UPDATE cliente_sol_envio SET estado='enviado', email_enviado_at=NOW() WHERE id=?")->execute([$envioId]);
             return 'enviado';
@@ -375,10 +413,63 @@ class ClienteMantenimiento {
         $chk = $this->pdo->prepare("SELECT id FROM cliente_sol_material WHERE id=? AND id_cliente=?");
         $chk->execute([$solId, $idCliente]);
         if (!$chk->fetch()) return ['status' => 'error', 'message' => 'Solicitud no encontrada.'];
+        // Los PDF de sus envíos a proveedores: antes se borraban los renglones
+        // y los PDF se quedaban en el servidor.
+        $pdfs = $this->pdo->prepare("SELECT pdf_url FROM cliente_sol_envio WHERE sol_id=? AND id_cliente=?");
+        $pdfs->execute([$solId, $idCliente]);
+        foreach ($pdfs->fetchAll(PDO::FETCH_COLUMN) as $pdf) {
+            if ($pdf) $this->borrarArchivoSubido((string)$pdf);
+        }
         $this->pdo->prepare("DELETE FROM cliente_sol_material_item WHERE sol_id=?")->execute([$solId]);
         $this->pdo->prepare("DELETE FROM cliente_sol_envio WHERE sol_id=?")->execute([$solId]);
         $this->pdo->prepare("DELETE FROM cliente_sol_material WHERE id=?")->execute([$solId]);
         return ['status' => 'success'];
+    }
+
+    /**
+     * Borra del disco un archivo generado o subido, a partir de la URL
+     * guardada ('uploads/…' o con UPLOAD_URL completa delante). Se toma lo que
+     * va después de '/uploads/' y se exige, ya resuelto con realpath, que quede
+     * dentro de UPLOAD_DIR. Si no aparece sólo se anota en el log. (El mismo
+     * criterio que ClientePersonal/ClienteEquipos::borrarArchivoSubido.)
+     */
+    private function borrarArchivoSubido(?string $url): void {
+        $u = trim((string)$url);
+        if ($u === '') return;
+        $u = (string)preg_replace('#^(?:[a-z][a-z0-9+.\-]*:)?//[^/]*#i', '', $u);   // sin esquema ni dominio
+        $u = '/' . ltrim(rawurldecode((string)preg_replace('/[?#].*$/s', '', $u)), '/');
+        $i = strpos($u, '/uploads/');
+        $rel = $i !== false ? substr($u, $i + strlen('/uploads/')) : ltrim($u, '/');
+        $base = realpath(rtrim(UPLOAD_DIR, '/\\'));
+        $abs  = ($rel !== '' && $base) ? realpath($base . '/' . $rel) : false;
+        if (!$abs || !is_file($abs) || !str_starts_with($abs, $base . DIRECTORY_SEPARATOR)) {
+            error_log('[ClienteMantenimiento] archivo a borrar no encontrado: ' . $rel);
+            return;
+        }
+        if (!@unlink($abs)) error_log('[ClienteMantenimiento] no se pudo borrar: ' . $rel);
+    }
+
+    /**
+     * Ruta en disco de un archivo guardado (logo, fotos, PDF de envío), con
+     * el mismo criterio que borrarArchivoSubido(); null si no existe o queda
+     * fuera de UPLOAD_DIR. Antes se le quitaba UPLOAD_URL como texto: el logo
+     * y las fotos se guardan como 'uploads/…', y con la UPLOAD_URL de
+     * producción —completa, 'http://dominio/uploads/'— quedaba
+     * '…/uploads/uploads/…': los PDF de mantenimiento salían sin logo y sin
+     * fotos (en local, con 'uploads/', sí funcionaba).
+     */
+    private function rutaLocal(?string $url): ?string {
+        $u = trim((string)$url);
+        if ($u === '') return null;
+        $u = (string)preg_replace('#^(?:[a-z][a-z0-9+.\-]*:)?//[^/]*#i', '', $u);   // sin esquema ni dominio
+        $u = '/' . ltrim(rawurldecode((string)preg_replace('/[?#].*$/s', '', $u)), '/');
+        if (strpos($u, '..') !== false) return null;
+        $i = strpos($u, '/uploads/');
+        $rel = $i !== false ? substr($u, $i + strlen('/uploads/')) : ltrim($u, '/');
+        $base = realpath(rtrim(UPLOAD_DIR, '/\\'));
+        $abs  = ($rel !== '' && $base) ? realpath($base . '/' . $rel) : false;
+        if (!$abs || !is_file($abs) || !str_starts_with($abs, $base . DIRECTORY_SEPARATOR)) return null;
+        return $abs;
     }
 
     // ════════════════════════════════════════════════════════
@@ -397,7 +488,7 @@ class ClienteMantenimiento {
         $s = $this->pdo->prepare($sql);
         $s->execute($params);
         $rows = $s->fetchAll(PDO::FETCH_ASSOC);
-        foreach ($rows as &$r) { $r['pdf_url'] = $r['pdf_url'] ? (rtrim(SITE_URL,'/').'/'.ltrim($r['pdf_url'],'/')) : ''; }
+        foreach ($rows as &$r) { $r['pdf_url'] = $this->urlPublica($r['pdf_url']); }
         return ['status' => 'success', 'mantenimientos' => $rows];
     }
 
@@ -442,7 +533,7 @@ class ClienteMantenimiento {
         if ($pdfUrl) $this->pdo->prepare("UPDATE cliente_mantenimiento SET pdf_url=? WHERE id=?")->execute([$pdfUrl, $mantId]);
 
         return ['status' => 'success', 'id' => $mantId, 'folio' => $folio,
-                'pdf_url' => $pdfUrl ? (rtrim(SITE_URL,'/').'/'.ltrim($pdfUrl,'/')) : ''];
+                'pdf_url' => $this->urlPublica($pdfUrl)];
     }
 
     private function guardarFotos(array $files, int $mantId, string $idCliente): void {
@@ -460,13 +551,16 @@ class ClienteMantenimiento {
             if (!$tmp || ($files['fotos']['error'][$i] ?? 1) !== 0) continue;
             $ext = strtolower(pathinfo($orig, PATHINFO_EXTENSION)) ?: 'jpg';
             if (!in_array($ext, ['jpg','jpeg','png','webp'])) continue;
-            $fn = 'foto_' . ($i + 1) . '_' . date('His') . '.jpg';
+            // Sufijo al azar: 'foto_1_hhmmss' se podía adivinar (las fotos de
+            // un servicio pueden mostrar a personas o placas).
+            $sufijo = date('His') . '_' . bin2hex(random_bytes(8));
+            $fn = 'foto_' . ($i + 1) . '_' . $sufijo . '.jpg';
             $dest = $dir . $fn;
             $real = comprimirImagen($tmp, $dest, 1280, 1280, 72);
             if ($real) {
                 $fn = $real;
             } else {
-                $dest = $dir . 'foto_' . ($i + 1) . '_' . date('His') . ".$ext";
+                $dest = $dir . 'foto_' . ($i + 1) . '_' . $sufijo . ".$ext";
                 if (!move_uploaded_file($tmp, $dest)) continue;
                 $fn = basename($dest);
             }
@@ -488,9 +582,9 @@ class ClienteMantenimiento {
         $f = $this->pdo->prepare("SELECT id, etapa, archivo_url, comentario FROM cliente_mantenimiento_foto WHERE mant_id=?");
         $f->execute([$mantId]);
         $fotos = $f->fetchAll(PDO::FETCH_ASSOC);
-        foreach ($fotos as &$ft) { $ft['archivo_url'] = rtrim(SITE_URL,'/').'/'.ltrim($ft['archivo_url'],'/'); }
+        foreach ($fotos as &$ft) { $ft['archivo_url'] = $this->urlPublica($ft['archivo_url']); }
         $m['fotos'] = $fotos;
-        $m['pdf_url'] = $m['pdf_url'] ? (rtrim(SITE_URL,'/').'/'.ltrim($m['pdf_url'],'/')) : '';
+        $m['pdf_url'] = $this->urlPublica($m['pdf_url']);
         return ['status' => 'success', 'mantenimiento' => $m];
     }
 
@@ -514,8 +608,8 @@ class ClienteMantenimiento {
     private function logoB64(array $cfg): string {
         $rel = $cfg['logo_url'] ?? '';
         if (!$rel) return '';
-        $abs = rtrim(UPLOAD_DIR, '/') . '/' . ltrim(str_replace(UPLOAD_URL, '', $rel), '/');
-        if (!is_file($abs)) return '';
+        $abs = $this->rutaLocal($rel);
+        if ($abs === null) return '';
         $ext = strtolower(pathinfo($abs, PATHINFO_EXTENSION));
         $mime = in_array($ext, ['jpg','jpeg']) ? 'image/jpeg' : ($ext === 'webp' ? 'image/webp' : 'image/png');
         return 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($abs));
@@ -540,7 +634,27 @@ class ClienteMantenimiento {
         if ($css !== '') $mpdf->WriteHTML($css, \Mpdf\HTMLParserMode::HEADER_CSS);
         $mpdf->WriteHTML($body, \Mpdf\HTMLParserMode::HTML_BODY);
         $mpdf->Output($dir . $nombre, 'F');
-        return rtrim(UPLOAD_URL, '/') . '/' . trim($subdir, '/') . '/' . $nombre;
+        // Se guarda relativa ('uploads/…'), como las fotos y el logo. Antes se
+        // armaba con UPLOAD_URL, que en producción es absoluta
+        // ('http://dominio/uploads/'), y al responder se le anteponía además
+        // SITE_URL: el enlace del PDF salía 'http://dominio/http://dominio/…'
+        // y daba 404 en el portal.
+        return 'uploads/' . trim($subdir, '/') . '/' . $nombre;
+    }
+
+    /**
+     * URL pública de un archivo guardado (PDF o foto) para mandarla al portal.
+     * Acepta lo que ya haya en la base en cualquier forma —'uploads/…',
+     * '/uploads/…' o con dominio delante (los PDF que se guardaron con la
+     * UPLOAD_URL absoluta de producción)—: se toma desde 'uploads/' y se le
+     * pone SITE_URL una sola vez. '' si no hay archivo.
+     */
+    private function urlPublica(?string $url): string {
+        $u = trim((string)$url);
+        if ($u === '') return '';
+        $i = strpos($u, '/uploads/');
+        $rel = $i !== false ? substr($u, $i + 1) : ltrim($u, '/');
+        return rtrim(SITE_URL, '/') . '/' . $rel;
     }
 
     /** Encabezado con membrete del cliente (logo + razón social + RFC). */
@@ -565,7 +679,7 @@ class ClienteMantenimiento {
     }
 
     /** PDF de solicitud al proveedor: sin logos AVBA, sin precios. */
-    private function pdfSolicitudProveedor(array $sol, array $prov, array $items, string $folio, string $idCliente): string {
+    private function pdfSolicitudProveedor(array $sol, array $prov, array $items, string $folio, string $idCliente, int $envioId = 0): string {
         $esc = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
         $cfg = $this->clienteCfg($idCliente);
         $fechaReq = $sol['fecha_requerida'] ? date('d/m/Y', strtotime($sol['fecha_requerida'])) : '—';
@@ -607,7 +721,13 @@ class ClienteMantenimiento {
             . $this->pieAvba()
             . '</body></html>';
 
-        $nombre = "Solicitud_{$folio}.pdf";
+        // Con el id del envío en el nombre: dos envíos con el mismo folio (los
+        // que quedaron repetidos de antes) ya no se sobrescriben el PDF. El
+        // sufijo al azar es porque la carpeta es pública y el folio es
+        // consecutivo: con sólo folio e id se podían adivinar los PDF (llevan
+        // el contacto de la empresa). Al proveedor le llega como «Solicitud_<folio>.pdf».
+        $azar = bin2hex(random_bytes(8));
+        $nombre = $envioId > 0 ? "Solicitud_{$folio}_{$envioId}_{$azar}.pdf" : "Solicitud_{$folio}_{$azar}.pdf";
         return $this->renderPdf($html, "clientes/$idCliente/solicitudes", $nombre);
     }
 
@@ -625,28 +745,39 @@ class ClienteMantenimiento {
             $esc = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
             $cfg = $this->clienteCfg($idCliente);
 
-            $imgFoto = function($etapa) use ($fotos, $esc) {
-                $out = '';
+            $celdasFoto = function($etapa) use ($fotos, $esc) {
+                $celdas = [];
                 foreach ($fotos as $ft) {
                     if ($ft['etapa'] !== $etapa) continue;
-                    $abs = rtrim(UPLOAD_DIR, '/') . '/' . ltrim(str_replace(UPLOAD_URL, '', $ft['archivo_url']), '/');
-                    if (!is_file($abs)) continue;
+                    $abs = $this->rutaLocal($ft['archivo_url']);
+                    if ($abs === null) continue;
                     $extFt = strtolower(pathinfo($abs, PATHINFO_EXTENSION));
                     $mimeFt = in_array($extFt, ['jpg','jpeg']) ? 'image/jpeg' : ($extFt === 'webp' ? 'image/webp' : 'image/png');
                     $b64 = 'data:' . $mimeFt . ';base64,' . base64_encode(file_get_contents($abs));
-                    $out .= '<td style="width:33%;padding:4px;text-align:center;vertical-align:top">
+                    $celdas[] = '<td style="width:33%;padding:4px;text-align:center;vertical-align:top">
                         <img src="' . $b64 . '" style="width:100%;max-height:120px;object-fit:cover;border:1px solid #ccc;border-radius:4px">
                         ' . ($ft['comentario'] ? '<div style="font-size:7.5pt;color:#666;margin-top:2px">' . $esc($ft['comentario']) . '</div>' : '') . '</td>';
                 }
-                if ($out === '') return '<td style="font-size:9pt;color:#999;padding:8px">Sin fotos.</td>';
-                // En filas de 3
-                return $out;
+                return $celdas;
             };
 
-            $bloqueFotos = function($titulo, $etapa) use ($imgFoto) {
-                $cells = $imgFoto($etapa);
+            $bloqueFotos = function($titulo, $etapa) use ($celdasFoto) {
+                $celdas = $celdasFoto($etapa);
+                if (!$celdas) {
+                    $filas = '<tr><td style="font-size:9pt;color:#999;padding:8px">Sin fotos.</td></tr>';
+                } else {
+                    // En filas de 3. Antes iban todas en un solo renglón y, con 6
+                    // a 9 fotos de una etapa, mPDF las encogía hasta que la
+                    // evidencia ya no se distinguía. La última fila se completa
+                    // con celdas vacías para que las fotos no se estiren.
+                    $filas = '';
+                    foreach (array_chunk($celdas, 3) as $grupo) {
+                        while (count($grupo) < 3) $grupo[] = '<td style="width:33%;padding:4px"></td>';
+                        $filas .= '<tr>' . implode('', $grupo) . '</tr>';
+                    }
+                }
                 return '<div style="font-weight:bold;color:#0d2244;font-size:10pt;margin:10px 0 4px">' . $titulo . '</div>'
-                    . '<table style="width:100%;border-collapse:collapse"><tr>' . $cells . '</tr></table>';
+                    . '<table style="width:100%;border-collapse:collapse">' . $filas . '</table>';
             };
 
             $fecha = $m['fecha'] ? date('d/m/Y', strtotime($m['fecha'])) : '—';
@@ -672,7 +803,10 @@ class ClienteMantenimiento {
                 . $this->pieAvba()
                 . '</body></html>';
 
-            return $this->renderPdf($html, "clientes/$idCliente/mantenimiento/$mantId", "Reporte_{$m['folio']}.pdf");
+            // Sufijo al azar: la carpeta es pública, el folio es consecutivo y el
+            // reporte lleva el nombre del mecánico y las fotos del equipo.
+            return $this->renderPdf($html, "clientes/$idCliente/mantenimiento/$mantId",
+                                    "Reporte_{$m['folio']}_" . bin2hex(random_bytes(8)) . ".pdf");
         } catch (\Throwable $e) {
             error_log('[Mantenimiento] pdfMantenimiento: ' . $e->getMessage());
             return null;

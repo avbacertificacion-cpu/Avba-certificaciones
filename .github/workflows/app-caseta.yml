@@ -11,8 +11,13 @@ name: App Caseta (Android)
 #     no depende de la demo). También queda en demo/app/ para el QR de la
 #     portada de la demo.
 #
-# La firma de prueba se guarda en la caché de GitHub para que cada versión se
-# instale encima de la anterior sin desinstalar.
+# Firma: si el repositorio tiene la llave propia de la caseta en sus secretos
+# (CASETA_KEYSTORE_BASE64 = el .jks en base64, CASETA_KEYSTORE_PASSWORD,
+# CASETA_KEY_ALIAS, CASETA_KEY_PASSWORD), la APK se firma con ella y no se usa
+# la caché. Mientras no exista, se usa la llave de prueba guardada en la caché
+# de GitHub para que cada versión se instale encima de la anterior. Al cambiar
+# de una llave a otra, cada teléfono tiene que desinstalar la app una vez. En
+# los dos casos se publica la APK release; si no compila, no se publica nada.
 
 on:
   workflow_dispatch:
@@ -31,6 +36,8 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      TIENE_FIRMA: ${{ secrets.CASETA_KEYSTORE_BASE64 != '' }}
     defaults:
       run:
         working-directory: mobile/caseta
@@ -50,18 +57,22 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - uses: gradle/actions/setup-gradle@v4
+      # De terceros y en el mismo trabajo que luego recibe la contraseña SSH:
+      # también va fijada por SHA (ver el comentario de «Publicar la APK»).
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4 (v4.4.3)
 
       # Llave de prueba fija: se crea la primera vez y se guarda en la caché de
       # GitHub, así cada versión se instala encima de la anterior. No se sube al
       # repositorio (*.jks está en .gitignore). Para Google Play se usaría otra.
       - name: Llave de prueba (caché)
+        if: env.TIENE_FIRMA != 'true'
         uses: actions/cache@v4
         with:
           path: mobile/caseta/firma-prueba.jks
           key: avba-caseta-firma-prueba-v2
 
       - name: Llave de prueba (crear si no existe)
+        if: env.TIENE_FIRMA != 'true'
         run: |
           if [ ! -f firma-prueba.jks ]; then
             keytool -genkeypair -keystore firma-prueba.jks -storepass android -alias androiddebugkey -keypass android \
@@ -69,6 +80,16 @@ jobs:
           fi
           echo "AVBA_FIRMA_PRUEBA=$PWD/firma-prueba.jks" >> "$GITHUB_ENV"
           keytool -list -keystore firma-prueba.jks -storepass android | grep -i "SHA-256\|SHA256" || true
+
+      # La llave propia sale de los secretos a un archivo temporal del runner:
+      # no se guarda en la caché ni queda en el repositorio.
+      - name: Llave de firma (secretos)
+        if: env.TIENE_FIRMA == 'true'
+        env:
+          CASETA_KEYSTORE_BASE64: ${{ secrets.CASETA_KEYSTORE_BASE64 }}
+        run: |
+          echo "$CASETA_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/caseta-firma.jks"
+          echo "AVBA_KEYSTORE_PATH=$RUNNER_TEMP/caseta-firma.jks" >> "$GITHUB_ENV"
 
       - name: Dependencias
         run: npm ci
@@ -81,15 +102,44 @@ jobs:
           echo "AVBA_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
           echo "versionCode: $((100 + GITHUB_RUN_NUMBER))"
 
+      # La APK que se publica es la release, no la debug: una APK de depuración
+      # deja usar run-as por USB y sacar los datos de la app, incluida la
+      # sesión del guardia. Se firma con la llave de los secretos o, mientras
+      # no exista, con la misma llave de prueba (variables AVBA_KEYSTORE_* que
+      # lee android/app/build.gradle), así se sigue instalando encima de la
+      # versión anterior. Nunca se publica la debug: si la release no compila
+      # (p. ej. una revisión de lint que la debug no hace), el flujo falla con
+      # el error a la vista y no se sube nada. El SCP no borra, así que en el
+      # sitio se queda la APK anterior y la caseta sigue trabajando con ella.
+      # (Antes, sin llave propia, se publicaba la debug con sólo un aviso que
+      # nadie veía.)
       - name: Pruebas del lector y APK
         working-directory: mobile/caseta/android
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+        env:
+          CASETA_KEYSTORE_PASSWORD: ${{ secrets.CASETA_KEYSTORE_PASSWORD }}
+          CASETA_KEY_ALIAS: ${{ secrets.CASETA_KEY_ALIAS }}
+          CASETA_KEY_PASSWORD: ${{ secrets.CASETA_KEY_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon testDebugUnitTest
+          if [ "$TIENE_FIRMA" = "true" ]; then
+            export AVBA_KEYSTORE_PASSWORD="$CASETA_KEYSTORE_PASSWORD" \
+                   AVBA_KEY_ALIAS="$CASETA_KEY_ALIAS" AVBA_KEY_PASSWORD="$CASETA_KEY_PASSWORD"
+          else
+            export AVBA_KEYSTORE_PATH="$AVBA_FIRMA_PRUEBA" AVBA_KEYSTORE_PASSWORD=android \
+                   AVBA_KEY_ALIAS=androiddebugkey AVBA_KEY_PASSWORD=android
+          fi
+          APK=app/build/outputs/apk/release/app-release.apk
+          if ! ./gradlew --no-daemon assembleRelease || [ ! -f "$APK" ]; then
+            echo "::error::La APK release no compiló; no se publica nada (en el sitio se queda la versión anterior)."
+            exit 1
+          fi
+          echo "AVBA_APK=android/$APK" >> "$GITHUB_ENV"
 
       - name: Preparar la descarga
         run: |
           mkdir -p "$GITHUB_WORKSPACE/publicar/descargas" "$GITHUB_WORKSPACE/publicar/demo/app"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/publicar/descargas/avba-caseta.apk"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/publicar/demo/app/avba-caseta.apk"
+          cp "$AVBA_APK" "$GITHUB_WORKSPACE/publicar/descargas/avba-caseta.apk"
+          cp "$AVBA_APK" "$GITHUB_WORKSPACE/publicar/demo/app/avba-caseta.apk"
           ls -l "$GITHUB_WORKSPACE/publicar/descargas" "$GITHUB_WORKSPACE/publicar/demo/app"
 
       - uses: actions/upload-artifact@v4
@@ -98,11 +148,16 @@ jobs:
           path: publicar/descargas/avba-caseta.apk
           retention-days: 30
 
+      # Las acciones de terceros que reciben las credenciales SSH van fijadas por
+      # el SHA completo del commit, con la etiqueta en el comentario: una
+      # etiqueta se puede mover a otro código y el siguiente despliegue lo
+      # correría con la contraseña del servidor; un SHA no cambia. Para
+      # actualizar una acción, cambiar el SHA y el comentario juntos.
       # Hostinger a veces no acepta la conexión al primer intento (ver deploy-proyecto1.yml)
       - name: Publicar la APK en el sitio (intento 1 de 2)
         id: scp1
         continue-on-error: true
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.SSH_HOST }}
           port: ${{ secrets.SSH_PORT }}
@@ -120,7 +175,7 @@ jobs:
 
       - name: Publicar la APK en el sitio (intento 2 de 2)
         if: steps.scp1.outcome == 'failure'
-        uses: appleboy/scp-action@v0.1.7
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
         with:
           host: ${{ secrets.SSH_HOST }}
           port: ${{ secrets.SSH_PORT }}

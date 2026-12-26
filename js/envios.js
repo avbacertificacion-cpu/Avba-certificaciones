@@ -18,8 +18,10 @@
     ['presupuesto', 'Presupuestos'],
   ];
 
+  // También la comilla simple: esc() se usa en atributos y otras pantallas
+  // (Envios.esc) lo reutilizan dentro de atributos con comilla simple.
   function esc(s) {
-    return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   }
 
   function montar(contenedorId, api) {

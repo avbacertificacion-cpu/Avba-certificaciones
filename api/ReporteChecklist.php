@@ -91,7 +91,9 @@ class ReporteChecklist {
     private function html(array $eq): string {
         $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
         [$nomInsp, $numInsp, $firma] = $this->inspector((string)($eq['inspector'] ?? ''));
-        $folio = $e(formatoFolio((string)($eq['control'] ?? '')));
+        // El año del folio es el de la inspección, no el de hoy: un PDF que se
+        // vuelve a sacar en enero no puede cambiar el folio del documento.
+        $folio = $e(formatoFolio((string)($eq['control'] ?? ''), $eq['fecha_inspeccion'] ?? null));
         $fecha = '';
         if (!empty($eq['fecha_inspeccion'])) {
             try { $fecha = (new \DateTime($eq['fecha_inspeccion']))->format('d/m/Y'); } catch (\Throwable $x) {}
@@ -240,8 +242,23 @@ class ReporteChecklist {
         ini_set('pcre.backtrack_limit', '10000000');
         $mpdf->WriteHTML($html);
         ini_set('pcre.backtrack_limit', (string)$prev);
-        $nombre = 'Checklist_AVBA_' . preg_replace('/[^A-Za-z0-9_-]/', '_', $control) . '.pdf';
+        /* generar() revisa que la inspección sea de quien lo pide, pero el PDF
+           queda en uploads/, que se sirve tal cual: con el nombre del folio
+           cualquiera lo bajaba sin pasar por esa revisión (lleva las fotos y la
+           firma del inspector). El nombre lleva una parte al azar. Como se
+           genera en cada consulta y nadie guarda su URL, las copias anteriores
+           del mismo folio se borran, salvo las de los últimos minutos: otra
+           persona pudo pedirlo al mismo tiempo y aún no lo abre. */
+        $base   = 'Checklist_AVBA_' . preg_replace('/[^A-Za-z0-9_-]/', '_', $control);
+        $nombre = $base . '_' . bin2hex(random_bytes(8)) . '.pdf';
         $mpdf->Output($dir . $nombre, 'F');
+        foreach (glob($dir . $base . '*.pdf') ?: [] as $viejo) {
+            $b = basename($viejo);
+            if ($b !== $nombre && preg_match('/^' . preg_quote($base, '/') . '(_[0-9a-f]{16})?\.pdf$/', $b)
+                && (int)@filemtime($viejo) < time() - 600) {
+                @unlink($viejo);
+            }
+        }
         // Evita que el navegador muestre una versión anterior del mismo archivo.
         return rtrim(UPLOAD_URL, '/') . '/reportes/' . $nombre . '?v=' . time();
     }

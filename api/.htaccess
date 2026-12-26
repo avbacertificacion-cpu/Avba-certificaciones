@@ -2,8 +2,10 @@
 #  api/ — Solo index.php es el punto de entrada
 # ──────────────────────────────────────────────────────────
 
-# Denegar acceso directo a cualquier archivo PHP excepto los permitidos explícitamente
-<FilesMatch "^(?!index\.php$|preview_plantilla\.php$|plantilla_session\.php$).*\.php$">
+# Denegar acceso directo a cualquier archivo PHP excepto los permitidos explícitamente.
+# plantilla_session.php ya no está en la lista: se borró (no tenía llamadores) y
+# el despliegue lo quita del servidor; si ahí quedara una copia vieja, se niega.
+<FilesMatch "^(?!index\.php$|preview_plantilla\.php$).*\.php$">
     Order Allow,Deny
     Deny from all
 </FilesMatch>

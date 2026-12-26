@@ -107,7 +107,9 @@ class ClienteConfig {
             }
             $dir = rtrim(UPLOAD_DIR, '/') . "/clientes/$idCliente/";
             if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $fn  = 'logo_' . date('YmdHis') . ".$ext";
+            // Con sufijo al azar: dos subidas en el mismo segundo ya no se pisan
+            // (y el logo anterior, que se borra abajo, nunca es el nuevo).
+            $fn  = 'logo_' . date('YmdHis') . '_' . bin2hex(random_bytes(4)) . ".$ext";
             $dest = $dir . $fn;
             // Comprimir/redimensionar con GD si está disponible; comprimirImagen()
             // devuelve el nombre real (con la extensión que de verdad escribió).
@@ -119,7 +121,7 @@ class ClienteConfig {
             }
             // Borrar logo anterior
             $prev = $this->obtenerRaw($idCliente)['logo_url'] ?? '';
-            if ($prev) { $pf = rtrim(UPLOAD_DIR,'/').'/'.ltrim($prev,'/'); if (file_exists($pf)) @unlink($pf); }
+            if ($prev && basename((string)$prev) !== $fn) $this->borrarArchivoSubido($prev);
             $logoUrl = "uploads/clientes/$idCliente/$fn";
         }
 
@@ -136,8 +138,33 @@ class ClienteConfig {
     public function eliminarLogo(string $idCliente): array {
         $idCliente = $this->norm($idCliente);
         $prev = $this->obtenerRaw($idCliente)['logo_url'] ?? '';
-        if ($prev) { $pf = rtrim(UPLOAD_DIR,'/').'/'.ltrim($prev,'/'); if (file_exists($pf)) @unlink($pf); }
+        if ($prev) $this->borrarArchivoSubido($prev);
         $this->pdo->prepare("UPDATE cliente_config SET logo_url=NULL WHERE id_cliente=?")->execute([$idCliente]);
         return ['status' => 'success'];
+    }
+
+    /**
+     * Borra del disco un archivo subido, a partir de la URL guardada.
+     *
+     * La URL se guarda como 'uploads/…'. Antes se armaba
+     * rtrim(UPLOAD_DIR,'/').'/'.ltrim($url,'/'), que da '…/uploads/uploads/…':
+     * el logo anterior nunca se borraba. Aquí se toma lo que va después de
+     * 'uploads/' y se exige, ya resuelto con realpath, que quede dentro de
+     * UPLOAD_DIR (un '..' guardado no sale de ahí).
+     */
+    private function borrarArchivoSubido(?string $url): void {
+        $u = trim((string)$url);
+        if ($u === '') return;
+        $u = (string)preg_replace('#^(?:[a-z][a-z0-9+.\-]*:)?//[^/]*#i', '', $u);   // sin esquema ni dominio
+        $u = '/' . ltrim(rawurldecode((string)preg_replace('/[?#].*$/s', '', $u)), '/');
+        $i = strpos($u, '/uploads/');
+        $rel = $i !== false ? substr($u, $i + strlen('/uploads/')) : ltrim($u, '/');
+        $base = realpath(rtrim(UPLOAD_DIR, '/\\'));
+        $abs  = ($rel !== '' && $base) ? realpath($base . '/' . $rel) : false;
+        if (!$abs || !is_file($abs) || !str_starts_with($abs, $base . DIRECTORY_SEPARATOR)) {
+            error_log('[ClienteConfig] archivo a borrar no encontrado: ' . $rel);
+            return;
+        }
+        if (!@unlink($abs)) error_log('[ClienteConfig] no se pudo borrar: ' . $rel);
     }
 }

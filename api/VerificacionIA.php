@@ -519,7 +519,10 @@ class VerificacionIA {
             'datos'      => base64_encode($bytes),
         ]]);
         $modelo = (string)($r['modelo'] ?? $ia->modelo());
-        if (($r['status'] ?? '') !== 'success') {
+        // ClaudeIA::mensaje() contesta status 'ok' cuando todo sale bien (así lo
+        // compara Presupuestos). Aquí se exigía 'success' y cada respuesta
+        // válida —ya cobrada— se descartaba como «no contestó».
+        if (!in_array((string)($r['status'] ?? ''), ['ok', 'success'], true)) {
             return [null, (string)($r['message'] ?? 'no contestó'), $modelo];
         }
 
@@ -548,10 +551,8 @@ class VerificacionIA {
         $rel = trim($rel);
         if ($rel === '') return ['', '', 'El participante no tiene identificación adjunta.'];
 
-        // La URL guardada puede venir absoluta; lo que se necesita es la ruta local.
-        $rel = preg_replace('#^https?://[^/]+/#i', '', $rel);
-        $abs = dirname(__DIR__) . '/' . ltrim($rel, '/');
-        if (!is_file($abs)) return ['', '', 'No se encontró el archivo de la identificación en el servidor.'];
+        $abs = $this->rutaDiscoDe($rel);
+        if ($abs === null) return ['', '', 'No se encontró el archivo de la identificación en el servidor.'];
 
         $mime = $this->mimeDe($abs);
         if ($mime === '') {
@@ -563,6 +564,51 @@ class VerificacionIA {
             return ['', '', 'La imagen es demasiado grande para verificarla.'];
         }
         return [$mime, $bytes, ''];
+    }
+
+    /**
+     * Ruta en disco de la identificación guardada, o null si no se encuentra.
+     *
+     * La URL puede venir como 'uploads/…', absoluta (https://dominio/uploads/…)
+     * o ya envuelta para la pantalla (descargar.php?tipo=archivo&f=…&ticket=…).
+     * Las identificaciones viven en una carpeta protegida
+     * (participantes/documentos): se leen del disco con los mismos helpers que
+     * descargar.php (CONTRATO.md), que no dejan salir de la carpeta. Antes se
+     * quitaba el dominio y se pegaba el resto a la raíz del proyecto: un
+     * enlace envuelto no se encontraba y un '..' salía de uploads/.
+     *
+     * Un archivo fuera de las carpetas protegidas (registros viejos) sólo se
+     * acepta si queda dentro de uploads/.
+     */
+    protected function rutaDiscoDe(string $url): ?string {
+        $url = trim($url);
+        if (function_exists('urlArchivoOriginal')) $url = trim((string)urlArchivoOriginal($url));
+        if ($url === '' || strlen($url) > 2000) return null;
+
+        if (function_exists('rutaArchivoProtegido') && function_exists('rutaDiscoArchivoProtegido')) {
+            $prot = rutaArchivoProtegido($url);
+            if ($prot !== null) return rutaDiscoArchivoProtegido($prot);
+        }
+
+        // Sólo la ruta: sin esquema, dominio, consulta ni ancla. data:,
+        // javascript: y compañía no son archivos.
+        $u = $url;
+        if (preg_match('#^(?:[a-z][a-z0-9+.\-]*:)?//[^/?\#]*(.*)$#is', $u, $m)) {
+            $u = $m[1];
+        } elseif (preg_match('#^[a-z][a-z0-9+.\-]*:#i', $u)) {
+            return null;
+        }
+        $u = rawurldecode((string)preg_replace('/[?#].*$/s', '', $u));
+        // Bytes de control (un %00 haría fallar a realpath) y barras invertidas, fuera.
+        if (preg_match('/[\x00-\x1F\x7F\\\\]/', $u)) return null;
+        $p = '/' . ltrim($u, '/');
+        $i = strpos($p, '/uploads/');
+        if ($i === false) return null;
+
+        $base = realpath(rtrim(defined('UPLOAD_DIR') ? (string)UPLOAD_DIR : dirname(__DIR__) . '/uploads/', '/\\'));
+        $abs  = $base ? realpath($base . '/' . substr($p, $i + strlen('/uploads/'))) : false;
+        if (!$base || !$abs || !is_file($abs)) return null;
+        return str_starts_with($abs, $base . DIRECTORY_SEPARATOR) ? $abs : null;
     }
 
     /** MIME de la imagen a partir de su contenido; '' si no es imagen soportada. */

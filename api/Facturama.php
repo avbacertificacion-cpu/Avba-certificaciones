@@ -110,7 +110,9 @@ class Facturama extends TimbradoBase {
         $id = (string)($f['Id'] ?? '');
         if ($id === '') {
             error_log('[Facturama] crearFactura: respuesta sin Id — ' . json_encode($f));
-            return ['status' => 'error',
+            // Contestó que sí pero sin decir cuál: la factura casi seguro se
+            // creó. Se marca como duda para que no se timbre otra encima.
+            return ['status' => 'error', 'incierto' => true,
                 'message' => 'Facturama no devolvió el identificador de la factura.'];
         }
 
@@ -261,7 +263,100 @@ class Facturama extends TimbradoBase {
         $q = ['type' => self::TIPO, 'motive' => $motivo];
         if (trim($sustitucion) !== '') $q['uuidReplacement'] = trim($sustitucion);
 
-        return $this->llamar('DELETE', '/Cfdi/' . rawurlencode($id) . '?' . http_build_query($q));
+        $r = $this->llamar('DELETE', '/Cfdi/' . rawurlencode($id) . '?' . http_build_query($q));
+        if (($r['status'] ?? '') !== 'ok') return $r;
+
+        // Facturama contesta 200 aunque la cancelación no haya terminado: el
+        // resultado real viene en Status ('canceled', 'pending' cuando el
+        // receptor tiene que aceptarla, 'active' cuando no procedió).
+        $d = is_array($r['datos'] ?? null) ? $r['datos'] : [];
+        return [
+            'status'  => 'ok',
+            'estado'  => $this->estadoCfdi((string)($d['Status'] ?? $d['status'] ?? '')),
+            'mensaje' => trim((string)($d['Message'] ?? $d['message'] ?? '')),
+        ];
+    }
+
+    /** Un CFDI emitido, como lo tiene Facturama: GET /Cfdi/{id}?type=issued. */
+    public function consultar(string $id): array {
+        $r = $this->llamar('GET', '/Cfdi/' . rawurlencode($id) . '?' . http_build_query(['type' => self::TIPO]));
+        if (($r['status'] ?? '') !== 'ok') return $r;
+        $d = is_array($r['datos'] ?? null) ? $r['datos'] : [];
+        return [
+            'status'     => 'ok',
+            'estado'     => $this->estadoCfdi((string)($d['Status'] ?? $d['status'] ?? '')),
+            'mensaje'    => trim((string)($d['Message'] ?? $d['message'] ?? '')),
+            'uuid'       => (string)($d['Complement']['TaxStamp']['Uuid'] ?? $d['TaxStamp']['Uuid'] ?? $d['Uuid'] ?? ''),
+            'serie'      => trim(((string)($d['Serie'] ?? '')) . ' ' . ((string)($d['Folio'] ?? ''))),
+            'total'      => (float)($d['Total'] ?? 0),
+            // OrderNumber y Observations llevan el folio del presupuesto
+            // (cuerpoCfdi los llena): con eso se reconoce un CFDI propio.
+            'referencia' => trim((string)($d['OrderNumber'] ?? '')),
+            'notas'      => trim((string)($d['Observations'] ?? '')),
+        ];
+    }
+
+    /**
+     * CFDI emitidos a un RFC: GET /Cfdi?type=issued&keyword=RFC&status=all.
+     *
+     * Se usa sólo para averiguar si un timbrado cuya respuesta se perdió llegó
+     * a emitirse. Se piden todos los estados y el filtro fino (folio del
+     * presupuesto en OrderNumber, total, fecha) lo hace quien llama: si
+     * Facturama ignora algún parámetro, sobran filas pero no faltan.
+     */
+    public function buscarEmitidas(string $rfc): array {
+        $rfc = strtoupper(trim($rfc));
+        if ($rfc === '') return ['status' => 'error', 'message' => 'Falta el RFC del receptor.'];
+
+        $r = $this->llamar('GET', '/Cfdi?' . http_build_query([
+            'type' => self::TIPO, 'keyword' => $rfc, 'status' => 'all',
+        ]));
+        if (($r['status'] ?? '') !== 'ok') return $r;
+
+        $j = is_array($r['datos'] ?? null) ? $r['datos'] : [];
+        $filas = array_is_list($j) ? $j : ($j['Data'] ?? $j['data'] ?? []);
+        $out = [];
+        foreach ((array)$filas as $f) {
+            if (!is_array($f) || trim((string)($f['Id'] ?? '')) === '') continue;
+            // Si la fila trae el RFC y es de otro receptor, no es de este cliente.
+            $rfcFila = strtoupper(trim((string)($f['Rfc'] ?? $f['RfcReceiver'] ?? '')));
+            if ($rfcFila !== '' && $rfcFila !== $rfc) continue;
+            $out[] = [
+                'id'         => (string)$f['Id'],
+                // Sin pasar por uuidDe(): en una lista es normal que falte y
+                // no merece una línea en el registro por cada fila.
+                'uuid'       => (string)($f['Uuid'] ?? $f['Complement']['TaxStamp']['Uuid'] ?? ''),
+                'serie'      => trim(((string)($f['Serie'] ?? '')) . ' ' . ((string)($f['Folio'] ?? ''))),
+                'total'      => (float)($f['Total'] ?? 0),
+                'estado'     => $this->estadoCfdi((string)($f['Status'] ?? '')),
+                'fecha'      => (string)($f['Date'] ?? ''),
+                'referencia' => trim((string)($f['OrderNumber'] ?? '')),
+            ];
+        }
+        return ['status' => 'ok', 'facturas' => $out];
+    }
+
+    /**
+     * Lleva el estado que da Facturama a uno de los cuatro que entiende el
+     * sistema. Lo que no se reconoce se devuelve tal cual, para que quien llama
+     * lo trate como «no confirmado» en vez de suponer un resultado.
+     */
+    private function estadoCfdi(string $s): string {
+        $s = str_replace([' ', '_', '-'], '', strtolower(trim($s)));
+        if (in_array($s, ['canceled', 'cancelled', 'cancelado', 'cancelada'], true)) return 'canceled';
+        // «Vencida» / «plazo vencido» se trata como en proceso, no como vigente:
+        // para el SAT, si el receptor no contesta en el plazo la cancelación
+        // queda ACEPTADA («cancelado por plazo vencido»), pero no está
+        // confirmado que Facturama use ese nombre sólo para eso. En proceso, el
+        // presupuesto sigue bloqueado y «Consultar cancelación» pregunta por el
+        // CFDI, que dirá si quedó cancelado o vigente.
+        if (in_array($s, ['pending', 'inprocess', 'enproceso', 'pendiente', 'requested',
+                          'expired', 'vencida', 'vencido', 'plazovencido'], true)) return 'pending';
+        // Rechazada por el receptor: el CFDI sigue vigente.
+        if (in_array($s, ['active', 'valid', 'vigente', 'activo', 'rejected', 'rechazada'], true)) {
+            return 'active';
+        }
+        return $s;
     }
 
     /**

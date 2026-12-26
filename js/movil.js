@@ -575,3 +575,348 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arrancar);
   else arrancar();
 }());
+
+/* ══════════════════════════════════════════════════════════════════════
+   AVBA — Cerrar sesión en el servidor y abrir descargas sin el token en la URL
+
+   · avbaLogoutServidor(): avisa al servidor (acción LOGOUT) para que el token
+     deje de valer. Borrar localStorage no bastaba: quien hubiera copiado el
+     token —del historial, de una PC compartida— seguía entrando hasta 8 horas.
+   · avbaTicketDescarga() / avbaUrlDescarga(url) / avbaAbrirDescarga(url):
+     descargar.php se abre con un ticket (acción TICKET_DESCARGA) en lugar del
+     token de sesión. El ticket sólo sirve para descargar, vence solo y muere
+     con la sesión; el token ya no queda en el historial ni en los registros.
+     avbaUrlDescarga también convierte la URL directa de un archivo de una
+     carpeta protegida (uploads/participantes/documentos, avba/personal…) en
+     su enlace de descargar.php: directo, el servidor la niega.
+   · avbaMotivoSinTicket(): por qué no hubo ticket ('sesion', 'servidor',
+     'red'…), para decidir si vale la pena el respaldo con &token=.
+
+   Todo va contra 'api/index.php' relativo: en la app nativa js/app-shell.js
+   lo manda al servidor. Ninguna de estas funciones lanza errores.
+   ══════════════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+
+  const API = 'api/index.php';
+
+  function tokenSesion() {
+    try { return (JSON.parse(localStorage.getItem('avba_session') || '{}') || {}).token || ''; }
+    catch (_) { return ''; }
+  }
+
+  /* Promesa que se resuelve sola con 'valor' si 'p' tarda más de 'ms' */
+  function conLimite(p, ms, valor) {
+    return new Promise(function (ok) {
+      const t = setTimeout(function () { ok(valor); }, ms);
+      Promise.resolve(p).then(function (v) { clearTimeout(t); ok(v); }, function () { clearTimeout(t); ok(valor); });
+    });
+  }
+
+  function opcionesPost(accion, tok, keepalive) {
+    return {
+      method: 'POST',
+      // El token en la cabecera y en el cuerpo: algunas pantallas reescriben el
+      // cuerpo con la sesión guardada, que al cerrar sesión puede ya no estar.
+      headers: { 'Content-Type': 'application/json', 'X-Token': tok },
+      body: JSON.stringify({ action: accion, token: tok }),
+      cache: 'no-store',
+      keepalive: !!keepalive,
+    };
+  }
+
+  /* ── Ticket de descarga (uno por sesión, guardado en memoria) ── */
+  let guardado = null;     // { token, ticket, vence }
+  let enCurso = null;      // { token, promesa }
+  let fallo = null;        // { token, motivo }: por qué no hubo ticket la última vez
+
+  /**
+   * Promise<string>: un ticket de descarga vigente de la sesión actual, o ''
+   * si no hay sesión, no hay señal o el servidor no lo dio. Reutiliza el que
+   * ya tiene mientras le queden más de 2 minutos. Por qué no lo hubo lo dice
+   * avbaMotivoSinTicket().
+   */
+  function avbaTicketDescarga() {
+    const tok = tokenSesion();
+    if (!tok) return Promise.resolve('');
+    if (guardado && guardado.token === tok && Date.now() < guardado.vence) return Promise.resolve(guardado.ticket);
+    if (enCurso && enCurso.token === tok) return enCurso.promesa;
+    // 'red' mientras no llegue respuesta (sin señal, tiempo agotado); con
+    // respuesta, 'sesion' si es 401 (la sesión ya no vale) y si no 'servidor'.
+    let motivo = 'red';
+    let peticion;
+    try { peticion = fetch(API, opcionesPost('TICKET_DESCARGA', tok, false)); }
+    catch (_) { peticion = Promise.reject(); }
+    const promesa = conLimite(
+      peticion.then(function (r) {
+        if (!r) return null;
+        motivo = r.status === 401 ? 'sesion' : 'servidor';
+        return r.ok ? r.json() : null;
+      }).then(function (d) {
+        if (!d || d.status !== 'success' || !/^[a-f0-9]{64}$/.test(String(d.ticket || ''))) return '';
+        const segundos = Math.max(0, (+d.ttl || 0) - 120);
+        guardado = { token: tok, ticket: d.ticket, vence: Date.now() + segundos * 1000 };
+        return d.ticket;
+      }),
+      8000, ''
+    ).then(function (t) {
+      if (enCurso && enCurso.promesa === promesa) enCurso = null;
+      fallo = t ? null : { token: tok, motivo: motivo };
+      return t || '';
+    });
+    enCurso = { token: tok, promesa: promesa };
+    return promesa;
+  }
+
+  /**
+   * Por qué la última petición de ticket de esta sesión no dio uno:
+   *   ''           sí hubo ticket (o todavía no se pidió)
+   *   'sin_sesion' no hay sesión guardada
+   *   'sesion'     el servidor contestó 401: la sesión venció o se cerró
+   *   'servidor'   el servidor contestó otra cosa (error, otra versión…)
+   *   'red'        no hubo respuesta (sin señal o tardó más de 8 s)
+   * Sólo con 'servidor' o 'red' tiene sentido el respaldo con &token=: con
+   * 'sesion' el token tampoco vale y en la URL sólo quedaría en el historial.
+   */
+  function avbaMotivoSinTicket() {
+    const tok = tokenSesion();
+    if (!tok) return 'sin_sesion';
+    return fallo && fallo.token === tok ? fallo.motivo : '';
+  }
+
+  function esDescarga(u) { return /(^|\/)descargar\.php$/i.test(u.split(/[?#]/)[0]); }
+
+  /* Las carpetas de uploads/ cerradas al acceso directo: lo mismo que
+     AVBA_CARPETAS_PROTEGIDAS en api/helpers.php (si cambia allá, cambia
+     aquí). Sus archivos sólo se entregan por descargar.php?tipo=archivo. */
+  const CARPETAS_PROTEGIDAS = ['participantes/documentos', 'avba/personal', 'personal_cliente/docs',
+                               'solicitudes', 'firmas', 'impresiones'];
+
+  /* Ruta dentro de uploads/ si 'u' apunta a un archivo de una carpeta
+     protegida, en cualquiera de las formas guardadas en la base: 'uploads/…',
+     '/uploads/…', 'http(s)://dominio/uploads/…', '//dominio/uploads/…', con
+     consulta o ancla, nombre codificado (%20) o barras repetidas. Si no, ''.
+     Igual que rutaArchivoProtegido() de helpers.php: nada que pueda salirse
+     de la carpeta ('..', ocultos, barras invertidas, caracteres de control). */
+  function rutaProtegida(u) {
+    if (!u || u.length > 2000) return '';
+    let p = u;
+    const m = /^(?:[a-z][a-z0-9+.\-]*:)?\/\/[^\/?#]*(.*)$/i.exec(p);
+    if (m) p = m[1];
+    else if (/^[a-z][a-z0-9+.\-]*:/i.test(p)) return '';        // data:, blob:, mailto:…
+    p = p.replace(/[?#][\s\S]*$/, '');
+    try { p = decodeURIComponent(p); } catch (_) { return ''; }
+    p = ('/' + p.replace(/^\/+/, '')).replace(/\/{2,}/g, '/');
+    const i = p.indexOf('/uploads/');
+    if (i < 0) return '';
+    const rel = p.slice(i + '/uploads/'.length);
+    if (!rel || rel.length > 500 || /[\u0000-\u001f\u007f\\]/.test(rel)) return '';
+    if (rel.split('/').some(function (s) { return !s || s.charAt(0) === '.'; })) return '';
+    return CARPETAS_PROTEGIDAS.some(function (c) { return rel.indexOf(c + '/') === 0; }) ? rel : '';
+  }
+
+  /* Una URL absoluta de descargar.php que no es de este mismo origen —la
+     guardada con el dominio de producción en http mientras la pantalla está
+     en https, o la de otro dominio— se cambia por su ruta en este servidor:
+     así no baja a http ni el ticket o el token viajan a otro sitio. En la app,
+     la dirección del servidor (AVBAApp.servidor) ya es la buena y se deja. */
+  function enEsteServidor(u) {
+    const m = /^(?:[a-z][a-z0-9+.\-]*:)?\/\/[^\/?#]*(.*)$/i.exec(u);
+    if (!m) return u;                                   // ya es relativa
+    try { if (location.origin && location.origin !== 'null' && u.indexOf(location.origin + '/') === 0) return u; } catch (_) {}
+    const srv = window.AVBAApp && window.AVBAApp.servidor;
+    if (srv && u.indexOf(String(srv)) === 0) return u;
+    return '/' + m[1].replace(/^\/+/, '');
+  }
+
+  /* Valor del parámetro 'k' de la URL ('' si no viene) */
+  function parametro(u, k) {
+    const s = u.split('#')[0];
+    const q = s.indexOf('?');
+    if (q < 0) return '';
+    const partes = s.slice(q + 1).split('&');
+    for (let i = 0; i < partes.length; i++) {
+      const kv = partes[i].split('=');
+      let n = kv[0];
+      try { n = decodeURIComponent(n); } catch (_) {}
+      if (n.toLowerCase() !== k) continue;
+      let v = kv.slice(1).join('=');
+      try { v = decodeURIComponent(v); } catch (_) {}
+      return v;
+    }
+    return '';
+  }
+
+  /* Quita de la URL los parámetros 'nombres' (token, ticket) que ya trajera */
+  function quitarParametros(u, nombres) {
+    const h = u.indexOf('#');
+    const ancla = h >= 0 ? u.slice(h) : '';
+    const s = h >= 0 ? u.slice(0, h) : u;
+    const q = s.indexOf('?');
+    if (q < 0) return u;
+    const quedan = s.slice(q + 1).split('&').filter(function (p) {
+      if (!p) return false;
+      let k = p.split('=')[0];
+      try { k = decodeURIComponent(k); } catch (_) {}
+      return nombres.indexOf(k.toLowerCase()) < 0;
+    });
+    return s.slice(0, q) + (quedan.length ? '?' + quedan.join('&') : '') + ancla;
+  }
+
+  function agregarParametro(u, k, v) {
+    const h = u.indexOf('#');
+    const ancla = h >= 0 ? u.slice(h) : '';
+    const s = h >= 0 ? u.slice(0, h) : u;
+    return s + (s.indexOf('?') >= 0 ? '&' : '?') + k + '=' + encodeURIComponent(v) + ancla;
+  }
+
+  /**
+   * Promise<string>: la URL lista para abrir, con un ticket de descarga.
+   *
+   *  · descargar.php (relativa, '/descargar.php', con dominio, o ya con
+   *    ticket o token): se le quita el token o ticket que trajera y se le pone
+   *    un ticket vigente. Con dominio de otro origen queda la ruta en este
+   *    servidor (enEsteServidor).
+   *  · Un archivo de una carpeta protegida en cualquiera de sus formas
+   *    ('uploads/…', '/uploads/…', 'http(s)://dominio/uploads/…'): pasa a
+   *    descargar.php?tipo=archivo&f=…, porque directo el servidor lo niega.
+   *  · Cualquier otra URL se devuelve igual.
+   *
+   * Si no se pudo obtener un ticket nuevo: el que ya traía el enlace (lo firmó
+   * el servidor para esta sesión) y, si no traía, &token= como antes, pero
+   * sólo cuando el fallo no fue de sesión (avbaMotivoSinTicket 'servidor' o
+   * 'red'): ahí el token sí vale y descargar.php lo acepta, así nadie se
+   * queda sin su documento. Con 401 el token tampoco serviría: no se pone.
+   * Nunca falla.
+   */
+  function avbaUrlDescarga(url) {
+    let u = '';
+    try { u = url == null ? '' : String(url); } catch (_) { return Promise.resolve(''); }
+    const original = u;
+    u = u.trim();
+    if (!u) return Promise.resolve(original);
+    let previo = '';
+    if (esDescarga(u)) {
+      // '&amp;' viene de un enlace copiado de HTML: con él, f y ticket no se leían.
+      u = enEsteServidor(u.replace(/&amp;/gi, '&'));
+      previo = parametro(u, 'ticket').toLowerCase();
+      if (!/^[a-f0-9]{64}$/.test(previo)) previo = '';
+      u = quitarParametros(u, ['token', 'ticket']);
+    } else {
+      const rel = rutaProtegida(u);
+      if (!rel) return Promise.resolve(original);
+      const h = u.indexOf('#');
+      u = 'descargar.php?tipo=archivo&f=' + encodeURIComponent(rel) + (h >= 0 ? u.slice(h) : '');
+    }
+    return avbaTicketDescarga().then(function (t) {
+      if (t) return agregarParametro(u, 'ticket', t);
+      if (previo) return agregarParametro(u, 'ticket', previo);
+      const tok = tokenSesion();
+      const m = avbaMotivoSinTicket();
+      return tok && (m === 'servidor' || m === 'red') ? agregarParametro(u, 'token', tok) : u;
+    }, function () { return u; });
+  }
+
+  /**
+   * Abre una descarga en otra pestaña (o en el navegador interno de la app).
+   *
+   * 'url' puede ser el texto de la URL o una promesa que la entrega (p. ej. el
+   * expediente que primero se genera en el servidor). La pestaña se abre en
+   * blanco EN EL MOMENTO del clic, porque el navegador bloquea las que se
+   * abren después de esperar una respuesta; cuando llegan la URL y el ticket,
+   * se le pone la dirección. Si el navegador la bloqueó de todos modos, se
+   * abre en esta misma pestaña.
+   *
+   * enLaMisma = true para lo que se descarga como archivo (el Excel del
+   * informe): no hace falta otra pestaña, la pantalla no se va.
+   *
+   * Devuelve Promise<boolean>: true si se abrió, false si no había nada que
+   * abrir (URL vacía o que no es un documento) o se cerró la pestaña antes.
+   * Si 'url' era una promesa y falló, cierra la pestaña en blanco y falla con
+   * el mismo error, para que la pantalla muestre su mensaje; quien no atiende
+   * el resultado (un clic que sólo abre) no deja una promesa rechazada suelta.
+   */
+  function avbaAbrirDescarga(url, enLaMisma) {
+    const app = !!(window.AVBAApp && window.AVBAApp.esApp);
+    let w = null;
+    if (!enLaMisma) {
+      try { w = window.open('', '_blank'); } catch (_) { w = null; }
+      if (w && w.closed) w = null;               // bloqueada
+      if (w) {
+        try { w.opener = null; } catch (_) {}
+        try { w.document.title = 'AVBA'; w.document.body.textContent = 'Preparando el documento…'; } catch (_) {}
+      }
+    }
+    const cerrar = function () { if (w) try { w.close(); } catch (_) {} };
+    const resultado = Promise.resolve(url).then(function (v) {
+      return avbaUrlDescarga(v).then(function (u) {
+        try {
+          if (!u || !esDocumento(u, app)) { cerrar(); return false; }
+          if (w) {
+            if (w.closed) return false;          // la cerró quien la pidió
+            let destino = u;
+            if (!app) { try { destino = new URL(u, location.href).href; } catch (_) {} }
+            try { w.location.href = destino; return true; } catch (_) {}
+          }
+          // Sin pestaña nueva: en la app, al navegador interno (navegar aquí
+          // buscaría el archivo dentro del teléfono); en el navegador, aquí mismo.
+          if (app) window.open(u);
+          else location.href = u;
+          return true;
+        } catch (_) {
+          cerrar();
+          return false;
+        }
+      });
+    }, function (e) {
+      cerrar();
+      throw e;
+    });
+    resultado.catch(function () {});             // quien espera (.catch, await) recibe el error igual
+    return resultado;
+  }
+
+  /* Sólo se abre lo que puede ser un documento: rutas de este sitio, http(s)
+     y blob:. Una dirección 'javascript:' o 'data:' que viniera en los datos
+     se ejecutaría en la pestaña nueva, que comparte el origen con la pantalla.
+     En la app, lo relativo es del servidor (js/app-shell.js lo manda allá). */
+  function esDocumento(u, app) {
+    let base = location.href;
+    if (app && window.AVBAApp && window.AVBAApp.servidor) base = String(window.AVBAApp.servidor);
+    try { return /^(https?|blob):$/i.test(new URL(u, base).protocol); } catch (_) { return false; }
+  }
+
+  /**
+   * Cierra la sesión en el servidor (acción LOGOUT). Llamarla ANTES de borrar
+   * 'avba_session'; sin token no hace nada. Sale aunque no haya señal: se
+   * resuelve a más tardar en 1.5 s (true si el servidor contestó), nunca
+   * falla, y la petición sigue aunque la pantalla se vaya (keepalive).
+   *
+   *   avbaLogoutServidor(); localStorage.removeItem('avba_session'); location.href = 'login.html';
+   */
+  function avbaLogoutServidor(tokenOpcional) {
+    let tok = '';
+    try { tok = (typeof tokenOpcional === 'string' && tokenOpcional) ? tokenOpcional : tokenSesion(); } catch (_) {}
+    guardado = null;
+    enCurso = null;
+    fallo = null;
+    if (!tok) return Promise.resolve(false);
+    let p;
+    try {
+      // Algunos navegadores rechazan keepalive en peticiones con cabeceras
+      // propias (la app las manda a otro dominio): se reintenta sin él.
+      p = fetch(API, opcionesPost('LOGOUT', tok, true))
+        .catch(function () { return fetch(API, opcionesPost('LOGOUT', tok, false)); })
+        .then(function (r) { return !!(r && r.ok); });
+    } catch (_) {
+      return Promise.resolve(false);
+    }
+    return conLimite(p, 1500, false);
+  }
+
+  window.avbaLogoutServidor = avbaLogoutServidor;
+  window.avbaTicketDescarga = avbaTicketDescarga;
+  window.avbaMotivoSinTicket = avbaMotivoSinTicket;
+  window.avbaUrlDescarga = avbaUrlDescarga;
+  window.avbaAbrirDescarga = avbaAbrirDescarga;
+}());

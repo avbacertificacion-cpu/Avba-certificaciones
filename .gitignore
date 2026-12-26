@@ -6,21 +6,29 @@ config/config.php
 # ── Dependencias de Composer ──────────────────────────────
 vendor/
 
-# ── Uploads generados (mantener carpetas vacías con .gitkeep)
-uploads/certificados/*
-uploads/evidencias/*
-uploads/reportes/*
-uploads/firmas_procesadas/*
-uploads/plantillas/*
-uploads/personal/*
-uploads/accesorios/*
-uploads/participantes/*
-uploads/facturas/*
-!uploads/certificados/.gitkeep
-!uploads/evidencias/.gitkeep
-!uploads/reportes/.gitkeep
-!uploads/plantillas/.gitkeep
-!uploads/facturas/.gitkeep
+# ── Uploads generados ─────────────────────────────────────
+# Todo lo que hay dentro de uploads/ lo escribe el sistema en el servidor: la
+# evidencia del inspector (una carpeta por inspección en la raíz,
+# <AAAA-MM-DD>_<cliente>_<serie>_…/), evidencias/, pnd/, auditorias/,
+# no_conformidades/, recomendaciones/, equipos_cliente/, clientes/, los PDF
+# emitidos, las identificaciones y documentos de RH, las firmas, la caché de
+# mapas (tiles/)… Se ignora todo, para que tampoco se escape la carpeta que
+# agregue un módulo nuevo: un «git add -A» en una copia con datos reales los
+# subiría al repositorio y al siguiente despliegue.
+# Sólo se versionan los marcadores: .gitkeep (carpeta que tiene que existir) y
+# el .htaccess / index.html que cierran una carpeta (uploads/.htaccess,
+# uploads/accesos/, los de protegerCarpetasPersonales en api/helpers.php).
+# git no vuelve a incluir un archivo si su carpeta está ignorada: por eso
+# «!uploads/**/» reincluye las carpetas (vacías no se versionan) y lo que
+# tienen dentro lo sigue ignorando «uploads/**».
+# Ignorar no saca del índice lo que ya estaba: las firmas rastreadas
+# (uploads/firmas/*.jpg) se quitan a mano con git rm --cached; en el servidor
+# se quedan, porque el SCP nunca borra.
+uploads/**
+!uploads/**/
+!uploads/**/.gitkeep
+!uploads/**/.htaccess
+!uploads/**/index.html
 
 # ── Archivos de instalación/deploy ───────────────────────
 install.php

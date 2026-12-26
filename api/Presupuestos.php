@@ -626,7 +626,7 @@ class Presupuestos {
                 if ($rfc !== '' && !preg_match('/^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/', $rfc)) $rfc = '';
 
                 $correo = trim((string)($c['correo_contacto'] ?? ''));
-                if ($correo !== '' && !filter_var($correo, FILTER_VALIDATE_EMAIL)) $correo = '';
+                if ($correo !== '' && !$this->correoValido($correo)) $correo = '';
 
                 $ins->execute([
                     $cid, mb_substr($nombre, 0, 200), $rfc,
@@ -886,6 +886,16 @@ class Presupuestos {
         return ['campos' => $campos, 'no_leidos' => $noLeidos];
     }
 
+    /**
+     * FILTER_VALIDATE_EMAIL acepta la parte local entre comillas, y entre
+     * comillas cabe cualquier cosa: "x');alert(1);//"@ejemplo.com es un correo
+     * «válido». Nadie usa esa forma para un cliente real, y ese texto termina en
+     * pantallas y en avisos: se rechaza. El apóstrofo suelto (o'brien@…) sí vale.
+     */
+    private function correoValido(string $correo): bool {
+        return filter_var($correo, FILTER_VALIDATE_EMAIL) !== false && strpos($correo, '"') === false;
+    }
+
     public function guardarCliente(array $p): array {
         $id     = (int)($p['id'] ?? 0);
         $nombre = trim((string)($p['nombre_comercial'] ?? ''));
@@ -907,7 +917,7 @@ class Presupuestos {
         if (!isset(self::USOS_CFDI[$uso])) $uso = 'G03';
 
         $correo = trim((string)($p['correo'] ?? ''));
-        if ($correo !== '' && !filter_var($correo, FILTER_VALIDATE_EMAIL)) {
+        if ($correo !== '' && !$this->correoValido($correo)) {
             return ['status' => 'error', 'message' => 'El correo del cliente no es válido.'];
         }
 
@@ -1278,20 +1288,29 @@ class Presupuestos {
     public function guardar(array $p, string $usuario): array {
         $id = (int)($p['id'] ?? 0);
 
+        $actual = null;
         if ($id > 0) {
-            $s = $this->pdo->prepare("SELECT estado FROM pres_presupuestos WHERE id = ?");
+            $s = $this->pdo->prepare(
+                "SELECT estado, factura_id, factura_estado, cliente_pres_id, cliente_nombre
+                   FROM pres_presupuestos WHERE id = ?"
+            );
             $s->execute([$id]);
-            $estado = (string)($s->fetchColumn() ?: '');
-            if ($estado === '') return ['status' => 'error', 'message' => 'Presupuesto no encontrado.'];
-            // Un presupuesto ya facturado sostiene un CFDI. Cambiarle los
-            // importes dejaría la factura describiendo algo que ya no existe.
-            if ($estado === 'FACTURADO') {
-                return ['status' => 'error',
-                    'message' => 'Este presupuesto ya está facturado y no puede modificarse.'];
-            }
+            $actual = $s->fetch(PDO::FETCH_ASSOC) ?: null;
+            if (!$actual) return ['status' => 'error', 'message' => 'Presupuesto no encontrado.'];
+            // Un presupuesto que sostiene un CFDI (vigente o cancelado) no se
+            // edita: la factura describiría algo que ya no existe.
+            $bloqueo = $this->motivoBloqueo($actual);
+            if ($bloqueo !== '') return ['status' => 'error', 'message' => $bloqueo];
         }
 
         $clienteId = (int)($p['cliente_pres_id'] ?? 0);
+        // Al editar, un 0 no quiere decir «sin cliente»: la pantalla sólo ofrece
+        // los clientes activos, y si el de este presupuesto se desactivó
+        // después, el selector llega vacío. Se conserva el que ya tenía en vez
+        // de rechazar el guardado con «Falta el cliente».
+        if ($actual && $clienteId <= 0 && (int)($actual['cliente_pres_id'] ?? 0) > 0) {
+            $clienteId = (int)$actual['cliente_pres_id'];
+        }
         $cliente   = null;
         if ($clienteId > 0) {
             $sc = $this->pdo->prepare("SELECT * FROM pres_clientes WHERE id = ?");
@@ -1299,6 +1318,7 @@ class Presupuestos {
             $cliente = $sc->fetch(PDO::FETCH_ASSOC) ?: null;
         }
         $nombre = $cliente['nombre_comercial'] ?? trim((string)($p['cliente_nombre'] ?? ''));
+        if ($nombre === '' && $actual) $nombre = trim((string)($actual['cliente_nombre'] ?? ''));
         if ($nombre === '') return ['status' => 'error', 'message' => 'Falta el cliente.'];
 
         $partidas = $this->normalizarPartidas((array)($p['partidas'] ?? []));
@@ -1345,7 +1365,7 @@ class Presupuestos {
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) $fecha = date('Y-m-d');
 
         $correo = trim((string)($p['cliente_correo'] ?? ($cliente['correo'] ?? '')));
-        if ($correo !== '' && !filter_var($correo, FILTER_VALIDATE_EMAIL)) {
+        if ($correo !== '' && !$this->correoValido($correo)) {
             return ['status' => 'error', 'message' => 'El correo del cliente no es válido.'];
         }
 
@@ -1513,6 +1533,35 @@ class Presupuestos {
         ];
     }
 
+    /**
+     * Por qué un presupuesto ya no se puede editar, cambiar de estado ni
+     * borrar; '' si todavía se puede.
+     *
+     * Basta con que tenga factura_id: un CFDI cancelado también dejó rastro en
+     * el SAT, y si el presupuesto volviera a edición su XML archivado
+     * describiría cifras que ya no existen (y un segundo timbrado pisaría el
+     * factura_id y el UUID del primero). Mientras un timbrado está sin
+     * confirmar ('por_verificar') tampoco: si el CFDI sí se emitió, cambiar
+     * importes o borrar el presupuesto lo dejaría huérfano. Un CANCELADO sin
+     * factura (una oferta que se canceló a mano) sí puede reabrirse.
+     */
+    private function motivoBloqueo(array $fila): string {
+        if (trim((string)($fila['factura_id'] ?? '')) !== '') {
+            return (($fila['factura_estado'] ?? '') === 'canceled' || ($fila['estado'] ?? '') === 'CANCELADO')
+                ? 'Este presupuesto tuvo un CFDI que ya se canceló: se queda como constancia y no se modifica. '
+                  . 'Si hay que rehacer el trabajo, haz un presupuesto nuevo.'
+                : 'Este presupuesto ya está facturado y no puede modificarse.';
+        }
+        if (($fila['factura_estado'] ?? '') === 'por_verificar') {
+            return 'El último intento de timbrar este presupuesto no se confirmó. Pulsa «Facturar» para que se '
+                 . 'revise en Facturama si el CFDI llegó a emitirse; mientras tanto no se puede modificar.';
+        }
+        if (($fila['estado'] ?? '') === 'FACTURADO') {
+            return 'Este presupuesto ya está facturado y no puede modificarse.';
+        }
+        return '';
+    }
+
     public function cambiarEstado(int $id, string $estado): array {
         $estado = strtoupper(trim($estado));
         if (!in_array($estado, self::ESTADOS, true)) {
@@ -1525,12 +1574,17 @@ class Presupuestos {
             return ['status' => 'error',
                 'message' => 'El estado Facturado lo asigna el sistema al emitir la factura.'];
         }
-        $s = $this->pdo->prepare("SELECT estado FROM pres_presupuestos WHERE id = ?");
+        $s = $this->pdo->prepare("SELECT estado, factura_id, factura_estado FROM pres_presupuestos WHERE id = ?");
         $s->execute([$id]);
-        $actual = (string)($s->fetchColumn() ?: '');
-        if ($actual === '') return ['status' => 'error', 'message' => 'Presupuesto no encontrado.'];
-        if ($actual === 'FACTURADO') {
-            return ['status' => 'error', 'message' => 'Un presupuesto facturado ya no cambia de estado.'];
+        $actual = $s->fetch(PDO::FETCH_ASSOC);
+        if (!$actual) return ['status' => 'error', 'message' => 'Presupuesto no encontrado.'];
+        // Tampoco cambia de estado si tuvo CFDI: un CANCELADO por cancelación de
+        // la factura que volviera a BORRADOR se podría editar y timbrar otra vez,
+        // pisando los datos del CFDI cancelado.
+        $bloqueo = $this->motivoBloqueo($actual);
+        if ($bloqueo !== '') {
+            return ['status' => 'error', 'message' => $actual['estado'] === 'FACTURADO'
+                ? 'Un presupuesto facturado ya no cambia de estado.' : $bloqueo];
         }
         $this->pdo->prepare("UPDATE pres_presupuestos SET estado = ? WHERE id = ?")->execute([$estado, $id]);
         return ['status' => 'ok', 'message' => 'Estado actualizado.'];
@@ -1538,12 +1592,16 @@ class Presupuestos {
 
     public function eliminar(int $id, string $usuario): array {
         if ($id <= 0) return ['status' => 'error', 'message' => 'Presupuesto no válido.'];
-        $s = $this->pdo->prepare("SELECT folio, estado FROM pres_presupuestos WHERE id = ?");
+        $s = $this->pdo->prepare("SELECT folio, estado, factura_id, factura_estado FROM pres_presupuestos WHERE id = ?");
         $s->execute([$id]);
         $p = $s->fetch(PDO::FETCH_ASSOC);
         if (!$p) return ['status' => 'error', 'message' => 'Presupuesto no encontrado.'];
-        if ($p['estado'] === 'FACTURADO') {
-            return ['status' => 'error', 'message' => 'No se puede borrar un presupuesto facturado.'];
+        // Si tuvo CFDI (aunque esté cancelado) o hay un timbrado sin confirmar,
+        // borrarlo dejaría una factura ante el SAT sin nada que la explique.
+        $bloqueo = $this->motivoBloqueo($p);
+        if ($bloqueo !== '') {
+            return ['status' => 'error', 'message' => $p['estado'] === 'FACTURADO'
+                ? 'No se puede borrar un presupuesto facturado.' : $bloqueo];
         }
         $this->pdo->beginTransaction();
         try {
@@ -1774,7 +1832,12 @@ class Presupuestos {
         $mpdf->WriteHTML($html);
         ini_set('pcre.backtrack_limit', $prev);
 
-        $nombre = $sufijo . '_' . preg_replace('/[^A-Za-z0-9\-]/', '', $folio) . '_' . date('Ymd_His') . '.pdf';
+        // uploads/reportes se sirve sin sesión y el presupuesto lleva razón social,
+        // RFC, contacto y precios del cliente. Con sólo folio consecutivo y fecha
+        // al segundo el nombre se podía adivinar; la parte aleatoria lo impide
+        // (el adjunto del correo conserva su nombre legible, no depende de éste).
+        $nombre = $sufijo . '_' . preg_replace('/[^A-Za-z0-9\-]/', '', $folio) . '_' . date('Ymd_His')
+                . '_' . bin2hex(random_bytes(8)) . '.pdf';
         $mpdf->Output($dir . $nombre, 'F');
         return 'uploads/reportes/' . $nombre;
     }
@@ -2247,6 +2310,13 @@ REGLAS DE SALIDA — sin excepción
         if (($d['status'] ?? '') !== 'ok') return $d;
         $pre = $d['presupuesto'];
 
+        // Un presupuesto que ya tuvo CFDI no se vuelve a timbrar, aunque el CFDI
+        // esté cancelado: el UPDATE de registrarFactura() pisaría el factura_id y
+        // el UUID del primero, y se perdería el rastro de lo emitido ante el SAT.
+        if (trim((string)($pre['factura_id'] ?? '')) !== '') {
+            return ['status' => 'error', 'message' => $this->motivoBloqueo($pre)];
+        }
+
         $problemas = $this->problemasParaFacturar($pre);
         if ($problemas) {
             return ['status' => 'error', 'message' => 'Falta información para facturar.', 'problemas' => $problemas];
@@ -2267,8 +2337,24 @@ REGLAS DE SALIDA — sin excepción
 
         [$formaPago, $metodoPago, $correccion] = $this->emparejarPago($formaPago, $metodoPago);
 
+        // El intento anterior se quedó sin respuesta (o el proceso murió a la
+        // mitad): antes de timbrar otra vez hay que saber si aquél se emitió.
+        $trasVerificar = false;
+        if (($pre['factura_estado'] ?? '') === 'por_verificar') {
+            $v = $this->verificarIntentoAnterior($pre, $api, !empty($opciones['confirmar_no_emitida']));
+            if ($v['resultado'] === 'emitida') {
+                return $this->registrarFactura($id, $pre, $api, $v['factura'], $formaPago, $metodoPago, $usuario,
+                    trim($correccion . ' El intento anterior sí se había timbrado: se recuperó ese CFDI '
+                         . 'en vez de emitir otro.'));
+            }
+            if ($v['resultado'] !== 'no_emitida') {
+                return ['status' => 'error', 'por_verificar' => true, 'message' => $v['message']];
+            }
+            $trasVerificar = true;
+        }
+
         // Apartar el presupuesto antes de llamar al PAC, no después.
-        if (!$this->reservarParaTimbrar($id)) {
+        if (!$this->reservarParaTimbrar($id, $trasVerificar)) {
             return ['status' => 'error',
                 'message' => 'Esta factura ya se está timbrando en este momento. '
                            . 'Espera a que termine y actualiza la pantalla antes de volver a intentarlo.'];
@@ -2277,18 +2363,43 @@ REGLAS DE SALIDA — sin excepción
         @set_time_limit(180);
         $f = $api->crearFactura($this->payloadFactura($pre, $formaPago, $metodoPago));
         if (($f['status'] ?? '') !== 'ok') {
-            // No se timbró nada: se suelta la reserva para que puedan corregir
-            // el dato que falló y reintentar en el momento, sin esperar.
+            if (!empty($f['incierto'])) {
+                // La petición ya había salido y la respuesta se perdió (timeout,
+                // corte, 5xx, 2xx sin Id): el PAC pudo haber timbrado. La reserva
+                // se queda puesta y el presupuesto en 'por_verificar' (así lo
+                // dejó reservarParaTimbrar); el siguiente intento busca primero
+                // en Facturama en vez de emitir un segundo CFDI.
+                error_log('[Presupuestos] facturar ' . $pre['folio'] . ': respuesta dudosa del PAC — '
+                        . ($f['message'] ?? ''));
+                return ['status' => 'error', 'por_verificar' => true,
+                    'message' => 'No sabemos si la factura se timbró: ' . rtrim((string)($f['message'] ?? ''), '. ')
+                               . '. No la vuelvas a timbrar todavía: revisa en el portal de Facturama si aparece un '
+                               . 'CFDI con la referencia ' . $pre['folio'] . '. Al volver a pulsar «Facturar», '
+                               . 'primero se busca en Facturama: si ya existe se recupera, y si no, se timbra.'];
+            }
+            // Un «no» claro (validación local, o 400/401/402/403/422 con su
+            // mensaje): no se timbró nada. Se suelta la reserva para que puedan
+            // corregir el dato que falló y reintentar en el momento.
             $this->liberarReserva($id);
             return $f;
         }
 
+        return $this->registrarFactura($id, $pre, $api, $f, $formaPago, $metodoPago, $usuario, $correccion);
+    }
+
+    /**
+     * Deja en el presupuesto un CFDI que ya existe: el que se acaba de timbrar,
+     * o el de un intento anterior que sí se emitió y cuya respuesta se perdió.
+     *
+     * @param array $f Con las llaves de crearFactura(): id, uuid, serie, total, estado.
+     */
+    private function registrarFactura(int $id, array $pre, Timbrado $api, array $f, string $formaPago,
+                                      string $metodoPago, string $usuario, string $aviso): array {
         $facturaId = (string)$f['id'];
 
         // Si el total del CFDI no coincide con el del presupuesto, algo se
         // torció al repartir descuentos o redondear. Se avisa en vez de dejar
         // pasar en silencio una factura que dice otra cifra que la oferta.
-        $aviso = $correccion;
         $totalCfdi = (float)($f['total'] ?? 0);
         if ($totalCfdi > 0 && abs($totalCfdi - (float)$pre['total']) > 1.0) {
             $aviso = trim($aviso . ' Atención: la factura quedó en $' . $this->num($totalCfdi)
@@ -2307,13 +2418,13 @@ REGLAS DE SALIDA — sin excepción
                 factura_pdf = ?, factura_xml = ?
               WHERE id = ?"
         )->execute([
-            $formaPago, $metodoPago, $facturaId, $api->nombre(), (string)$f['uuid'],
-            (string)$f['serie'], date('Y-m-d H:i:s'), $api->modo(), $totalCfdi,
-            (string)$f['estado'], $pdfRel, $xmlRel, $id,
+            $formaPago, $metodoPago, $facturaId, $api->nombre(), (string)($f['uuid'] ?? ''),
+            (string)($f['serie'] ?? ''), date('Y-m-d H:i:s'), $api->modo(), $totalCfdi,
+            (string)(($f['estado'] ?? '') !== '' ? $f['estado'] : 'active'), $pdfRel, $xmlRel, $id,
         ]);
 
         error_log('[Presupuestos] ' . $usuario . ' facturó ' . $pre['folio']
-                . ' → UUID ' . ($f['uuid'] !== '' ? $f['uuid'] : '?')
+                . ' → UUID ' . (($f['uuid'] ?? '') !== '' ? $f['uuid'] : '?')
                 . ' (' . $api->nombre() . ', ' . $api->modo() . ')');
 
         $msg = $api->esPruebas()
@@ -2322,7 +2433,7 @@ REGLAS DE SALIDA — sin excepción
 
         return [
             'status'  => 'ok',
-            'uuid'    => (string)$f['uuid'],
+            'uuid'    => (string)($f['uuid'] ?? ''),
             'modo'    => $api->modo(),
             'total'   => $totalCfdi,
             'pdf'     => $pdfRel !== '' ? $this->urlAbs($pdfRel) : '',
@@ -2330,6 +2441,117 @@ REGLAS DE SALIDA — sin excepción
             'aviso'   => $aviso,
             'message' => $msg . ($aviso !== '' ? ' ' . $aviso : ''),
         ];
+    }
+
+    /**
+     * ¿El timbrado que se quedó sin respuesta llegó a emitirse?
+     *
+     * Se buscan en el proveedor los CFDI emitidos al RFC del cliente. Es de
+     * este presupuesto el que trae su folio en OrderNumber u Observations
+     * (payloadFactura lo manda como referencia); si la lista no trae ese dato,
+     * se consulta el CFDI completo de los que tienen el mismo total y son de
+     * la fecha del intento en adelante. Lo cancelado no cuenta: si alguien ya
+     * lo canceló en el portal, timbrar de nuevo es lo que corresponde.
+     *
+     * Ante la duda se detiene: es preferible pedir que alguien revise el
+     * portal a emitir un segundo CFDI por el mismo servicio.
+     *
+     * @return array ['resultado' => 'emitida', 'factura' => […]]
+     *             | ['resultado' => 'no_emitida']
+     *             | ['resultado' => 'duda', 'message' => '…']
+     */
+    private function verificarIntentoAnterior(array $pre, Timbrado $api, bool $revisadoAMano): array {
+        $id    = (int)$pre['id'];
+        $folio = (string)$pre['folio'];
+        $rfc   = strtoupper(trim((string)($pre['cliente']['rfc'] ?? '')));
+        $revisa = 'Revisa en el portal de Facturama los CFDI emitidos a ' . $rfc
+                . ' con la referencia ' . $folio . '.';
+
+        // Una reserva de menos de cinco minutos puede ser un timbrado que sigue
+        // en curso en otra pestaña: nadie se le adelanta.
+        $reciente = false;
+        $desde = 0;
+        try {
+            $s = $this->pdo->prepare(
+                "SELECT factura_intento_at,
+                        (factura_intento_at IS NOT NULL
+                         AND factura_intento_at >= DATE_SUB(NOW(), INTERVAL 5 MINUTE)) AS reciente
+                   FROM pres_presupuestos WHERE id = ?"
+            );
+            $s->execute([$id]);
+            $r = $s->fetch(PDO::FETCH_ASSOC) ?: [];
+            $reciente = !empty($r['reciente']);
+            // Un día de margen: la hora del CFDI es la de Facturama y la de
+            // la base puede venir en otro huso.
+            $desde = !empty($r['factura_intento_at']) ? (int)strtotime((string)$r['factura_intento_at']) - 86400 : 0;
+        } catch (\Throwable $e) { /* sin la columna no hay reserva que respetar */ }
+
+        $esperar = 'Hay un timbrado en curso o recién interrumpido para ' . $folio . '. Espera unos minutos y '
+                 . 'vuelve a intentarlo: antes de timbrar otra vez se revisa en Facturama si el anterior se emitió.';
+
+        $b = $api->buscarEmitidas($rfc);
+        if (($b['status'] ?? '') !== 'ok') {
+            if ($reciente) return ['resultado' => 'duda', 'message' => $esperar];
+            if ($revisadoAMano) return ['resultado' => 'no_emitida'];
+            return ['resultado' => 'duda', 'message' =>
+                'El último intento de timbrar ' . $folio . ' no se confirmó y no se pudo consultar a Facturama '
+                . 'si llegó a emitirse (' . rtrim((string)($b['message'] ?? 'sin respuesta'), '. ') . '). '
+                . $revisa . ' Si no aparece, marca «Ya revisé en Facturama» y vuelve a timbrar.'];
+        }
+
+        $propias = []; $dudosas = [];
+        foreach (($b['facturas'] ?? []) as $f) {
+            if (($f['estado'] ?? '') === 'canceled') continue;
+            if ($this->facturaDeOtroPresupuesto((string)$f['id'], $id)) continue;
+
+            if (($f['referencia'] ?? '') !== '') {
+                if (strcasecmp((string)$f['referencia'], $folio) === 0) $propias[] = $f;
+                continue;
+            }
+            // Sin referencia en la lista: sólo vale la pena mirar las que tienen
+            // el mismo total y son de la fecha del intento en adelante.
+            if (abs((float)$f['total'] - (float)$pre['total']) > 1.0) continue;
+            $t = strtotime((string)($f['fecha'] ?? ''));
+            if ($desde > 0 && $t !== false && $t < $desde) continue;
+
+            $c = $api->consultar((string)$f['id']);
+            if (($c['status'] ?? '') === 'ok' && ($c['referencia'] !== '' || $c['notas'] !== '')) {
+                $esSuya = strcasecmp($c['referencia'], $folio) === 0
+                       || stripos($c['notas'], 'Presupuesto ' . $folio) !== false;
+                if ($esSuya) $propias[] = array_merge($f, array_filter([
+                    'uuid' => $c['uuid'], 'serie' => $c['serie'], 'total' => $c['total'],
+                ]));
+                continue;
+            }
+            $dudosas[] = $f;
+        }
+
+        $nombrar = fn(array $l) => implode(', ', array_map(
+            fn($f) => trim(($f['serie'] ?? '') . ' ' . ($f['uuid'] ?? '')) ?: (string)$f['id'], $l));
+
+        if (count($propias) === 1) return ['resultado' => 'emitida', 'factura' => $propias[0]];
+        if (count($propias) > 1) {
+            return ['resultado' => 'duda', 'message' =>
+                'En Facturama hay ' . count($propias) . ' CFDI vigentes con la referencia ' . $folio . ' ('
+                . $nombrar($propias) . '). Cancela en el portal los que sobren y vuelve a pulsar «Facturar» '
+                . 'para ligar el que queda.'];
+        }
+        if ($dudosas && !$revisadoAMano) {
+            return ['resultado' => 'duda', 'message' =>
+                'El último intento de timbrar ' . $folio . ' no se confirmó, y en Facturama hay CFDI a ' . $rfc
+                . ' por el mismo total que no se pudieron identificar (' . $nombrar($dudosas) . '). ' . $revisa
+                . ' Si ninguno es de este presupuesto, marca «Ya revisé en Facturama» y vuelve a timbrar.'];
+        }
+        if ($reciente) return ['resultado' => 'duda', 'message' => $esperar];
+        return ['resultado' => 'no_emitida'];
+    }
+
+    /** ¿Ese CFDI ya está ligado a otro presupuesto? Entonces no es de éste. */
+    private function facturaDeOtroPresupuesto(string $facturaId, int $id): bool {
+        if ($facturaId === '') return false;
+        $s = $this->pdo->prepare("SELECT 1 FROM pres_presupuestos WHERE factura_id = ? AND id <> ? LIMIT 1");
+        $s->execute([$facturaId, $id]);
+        return (bool)$s->fetchColumn();
     }
 
     /**
@@ -2372,14 +2594,27 @@ REGLAS DE SALIDA — sin excepción
      *
      * La reserva caduca a los cinco minutos, para que un proceso que se murió a
      * la mitad no deje el presupuesto trabado para siempre.
+     *
+     * Además deja el presupuesto en factura_estado 'por_verificar' ANTES de
+     * llamar al PAC: si la respuesta se pierde o el proceso muere a medio
+     * timbrado, el siguiente intento sabe que tiene que buscar primero en
+     * Facturama. Sólo un resultado claro lo quita: el CFDI guardado, o un
+     * rechazo seguro (liberarReserva). Un presupuesto que ya tiene factura_id
+     * no se reserva nunca, aunque su CFDI esté cancelado.
+     *
+     * @param bool $trasVerificar El 'por_verificar' anterior ya se revisó en el
+     *   proveedor (no se emitió): se puede volver a reservar encima.
      */
-    private function reservarParaTimbrar(int $id): bool {
+    private function reservarParaTimbrar(int $id, bool $trasVerificar = false): bool {
         try {
             $st = $this->pdo->prepare(
                 "UPDATE pres_presupuestos
-                    SET factura_intento_at = NOW()
+                    SET factura_intento_at = NOW(), factura_estado = 'por_verificar'
                   WHERE id = ?
                     AND estado <> 'FACTURADO'
+                    AND (factura_id IS NULL OR factura_id = '')
+                    AND (factura_estado IS NULL OR factura_estado = ''"
+                    . ($trasVerificar ? " OR factura_estado = 'por_verificar'" : '') . ")
                     AND (factura_intento_at IS NULL
                          OR factura_intento_at < DATE_SUB(NOW(), INTERVAL 5 MINUTE))"
             );
@@ -2393,11 +2628,19 @@ REGLAS DE SALIDA — sin excepción
         }
     }
 
-    /** Suelta la reserva cuando el timbrado no llegó a buen término. */
+    /**
+     * Suelta la reserva cuando es seguro que no se timbró nada (un rechazo
+     * claro del PAC o una validación local). Nunca toca un presupuesto que ya
+     * tiene su CFDI.
+     */
     private function liberarReserva(int $id): void {
         try {
-            $this->pdo->prepare("UPDATE pres_presupuestos SET factura_intento_at = NULL WHERE id = ?")
-                      ->execute([$id]);
+            $this->pdo->prepare(
+                "UPDATE pres_presupuestos
+                    SET factura_intento_at = NULL,
+                        factura_estado = IF(factura_estado = 'por_verificar', NULL, factura_estado)
+                  WHERE id = ? AND (factura_id IS NULL OR factura_id = '')"
+            )->execute([$id]);
         } catch (\Throwable $e) { /* caduca sola a los cinco minutos */ }
     }
 
@@ -2416,7 +2659,10 @@ REGLAS DE SALIDA — sin excepción
         }
         $dir = UPLOAD_DIR . 'facturas/';
         if (!is_dir($dir)) @mkdir($dir, 0755, true);
-        $nombre = 'CFDI_' . preg_replace('/[^A-Za-z0-9\-]/', '', $folio) . '_' . date('Ymd_His') . '.' . $tipo;
+        // El CFDI trae RFC, razón social y CP del cliente: el nombre lleva un
+        // tramo aleatorio para que no se pueda adivinar con el folio y la hora.
+        $nombre = 'CFDI_' . preg_replace('/[^A-Za-z0-9\-]/', '', $folio) . '_' . date('Ymd_His')
+                . '_' . bin2hex(random_bytes(8)) . '.' . $tipo;
         if (@file_put_contents($dir . $nombre, $r['bytes']) === false) {
             error_log('[Presupuestos] archivarFactura: no se pudo escribir ' . $dir . $nombre);
             return '';
@@ -2456,6 +2702,14 @@ REGLAS DE SALIDA — sin excepción
      * factura cancelada dejó rastro en el SAT, y devolver el presupuesto a
      * edición dejaría un documento fiscal apuntando a cifras que ya cambiaron.
      * Si hay que rehacer el trabajo, se hace un presupuesto nuevo.
+     *
+     * Que el proveedor conteste bien no basta para darla por cancelada: cuando
+     * el SAT pide la aceptación del receptor, la solicitud queda 'pending' y el
+     * CFDI sigue vigente hasta que conteste (tiene tres días hábiles), y puede
+     * rechazarla. Mientras tanto el presupuesto se queda FACTURADO, con
+     * factura_estado 'pending'. Volver a llamar aquí con una cancelación en
+     * proceso no pide otra: consulta cómo va (es lo que hace el botón
+     * «Consultar cancelación» de la pantalla, que manda el motivo vacío).
      */
     public function cancelarFactura(int $id, string $motivo, string $sustitucion, string $usuario): array {
         $d = $this->detalle($id);
@@ -2467,18 +2721,72 @@ REGLAS DE SALIDA — sin excepción
         if (($pre['factura_estado'] ?? '') === 'canceled') {
             return ['status' => 'error', 'message' => 'Esa factura ya está cancelada.'];
         }
+        $api = $this->timbradorDe($pre);
 
-        $r = $this->timbradorDe($pre)->cancelar($facturaId, trim($motivo), trim($sustitucion));
+        if (($pre['factura_estado'] ?? '') === 'pending') {
+            $c = $api->consultar($facturaId);
+            if (($c['status'] ?? '') !== 'ok') return $c;
+            if (($c['estado'] ?? '') === 'canceled') {
+                $this->marcarFacturaCancelada($id);
+                error_log('[Presupuestos] ' . $usuario . ': la cancelación de ' . $pre['folio'] . ' quedó aceptada');
+                return ['status' => 'ok', 'message' => 'La cancelación quedó aceptada: el CFDI ya está cancelado ante el SAT.'];
+            }
+            if (($c['estado'] ?? '') !== 'active') {
+                // En proceso, o un estado que no se reconoce: no se supone nada.
+                return ['status' => 'ok', 'message' => 'La cancelación sigue en proceso: el receptor tiene hasta '
+                    . 'tres días hábiles para aceptarla o rechazarla. Mientras tanto el CFDI sigue vigente. '
+                    . 'Vuelve a consultar más tarde; si ya pasó ese plazo y sigue igual, revisa el estado del CFDI '
+                    . 'en el portal de Facturama.'];
+            }
+            // Vigente: el receptor la rechazó, o venció el plazo sin cancelarse.
+            // Se quita el 'pending' para que se pueda volver a solicitar.
+            $this->pdo->prepare("UPDATE pres_presupuestos SET factura_estado = 'active' WHERE id = ?")->execute([$id]);
+            if (trim($motivo) === '') {
+                return ['status' => 'ok', 'message' => 'Facturama reporta el CFDI como vigente: la cancelación no '
+                    . 'prosperó (el receptor la rechazó o todavía no se refleja). Si hay que cancelarlo, vuelve a '
+                    . 'solicitarlo con «Cancelar CFDI».'];
+            }
+            // Con motivo, se vuelve a solicitar aquí abajo.
+        }
+
+        $r = $api->cancelar($facturaId, trim($motivo), trim($sustitucion));
         if (($r['status'] ?? '') !== 'ok') return $r;
 
+        $estado = (string)($r['estado'] ?? '');
+        if ($estado === '') {
+            // El proveedor no dijo en qué quedó: se le pregunta. Si tampoco
+            // lo confirma, se trata como en proceso, nunca como cancelada.
+            $c = $api->consultar($facturaId);
+            $estado = (($c['status'] ?? '') === 'ok' && ($c['estado'] ?? '') === 'canceled') ? 'canceled' : 'pending';
+        }
+
+        if ($estado === 'canceled') {
+            $this->marcarFacturaCancelada($id);
+            error_log('[Presupuestos] ' . $usuario . ' canceló la factura de ' . $pre['folio'] . ' (motivo ' . $motivo . ')');
+            return ['status' => 'ok', 'message' => 'Factura cancelada ante el SAT.'];
+        }
+        if ($estado === 'pending') {
+            $this->pdo->prepare("UPDATE pres_presupuestos SET factura_estado = 'pending' WHERE id = ?")->execute([$id]);
+            error_log('[Presupuestos] ' . $usuario . ' solicitó cancelar la factura de ' . $pre['folio']
+                    . ' (motivo ' . $motivo . '): en espera del receptor');
+            return ['status' => 'ok', 'message' => 'La cancelación quedó en proceso: el receptor tiene hasta tres '
+                . 'días hábiles para aceptarla. Mientras tanto el CFDI sigue vigente y el presupuesto se queda como '
+                . 'Facturado. Usa «Consultar cancelación» para ver si ya se resolvió.'];
+        }
+
+        // 'active' o algo que no se reconoce: no se canceló. No se toca nada.
+        $detalle = trim((string)($r['mensaje'] ?? ''));
+        return ['status' => 'error', 'message' => 'Facturama no canceló el CFDI'
+            . ($detalle !== '' ? ': ' . rtrim($detalle, '. ') . '.' : '.') . ' Sigue vigente ante el SAT.'];
+    }
+
+    /** El CFDI quedó cancelado ante el SAT: el presupuesto pasa a CANCELADO. */
+    private function marcarFacturaCancelada(int $id): void {
         $this->pdo->prepare(
             "UPDATE pres_presupuestos
                 SET estado = 'CANCELADO', factura_estado = 'canceled', factura_cancelada_at = NOW()
               WHERE id = ?"
         )->execute([$id]);
-
-        error_log('[Presupuestos] ' . $usuario . ' canceló la factura de ' . $pre['folio'] . ' (motivo ' . $motivo . ')');
-        return ['status' => 'ok', 'message' => 'Factura cancelada ante el SAT.'];
     }
 
     /**

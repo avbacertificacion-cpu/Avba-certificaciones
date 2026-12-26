@@ -122,9 +122,12 @@ class ClientePersonal {
                    DATE_FORMAT(p.created_at,'%d/%m/%Y') AS fecha_registro,
                    COUNT(DISTINCT d.id)  AS total_docs,
                    COUNT(DISTINCT c.id)  AS total_certs,
-                   COALESCE(SUM(c.fecha_vigencia >= CURDATE()), 0) AS certs_vigentes,
-                   COALESCE(SUM(c.fecha_vigencia < CURDATE() AND c.fecha_vigencia IS NOT NULL), 0) AS certs_vencidas,
-                   COALESCE(SUM(c.fecha_vigencia >= CURDATE() AND c.fecha_vigencia <= DATE_ADD(CURDATE(), INTERVAL 30 DAY)), 0) AS certs_por_vencer
+                   -- COUNT(DISTINCT …) y no SUM(): con el LEFT JOIN a documentos
+                   -- cada certificación se repite una vez por documento (un
+                   -- empleado con 4 documentos y 1 DC-3 decía «4 certs vigentes»).
+                   COUNT(DISTINCT CASE WHEN c.fecha_vigencia >= CURDATE() THEN c.id END) AS certs_vigentes,
+                   COUNT(DISTINCT CASE WHEN c.fecha_vigencia < CURDATE() THEN c.id END) AS certs_vencidas,
+                   COUNT(DISTINCT CASE WHEN c.fecha_vigencia >= CURDATE() AND c.fecha_vigencia <= DATE_ADD(CURDATE(), INTERVAL 30 DAY) THEN c.id END) AS certs_por_vencer
             FROM cliente_personal p
             LEFT JOIN cliente_personal_docs d ON d.personal_id = p.id
             LEFT JOIN cliente_personal_cert c ON c.personal_id = p.id
@@ -190,6 +193,32 @@ class ClientePersonal {
         return ['status' => 'success', 'id' => $id];
     }
 
+    /**
+     * Borra del disco un archivo subido, a partir de la URL guardada.
+     *
+     * Las URL se guardan como 'uploads/…' (a veces con el dominio delante).
+     * Antes se armaba rtrim(UPLOAD_DIR,'/').'/'.ltrim($url,'/'), que da
+     * '…/uploads/uploads/…': el archivo nunca se encontraba, se borraba sólo la
+     * fila y la INE o el examen médico seguían en el servidor. Aquí se toma lo
+     * que va después de 'uploads/' y se exige, ya resuelto con realpath, que
+     * quede dentro de UPLOAD_DIR (un '..' guardado no sale de ahí).
+     */
+    private function borrarArchivoSubido(?string $url): void {
+        $u = trim((string)$url);
+        if ($u === '') return;
+        $u = (string)preg_replace('#^(?:[a-z][a-z0-9+.\-]*:)?//[^/]*#i', '', $u);   // sin esquema ni dominio
+        $u = '/' . ltrim(rawurldecode((string)preg_replace('/[?#].*$/s', '', $u)), '/');
+        $i = strpos($u, '/uploads/');
+        $rel = $i !== false ? substr($u, $i + strlen('/uploads/')) : ltrim($u, '/');
+        $base = realpath(rtrim(UPLOAD_DIR, '/\\'));
+        $abs  = ($rel !== '' && $base) ? realpath($base . '/' . $rel) : false;
+        if (!$abs || !is_file($abs) || !str_starts_with($abs, $base . DIRECTORY_SEPARATOR)) {
+            error_log('[ClientePersonal] archivo a borrar no encontrado: ' . $rel);
+            return;
+        }
+        if (!@unlink($abs)) error_log('[ClientePersonal] no se pudo borrar: ' . $rel);
+    }
+
     public function eliminar(int $id, string $idCliente): array {
         $idCliente = $this->norm($idCliente);
         if (!$this->ownPersonal($id, $idCliente)) return ['status' => 'error', 'message' => 'Empleado no encontrado.'];
@@ -198,15 +227,17 @@ class ClientePersonal {
             $s = $this->pdo->prepare("SELECT archivo_url FROM $tabla WHERE personal_id=?");
             $s->execute([$id]);
             foreach ($s->fetchAll() as $row) {
-                if (!empty($row['archivo_url'])) {
-                    $f = rtrim(UPLOAD_DIR, '/') . '/' . ltrim($row['archivo_url'], '/');
-                    if (file_exists($f)) @unlink($f);
-                }
+                if (!empty($row['archivo_url'])) $this->borrarArchivoSubido($row['archivo_url']);
             }
         }
         foreach (['cliente_personal_docs', 'cliente_personal_cert'] as $t) {
             $this->pdo->prepare("DELETE FROM $t WHERE personal_id=?")->execute([$id]);
         }
+        // Las asignaciones de sub-usuarios a este empleado (si la tabla ya
+        // existe): seguían contando en «N personas» del sub-usuario.
+        try {
+            $this->pdo->prepare("DELETE FROM cliente_subusuario_acceso WHERE tipo='personal' AND recurso_id=?")->execute([$id]);
+        } catch (\PDOException $e) { /* aún no hay sub-usuarios en esta base */ }
         $this->pdo->prepare("DELETE FROM cliente_personal WHERE id=?")->execute([$id]);
         return ['status' => 'success'];
     }
@@ -264,7 +295,7 @@ class ClientePersonal {
                 'id'          => (int)$r['id'],
                 'tipo_doc'    => $r['tipo_doc'],
                 'nombre'      => $r['nombre'],
-                'archivo_url' => $r['archivo_url'] ? (rtrim(SITE_URL, '/') . '/' . ltrim($r['archivo_url'], '/')) : '',
+                'archivo_url' => $this->urlParaPantalla($r['archivo_url']),
                 'vigencia'    => $r['vigencia'] ?? '',
                 'dias_vig'    => $r['dias_vig'] !== null ? (int)$r['dias_vig'] : null,
                 'vencido'     => (bool)$r['vencido'],
@@ -280,10 +311,32 @@ class ClientePersonal {
                 'fecha_vigencia' => $r['fecha_vigencia'] ?? '',
                 'dias_vig'       => $r['dias_vig'] !== null ? (int)$r['dias_vig'] : null,
                 'vencida'        => (bool)$r['vencida'],
-                'archivo_url'    => $r['archivo_url'] ? (rtrim(SITE_URL, '/') . '/' . ltrim($r['archivo_url'], '/')) : '',
+                'archivo_url'    => $this->urlParaPantalla($r['archivo_url']),
                 'notas'          => $r['notas'] ?? '',
             ], $certs->fetchAll()),
         ];
+    }
+
+    /**
+     * La URL con que la pantalla abre un archivo del empleado.
+     *
+     * Los documentos (personal_cliente/docs: INE, NSS, contrato, examen
+     * médico…) están en una carpeta protegida, cerrada al acceso directo:
+     * urlArchivoProtegido los entrega por descargar.php con el ticket de esta
+     * sesión, y descargar.php sólo se los da a las empresas de la cuenta (y al
+     * sub-usuario, si el empleado le fue asignado). Las certificaciones
+     * (personal_cliente/certs) no están protegidas y salen como antes.
+     * GET_DETALLE_PERSONAL también envuelve la respuesta; hacerlo dos veces no
+     * cambia nada, y así ninguna otra ruta que use detalle() la deja directa.
+     *
+     * Se guarda 'uploads/…'; si alguna vino ya completa (http(s)://… o
+     * //dominio/…) se respeta en lugar de pegarle el dominio otra vez delante.
+     */
+    private function urlParaPantalla(?string $guardada): string {
+        $g = trim((string)$guardada);
+        if ($g === '') return '';
+        $url = preg_match('#^(?:[a-z][a-z0-9+.\-]*:)?//#i', $g) ? $g : rtrim(SITE_URL, '/') . '/' . ltrim($g, '/');
+        return (string)urlArchivoProtegido($this->pdo, $url);
     }
 
     // ════════════════════════════════════════════════════════
@@ -309,7 +362,9 @@ class ClientePersonal {
             }
             $dir = rtrim(UPLOAD_DIR, '/') . "/personal_cliente/docs/$personalId/";
             if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $fn = date('YmdHis') . '_' . preg_replace('/[^a-z0-9_\-]/i', '_', pathinfo($files['archivo']['name'], PATHINFO_FILENAME)) . ".$ext";
+            // Un sufijo al azar: con sólo fecha y nombre original, la ruta de
+            // una INE o un examen médico se podía adivinar.
+            $fn = date('YmdHis') . '_' . bin2hex(random_bytes(8)) . '_' . preg_replace('/[^a-z0-9_\-]/i', '_', pathinfo($files['archivo']['name'], PATHINFO_FILENAME)) . ".$ext";
             if (!move_uploaded_file($files['archivo']['tmp_name'], $dir . $fn)) {
                 return ['status' => 'error', 'message' => 'Error al guardar el archivo.'];
             }
@@ -335,10 +390,7 @@ class ClientePersonal {
         $doc = $s->fetch();
         if (!$doc) return ['status' => 'error', 'message' => 'Documento no encontrado.'];
 
-        if ($doc['archivo_url']) {
-            $f = rtrim(UPLOAD_DIR, '/') . '/' . ltrim($doc['archivo_url'], '/');
-            if (file_exists($f)) @unlink($f);
-        }
+        if ($doc['archivo_url']) $this->borrarArchivoSubido($doc['archivo_url']);
         $this->pdo->prepare("DELETE FROM cliente_personal_docs WHERE id=?")->execute([$id]);
         return ['status' => 'success'];
     }
@@ -375,15 +427,14 @@ class ClientePersonal {
             $personalId = (int)$sp->fetchColumn();
             $dir = rtrim(UPLOAD_DIR, '/') . "/personal_cliente/docs/$personalId/";
             if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $fn = date('YmdHis') . '_' . preg_replace('/[^a-z0-9_\-]/i', '_', pathinfo($files['archivo']['name'], PATHINFO_FILENAME)) . ".$ext";
+            // Un sufijo al azar: con sólo fecha y nombre original, la ruta de
+            // una INE o un examen médico se podía adivinar.
+            $fn = date('YmdHis') . '_' . bin2hex(random_bytes(8)) . '_' . preg_replace('/[^a-z0-9_\-]/i', '_', pathinfo($files['archivo']['name'], PATHINFO_FILENAME)) . ".$ext";
             if (!move_uploaded_file($files['archivo']['tmp_name'], $dir . $fn)) {
                 return ['status' => 'error', 'message' => 'Error al guardar el archivo.'];
             }
             // Delete old file
-            if ($archivoUrl) {
-                $old = rtrim(UPLOAD_DIR, '/') . '/' . ltrim($archivoUrl, '/');
-                if (file_exists($old)) @unlink($old);
-            }
+            if ($archivoUrl) $this->borrarArchivoSubido($archivoUrl);
             $archivoUrl = "uploads/personal_cliente/docs/$personalId/$fn";
         }
 
@@ -421,7 +472,7 @@ class ClientePersonal {
             }
             $dir = rtrim(UPLOAD_DIR, '/') . "/personal_cliente/certs/$personalId/";
             if (!is_dir($dir)) mkdir($dir, 0755, true);
-            $fn = date('YmdHis') . "_cert.$ext";
+            $fn = date('YmdHis') . '_' . bin2hex(random_bytes(8)) . "_cert.$ext";   // nombre imposible de adivinar
             if (!move_uploaded_file($files['archivo']['tmp_name'], $dir . $fn)) {
                 return ['status' => 'error', 'message' => 'Error al guardar el archivo.'];
             }
@@ -441,10 +492,7 @@ class ClientePersonal {
             $ex = $s2->fetch();
             if (!$ex) return ['status' => 'error', 'message' => 'Certificación no encontrada.'];
 
-            if ($archivoUrl && $ex['archivo_url']) {
-                $f = rtrim(UPLOAD_DIR, '/') . '/' . ltrim($ex['archivo_url'], '/');
-                if (file_exists($f)) @unlink($f);
-            }
+            if ($archivoUrl && $ex['archivo_url']) $this->borrarArchivoSubido($ex['archivo_url']);
             $urlSave = $archivoUrl ?? $ex['archivo_url'];
             $this->pdo->prepare(
                 "UPDATE cliente_personal_cert SET tipo_cert=?,folio=?,entidad=?,fecha_emision=?,fecha_vigencia=?,archivo_url=?,notas=? WHERE id=?"
@@ -470,10 +518,7 @@ class ClientePersonal {
         $cert = $s->fetch();
         if (!$cert) return ['status' => 'error', 'message' => 'Certificación no encontrada.'];
 
-        if ($cert['archivo_url']) {
-            $f = rtrim(UPLOAD_DIR, '/') . '/' . ltrim($cert['archivo_url'], '/');
-            if (file_exists($f)) @unlink($f);
-        }
+        if ($cert['archivo_url']) $this->borrarArchivoSubido($cert['archivo_url']);
         $this->pdo->prepare("DELETE FROM cliente_personal_cert WHERE id=?")->execute([$id]);
         return ['status' => 'success'];
     }

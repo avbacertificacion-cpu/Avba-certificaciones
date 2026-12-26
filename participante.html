@@ -264,15 +264,15 @@
 
     <!-- Documentos -->
     <div class="card">
-      <div class="card-title">📄 Documentos de identificación</div>
+      <div class="card-title">📄 Identificación oficial</div>
       <div class="upload-zone" id="zone-docs" onclick="document.getElementById('file-docs').click()">
         <div class="upload-icon">📑</div>
         <div class="upload-label">Agregar documento</div>
-        <div class="upload-hint">INE, CURP, licencia, acta de nacimiento… (imagen o PDF, pueden ser varios)</div>
+        <div class="upload-hint">Una foto o PDF de tu INE (del lado donde viene tu CURP), licencia o constancia de CURP</div>
       </div>
       <input type="file" id="file-docs"
              accept="image/jpeg,image/png,image/webp,application/pdf"
-             multiple style="display:none" onchange="onDocChange()">
+             style="display:none" onchange="onDocChange()">
       <div id="docs-lista" style="margin-top:10px"></div>
     </div>
 
@@ -325,7 +325,10 @@ function mostrar(sec) {
   document.getElementById(sec).style.display = '';
 }
 
-function cerrarSesion() {
+// Cierra también la sesión en el servidor (el token deja de servir aunque
+// alguien lo haya copiado), y luego la local.
+async function cerrarSesion() {
+  if (window.avbaLogoutServidor) await window.avbaLogoutServidor();
   localStorage.removeItem('avba_session');
   window.location.href = 'login.html';
 }
@@ -357,16 +360,27 @@ function onFotoChange() {
   document.getElementById('err-foto').classList.remove('show');
 }
 
-// ── Documentos múltiples ──────────────────
+// ── Documento de identificación ──────────
+// Los mismos límites que revisa el servidor: así se avisa antes de subir y
+// no después de esperar el envío completo con mala señal. Uno solo: el
+// registro tiene un lugar para la identificación, y los demás que se dejaban
+// escoger se subían sin que nadie los viera.
+const MAX_DOCS = 1;
 function onDocChange() {
   const newFiles = [...document.getElementById('file-docs').files];
+  const avisos = [];
   newFiles.forEach(f => {
-    if (!docFiles.find(x => x.name === f.name && x.size === f.size)) {
-      docFiles.push(f);
-    }
+    if (docFiles.find(x => x.name === f.name && x.size === f.size)) return;
+    const esPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+    const esImg = /^image\/(jpeg|png|webp)$/.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name);
+    if (!esPdf && !esImg) { avisos.push(f.name + ': solo imagen JPG/PNG o PDF'); return; }
+    if (f.size > (esPdf ? 20 : 8) * 1024 * 1024) { avisos.push(f.name + ': máximo ' + (esPdf ? '20' : '8') + ' MB'); return; }
+    if (docFiles.length >= MAX_DOCS) { avisos.push('Sólo un documento: quita el anterior para cambiarlo'); return; }
+    docFiles.push(f);
   });
   renderDocs();
   document.getElementById('file-docs').value = '';
+  if (avisos.length) toast([...new Set(avisos)].join(' · '), 'err');
 }
 
 function renderDocs() {
@@ -385,7 +399,7 @@ function quitarDoc(i) {
   renderDocs();
 }
 
-function escH(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escH(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 
 // ── Guardar ───────────────────────────────
 async function guardar() {
@@ -449,9 +463,14 @@ async function guardar() {
 
     // Mostrar éxito
     document.getElementById('exito-nombre').textContent = nombre;
-    document.getElementById('exito-sub').textContent =
-      'Tu información fue registrada correctamente' +
-      (sesionInfo?.sesion_nombre ? ' en la sesión: ' + sesionInfo.sesion_nombre + '.' : '.');
+    // Un segundo envío (doble toque, reintento sin señal) ya no crea otro
+    // registro: el servidor devuelve el que ya existía y se le dice así.
+    // El servidor dice si guardó la foto o la identificación en ese registro
+    // (el de la evaluación) o si hay que entregárselas al instructor.
+    document.getElementById('exito-sub').textContent = data.ya_existia
+      ? (data.message || 'Ya estabas registrado en este curso; no se creó otro registro.')
+      : 'Tu información fue registrada correctamente' +
+        (sesionInfo?.sesion_nombre ? ' en la sesión: ' + sesionInfo.sesion_nombre + '.' : '.');
     document.getElementById('exito-folio').textContent = 'Folio: ' + (data.control || data.id);
     mostrar('sec-exito');
 

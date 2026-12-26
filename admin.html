@@ -1148,12 +1148,18 @@ const API = "api/index.php";
 /* ── Auth guard ── */
 const sesion = JSON.parse(localStorage.getItem('avba_session') || '{}');
 if (!sesion.token || sesion.rol !== 'ADMIN' || (sesion.ts && (Date.now() - sesion.ts) > 28800000)) {
-  localStorage.removeItem('avba_session');
+  // Sólo se manda al login, sin borrar aquí la sesión: el login la cierra
+  // también en el servidor (aquí todavía no carga js/movil.js) y respeta la
+  // sesión que la app guarda para entrar con huella. Borrarla aquí dejaba el
+  // token vivo en el servidor hasta que venciera.
   location.href = 'login.html';
 }
 document.getElementById('header-user').textContent = sesion.nombre || sesion.usuario || '';
 
-function logout() {
+async function logout() {
+  // Primero se cierra la sesión en el servidor (necesita el token): borrar sólo
+  // el localStorage dejaba el token vivo hasta que venciera.
+  if (window.avbaLogoutServidor) await window.avbaLogoutServidor();
   localStorage.removeItem('avba_session');
   location.href = 'login.html';
 }
@@ -1170,7 +1176,7 @@ async function cargarListaClientes() {
   if (_clientesLista.length) return;
   const s = JSON.parse(localStorage.getItem("avba_session") || "{}");
   try {
-    const r = await fetch(API + "?action=LISTAR_CLIENTES_ADMIN&token=" + encodeURIComponent(s.token || ""));
+    const r = await fetch(API + "?action=LISTAR_CLIENTES_ADMIN", { headers: { "X-Token": s.token || "" } });
     const d = await r.json();
     if (d.status === 'success') _clientesLista = d.data || [];
   } catch {}
@@ -1197,7 +1203,7 @@ function renderCpList() {
     const chk = _cpSelected.has(c.primera_parte) ? 'checked' : '';
     return `<label class="cp-item">
       <input type="checkbox" value="${esc(c.primera_parte)}" ${chk}
-             onchange="toggleCp('${esc(c.primera_parte)}',this.checked)">
+             onchange="toggleCp(this.value,this.checked)">
       <span>${esc(c.nombre_cliente)}</span>
       <span class="cp-id">${esc(c.primera_parte)}</span>
     </label>`;
@@ -1215,7 +1221,9 @@ function renderCpPills() {
   pills.innerHTML = Array.from(_cpSelected).map(id => {
     const c  = _clientesLista.find(x => x.primera_parte === id);
     const nm = c ? c.nombre_cliente : id;
-    return `<span class="cp-pill">${esc(nm)}<button type="button" onclick="quitarCp('${esc(id)}')" title="Quitar">×</button></span>`;
+    // El id va en data-cp (escapado como atributo) y no dentro del onclick:
+    // viene del id_cliente capturado a mano y una comilla rompía el botón.
+    return `<span class="cp-pill">${esc(nm)}<button type="button" data-cp="${esc(id)}" onclick="quitarCp(this.dataset.cp)" title="Quitar">×</button></span>`;
   }).join('');
 }
 
@@ -1238,7 +1246,7 @@ async function cargar() {
   const s = JSON.parse(localStorage.getItem("avba_session") || "{}");
   await cargarListaClientes();
   try {
-    const res  = await fetch(API + "?action=LISTAR_USUARIOS&token=" + encodeURIComponent(s.token || ""));
+    const res  = await fetch(API + "?action=LISTAR_USUARIOS", { headers: { "X-Token": s.token || "" } });
     const data = await res.json();
     if (!Array.isArray(data)) throw new Error();
     usuariosGlobal = data;
@@ -1307,8 +1315,9 @@ function accionesTd(u) {
 function firmaTd(u) {
   if (u.rol !== 'INSPECTOR') return '<td></td>';
   if (u.firma_url) {
+    // Sin src: lo pone cargarFirmas(), que pasa la URL por avbaUrlDescarga.
     return `<td style="text-align:center">
-      <img src="${esc(u.firma_url)}" alt="Firma" style="max-height:36px;max-width:90px;object-fit:contain;border:1px solid #ddd;border-radius:4px;padding:2px;background:#fff">
+      <img data-firma="${esc(u.firma_url)}" alt="Firma" style="max-height:36px;max-width:90px;object-fit:contain;border:1px solid #ddd;border-radius:4px;padding:2px;background:#fff">
       <br><button class="btn-danger" style="font-size:11px;padding:2px 8px;margin-top:3px" onclick="eliminarFirma(${u.id})">Quitar</button>
     </td>`;
   }
@@ -1336,6 +1345,21 @@ function renderInternos(data) {
       ${firmaTd(u)}
       <td>${accionesTd(u)}</td>
     </tr>`).join('');
+  cargarFirmas(tbody);
+}
+
+/* Las firmas se piden con avbaUrlDescarga: si el servidor las entrega por
+   descargar.php, se les agrega el ticket de descarga (nunca el token en la
+   URL); un enlace directo a uploads/firmas/ también se cambia por
+   descargar.php con ticket (js/movil.js), porque esa carpeta ya no se sirve
+   directo (uploads/.htaccess). */
+function cargarFirmas(cont) {
+  cont.querySelectorAll('img[data-firma]').forEach(img => {
+    const url = img.dataset.firma;
+    (window.avbaUrlDescarga ? window.avbaUrlDescarga(url) : Promise.resolve(url))
+      .then(u => { if (u) img.src = u; })
+      .catch(() => { img.src = url; });
+  });
 }
 
 function renderClientes(data) {
@@ -1770,6 +1794,9 @@ cargar();
    servidor a partir de los movimientos, así que no pueden quedar desfasados.
 ═══════════════════════════════════════ */
 let ctaPeriodoId = 0, ctaVista = 'balance', ctaCat = {}, ctaPeriodos = [], ctaMov = { tipo:'', id:0 };
+// Catálogo completo (con inactivos) tal como lo pinta Configuración: el botón
+// de renombrar sólo pasa el id y el valor se busca aquí.
+let ctaCatTodos = {};
 
 const CTA_MONEDA = new Intl.NumberFormat('es-MX', { style:'currency', currency:'MXN' });
 const ctaFmt  = n => CTA_MONEDA.format(Number(n) || 0);
@@ -1780,8 +1807,10 @@ async function ctaApi(accion, params = {}, metodo = 'GET', payload = null) {
   const s = JSON.parse(localStorage.getItem('avba_session') || '{}');
   try {
     if (metodo === 'GET') {
-      const q = new URLSearchParams({ action: accion, token: s.token || '', ...params });
-      const r = await fetch(`${API}?${q}`);
+      // El token va en la cabecera, no en la URL: en la dirección quedaba
+      // escrito en los registros del servidor y de cualquier proxy.
+      const q = new URLSearchParams({ action: accion, ...params });
+      const r = await fetch(`${API}?${q}`, { headers: { 'X-Token': s.token || '' } });
       return await r.json();
     }
     const r = await fetch(API, {
@@ -2163,6 +2192,7 @@ async function ctaRenderConfig(cont) {
   const d = await ctaApi('CONTA_CATALOGO', { todos: 1 });
   ctaCat = (await ctaApi('CONTA_CATALOGO')).data || {};
   const tipos = d.tipos || {}, datos = d.data || {};
+  ctaCatTodos = datos;
 
   cont.innerHTML = `
     <div style="background:#eef4ff;border:1px solid #c3d9f3;border-radius:8px;padding:10px 14px;font-size:12px;color:#0d2244;margin-bottom:14px">
@@ -2178,10 +2208,10 @@ async function ctaRenderConfig(cont) {
             <div style="display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid #eef2f7">
               <span style="flex:1;font-size:13px;${+v.activo ? '' : 'color:var(--texto-hint);text-decoration:line-through'}">${ctaEsc(v.valor)}</span>
               ${+v.activo ? '' : '<span style="font-size:10px;color:var(--texto-hint)">inactivo</span>'}
-              <button class="cta-ico ed" title="Renombrar" aria-label="Renombrar" onclick="ctaEditarCat(${v.id},'${tipo}',${JSON.stringify(v.valor).replace(/"/g,'&quot;')},${+v.activo})">✎</button>
+              <button class="cta-ico ed" title="Renombrar" aria-label="Renombrar" onclick="ctaEditarCat(${+v.id||0},'${ctaEsc(tipo)}')">✎</button>
               <button class="cta-ico bo" title="Borrar" aria-label="Borrar" onclick="ctaBorrarCat(${v.id})">🗑</button>
             </div>`).join('') || '<div style="font-size:12px;color:var(--texto-hint)">Vacío.</div>'}
-          <button onclick="ctaEditarCat(0,'${tipo}','',1)" class="btn-sec"
+          <button onclick="ctaEditarCat(0,'${ctaEsc(tipo)}')" class="btn-sec"
                   style="margin-top:9px;font-size:11.5px;padding:5px 11px">+ Agregar</button>
         </div>`).join('')}
     </div>
@@ -2209,7 +2239,12 @@ async function ctaRenderConfig(cont) {
     </div>`;
 }
 
-async function ctaEditarCat(id, tipo, valor, activo) {
+async function ctaEditarCat(id, tipo) {
+  // El valor ya no viaja dentro del onclick: armado como JSON en el atributo,
+  // un "&quot;" escrito en el valor se decodificaba y cerraba la cadena de JS.
+  const v = id ? ((ctaCatTodos[tipo] || []).find(x => +x.id === +id) || {}) : {};
+  const valor = v.valor || '';
+  const activo = id ? +v.activo : 1;
   const nuevo = prompt(id ? 'Nuevo nombre:' : 'Valor a agregar:', valor || '');
   if (nuevo === null) return;
   if (!nuevo.trim()) { alert('El valor no puede quedar vacío.'); return; }
@@ -2538,7 +2573,7 @@ async function cargarAnuncios() {
   const cont = document.getElementById("ads-lista");
   cont.innerHTML = `<div style="color:var(--texto-hint)">Cargando...</div>`;
   try {
-    const r = await fetch(API + "?action=LISTAR_ANUNCIOS&token=" + encodeURIComponent(s.token || ""));
+    const r = await fetch(API + "?action=LISTAR_ANUNCIOS", { headers: { "X-Token": s.token || "" } });
     const d = await r.json();
     if (d.status !== "success") { cont.innerHTML = `<div style="color:var(--rojo)">${esc(d.message||'Error')}</div>`; return; }
     anunciosGlobal = d.data || [];
@@ -2660,7 +2695,7 @@ async function cargarPagos() {
   const tbody = document.getElementById("tbody-pagos");
   tbody.innerHTML = `<tr class="loading-row"><td colspan="8"><div class="spin"></div>Cargando...</td></tr>`;
   try {
-    const r = await fetch(API + "?action=LISTAR_PAGOS_SERVICIOS&token=" + encodeURIComponent(s.token || ""));
+    const r = await fetch(API + "?action=LISTAR_PAGOS_SERVICIOS", { headers: { "X-Token": s.token || "" } });
     const d = await r.json();
     if (d.status !== "success") { tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--rojo)">${pgEsc(d.message||'Error')}</td></tr>`; return; }
     pagosGlobal = d.data || [];
@@ -2690,6 +2725,11 @@ function renderPagos() {
     tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:32px;color:var(--texto-hint)">No hay servicios registrados. Agrega el primero con "+ Nuevo servicio".</td></tr>`;
     return;
   }
+  // Los botones sólo llevan el id: el concepto lo captura cualquiera con acceso
+  // a pagos (también ADMINISTRATIVO) y metido en el onclick, el navegador
+  // decodificaba el &#39; de pgEsc y una comilla cerraba la cadena de JS
+  // ("Renta O'Higgins" dejaba sin botones y un concepto armado ejecutaba
+  // código con la sesión del ADMIN). Cada función lo busca en pagosGlobal.
   tbody.innerHTML = pagosGlobal.map(p => {
     const rowBg = p.estado_venc === 'vencido' ? 'background:rgba(244,67,54,.05)'
                 : p.estado_venc === 'por_vencer' ? 'background:rgba(255,193,7,.06)' : '';
@@ -2704,10 +2744,10 @@ function renderPagos() {
       <td>${pgBadge(p.estado_venc, p.dias_restantes)}</td>
       <td style="text-align:right">
         <div class="td-actions" style="justify-content:flex-end">
-          ${p.estado_venc!=='pagado' ? `<button onclick="marcarPagado(${p.id})" title="Registrar pago" style="background:#e8f5e9;border:1px solid #43a047;color:#1b5e20;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer">✓ Pagar</button>` : ''}
-          <button onclick="abrirDocsServicio(${p.id},'${pgEsc(p.concepto).replace(/'/g,'')}')" title="Documentos" style="background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer">📎 Docs</button>
-          <button onclick="abrirPago(${p.id})" style="background:var(--azul-light,#e8f1fb);border:none;color:var(--azul);border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer">Editar</button>
-          <button class="tactil" onclick="eliminarPago(${p.id},'${pgEsc(p.concepto).replace(/'/g,'')}')" style="background:var(--rojo-light,#fdecea);border:1px solid var(--rojo);color:var(--rojo);border-radius:6px;padding:5px 8px;font-size:11px;font-weight:600;cursor:pointer">🗑</button>
+          ${p.estado_venc!=='pagado' ? `<button onclick="marcarPagado(${+p.id||0})" title="Registrar pago" style="background:#e8f5e9;border:1px solid #43a047;color:#1b5e20;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer">✓ Pagar</button>` : ''}
+          <button onclick="abrirDocsServicio(${+p.id||0})" title="Documentos" style="background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer">📎 Docs</button>
+          <button onclick="abrirPago(${+p.id||0})" style="background:var(--azul-light,#e8f1fb);border:none;color:var(--azul);border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer">Editar</button>
+          <button class="tactil" onclick="eliminarPago(${+p.id||0})" style="background:var(--rojo-light,#fdecea);border:1px solid var(--rojo);color:var(--rojo);border-radius:6px;padding:5px 8px;font-size:11px;font-weight:600;cursor:pointer">🗑</button>
         </div>
       </td>
     </tr>`;
@@ -2737,6 +2777,9 @@ function cerrarPago() {
 
 async function guardarPago() {
   const s = JSON.parse(localStorage.getItem("avba_session") || "{}");
+  // 0 días es válido (avisar el mismo día del vencimiento): con "|| 5" el 0
+  // se volvía 5. Sólo un campo vacío o no numérico toma el valor de siempre.
+  const recordatorio = parseInt(document.getElementById("pg-recordatorio").value, 10);
   const payload = {
     id:                parseInt(document.getElementById("pg-id").value) || 0,
     concepto:          document.getElementById("pg-concepto").value.trim(),
@@ -2746,7 +2789,7 @@ async function guardarPago() {
     referencia:        document.getElementById("pg-referencia").value.trim(),
     monto:             document.getElementById("pg-monto").value,
     fecha_vencimiento: document.getElementById("pg-fecha").value,
-    recordatorio_dias: parseInt(document.getElementById("pg-recordatorio").value) || 5,
+    recordatorio_dias: Number.isNaN(recordatorio) ? 5 : recordatorio,
     notas:             document.getElementById("pg-notas").value.trim(),
   };
   if (!payload.concepto)          { alert("El concepto es obligatorio."); return; }
@@ -2773,14 +2816,21 @@ async function marcarPagado(id) {
       body: JSON.stringify({ action: "MARCAR_PAGADO_SERVICIO", token: s.token || "", payload: { id } })
     });
     const d = await r.json();
-    if (d.status === "success") cargarPagos();
+    if (d.status === "success") {
+      cargarPagos();
+      // Un pago avanza un solo periodo: si quedan periodos atrasados sin
+      // registrar, el servidor lo dice aquí y el servicio sigue vencido.
+      if (d.aviso) alert(d.aviso);
+    }
     else alert(d.message || "No se pudo registrar el pago.");
   } catch(e) { alert("Error de red."); }
 }
 
-async function eliminarPago(id, nombre) {
+async function eliminarPago(id) {
   const s = JSON.parse(localStorage.getItem("avba_session") || "{}");
-  if (!confirm(`¿Eliminar el servicio "${nombre}"?`)) return;
+  const p = pagosGlobal.find(x => x.id == id);
+  const nombre = p ? (p.concepto || '') : '';
+  if (!confirm(nombre ? `¿Eliminar el servicio "${nombre}"?` : '¿Eliminar este servicio?')) return;
   try {
     const r = await fetch(API, {
       method: "POST",
@@ -2802,7 +2852,9 @@ function docIcono(url) {
   return '📎';
 }
 
-function abrirDocsServicio(id, nombre) {
+function abrirDocsServicio(id) {
+  const p = pagosGlobal.find(x => x.id == id);
+  const nombre = p ? (p.concepto || '') : '';
   document.getElementById("docs-serv-id").value = id;
   document.getElementById("docs-serv-nombre").textContent = nombre ? '· ' + nombre : '';
   document.getElementById("doc-nombre").value = "";
@@ -2822,7 +2874,7 @@ async function cargarDocsServicio() {
   const cont = document.getElementById("docs-lista");
   cont.innerHTML = `<div style="color:var(--texto-hint);font-size:13px;padding:8px 0">Cargando...</div>`;
   try {
-    const r = await fetch(API + "?action=LISTAR_DOCS_SERVICIO&servicio_id=" + encodeURIComponent(id) + "&token=" + encodeURIComponent(s.token || ""));
+    const r = await fetch(API + "?action=LISTAR_DOCS_SERVICIO&servicio_id=" + encodeURIComponent(id), { headers: { "X-Token": s.token || "" } });
     const d = await r.json();
     const docs = d.data || [];
     if (!docs.length) {
@@ -2899,7 +2951,7 @@ async function eliminarDocServicio(id) {
 async function cargarSmtp() {
   const s = JSON.parse(localStorage.getItem("avba_session") || "{}");
   try {
-    const r = await fetch(API + "?action=GET_SMTP_CONFIG&token=" + encodeURIComponent(s.token || ""));
+    const r = await fetch(API + "?action=GET_SMTP_CONFIG", { headers: { "X-Token": s.token || "" } });
     const d = await r.json();
     if (d.status !== "success") return;
     const c = d.config;

@@ -158,15 +158,25 @@ class ClienteSubusuarios {
                    : (int)$sub['permiso_rh'];
         $activo  = isset($payload['activo']) ? (int)(bool)$payload['activo'] : (int)$sub['activo'];
 
+        // La contraseña se valida ANTES de guardar nada: antes se guardaban
+        // nombre, permisos y estado y después se rechazaba la contraseña corta,
+        // así que el cliente veía «error» con la mitad de los cambios ya hechos.
+        $password = trim($payload['password'] ?? '');
+        if ($password !== '' && strlen($password) < 6) {
+            return ['status' => 'error', 'message' => 'La nueva contraseña debe tener al menos 6 caracteres.'];
+        }
+
         $this->pdo->prepare(
             "UPDATE usuarios SET nombre = ?, permiso_sub = ?, permiso_mantenimiento = ?, permiso_rh = ?, activo = ? WHERE id = ? AND usuario_padre_id = ?"
         )->execute([$nombre, $permiso, $mant, $rh, $activo, $subId, (int)$padre['id']]);
 
-        $password = trim($payload['password'] ?? '');
+        // Desactivado: sus sesiones abiertas se cierran ya, no cuando caduquen
+        // (la validación del token no siempre vuelve a revisar «activo»).
+        if ((int)$sub['activo'] === 1 && $activo === 0 && method_exists('Auth', 'cerrarSesiones')) {
+            Auth::cerrarSesiones($this->pdo, (int)$subId);
+        }
+
         if ($password !== '') {
-            if (strlen($password) < 6) {
-                return ['status' => 'error', 'message' => 'La nueva contraseña debe tener al menos 6 caracteres.'];
-            }
             $hash = password_hash($password, PASSWORD_BCRYPT);
             $this->pdo->prepare("UPDATE usuarios SET password_hash = ?, session_token = NULL WHERE id = ?")
                       ->execute([$hash, $subId]);
@@ -186,6 +196,9 @@ class ClienteSubusuarios {
         $sub = $this->subDePadre($subId, (int)$padre['id']);
         if (!$sub) return ['status' => 'error', 'message' => 'Sub-usuario no encontrado.'];
 
+        // Primero se cierran sus sesiones (las de otros dispositivos viven en
+        // otra tabla y sobrevivían al borrado del usuario).
+        if (method_exists('Auth', 'cerrarSesiones')) Auth::cerrarSesiones($this->pdo, (int)$subId);
         $this->pdo->prepare("DELETE FROM cliente_subusuario_acceso WHERE usuario_id = ?")->execute([$subId]);
         $this->pdo->prepare("DELETE FROM usuarios WHERE id = ? AND usuario_padre_id = ?")->execute([$subId, (int)$padre['id']]);
 

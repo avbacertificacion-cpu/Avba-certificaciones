@@ -59,6 +59,8 @@ function validarCURPCompleta(curp) {
  *   opts.apiUrl       {string}   - URL base de la API (default 'api/index.php')
  *   opts.onSelect     {Function} - Callback(empresa) cuando el usuario selecciona
  *   opts.dropdownId   {string}   - ID del div dropdown a crear/usar
+ *   opts.textoSinCoincidencias {string} - Aviso cuando no hay empresas con ese nombre
+ *                                  (pnd.html pide confirmar el alta en lugar de crearla)
  */
 function initEmpresaSearch(inputEl, hiddenEl, opts = {}) {
   const apiUrl    = opts.apiUrl || 'api/index.php';
@@ -101,7 +103,8 @@ function initEmpresaSearch(inputEl, hiddenEl, opts = {}) {
   function renderDropdown(resultados) {
     dropdown.innerHTML = '';
     if (!resultados.length) {
-      dropdown.innerHTML = '<div style="padding:10px 14px;font-size:13px;color:#5a6072">Sin coincidencias — se creará empresa nueva</div>';
+      dropdown.innerHTML = '<div style="padding:10px 14px;font-size:13px;color:#5a6072">'
+        + escHtmlUtil(opts.textoSinCoincidencias || 'Sin coincidencias — se creará empresa nueva') + '</div>';
       dropdown.style.display = 'block';
       return;
     }
@@ -109,7 +112,7 @@ function initEmpresaSearch(inputEl, hiddenEl, opts = {}) {
       const item = document.createElement('div');
       item.style.cssText = 'padding:10px 14px;cursor:pointer;font-size:13px;border-bottom:1px solid #f0f4f9';
       item.innerHTML = `<strong style="color:#1a1a2e">${escHtmlUtil(emp.nombre_cliente)}</strong>
-        <span style="font-size:11px;color:#5a6072;margin-left:8px">ID: ${emp.primera_parte}</span>`;
+        <span style="font-size:11px;color:#5a6072;margin-left:8px">ID: ${escHtmlUtil(emp.primera_parte)}</span>`;
       item.addEventListener('mousedown', e => { e.preventDefault(); seleccionar(emp); });
       item.addEventListener('mouseover', () => item.style.background = '#E6F1FB');
       item.addEventListener('mouseout',  () => item.style.background = '');
@@ -144,6 +147,8 @@ function initEmpresaSearch(inputEl, hiddenEl, opts = {}) {
   });
 }
 
+/* Escapa texto para HTML, también dentro de atributos (comillas incluidas). */
 function escHtmlUtil(s) {
-  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }

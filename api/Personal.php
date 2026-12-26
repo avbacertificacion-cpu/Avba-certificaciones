@@ -36,6 +36,49 @@ class Personal {
      * publicado hoy, y agregar la columna no debe esconderle documentos a
      * ningún cliente de un día para otro.
      */
+    /**
+     * participantes_documentos.tipo_doc nació como ENUM('DC3','DIPLOMA',
+     * 'CERTIFICADO'), pero el sistema también genera y sube la credencial: el
+     * INSERT con 'CREDENCIAL' tronaba con error 500 (en modo estricto) y la
+     * credencial no se podía generar ni reemplazar. Se agrega el valor que
+     * falta conservando los que ya tiene, igual que Auth::ensureRolAdministrativo.
+     * El portal sigue sin mostrarla (DOCS_PORTAL no la incluye).
+     */
+    private function ensureTipoDocCredencial(): void {
+        static $hecho = false;
+        if ($hecho) return;
+        $hecho = true;
+        try {
+            $col  = $this->pdo->query("SHOW COLUMNS FROM participantes_documentos LIKE 'tipo_doc'")->fetch(PDO::FETCH_ASSOC);
+            $tipo = (string)($col['Type'] ?? '');
+            if (stripos($tipo, 'enum(') !== 0) return;          // no es ENUM: cabe cualquier tipo
+            preg_match_all("/'([^']*)'/", $tipo, $m);
+            $valores = $m[1] ?? [];
+            if (!$valores) return;
+            if (!in_array('CREDENCIAL', $valores, true)) {
+                $lista = implode(',', array_map(fn($v) => $this->pdo->quote($v), array_merge($valores, ['CREDENCIAL'])));
+                $nulo  = (($col['Null'] ?? 'NO') === 'YES') ? 'NULL' : 'NOT NULL';
+                $def   = isset($col['Default']) && $col['Default'] !== null ? ' DEFAULT ' . $this->pdo->quote((string)$col['Default']) : '';
+                $this->pdo->exec("ALTER TABLE participantes_documentos MODIFY `tipo_doc` ENUM($lista) $nulo$def");
+            }
+            /*
+             * En producción (sql_mode no estricto) el INSERT con 'CREDENCIAL'
+             * no tronaba: guardaba '' (el valor vacío del ENUM) con un aviso.
+             * Esas credenciales siguen ahí con tipo '' y ni esta pantalla ni
+             * el portal las reconocen. Se reparan por el nombre del archivo,
+             * que sólo las credenciales tienen: CRED_AVBA_… (htmlToPdfMpdf),
+             * CREDENCIAL_… (htmlAPdf) y CREDENCIAL_MANUAL_… (la subida a mano).
+             * Se puede repetir sin daño: si no hay filas con '', no cambia nada.
+             */
+            $this->pdo->exec(
+                "UPDATE participantes_documentos SET tipo_doc = 'CREDENCIAL'
+                  WHERE tipo_doc = '' AND (url LIKE '%/CRED\\_%' OR url LIKE '%/CREDENCIAL\\_%')"
+            );
+        } catch (\Throwable $e) {
+            error_log('[Personal] ensureTipoDocCredencial: ' . $e->getMessage());
+        }
+    }
+
     private function ensurePublicadoDoc(): void {
         static $lista = false;
         if ($lista) return;
@@ -205,6 +248,17 @@ class Personal {
         $where  = ['1=1'];
         $params = [];
 
+        // Las capacitaciones del personal de AVBA nacen como BORRADOR
+        // (AvbaAdmin::guardarCapacitacion) y sólo son de Administrativo hasta
+        // que las envía a Calidad (pasan a PENDIENTE). Antes salían aquí, en la
+        // lista de Calidad y en «Mis cursos» del instructor, como algo que no se
+        // podía revisar. Con COALESCE un estatus NULL no saca la fila por
+        // error, y la condición sólo se pone si la columna existe: nombrar una
+        // que falta rompería la consulta entera.
+        if (columnaExiste($this->pdo, 'participantes_cursos', 'avba_personal_id')) {
+            $where[] = "(p.avba_personal_id IS NULL OR COALESCE(p.estatus, '') <> 'BORRADOR')";
+        }
+
         if (!empty($filtros['curso_id'])) {
             $where[]  = 'p.curso_id = ?';
             $params[] = (int)$filtros['curso_id'];
@@ -258,7 +312,9 @@ class Personal {
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
-        return $stmt->fetchAll();
+        // Sólo responde a pantallas (LISTAR_PARTICIPANTES, GET_MIS_CURSOS): las
+        // fotos de carpetas protegidas salen con su enlace de descarga.
+        return protegerUrlsArchivos($this->pdo, $stmt->fetchAll(), ['foto_documentacion_url', 'foto_persona_url']);
     }
 
     public function obtenerParticipante(int $id): ?array {
@@ -310,6 +366,30 @@ class Personal {
         $row = $stmt->fetch();
         if (!$row) return null;
 
+        // Registros que no capturó un usuario (auto-registro 'PARTICIPANTE' o
+        // aprobados por examen 'EXAMEN', de antes de que se guardara ahí al
+        // instructor): su instructor es el de la sesión de acceso a la que
+        // están ligados. Sin esto su DC-3 salía con otro agente capacitador y
+        // otra firma que el resto del mismo grupo.
+        if (empty($row['instructor_nombre'])) {
+            try {
+                $si = $this->pdo->prepare(
+                    "SELECT u.nombre, u.registro_stps, u.firma_imagen
+                       FROM sesion_acceso_participantes sp
+                       JOIN curso_sesiones_acceso a ON a.id = sp.sesion_acceso_id
+                       JOIN usuarios u ON u.id = a.inspector_id
+                      WHERE sp.participante_id = ?
+                      ORDER BY sp.sesion_acceso_id DESC LIMIT 1"
+                );
+                $si->execute([$id]);
+                if ($ins = $si->fetch(PDO::FETCH_ASSOC)) {
+                    $row['instructor_nombre']       = $ins['nombre'];
+                    $row['instructor_stps']         = $ins['registro_stps'];
+                    $row['instructor_firma_imagen'] = $ins['firma_imagen'];
+                }
+            } catch (\Throwable $e) { /* sin sesiones de acceso: se queda como estaba */ }
+        }
+
         // Lo que se imprime en DC-3, diploma, certificado y credencial va en
         // texto estándar —mayúsculas, sin acentos ni símbolos— aunque se haya
         // capturado o guardado de otra forma. Los catálogos (curso, ocupación)
@@ -321,7 +401,9 @@ class Personal {
         }
         if (!empty($row['empresa_direccion'])) $row['empresa_direccion'] = direccionImprimible($row['empresa_direccion']);
 
-        // Documentos generados
+        // Documentos generados. Antes se reparan las credenciales viejas que
+        // quedaron con tipo '' (ver ensureTipoDocCredencial).
+        $this->ensureTipoDocCredencial();
         $stmt2 = $this->pdo->prepare(
             "SELECT tipo_doc, url, DATE_FORMAT(fecha_generacion,'%d/%m/%Y') AS fecha
              FROM participantes_documentos WHERE participante_id = ? ORDER BY fecha_generacion DESC"
@@ -399,6 +481,36 @@ class Personal {
         // Con dos empresas del mismo nombre en el catálogo, la primera; igual
         // que obtenerParticipante, que se queda con el primer renglón.
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $out[(int)$r['id']] ??= $r;
+
+        // El mismo respaldo de instructor que obtenerParticipante: sin usuario
+        // que lo registrara (auto-registro o examen de antes de guardar ahí al
+        // instructor), el que se imprime es el de su sesión de acceso más
+        // reciente. Sin esto la huella guardaba el instructor vacío mientras el
+        // PDF llevaba el de la sesión, y si después cambiaba el instructor de
+        // la sesión el documento emitido no se marcaba como desactualizado.
+        $sinInstructor = array_keys(array_filter($out, fn($r) => empty($r['instructor_nombre'])));
+        if ($sinInstructor) {
+            try {
+                $in2 = implode(',', array_fill(0, count($sinInstructor), '?'));
+                $si = $this->pdo->prepare(
+                    "SELECT sp.participante_id, u.nombre, u.registro_stps
+                       FROM sesion_acceso_participantes sp
+                       JOIN curso_sesiones_acceso a ON a.id = sp.sesion_acceso_id
+                       JOIN usuarios u ON u.id = a.inspector_id
+                      WHERE sp.participante_id IN ($in2)
+                      ORDER BY sp.participante_id, sp.sesion_acceso_id DESC"
+                );
+                $si->execute($sinInstructor);
+                $visto = [];
+                foreach ($si->fetchAll(PDO::FETCH_ASSOC) as $ins) {
+                    $pid = (int)$ins['participante_id'];
+                    if (isset($visto[$pid]) || !isset($out[$pid])) continue;   // sólo su sesión más reciente
+                    $visto[$pid] = true;
+                    $out[$pid]['instructor_nombre'] = $ins['nombre'];
+                    $out[$pid]['instructor_stps']   = $ins['registro_stps'];
+                }
+            } catch (\Throwable $e) { /* sin sesiones de acceso: se queda como estaba */ }
+        }
         return $out;
     }
 
@@ -497,58 +609,182 @@ class Personal {
                 'ultimo_curso'    => $r['ultimo_curso'] ?? '',
             ];
         }
-        return ['status' => 'success', 'participantes' => $out];
+        // La foto de la identificación puede estar en una carpeta protegida:
+        // a la pantalla se le responde el enlace con ticket (descargar.php).
+        // Calidad lo reenvía al reaprovechar la foto y guardarParticipante lo
+        // desenvuelve (urlArchivoOriginal).
+        return ['status' => 'success',
+                'participantes' => protegerUrlsArchivos($this->pdo, $out, ['foto_documentacion_url', 'foto_persona_url'])];
     }
 
-    public function guardarParticipante(array $payload, array $files, string $usuario): array {
+    /**
+     * Alta (y edición) de un participante desde Calidad o desde el inspector.
+     *
+     * Antes cualquier sesión válida —incluida la de un cliente— podía mandar
+     * un id y sobrescribir cualquier participante, con fotos incluidas, y la
+     * "URL de foto" se guardaba tal cual llegaba: un javascript: terminaba en
+     * el href de la app del inspector. Ahora:
+     *  · sólo cuentas internas dan de alta (ADMIN, CALIDAD, INSPECTOR,
+     *    CERTIFICACIONES);
+     *  · editar (con id) es de ADMIN, CALIDAD y CERTIFICACIONES, o del
+     *    inspector que lo registró, y sólo mientras está PENDIENTE o DEVUELTO:
+     *    lo aprobado o emitido ya tiene folio y QR, y se corrige por Calidad;
+     *  · al editar se escriben sólo los campos que llegan (antes los que no
+     *    venían quedaban en blanco);
+     *  · las URL de foto que se reutilizan deben apuntar a un archivo que ya
+     *    existe en nuestras carpetas de uploads (ver urlFotoReutilizable);
+     *  · al dar de alta con origen_id (una persona que ya está en la base),
+     *    CURP, teléfono y fotos se copian en el servidor de ese registro y no
+     *    de lo que mande la pantalla (ver datosDeOrigen).
+     *
+     * $usr es el usuario de la sesión. Si el router no lo pasa, se toma del
+     * token de la petición (el router ya lo validó).
+     */
+    public function guardarParticipante(array $payload, array $files, string $usuario, ?array $usr = null): array {
         $this->ensureParticipanteColumns();
         $id      = (int)($payload['id'] ?? 0);
         $cursoId = (int)($payload['curso_id'] ?? 0);
 
-        if (!$cursoId)
-            return ['status' => 'error', 'message' => 'Selecciona un curso.'];
+        if ($usr === null && function_exists('avbaTokenSesionActual')) {
+            $usr = validarToken($this->pdo, avbaTokenSesionActual());
+        }
+        $rol = strtoupper((string)($usr['rol'] ?? ''));
+        if (!in_array($rol, ['ADMIN', 'CALIDAD', 'INSPECTOR', 'CERTIFICACIONES'], true)) {
+            return ['status' => 'error', 'message' => 'Tu cuenta no puede registrar participantes.'];
+        }
+
+        $actual = null;
+        if ($id) {
+            $st = $this->pdo->prepare(
+                "SELECT id, estatus, usuario_registro, foto_documentacion_url, foto_persona_url
+                   FROM participantes_cursos WHERE id = ?"
+            );
+            $st->execute([$id]);
+            $actual = $st->fetch(PDO::FETCH_ASSOC);
+            if (!$actual) return ['status' => 'error', 'message' => 'El participante ya no existe.'];
+            $esDueno = $rol === 'INSPECTOR' && (string)$actual['usuario_registro'] === (string)($usr['usuario'] ?? $usuario);
+            if (!in_array($rol, ['ADMIN', 'CALIDAD', 'CERTIFICACIONES'], true) && !$esDueno) {
+                return ['status' => 'error', 'message' => 'No puedes modificar un participante que no registraste.'];
+            }
+            $est = strtoupper(trim((string)($actual['estatus'] ?? '')));
+            if ($est !== '' && !in_array($est, ['PENDIENTE', 'DEVUELTO'], true)) {
+                return ['status' => 'error',
+                    'message' => 'El participante ya fue aprobado o emitido: sus datos se corrigen desde Calidad.'];
+            }
+        }
+
+        /*
+         * Alta a partir de un registro anterior de la misma persona (origen_id):
+         * Calidad y el inspector agregan a otro curso a alguien que ya está en
+         * la base. Hasta ahora la pantalla reenviaba CURP, teléfono y fotos tal
+         * como se los mandó LISTAR_PARTICIPANTES_EMPRESA, así que esa lista
+         * tenía que darle al inspector los datos personales de todos. Con el id
+         * el servidor los copia de la fila de origen (las rutas guardadas en la
+         * base, nunca un enlace con ticket) y la lista puede dejar de
+         * mandarlos. Sólo al dar de alta, y sólo cuentas internas (revisado
+         * arriba). Sin origen_id todo sigue igual.
+         */
+        $curpDeOrigen = false;
+        $origenId     = (int)($payload['origen_id'] ?? 0);
+        if (!$id && $origenId > 0) {
+            $st = $this->pdo->prepare(
+                "SELECT nombre_completo, curp, telefono, foto_documentacion_url, foto_persona_url,
+                        puesto, ocupacion_id, capacidad, capacidad_na,
+                        empresa_nombre, empresa_rfc, empresa_representante, empresa_direccion
+                   FROM participantes_cursos WHERE id = ?"
+            );
+            $st->execute([$origenId]);
+            $origen = $st->fetch(PDO::FETCH_ASSOC);
+            if (!$origen) {
+                return ['status' => 'error',
+                    'message' => 'El registro anterior de esta persona ya no existe. Vuelve a cargar la lista.'];
+            }
+            $payload      = $this->datosDeOrigen($payload, $origen);
+            $curpDeOrigen = trim((string)($origen['curp'] ?? '')) !== '';
+        }
+
+        // Al editar, lo que no llega se queda como está; al dar de alta, todo
+        // lo obligatorio tiene que venir.
+        $llega = fn(string $k) => !$id || array_key_exists($k, $payload);
+
+        if (!$id || array_key_exists('curso_id', $payload)) {
+            if (!$cursoId)
+                return ['status' => 'error', 'message' => 'Selecciona un curso.'];
+            // El curso tiene que existir: es llave foránea.
+            $ck = $this->pdo->prepare("SELECT id FROM cursos WHERE id = ?");
+            $ck->execute([$cursoId]);
+            if (!$ck->fetch())
+                return ['status' => 'error', 'message' => 'El curso indicado ya no existe.'];
+        }
 
         // La fecha tiene que quedar en un formato que la columna DATE acepte:
         // si no se puede interpretar, se avisa en vez de dejar que el INSERT
         // falle con un error interno.
-        $fechaCurso = $this->parseFecha(trim($payload['fecha_curso'] ?? ''));
-        if (!$fechaCurso)
-            return ['status' => 'error', 'message' => 'La fecha del curso es obligatoria y debe ser válida (dd/mm/aaaa).'];
+        $fechaCurso = null;
+        if ($llega('fecha_curso')) {
+            $fechaCurso = $this->parseFecha(trim((string)($payload['fecha_curso'] ?? '')));
+            if (!$fechaCurso)
+                return ['status' => 'error', 'message' => 'La fecha del curso es obligatoria y debe ser válida (dd/mm/aaaa).'];
+        }
 
-        if (!trim($payload['nombre_completo'] ?? ''))
+        if ($llega('nombre_completo') && !trim((string)($payload['nombre_completo'] ?? '')))
             return ['status' => 'error', 'message' => 'El nombre del participante es obligatorio.'];
-
-        // El curso tiene que existir: es llave foránea.
-        $ck = $this->pdo->prepare("SELECT id FROM cursos WHERE id = ?");
-        $ck->execute([$cursoId]);
-        if (!$ck->fetch())
-            return ['status' => 'error', 'message' => 'El curso indicado ya no existe.'];
 
         // Normalizar CURP si se proporcionó. Se guarda como cadena vacía, no
         // como NULL: la columna nació NOT NULL y hay instalaciones donde sigue
         // siéndolo.
-        $curpRaw = strtoupper(trim($payload['curp'] ?? ''));
-        $curp    = $curpRaw;
+        $curp = strtoupper(trim((string)($payload['curp'] ?? '')));
         if ($curp !== '') {
             $curpCheck = validarCURPCompleta($curp);
-            if (!$curpCheck['valida']) return ['status' => 'error', 'message' => $curpCheck['error']];
+            // Si la CURP salió del registro anterior, quien da el alta quizá ni
+            // la ve: se le dice de dónde viene para que la corrija Calidad.
+            if (!$curpCheck['valida']) return ['status' => 'error', 'message' => $curpDeOrigen
+                ? 'La CURP guardada en el registro anterior de esta persona no es válida (' . rtrim((string)$curpCheck['error'], '. ')
+                  . '). Pide a Calidad que la corrija o registra a la persona con su CURP.'
+                : $curpCheck['error']];
         }
 
-        // Subir fotografías si se enviaron
-        $fotoDocUrl    = $payload['foto_documentacion_url']    ?? null;
-        $fotoPersonaUrl = $payload['foto_persona_url']         ?? null;
+        // El correo es a donde salen sus documentos. Antes se guardaba lo que
+        // llegara ('x@y', 'a,b@c.com') y al enviar se descartaba en silencio
+        // (los envíos filtran con FILTER_VALIDATE_EMAIL); ahora se avisa al
+        // capturarlo, con la regla estricta de Calidad::normalizarCorreos
+        // (correoSimple): FILTER_VALIDATE_EMAIL solo deja pasar comillas,
+        // apóstrofos y llaves, y este dato se pinta en pantallas y viaja en
+        // los envíos.
+        $correo = strtolower(trim((string)($payload['correo'] ?? '')));
+        if ($correo !== '' && !self::correoSimple($correo)) {
+            return ['status' => 'error', 'message' => 'El correo no tiene un formato válido.'];
+        }
+
+        /*
+         * Fotos. Pueden llegar como archivo (se sube) o como URL de una foto
+         * que ya está en el sistema (Calidad y el inspector reaprovechan las de
+         * un registro anterior). La URL puede venir envuelta en descargar.php
+         * —así se la respondimos a la pantalla— y se desenvuelve; si no apunta
+         * a un archivo nuestro que exista, se descarta: al dar de alta queda
+         * sin foto y al editar se conserva la que tenía.
+         */
+        $fotoDocUrl     = $this->urlFotoReutilizable($payload['foto_documentacion_url'] ?? null);
+        $fotoPersonaUrl = $this->urlFotoReutilizable($payload['foto_persona_url'] ?? null);
+        // Lo que se sube en esta petición: si al final no se usa (la persona
+        // ya estaba registrada), se borra en vez de dejarlo suelto en el disco.
+        $subidos = [];
 
         if (!empty($files['foto_documentacion']['tmp_name'])) {
-            $r = $this->subirFoto($files['foto_documentacion'], 'personal/docs');
+            // La identificación oficial va a la carpeta protegida: sólo se ve
+            // con sesión (descargar.php), no con la URL directa.
+            $r = $this->subirFoto($files['foto_documentacion'], 'participantes/documentos');
             if ($r['status'] !== 'success')
                 return ['status' => 'error', 'message' => 'Error al subir foto de documentación: ' . $r['message']];
-            $fotoDocUrl = $r['url'];
+            $fotoDocUrl = $subidos[] = $r['url'];
         }
         if (!empty($files['foto_persona']['tmp_name'])) {
             $r = $this->subirFoto($files['foto_persona'], 'personal/fotos');
-            if ($r['status'] !== 'success')
+            if ($r['status'] !== 'success') {
+                $this->borrarSubidos($subidos);
                 return ['status' => 'error', 'message' => 'Error al subir foto de persona: ' . $r['message']];
-            $fotoPersonaUrl = $r['url'];
+            }
+            $fotoPersonaUrl = $subidos[] = $r['url'];
         }
 
         // Texto estándar: mayúsculas sin acentos ni símbolos (strtoupper() dejaba "ZúñIGA").
@@ -558,13 +794,13 @@ class Personal {
             'nombre_completo'       => $u($payload['nombre_completo']    ?? ''),
             'curp'                  => $curp,
             'puesto'                => $u($payload['puesto']             ?? ''),
-            'ocupacion_id'          => ($payload['ocupacion_id'] ?? 0) ?: null,
+            'ocupacion_id'          => ((int)($payload['ocupacion_id'] ?? 0)) ?: null,
             'capacidad'             => $u($payload['capacidad']          ?? ''),
             'capacidad_na'          => !empty($payload['capacidad_na']) ? 1 : 0,
-            'telefono'              => trim($payload['telefono'] ?? '') ?: null,
-            'correo'                => strtolower(trim($payload['correo'] ?? '')) ?: null,
+            'telefono'              => mb_substr(trim((string)($payload['telefono'] ?? '')), 0, 20) ?: null,
+            'correo'                => $correo ?: null,
             'empresa_nombre'        => $u($payload['empresa_nombre']        ?? ''),
-            'empresa_rfc'           => strtoupper(trim($payload['empresa_rfc'] ?? '')) ?: null,
+            'empresa_rfc'           => strtoupper(trim((string)($payload['empresa_rfc'] ?? ''))) ?: null,
             'empresa_direccion'     => formatoDireccion($payload['empresa_direccion'] ?? '') ?: null,
             'empresa_representante' => $u($payload['empresa_representante'] ?? ''),
             'curso_id'              => $cursoId,
@@ -574,13 +810,58 @@ class Personal {
         ];
 
         if ($id) {
-            // Actualizar
-            $sets   = array_map(fn($k) => "`{$k}` = ?", array_keys($campos));
-            $values = array_values($campos);
-            $values[] = $id;
-            $this->pdo->prepare("UPDATE participantes_cursos SET " . implode(', ', $sets) . " WHERE id = ?")
-                      ->execute($values);
+            // Actualizar sólo lo que llegó. Las fotos, sólo si llegó una válida.
+            $cambios = [];
+            foreach ($campos as $k => $v) {
+                if (in_array($k, ['foto_documentacion_url', 'foto_persona_url'], true)) {
+                    if ($v !== null) $cambios[$k] = $v;
+                    continue;
+                }
+                if (array_key_exists($k, $payload)) $cambios[$k] = $v;
+            }
+            if ($cambios) {
+                $sets   = array_map(fn($k) => "`{$k}` = ?", array_keys($cambios));
+                $values = array_values($cambios);
+                $values[] = $id;
+                $this->pdo->prepare("UPDATE participantes_cursos SET " . implode(', ', $sets) . " WHERE id = ?")
+                          ->execute($values);
+            }
         } else {
+            /*
+             * Un doble envío (doble toque, la bandeja sin señal que reenvía)
+             * creaba a la misma persona dos veces, con folios distintos. Si ya
+             * hay un registro de esa persona en el mismo curso y fecha —por
+             * CURP, o sin CURP por nombre y empresa—, se devuelve ése.
+             */
+            $previo = $this->participanteYaRegistrado(
+                $cursoId, (string)$fechaCurso, $curp, (string)$campos['nombre_completo'], (string)($campos['empresa_nombre'] ?? '')
+            );
+            /*
+             * Sin CURP la coincidencia es sólo por nombre, y en la captura del
+             * inspector la CURP suele ir vacía: dos personas con el mismo
+             * nombre en el mismo curso, fecha y empresa se volvían una (la
+             * segunda recibía el folio de la primera y se perdían su teléfono
+             * y su puesto). Un doble envío manda el mismo teléfono; si los dos
+             * traen teléfono y son distintos, es otra persona y se da de alta.
+             */
+            $porNombre = $previo && $curp === '';
+            if ($porNombre) {
+                $telNuevo  = preg_replace('/\D+/', '', (string)($campos['telefono'] ?? ''));
+                $telPrevio = preg_replace('/\D+/', '', (string)($previo['telefono'] ?? ''));
+                if ($telNuevo !== '' && $telPrevio !== '' && $telNuevo !== $telPrevio) $previo = null;
+            }
+            if ($previo) {
+                $this->borrarSubidos($subidos);
+                $this->vincularSesion((int)($payload['sesion_acceso_id'] ?? 0), (int)$previo['id']);
+                $r = ['status' => 'success', 'id' => (int)$previo['id'], 'control' => $previo['control'],
+                      'ya_existia' => true,
+                      'message' => 'Esta persona ya estaba registrada en este curso y fecha (folio '
+                                 . ($previo['control'] ?: $previo['id']) . '); no se creó otro registro.'
+                                 . ($porNombre ? ' Si es otra persona con el mismo nombre, captura su CURP.' : '')];
+                if ($porNombre) $r['por_nombre'] = true;
+                return $r;
+            }
+
             // Insertar — asignar número de control. Sin empresa se usa el
             // prefijo reservado: antes se daba de alta un "cliente" con el
             // nombre de la persona, que acababa en el catálogo de empresas.
@@ -600,16 +881,7 @@ class Personal {
         // abierta del inspector. Sin esta liga el participante existe pero no
         // aparece en la lista de la sesión, que se arma desde la tabla puente
         // (es la misma liga que crea el auto-registro por QR).
-        $sesionId = (int)($payload['sesion_acceso_id'] ?? 0);
-        if ($sesionId && $id) {
-            try {
-                $this->pdo->prepare(
-                    "INSERT IGNORE INTO sesion_acceso_participantes (sesion_acceso_id, participante_id) VALUES (?,?)"
-                )->execute([$sesionId, $id]);
-            } catch (\Throwable $e) {
-                error_log('[guardarParticipante] vincular sesión: ' . $e->getMessage());
-            }
-        }
+        $this->vincularSesion((int)($payload['sesion_acceso_id'] ?? 0), $id);
 
         $control = $campos['control'] ?? null;
         if (!$control) {
@@ -618,6 +890,201 @@ class Personal {
             $control = $rowCtrl->fetchColumn() ?: null;
         }
         return ['status' => 'success', 'id' => $id, 'control' => $control];
+    }
+
+    /** Liga un participante con la sesión de acceso desde la que se registró. */
+    private function vincularSesion(int $sesionId, int $participanteId): void {
+        if (!$sesionId || !$participanteId) return;
+        try {
+            $this->pdo->prepare(
+                "INSERT IGNORE INTO sesion_acceso_participantes (sesion_acceso_id, participante_id) VALUES (?,?)"
+            )->execute([$sesionId, $participanteId]);
+        } catch (\Throwable $e) {
+            error_log('[guardarParticipante] vincular sesión: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * ¿Ya está registrada esta persona en el mismo curso y fecha? Por CURP si
+     * la trae; si no, por nombre y empresa (ya en texto estándar). Sirve para
+     * que un doble envío no la dé de alta dos veces.
+     */
+    private function participanteYaRegistrado(int $cursoId, string $fecha, string $curp, string $nombre, string $empresa, int $sesionId = 0): ?array {
+        return self::registroPrevio($this->pdo, $cursoId, $fecha, $curp, $nombre, $empresa, $sesionId);
+    }
+
+    /**
+     * La regla de participanteYaRegistrado, para que la use también
+     * Examenes::pasarACalidad: en una sesión en línea la misma persona se
+     * registra en el formulario Y aprueba la evaluación, y cada camino daba
+     * de alta su propia fila (dos folios, dos QR, dos DC-3; o la fila del
+     * examen sin foto ni identificación). Devuelve la fila completa.
+     *
+     *  · Con CURP: curso + fecha + CURP.
+     *  · Sin CURP: curso + fecha + nombre estándar + empresa + CURP vacía.
+     *  · Con $sesionId (sólo el auto-registro y el examen, que llegan desde
+     *    la misma sesión): si lo anterior no encontró nada, el mismo nombre en
+     *    el mismo curso entre los registros ligados a esa sesión, salvo que
+     *    las dos CURP existan y sean distintas. El candidato escribe la
+     *    empresa a mano en el examen y en el formulario la escoge de la lista
+     *    de la sesión, y una de las dos puede no traer CURP: con la regla
+     *    general no se juntaban. Dentro de un mismo grupo, el mismo nombre
+     *    completo en el mismo curso es la misma persona.
+     */
+    public static function registroPrevio(PDO $pdo, int $cursoId, string $fecha, string $curp, string $nombre, string $empresa, int $sesionId = 0): ?array {
+        if (!$cursoId) return null;
+        try {
+            $fila = null;
+            if ($fecha !== '') {
+                if ($curp !== '') {
+                    $st = $pdo->prepare(
+                        "SELECT * FROM participantes_cursos
+                          WHERE curso_id = ? AND fecha_curso = ? AND curp = ? ORDER BY id LIMIT 1"
+                    );
+                    $st->execute([$cursoId, $fecha, $curp]);
+                    $fila = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+                } elseif ($nombre !== '') {
+                    $st = $pdo->prepare(
+                        "SELECT * FROM participantes_cursos
+                          WHERE curso_id = ? AND fecha_curso = ? AND nombre_completo = ?
+                            AND COALESCE(empresa_nombre, '') = ? AND (curp IS NULL OR curp = '')
+                          ORDER BY id LIMIT 1"
+                    );
+                    $st->execute([$cursoId, $fecha, $nombre, $empresa]);
+                    $fila = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+                }
+            }
+            if (!$fila && $sesionId > 0 && $nombre !== '') {
+                $st = $pdo->prepare(
+                    "SELECT p.* FROM participantes_cursos p
+                       JOIN sesion_acceso_participantes s ON s.participante_id = p.id AND s.sesion_acceso_id = ?
+                      WHERE p.curso_id = ? AND p.nombre_completo = ?
+                        AND (p.curp IS NULL OR p.curp = '' OR ? = '')
+                      ORDER BY p.id LIMIT 1"
+                );
+                $st->execute([$sesionId, $cursoId, $nombre, $curp]);
+                $fila = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+            }
+            return $fila;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Completa el alta con los datos del registro anterior de la persona
+     * ($o, la fila de participantes_cursos indicada en origen_id).
+     *
+     *  · CURP, teléfono y fotos: manda la base. Son los datos personales que
+     *    la pantalla del inspector ya no tiene por qué recibir, y si los trae
+     *    pueden ser enlaces con ticket vencido. Una foto guardada que ya no
+     *    pasa urlFotoReutilizable (archivo borrado, ruta vieja) no se copia.
+     *  · Nombre, puesto, ocupación y capacidad: sólo si no llegaron.
+     *  · Empresa: el nombre si no llegó; RFC, representante y dirección sólo
+     *    si no llegaron y la empresa es la misma. Si la pantalla manda otra
+     *    empresa (la de la sesión), los datos fiscales de la anterior no se le
+     *    pegan: saldrían mezclados en su DC-3.
+     */
+    private function datosDeOrigen(array $payload, array $o): array {
+        $vacio = fn($v) => !is_scalar($v) || trim((string)$v) === '';
+        $falta = fn(string $k) => $vacio($payload[$k] ?? null);
+
+        foreach (['curp', 'telefono'] as $k) {
+            if (!$vacio($o[$k] ?? null)) $payload[$k] = (string)$o[$k];
+        }
+        foreach (['foto_documentacion_url', 'foto_persona_url'] as $k) {
+            $ruta = $this->urlFotoReutilizable($o[$k] ?? null);
+            if ($ruta !== null) $payload[$k] = $ruta;
+        }
+
+        foreach (['nombre_completo', 'puesto', 'capacidad'] as $k) {
+            if ($falta($k) && !$vacio($o[$k] ?? null)) $payload[$k] = (string)$o[$k];
+        }
+        if ((int)($payload['ocupacion_id'] ?? 0) <= 0 && (int)($o['ocupacion_id'] ?? 0) > 0) {
+            $payload['ocupacion_id'] = (int)$o['ocupacion_id'];
+        }
+        // capacidad_na es sí/no: un false o un 0 que llegan son respuesta, no falta.
+        $na = $payload['capacidad_na'] ?? null;
+        if (($na === null || $na === '') && !$vacio($o['capacidad_na'] ?? null)) {
+            $payload['capacidad_na'] = (int)$o['capacidad_na'];
+        }
+
+        if ($falta('empresa_nombre') && !$vacio($o['empresa_nombre'] ?? null)) {
+            $payload['empresa_nombre'] = (string)$o['empresa_nombre'];
+        }
+        $empresa = is_scalar($payload['empresa_nombre'] ?? null) ? (string)$payload['empresa_nombre'] : '';
+        if (textoEstandar($empresa) === textoEstandar($o['empresa_nombre'] ?? '')) {
+            foreach (['empresa_rfc', 'empresa_representante', 'empresa_direccion'] as $k) {
+                if ($falta($k) && !$vacio($o[$k] ?? null)) $payload[$k] = (string)$o[$k];
+            }
+        }
+        return $payload;
+    }
+
+    /**
+     * Valida una URL de foto que llega de la pantalla para reaprovecharla.
+     *
+     * Sólo se acepta si apunta a un archivo de imagen (o PDF) que existe en
+     * una de las carpetas donde el sistema guarda fotos de personas. Lo demás
+     * —javascript:, data:, otro dominio, rutas con ..— se descarta. Se guarda
+     * siempre en la forma canónica UPLOAD_URL + ruta relativa.
+     */
+    private function urlFotoReutilizable($url): ?string {
+        if (!is_string($url)) return null;
+        $u = trim((string)urlArchivoOriginal($url));
+        if ($u === '' || strlen($u) > 500) return null;
+
+        // Sólo la ruta: sin esquema http(s), dominio, consulta ni ancla.
+        if (preg_match('#^(?:https?:)?//[^/?\#]*(.*)$#is', $u, $m)) {
+            $u = $m[1];
+        } elseif (preg_match('#^[a-z][a-z0-9+.\-]*:#i', $u)) {
+            error_log('[Personal] URL de foto rechazada (esquema): ' . mb_substr($u, 0, 80));
+            return null;
+        }
+        $u = (string)preg_replace('/[?#].*$/s', '', $u);
+        $p = '/' . ltrim(rawurldecode($u), '/');
+
+        $prefijos = ['/uploads/'];
+        $deConfig = defined('UPLOAD_URL') ? (string)parse_url((string)UPLOAD_URL, PHP_URL_PATH) : '';
+        if ($deConfig !== '' && trim($deConfig, '/') !== '') $prefijos[] = '/' . trim($deConfig, '/') . '/';
+        $rel = null;
+        foreach (array_unique($prefijos) as $pre) {
+            $i = strpos($p, $pre);
+            if ($i !== false) { $rel = substr($p, $i + strlen($pre)); break; }
+        }
+        if ($rel === null) return null;
+
+        // En avba/personal/<id>/ conviven la foto y la identificación del
+        // empleado (AvbaAdmin::subirFotoPersonal las nombra foto_… e ident_…)
+        // con sus documentos de RH (doc_…: contratos, INE, NSS). Sólo las dos
+        // primeras se reaprovechan, la misma regla que archivoDeCapacitacion():
+        // aceptar cualquier archivo de la carpeta dejaba sondear qué hay en el
+        // expediente y dejaba filas de participantes apuntando a documentos de RH.
+        $patron = '#^(?:(?:personal/(?:docs|fotos)|participantes/(?:persona|documentos))/[A-Za-z0-9_.\-]+'
+                . '|avba/personal/\d+/(?:foto|ident)_[A-Za-z0-9_.\-]*)\.(?:jpe?g|png|webp|pdf)$#i';
+        if (!preg_match($patron, $rel) || str_contains($rel, '..')) {
+            error_log('[Personal] URL de foto rechazada (ruta): ' . mb_substr($rel, 0, 120));
+            return null;
+        }
+        $base = realpath(rtrim(defined('UPLOAD_DIR') ? (string)UPLOAD_DIR : dirname(__DIR__) . '/uploads/', '/\\'));
+        $abs  = $base ? realpath($base . '/' . $rel) : false;
+        if (!$abs || !is_file($abs) || !str_starts_with($abs, $base . DIRECTORY_SEPARATOR)) {
+            error_log('[Personal] URL de foto rechazada (no existe): ' . mb_substr($rel, 0, 120));
+            return null;
+        }
+        // Y la foto o identificación de un empleado de AVBA sólo si ya figura en
+        // una capacitación: es la misma regla con la que descargar.php deja ver
+        // esos archivos a Inspector, Calidad y Certificaciones
+        // (puedeVerArchivoProtegido → archivoDeCapacitacion). Sin ella, ligar a un
+        // participante el ident_… de cualquier empleado (nombre adivinable por
+        // la fecha) bastaba para poder bajar su INE. Los flujos legítimos (agregar
+        // existentes, datosDeOrigen, la edición) siempre traen archivos que ya
+        // están en una capacitación.
+        if (preg_match('#^avba/personal/#i', $rel) && !archivoDeCapacitacion($this->pdo, $rel)) {
+            error_log('[Personal] URL de foto rechazada (no está en una capacitación): ' . mb_substr($rel, 0, 120));
+            return null;
+        }
+        return UPLOAD_URL . $rel;
     }
 
     /**
@@ -653,9 +1120,19 @@ class Personal {
                 'Este participante ya tiene documentos emitidos y entregados. Indica el motivo de la baja para poder eliminarlo.'];
         }
 
+        /*
+         * El QR sólo se libera si nunca salió impreso. Si el participante ya
+         * tuvo documentos (DC-3, diploma, credencial) ese código está en papel
+         * en manos de alguien: liberarlo hacía que siguienteQrSerie se lo diera
+         * al siguiente aprobado, y quien escaneaba la constancia vieja veía el
+         * nombre y la CURP de otra persona. En ese caso queda usado y sin dueño,
+         * para que nunca se reasigne.
+         */
         if (!empty($p['qr_codigo'])) {
             $this->pdo->prepare(
-                "UPDATE qr_codigos SET usado = 0, equipo_id = NULL WHERE identificador = ?"
+                $this->qrSalioImpreso($id, (string)($p['estatus'] ?? ''))
+                    ? "UPDATE qr_codigos SET usado = 1, equipo_id = NULL WHERE identificador = ?"
+                    : "UPDATE qr_codigos SET usado = 0, equipo_id = NULL WHERE identificador = ?"
             )->execute([$p['qr_codigo']]);
         }
         // Documentos y liga con la sesión de acceso: la cascada de la llave
@@ -693,15 +1170,36 @@ class Personal {
             $this->pdo->exec("ALTER TABLE participantes_cursos ADD COLUMN IF NOT EXISTS qr_codigo VARCHAR(20) NULL");
         } catch (\Throwable $e) {}
 
-        $chk = $this->pdo->prepare("SELECT id, nombre_completo, empresa_nombre, control FROM participantes_cursos WHERE id = ?");
+        $chk = $this->pdo->prepare(
+            "SELECT id, nombre_completo, empresa_nombre, control, estatus, qr_codigo FROM participantes_cursos WHERE id = ?"
+        );
         $chk->execute([$id]);
         $p = $chk->fetch();
         if (!$p) return ['status' => 'error', 'message' => 'Participante no encontrado.'];
 
+        // Aprobar dos veces (dos personas de Calidad, una lista vieja) le
+        // cambiaba el QR a alguien ya aprobado o emitido, y la DC-3 entregada
+        // dejaba de validar. Lo aprobado o emitido no se vuelve a aprobar.
+        $estatus = strtoupper(trim((string)($p['estatus'] ?? '')));
+        if (in_array($estatus, ['APROBADO_CALIDAD', 'EMITIDO'], true)) {
+            return ['status' => 'error', 'ya_aprobado' => true, 'message' =>
+                'Este participante ya fue aprobado' . (!empty($p['qr_codigo']) ? ' (QR ' . $p['qr_codigo'] . ')' : '')
+                . '. No se cambió nada.'];
+        }
+
         $avisoSustitucion = '';
+        $qrPropio = trim((string)($p['qr_codigo'] ?? ''));
+        $excepto  = ['tabla' => 'participantes_cursos', 'id' => $id];
         if (!$qr) {
-            // Auto-asignar el siguiente libre de la serie de personal
-            $qr = siguienteQrSerie($this->pdo, QR_PREFIJO_PERSONAL);
+            // Si ya tiene un código de la serie (lo conservó al ser devuelto),
+            // se le respeta: puede estar impreso en sus documentos. Si no, el
+            // siguiente libre de la serie de personal.
+            if ($qrPropio !== '' && qrEsDeSerie($qrPropio, QR_PREFIJO_PERSONAL)
+                && duenoDelQR($this->pdo, $qrPropio, $excepto) === null) {
+                $qr = $qrPropio;
+            } else {
+                $qr = siguienteQrSerie($this->pdo, QR_PREFIJO_PERSONAL);
+            }
         } else {
             if (!qrEsDeSerie($qr, QR_PREFIJO_PERSONAL)) {
                 return ['status' => 'error', 'message' =>
@@ -710,13 +1208,10 @@ class Personal {
             // Código capturado manualmente: puede no existir en el banco de
             // códigos pre-generados. Sólo se impide reutilizar uno ya asignado
             // a OTRO registro (se permite reusar el mismo del participante).
-            $curr = $this->pdo->prepare("SELECT qr_codigo FROM participantes_cursos WHERE id = ?");
-            $curr->execute([$id]);
-            $mismoQr = (trim((string)$curr->fetchColumn()) === $qr);
+            $mismoQr = ($qrPropio === $qr);
             $stmtQR = $this->pdo->prepare("SELECT usado FROM qr_codigos WHERE identificador = ?");
             $stmtQR->execute([$qr]);
             $qrRow = $stmtQR->fetch();
-            $excepto = ['tabla' => 'participantes_cursos', 'id' => $id];
             // Igual que en equipos: el código puede estar en otro registro sin
             // que el banco lo tenga como usado; se busca al dueño en las tablas.
             if (!$mismoQr && (($qrRow && $qrRow['usado']) || duenoDelQR($this->pdo, $qr, $excepto) !== null)) {
@@ -740,9 +1235,20 @@ class Personal {
                 ->execute([$control, $id]);
         }
 
-        $this->pdo->prepare("UPDATE participantes_cursos SET estatus = 'APROBADO_CALIDAD', qr_codigo = ? WHERE id = ?")
-            ->execute([$qr, $id]);
+        // Condicionado al estatus: si otra aprobación ganó mientras tanto, ésta
+        // no pisa su QR.
+        $up = $this->pdo->prepare(
+            "UPDATE participantes_cursos SET estatus = 'APROBADO_CALIDAD', qr_codigo = ?
+              WHERE id = ? AND COALESCE(estatus, '') NOT IN ('APROBADO_CALIDAD', 'EMITIDO')"
+        );
+        $up->execute([$qr, $id]);
+        if ($up->rowCount() === 0) {
+            return ['status' => 'error', 'ya_aprobado' => true,
+                    'message' => 'Este participante ya fue aprobado por alguien más. No se cambió nada.'];
+        }
 
+        // Si tenía otro código y se le cambió (manual o porque el suyo ya era
+        // de otro), el anterior no se libera: pudo salir impreso. Queda usado.
         // Registrar el código como usado (lo inserta en el banco si no existía)
         qrRegistrarUsado($this->pdo, $qr);
 
@@ -769,7 +1275,9 @@ class Personal {
             return ['status' => 'error', 'message' => implode('; ', $errores) ?: 'No se aprobó ningún participante.'];
         }
         $msg = "{$aprobados} participante(s) aprobados y enviados a Certificaciones.";
-        if ($errores) $msg .= ' Sin QR disponible para: ' . implode(', ', $errores);
+        // aprobarParticipante falla por varias causas (ya aprobado, QR de otra
+        // serie, sin QR…): el mensaje de cada uno dice cuál.
+        if ($errores) $msg .= ' No se aprobaron: ' . implode('; ', $errores);
         return ['status' => 'success', 'message' => $msg, 'aprobados' => $aprobados];
     }
 
@@ -839,8 +1347,8 @@ class Personal {
                     $urlDoc = ($res['status'] === 'success') ? ($res['url'] ?? '') : '';
                 }
                 if ($urlDoc !== '') {
-                    $ruta = realpath(str_replace(UPLOAD_URL, UPLOAD_DIR, $urlDoc));
-                    if ($ruta) {
+                    $ruta = $this->rutaEnUploads($urlDoc);
+                    if ($ruta !== '') {
                         $safe  = preg_replace('/[^A-Za-z0-9_\-]/', '_', $p['nombre_completo'] ?? 'doc');
                         $adjuntos[] = ['path' => $ruta, 'name' => strtoupper($t) . '_' . $safe . '.pdf',
                                        'id' => (int)$p['id'], 'tipo' => strtoupper($t)];
@@ -854,32 +1362,26 @@ class Personal {
         if (empty($adjuntos))
             return ['status' => 'error', 'message' => 'No se pudo generar ningún documento.' . ($errores ? ' Errores: ' . implode(', ', $errores) : '')];
 
-        // Marcar todos como EMITIDO
-        $ids = array_map(fn($p) => (int)$p['id'], $participantes);
-        $ph  = implode(',', array_fill(0, count($ids), '?'));
-        $this->pdo->prepare("UPDATE participantes_cursos SET estatus = 'EMITIDO', publicado = 1 WHERE id IN ({$ph})")
-                  ->execute($ids);
+        /*
+         * El envío de una sesión ya no toca clientes.correo_contacto. Es a
+         * donde va el usuario y la contraseña del portal (aquí y en
+         * Certificaciones), y lo captura Calidad en Empresas DC-3. Antes cada
+         * envío lo sobrescribía con el destinatario del momento (un
+         * instructor, un participante…), y después sólo lo llenaba si estaba
+         * vacío: aun así, en una empresa sin contacto el primer destinatario
+         * se volvía «el contacto» y recibía la cuenta de la empresa. El
+         * destinatario queda en el directorio de correos (autocompletado).
+         */
 
-        // Guardar correo en la empresa del catálogo
-        if ($empresa !== '') {
-            try {
-                $stmt = $this->pdo->prepare("SELECT id FROM clientes WHERE nombre_cliente COLLATE utf8mb4_general_ci = ? LIMIT 1");
-                $stmt->execute([$empresa]);
-                $cli = $stmt->fetch();
-                if ($cli) {
-                    $this->pdo->prepare("UPDATE clientes SET correo_contacto = ? WHERE id = ?")
-                              ->execute([$correo, $cli['id']]);
-                }
-            } catch (\Throwable $e) {}
-        }
-
-        // Gestionar credenciales si se solicitó
+        // Gestionar credenciales si se solicitó: sólo al contacto de la empresa.
         $credenciales = [];
+        $avisoCred    = '';
         if ($enviarCreds && !empty($participantes)) {
-            try {
-                $credenciales = $this->gestionarCredencialesParticipante($participantes[0], $correo);
-            } catch (\Throwable $e) {}
+            $credenciales = $this->credencialesSeguras($participantes[0], $avisoCred, $usuario);
         }
+        // En el mismo correo de los documentos sólo si el destinatario es un
+        // contacto de la empresa; si no, salen aparte (después de este correo).
+        $credJuntas = $credenciales && self::soloContactos([$correo], (string)($credenciales['correo'] ?? ''));
 
         // Enviar correo
         if (!class_exists('PHPMailer\PHPMailer\PHPMailer'))
@@ -894,21 +1396,43 @@ class Personal {
             $mail->addAddress($correo);
             $mail->Subject = "{$tipoLabel} — {$cursoNombre} — AVBA Inspections";
             $mail->isHTML(true);
-            $mail->Body    = $this->plantillaCorreoSesion($cursoNombre, $fechaCurso, $empresa, count($participantes), $tipoLabel, $credenciales);
+            $mail->Body    = $this->plantillaCorreoSesion($cursoNombre, $fechaCurso, $empresa, count($participantes), $tipoLabel,
+                                                          $credJuntas ? $credenciales : []);
             foreach ($adjuntos as $adj) {
                 $mail->addAttachment($adj['path'], $adj['name']);
             }
             enviarYRegistrar($this->pdo, $mail, ['modulo' => 'personal', 'usuario' => $usuario]);
         } catch (\Exception $e) {
-            return ['status' => 'error', 'message' => 'Error al enviar correo: ' . $e->getMessage()];
+            return ['status' => 'error', 'message' => 'Error al enviar correo: ' . $e->getMessage()
+                . ' Nadie se marcó como emitido; puedes reintentar el envío.'];
         }
         if (class_exists('Huella')) {
             foreach ($adjuntos as $adj) Huella::enviado($this->pdo, 'personal', $adj['id'], $adj['tipo'], $usuario, $correo);
         }
 
-        $msg = "Correo enviado a {$correo} con " . count($participantes) . " participante(s).";
+        // Emitidos: sólo quienes llevaron al menos un documento en el correo,
+        // y hasta que el correo salió. Antes se marcaba a todo el grupo antes
+        // de enviar, incluso a quien no tuvo documento, y si el correo fallaba
+        // ya contaban como emitidos y se veían en el portal.
+        $ids = array_values(array_unique(array_map(fn($a) => (int)$a['id'], $adjuntos)));
+        if ($ids) {
+            $ph = implode(',', array_fill(0, count($ids), '?'));
+            $this->pdo->prepare("UPDATE participantes_cursos SET estatus = 'EMITIDO', publicado = 1 WHERE id IN ({$ph})")
+                      ->execute($ids);
+        }
+
+        if ($credenciales && !$credJuntas) {
+            $avisoCred = $this->enviarCredencialesAparte($credenciales, $participantes[0] + ['curso_nombre' => $cursoNombre], $usuario);
+        }
+
+        $msg = "Correo enviado a {$correo} con " . count($ids) . " participante(s).";
         if ($errores) $msg .= ' Sin documento para: ' . implode(', ', array_slice($errores, 0, 3));
-        return ['status' => 'success', 'message' => $msg, 'count' => count($participantes)];
+        if ($avisoCred !== '') $msg .= ' ' . $avisoCred;
+        $r = ['status' => 'success', 'message' => $msg, 'count' => count($ids)];
+        // Lo de las credenciales también aparte: la pantalla lo deja fijo
+        // (el mensaje sale en un aviso que se quita solo).
+        if ($avisoCred !== '') $r['aviso_credenciales'] = $avisoCred;
+        return $r;
     }
 
     private function plantillaCorreoSesion(string $curso, string $fecha, string $empresa, int $count, string $tipoLabel, array $credenciales = []): string {
@@ -925,35 +1449,7 @@ class Personal {
         para <strong>{$count} participante(s)</strong>.
       </p>";
 
-        if (!empty($credenciales)) {
-            $usuario   = $esc($credenciales['usuario'] ?? '');
-            $password  = $esc($credenciales['password'] ?? '');
-            $portalUrl = rtrim(defined('SITE_URL') ? SITE_URL : '', '/') . '/portal-cliente.html';
-            $accion    = ($credenciales['es_nuevo'] ?? true)
-                ? 'Se ha creado su cuenta en el portal AVBA'
-                : 'Se ha actualizado su contraseña del portal AVBA';
-            if (!empty($credenciales['conservada'])) {
-                $accion   = 'Su acceso al portal AVBA';
-                $password = 'La que ya utiliza (no se cambió)';
-            }
-            $cuerpo .= "
-      <div style='margin-top:20px;padding:16px 18px;background:#F0F7ED;border-left:4px solid #2e7d32;border-radius:6px'>
-        <p style='font-weight:700;color:#1b5e20;margin:0 0 10px;font-size:14px'>{$esc($accion)}</p>
-        <table style='border-collapse:collapse'>
-          <tr>
-            <td style='padding:3px 14px 3px 0;color:#5a6072;font-size:13px'>Usuario:</td>
-            <td style='font-family:monospace;font-weight:700;color:#1a1a2e;font-size:14px'>{$usuario}</td>
-          </tr>
-          <tr>
-            <td style='padding:3px 14px 3px 0;color:#5a6072;font-size:13px'>Contraseña:</td>
-            <td style='font-family:monospace;font-weight:700;color:#1a1a2e;font-size:14px'>{$password}</td>
-          </tr>
-        </table>
-        <p style='margin:10px 0 0;font-size:12px;color:#5a6072'>Accede en:
-          <a href='{$portalUrl}' style='color:#185FA5'>{$portalUrl}</a>
-        </p>
-      </div>";
-        }
+        $cuerpo .= $this->bloqueCredencialesHtml($credenciales);
         return plantillaCorreoHtml($this->pdo, $cuerpo);
     }
 
@@ -961,23 +1457,52 @@ class Personal {
     public function devolverParticipante(int $id, string $usuario): array {
         $this->ensureEstatusColumn();
         $this->ensureQrColumn();
-        $chk = $this->pdo->prepare("SELECT id, qr_codigo FROM participantes_cursos WHERE id = ?");
+        $chk = $this->pdo->prepare("SELECT id, qr_codigo, estatus FROM participantes_cursos WHERE id = ?");
         $chk->execute([$id]);
         $row = $chk->fetch();
         if (!$row) return ['status' => 'error', 'message' => 'Participante no encontrado.'];
 
-        // Liberar QR para que pueda ser reasignado en calidad
-        $qrAnterior = $row['qr_codigo'] ?? '';
-        if ($qrAnterior) {
-            $this->pdo->prepare(
-                "UPDATE qr_codigos SET usado = 0, equipo_id = NULL WHERE identificador = ?"
-            )->execute([$qrAnterior]);
+        $estatus = strtoupper(trim((string)($row['estatus'] ?? '')));
+        if (!in_array($estatus, ['APROBADO_CALIDAD', 'EMITIDO'], true)) {
+            return ['status' => 'error', 'message' => 'Este participante no está aprobado: ya está en revisión de Calidad.'];
         }
 
+        /*
+         * El QR se CONSERVA, igual que en equipos (Certificaciones::retornar):
+         * queda reservado para el participante. Antes se liberaba, y como
+         * siguienteQrSerie entrega el libre más bajo, el siguiente aprobado
+         * recibía justo ése: quien escaneaba la DC-3 ya entregada veía el
+         * nombre y la CURP de otra persona. Al volver a aprobarlo,
+         * aprobarParticipante reutiliza su código.
+         *
+         * Lo publicado en el portal se mantiene hasta que se vuelva a emitir,
+         * como en los demás módulos (ver ensurePublicado).
+         */
         $this->pdo->prepare(
-            "UPDATE participantes_cursos SET estatus = 'DEVUELTO', qr_codigo = NULL WHERE id = ?"
+            "UPDATE participantes_cursos SET estatus = 'DEVUELTO' WHERE id = ?"
         )->execute([$id]);
-        return ['status' => 'success', 'message' => 'Participante devuelto a Calidad.'];
+        return ['status' => 'success', 'message' => 'Participante devuelto a Calidad. Conserva su código QR.'];
+    }
+
+    /**
+     * ¿El QR del participante pudo salir impreso? Sí, si ya fue emitido o si
+     * tiene algún documento generado (DC-3, diploma, certificado o credencial).
+     */
+    private function qrSalioImpreso(int $id, string $estatus): bool {
+        if (in_array(strtoupper(trim($estatus)), ['EMITIDO', 'RETORNADO'], true)) return true;
+        try {
+            $st = $this->pdo->prepare("SELECT 1 FROM participantes_documentos WHERE participante_id = ? LIMIT 1");
+            $st->execute([$id]);
+            if ($st->fetchColumn()) return true;
+        } catch (\Throwable $e) { return true; }   // ante la duda, no se libera
+        try {
+            $st = $this->pdo->prepare(
+                "SELECT 1 FROM participantes_cursos WHERE id = ? AND COALESCE(credencial_url, '') <> ''"
+            );
+            $st->execute([$id]);
+            if ($st->fetchColumn()) return true;
+        } catch (\Throwable $e) { /* sin columna de credencial: no hay credencial */ }
+        return false;
     }
 
     // ── Actualizar datos de empresa (para DC3) ────────────────
@@ -1089,9 +1614,10 @@ class Personal {
         $id = (int)($payload['id'] ?? 0);
         if (!$id) return ['status' => 'error', 'message' => 'ID requerido.'];
 
-        $chk = $this->pdo->prepare("SELECT id FROM participantes_cursos WHERE id = ?");
+        $chk = $this->pdo->prepare("SELECT id, correo FROM participantes_cursos WHERE id = ?");
         $chk->execute([$id]);
-        if (!$chk->fetch()) return ['status' => 'error', 'message' => 'Participante no encontrado.'];
+        $actual = $chk->fetch();
+        if (!$actual) return ['status' => 'error', 'message' => 'Participante no encontrado.'];
 
         $allowed = ['nombre_completo', 'curp', 'puesto', 'telefono', 'correo', 'capacidad'];
         $sets    = [];
@@ -1107,6 +1633,13 @@ class Personal {
                 }
                 if ($field === 'correo' && $val !== '') {
                     $val = strtolower($val);
+                    // La misma regla estricta que guardarParticipante, sólo si
+                    // cambió: la pantalla reenvía el correo guardado con cada
+                    // corrección, y uno viejo que no la pasa no debe impedir
+                    // corregir el nombre o la CURP.
+                    if ($val !== strtolower(trim((string)($actual['correo'] ?? ''))) && !self::correoSimple($val)) {
+                        return ['status' => 'error', 'message' => 'El correo no tiene un formato válido.'];
+                    }
                 }
                 $sets[]   = "`{$field}` = ?";
                 $params[] = $val === '' ? null : $val;
@@ -1160,10 +1693,18 @@ class Personal {
     // ── Emitir documento y marcar como EMITIDO ─────────────
     public function emitirDocumentoPersonal(int $id, string $tipo, string|array $correoDestino, string $usuario, bool $enviarCredenciales = false): array {
         $this->ensureEstatusColumn();
+        // Sólo se emite lo que Calidad aprobó y tiene QR: una lista vieja (otro
+        // usuario lo devolvió) o una llamada directa emitían a un PENDIENTE,
+        // que quedaba publicado y con su DC-3 sin QR.
+        $bloqueo = $this->bloqueoEmision($id);
+        if ($bloqueo) return $bloqueo;
+
         $resultado = $this->generarDocumento($id, $tipo, $usuario);
         if ($resultado['status'] !== 'success') return $resultado;
 
-        // Marcar como emitido
+        // Emitir es generar y publicar; el correo es opcional y aparte. Por eso
+        // aquí sí se marca antes de enviar: si el correo falla, el documento ya
+        // está emitido y se avisa que el correo no salió.
         $this->pdo->prepare("UPDATE participantes_cursos SET estatus = 'EMITIDO', publicado = 1 WHERE id = ?")
             ->execute([$id]);
 
@@ -1172,17 +1713,53 @@ class Personal {
         $lista = is_array($correoDestino) ? $correoDestino : [$correoDestino];
         $lista = array_values(array_unique(array_filter(array_map('trim', $lista))));
         if (!$lista) $lista = [trim($p['correo'] ?? '')];
-        $lista = array_filter($lista, fn($e) => filter_var($e, FILTER_VALIDATE_EMAIL));
+        $lista = array_values(array_filter($lista, fn($e) => filter_var($e, FILTER_VALIDATE_EMAIL)));
 
+        $avisos = [];
         if ($lista) {
+            // Las credenciales sólo van al contacto de la empresa: en este
+            // mismo correo si todos los destinatarios lo son; si no, aparte.
             $credenciales = [];
             if ($enviarCredenciales && $p) {
-                $credenciales = $this->gestionarCredencialesParticipante($p, $lista[0]);
+                $aviso = '';
+                $credenciales = $this->credencialesSeguras($p, $aviso, $usuario);
+                if ($aviso !== '') $avisos[] = $aviso;
             }
-            $this->enviarDocumento($id, $tipo, $lista, $usuario, $credenciales);
+            $credJuntas = $credenciales && self::soloContactos($lista, (string)($credenciales['correo'] ?? ''));
+            try {
+                $env = $this->enviarDocumento($id, $tipo, $lista, $usuario, $credJuntas ? $credenciales : []);
+            } catch (\Throwable $e) {
+                $env = ['status' => 'error', 'message' => $e->getMessage()];
+            }
+            $resultado['correo_enviado'] = ($env['status'] ?? '') === 'success';
+            if (!$resultado['correo_enviado']) {
+                $avisos[] = 'El documento quedó emitido, pero el correo no salió: ' . ($env['message'] ?? 'error desconocido') . '.';
+            } elseif ($credenciales && !$credJuntas) {
+                $avisos[] = $this->enviarCredencialesAparte($credenciales, $p, $usuario);
+            }
         }
+        if ($avisos) $resultado['message'] = implode(' ', $avisos);
 
         return $resultado;
+    }
+
+    /**
+     * Si el participante no se puede emitir todavía, la respuesta de error;
+     * si se puede, null. Hace falta la aprobación de Calidad (o que ya esté
+     * emitido) y un QR asignado.
+     */
+    private function bloqueoEmision(int $id): ?array {
+        $st = $this->pdo->prepare("SELECT estatus, qr_codigo FROM participantes_cursos WHERE id = ?");
+        $st->execute([$id]);
+        $r = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$r) return ['status' => 'error', 'message' => 'Participante no encontrado.'];
+        if (!in_array(strtoupper((string)$r['estatus']), ['APROBADO_CALIDAD', 'EMITIDO'], true)) {
+            return ['status' => 'error', 'message' => 'El participante no está aprobado por Calidad: no se puede emitir.'];
+        }
+        if (trim((string)($r['qr_codigo'] ?? '')) === '') {
+            return ['status' => 'error', 'message' => 'El participante no tiene código QR asignado: pídelo a Calidad antes de emitir.'];
+        }
+        return null;
     }
 
     /**
@@ -1205,6 +1782,8 @@ class Personal {
         $this->ensureEstatusColumn();
         $p = $this->obtenerParticipante($id);
         if (!$p) return ['status' => 'error', 'message' => 'Participante no encontrado.'];
+        $bloqueo = $this->bloqueoEmision($id);
+        if ($bloqueo) return $bloqueo;
 
         // Normalizar destinatarios (cae al correo del participante si no se indica)
         $lista = is_array($correoDestino) ? $correoDestino : [$correoDestino];
@@ -1236,10 +1815,8 @@ class Personal {
                 if ($gen['status'] !== 'success' || empty($gen['url'])) { $faltantes[] = $label; continue; }
                 $urlDoc = $gen['url'];
             }
-            $ruta  = str_replace(UPLOAD_URL, UPLOAD_DIR, $urlDoc);
-            $real  = realpath($ruta);
-            $rup   = realpath(UPLOAD_DIR);
-            if ($real && $rup && strncmp($real, $rup, strlen($rup)) === 0) {
+            $ruta = $this->rutaEnUploads($urlDoc);
+            if ($ruta !== '') {
                 $adjuntos[] = ['ruta' => $ruta, 'nombre' => basename($ruta), 'tipo' => $tipo];
             } else {
                 $faltantes[] = $label;
@@ -1248,14 +1825,15 @@ class Personal {
         if (!$adjuntos)
             return ['status' => 'error', 'message' => 'No se pudo generar ningún documento para enviar.'];
 
-        // Marcar como emitido
-        $this->pdo->prepare("UPDATE participantes_cursos SET estatus = 'EMITIDO', publicado = 1 WHERE id = ?")->execute([$id]);
-
-        // Credenciales opcionales (una sola vez, al primer destinatario)
+        // Credenciales opcionales, sólo para el contacto de la empresa: en este
+        // mismo correo si todos los destinatarios lo son; si no, en uno aparte
+        // al contacto. Un fallo aquí ya no impide que salga el correo.
         $credenciales = [];
+        $avisoCred    = '';
         if ($enviarCredenciales) {
-            $credenciales = $this->gestionarCredencialesParticipante($p, $lista[0]);
+            $credenciales = $this->credencialesSeguras($p, $avisoCred, $usuario);
         }
+        $credJuntas = $credenciales && self::soloContactos($lista, (string)($credenciales['correo'] ?? ''));
 
         $nombre = $p['nombre_completo'] ?? 'Participante';
         try {
@@ -1268,7 +1846,8 @@ class Personal {
             $listaDocs   = count($nombresDocs) > 1
                 ? implode(', ', array_slice($nombresDocs, 0, -1)) . ' y ' . end($nombresDocs)
                 : ($nombresDocs[0] ?? 'Documentos');
-            $mail->Body    = $this->plantillaCorreoPersonal($nombre, $listaDocs, $p['curso_nombre'] ?? '', $credenciales);
+            $mail->Body    = $this->plantillaCorreoPersonal($nombre, $listaDocs, $p['curso_nombre'] ?? '',
+                                                            $credJuntas ? $credenciales : []);
             foreach ($adjuntos as $a) $mail->addAttachment($a['ruta'], $a['nombre']);
             enviarYRegistrar($this->pdo, $mail, ['modulo' => 'personal', 'registro_id' => (int)$id, 'usuario' => $usuario]);
             if (class_exists('Huella')) {
@@ -1277,16 +1856,30 @@ class Personal {
                 }
             }
         } catch (\Exception $e) {
-            return ['status' => 'error', 'message' => 'Error al enviar correo: ' . $e->getMessage()];
+            return ['status' => 'error', 'message' => 'Error al enviar correo: ' . $e->getMessage()
+                . ' El participante no se marcó como emitido; puedes reintentar el envío.'];
         }
+
+        // Se marca emitido hasta que el correo salió con al menos un documento:
+        // antes se marcaba primero, y si el correo fallaba el participante ya
+        // contaba como emitido y se veía en el portal.
+        $this->pdo->prepare("UPDATE participantes_cursos SET estatus = 'EMITIDO', publicado = 1 WHERE id = ?")->execute([$id]);
 
         // Registrar los correos en el directorio para consultas futuras
         directorioCorreosRegistrar($this->pdo, $lista, $nombre);
 
+        if ($credenciales && !$credJuntas) {
+            $avisoCred = $this->enviarCredencialesAparte($credenciales, $p, $usuario);
+        }
+
         $enviados = implode(', ', $lista);
         $msg = count($adjuntos) . ' documento(s) enviados a ' . $enviados . '.';
         if ($faltantes) $msg .= ' No se pudo incluir: ' . implode(', ', $faltantes) . '.';
-        return ['status' => 'success', 'message' => $msg];
+        if ($avisoCred !== '') $msg .= ' ' . $avisoCred;
+        $r = ['status' => 'success', 'message' => $msg];
+        // Lo de las credenciales también aparte: la pantalla lo deja fijo.
+        if ($avisoCred !== '') $r['aviso_credenciales'] = $avisoCred;
+        return $r;
     }
 
     private function ensureMigration013Columns(): void {
@@ -1352,6 +1945,11 @@ class Personal {
             // Empleado de AVBA al que pertenece este registro, cuando la
             // capacitación es de personal propio y no de un cliente.
             'avba_personal_id'         => 'INT NULL',
+            // De dónde salió el registro (PARTICIPANTE = auto-registro con el
+            // código del curso, EXAMEN = aprobó la evaluación en línea). Antes
+            // se sabía por usuario_registro, que ahora guarda al instructor de
+            // la sesión para que su DC-3 salga con él.
+            'origen_registro'          => 'VARCHAR(20) NULL',
         ];
         foreach ($extra as $col => $tipo) {
             try {
@@ -1546,6 +2144,32 @@ class Personal {
         return $rows;
     }
 
+    /**
+     * Forma simple de un correo de empresa, la misma regla de Calidad
+     * (normalizarCorreos) y de la pantalla de Certificaciones
+     * (RE_CORREO_SIMPLE): FILTER_VALIDATE_EMAIL admite comillas, apóstrofos y
+     * llaves, y estos correos se pintan en pantallas y viajan en los envíos.
+     * $c ya en minúsculas.
+     */
+    private static function correoSimple(string $c): bool {
+        return (bool)filter_var($c, FILTER_VALIDATE_EMAIL)
+            && preg_match('/^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/', $c) === 1;
+    }
+
+    /**
+     * "A@x.com; b@y.mx, a@x.com" → "a@x.com,b@y.mx" (minúsculas, sin repetir).
+     * null si alguno no cumple correoSimple; en $malo queda cuál, para avisar.
+     */
+    private static function normalizarCorreos(string $texto, string &$malo = ''): ?string {
+        $lista = [];
+        foreach (preg_split('/[\s,;]+/', mb_strtolower(trim($texto))) ?: [] as $c) {
+            if ($c === '') continue;
+            if (!self::correoSimple($c)) { $malo = $c; return null; }
+            $lista[$c] = true;
+        }
+        return implode(',', array_keys($lista));
+    }
+
     public function guardarEmpresaDC3(array $payload): array {
         $this->ensureMigration013Columns();
         try {
@@ -1564,7 +2188,23 @@ class Personal {
         $rep     = textoEstandar($payload['representante'] ?? '') ?: null;
         $repTrab = textoEstandar($payload['representante_trabajadores'] ?? '') ?: null;
         $dir     = formatoDireccion($payload['direccion'] ?? '') ?: null;
-        $correo  = strtolower(trim($payload['correo_contacto'] ?? '')) ?: null;
+
+        // Correo(s) de contacto, separados por coma: a ellos (y sólo a ellos)
+        // manda Certificaciones el usuario y la contraseña del portal. Antes se
+        // guardaba cualquier texto; ahora cada uno pasa la regla estricta de
+        // Calidad, y se guardan en minúsculas, sin repetir y separados por ','.
+        $malo   = '';
+        $correo = is_scalar($payload['correo_contacto'] ?? '')
+            ? self::normalizarCorreos((string)($payload['correo_contacto'] ?? ''), $malo) : null;
+        if ($correo === null) {
+            return ['status' => 'error', 'message' => 'El correo de contacto'
+                . ($malo !== '' ? ' «' . mb_substr($malo, 0, 80) . '»' : '')
+                . ' no es válido. Si son varios, sepáralos con comas.'];
+        }
+        if (mb_strlen($correo) > 200) {
+            return ['status' => 'error', 'message' => 'Los correos de contacto no caben: son 200 caracteres en total como máximo.'];
+        }
+        $correo = $correo !== '' ? $correo : null;
 
         $logo = null;
         if (!empty($payload['logo']) && str_starts_with(trim($payload['logo']), 'data:image/')) {
@@ -1909,6 +2549,14 @@ class Personal {
         if (!in_array($tipo, $tiposValidos, true))
             return ['status' => 'error', 'message' => 'Tipo de documento no valido.'];
 
+        // El documento que se guarda (el que se envía y ve el cliente) sólo
+        // existe tras la aprobación de Calidad: una llamada directa generaba la
+        // DC-3 de un PENDIENTE, sin QR. La versión sin sellos no se guarda y
+        // sirve de vista previa, así que no se restringe.
+        if (!$sinSellos && !in_array(strtoupper(trim((string)($p['estatus'] ?? ''))), ['APROBADO_CALIDAD', 'EMITIDO'], true)) {
+            return ['status' => 'error', 'message' => 'El participante no está aprobado por Calidad: sus documentos se generan después de la aprobación.'];
+        }
+
         // Si hay un PDF reemplazado manualmente para este documento, ese manda
         $manual = $this->docManualPersonal($id, $tipo);
         if ($manual !== '') {
@@ -1956,6 +2604,7 @@ class Personal {
         // de imprimirla se mandaba y se publicaba la versión sin sellos.
         if ($sinSellos) return ['status' => 'success', 'url' => $url];
 
+        if ($tipo === 'credencial') $this->ensureTipoDocCredencial();
         $this->pdo->prepare(
             "INSERT INTO participantes_documentos (participante_id, tipo_doc, url, generado_por)
              VALUES (?, ?, ?, ?)"
@@ -2020,9 +2669,19 @@ class Personal {
         if ($ext !== 'pdf') return ['status' => 'error', 'message' => 'El documento debe ser un PDF.'];
         if (($file['size'] ?? 0) > 20 * 1024 * 1024) return ['status' => 'error', 'message' => 'El PDF no debe superar 20 MB.'];
 
+        // Que de verdad sea un PDF, no sólo por la extensión del nombre.
+        $cabeza = (string)@file_get_contents($file['tmp_name'], false, null, 0, 5);
+        if ($cabeza !== '%PDF-') return ['status' => 'error', 'message' => 'El archivo no es un PDF válido.'];
+
         $dir = UPLOAD_DIR . 'personal/docs/';
         if (!is_dir($dir)) @mkdir($dir, 0755, true);
-        $nombre  = strtoupper($tipo) . '_MANUAL_PART' . str_pad((string)$id, 5, '0', STR_PAD_LEFT) . '.pdf';
+        // El nombre lleva una parte aleatoria: con sólo el tipo y el id
+        // (DC3_MANUAL_PART00012.pdf) cualquiera podía adivinar los de los
+        // demás participantes, y el documento lleva CURP y datos personales.
+        // La fecha va antes que lo aleatorio para que el orden alfabético
+        // siga siendo el cronológico (el portal toma el MAX(url) por tipo).
+        $nombre  = strtoupper($tipo) . '_MANUAL_PART' . str_pad((string)$id, 5, '0', STR_PAD_LEFT)
+                 . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(8)) . '.pdf';
         $destino = $dir . $nombre;
         if (!move_uploaded_file($file['tmp_name'], $destino)) {
             return ['status' => 'error', 'message' => 'No se pudo guardar el PDF.'];
@@ -2037,6 +2696,7 @@ class Personal {
         ")->execute([$id, $tipo, $rel]);
 
         // Reflejarlo en la lista de documentos del participante
+        if ($tipo === 'credencial') $this->ensureTipoDocCredencial();
         $this->pdo->prepare(
             "INSERT INTO participantes_documentos (participante_id, tipo_doc, url, generado_por)
              VALUES (?, ?, ?, ?)"
@@ -2270,25 +2930,82 @@ HTML;
         return ['status' => 'success', 'url' => $url];
     }
 
+    /** Por qué la última llamada a gestionarCredencialesParticipante no dio accesos. */
+    private string $motivoSinCredenciales = '';
+
     // ── Gestionar credenciales portal para participante ──────
-    private function gestionarCredencialesParticipante(array $p, string $correo): array {
+    /**
+     * La cuenta del portal es de la EMPRESA: todos sus empleados salen en el
+     * mismo portal. Devuelve [] (y deja el motivo en $motivoSinCredenciales)
+     * cuando no hay empresa del catálogo a la cual ligarla.
+     *
+     * Antes, a un independiente se le calculaba la clave '00000' —el prefijo
+     * reservado de los folios sin empresa—: todos los independientes habrían
+     * compartido una cuenta que ve los documentos de todos, y cada envío le
+     * reiniciaba la contraseña a otro. Y sin control se usaba el id del
+     * participante como clave de cliente, que puede coincidir con la de una
+     * empresa real. Ninguno de los dos casos tiene portal; se avisa.
+     * (El INSERT además nombraba usuarios.correo, columna que no existe, y la
+     * emisión terminaba en error 500.)
+     *
+     * El usuario y la contraseña sólo viajan al correo de contacto de la
+     * empresa (clientes.correo_contacto, que captura Calidad en Empresas
+     * DC-3), la misma regla que Certificaciones: se devuelve en 'correo'.
+     * Antes iban a quien recibiera el envío, que por omisión es el correo del
+     * participante (el que escribió él mismo en el examen, por ejemplo): un
+     * empleado recibía la cuenta de su empresa, que ve los documentos de todo
+     * su personal y sus equipos. Sin un contacto válido no se crea ni se toca
+     * ninguna cuenta. Cada alta o contraseña nueva queda en el historial, con
+     * quién la pidió y a qué correo va.
+     */
+    private function gestionarCredencialesParticipante(array $p, string $quien = ''): array {
+        $this->motivoSinCredenciales = '';
+        // El contacto se lee de la misma fila del catálogo con la que se decide
+        // la empresa (por nombre o por el prefijo del folio).
+        $colContacto = columnaExiste($this->pdo, 'clientes', 'correo_contacto') ? 'correo_contacto' : "''";
         // Determinar id_cliente: empresa_nombre tiene prioridad, luego primera parte del control
-        $idCliente = '';
+        $idCliente  = '';
+        $contacto   = '';
+        $empresaCat = '';
         if (!empty($p['empresa_nombre'])) {
-            $stmt = $this->pdo->prepare("SELECT primera_parte FROM clientes WHERE nombre_cliente COLLATE utf8mb4_general_ci = ? LIMIT 1");
+            $stmt = $this->pdo->prepare("SELECT primera_parte, nombre_cliente, {$colContacto} AS correo_contacto
+                                           FROM clientes WHERE nombre_cliente COLLATE utf8mb4_general_ci = ? LIMIT 1");
             $stmt->execute([$p['empresa_nombre']]);
             $row = $stmt->fetch();
-            if ($row) {
-                $idCliente = str_pad((string)($row['primera_parte'] ?? ''), 5, '0', STR_PAD_LEFT);
+            if ($row && trim((string)($row['primera_parte'] ?? '')) !== '') {
+                $idCliente  = str_pad((string)$row['primera_parte'], 5, '0', STR_PAD_LEFT);
+                $contacto   = (string)($row['correo_contacto'] ?? '');
+                $empresaCat = (string)($row['nombre_cliente'] ?? '');
             }
         }
         if (!$idCliente && !empty($p['control'])) {
-            $parts     = explode('-', $p['control']);
-            $idCliente = str_pad($parts[0], 5, '0', STR_PAD_LEFT);
+            $pref = explode('-', (string)$p['control'])[0];
+            // Sólo si el prefijo es de una empresa que existe en el catálogo.
+            if (ctype_digit($pref) && $pref !== CONTROL_PREFIJO_SIN_EMPRESA) {
+                $stmt = $this->pdo->prepare("SELECT nombre_cliente, {$colContacto} AS correo_contacto
+                                               FROM clientes WHERE CAST(primera_parte AS UNSIGNED) = ? LIMIT 1");
+                $stmt->execute([(int)$pref]);
+                if ($row = $stmt->fetch()) {
+                    $idCliente  = str_pad($pref, 5, '0', STR_PAD_LEFT);
+                    $contacto   = (string)($row['correo_contacto'] ?? '');
+                    $empresaCat = (string)($row['nombre_cliente'] ?? '');
+                }
+            }
         }
-        if (!$idCliente) {
-            $idCliente = str_pad((string)($p['id'] ?? 0), 5, '0', STR_PAD_LEFT);
+        if (!$idCliente || $idCliente === CONTROL_PREFIJO_SIN_EMPRESA) {
+            $this->motivoSinCredenciales = 'el participante no pertenece a una empresa del catálogo (independiente), y el portal es por empresa';
+            return [];
         }
+
+        $contactos = self::contactosValidos($contacto);
+        if (!$contactos) {
+            $this->motivoSinCredenciales = 'la empresa «' . ($empresaCat !== '' ? $empresaCat : $idCliente) . '» no tiene un correo'
+                . ' de contacto válido en el catálogo de empresas (Calidad → Catálogos → Empresas DC-3). El usuario y la'
+                . ' contraseña sólo se mandan a ese correo, nunca a los destinatarios del envío; regístralo y vuelve a'
+                . ' enviar con credenciales';
+            return [];
+        }
+        $correoCred = implode(',', $contactos);
 
         // Generar contraseña aleatoria
         $chars    = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789@#$!';
@@ -2300,14 +3017,29 @@ HTML;
         // La cuenta principal del cliente (nunca una secundaria). Si ya la
         // usan, su contraseña NO se cambia (ver cuentaPrincipalCliente).
         $existing = cuentaPrincipalCliente($this->pdo, $idCliente);
+        if (!$existing && ($multi = $this->cuentaVariasEmpresas($idCliente))) {
+            // La empresa sólo entra con una cuenta de varias empresas
+            // ('99505,99506'): cuentaPrincipalCliente busca el id exacto y no
+            // la veía, y se daba de alta otra cuenta para la misma empresa.
+            // Se le recuerda su usuario y su contraseña NO se cambia nunca,
+            // aunque no se haya estrenado: esa cuenta abre también las otras
+            // empresas, y una contraseña nueva mandada a este contacto le
+            // daría acceso a ellas. Igual que Certificaciones::gestionarCredencialesCliente.
+            return ['usuario' => $multi['usuario'], 'password' => '', 'es_nuevo' => false, 'conservada' => true,
+                    'varias_empresas' => true, 'correo' => $correoCred];
+        }
         if ($existing && $existing['usada']) {
-            return ['usuario' => $existing['usuario'], 'password' => '', 'es_nuevo' => false, 'conservada' => true];
+            return ['usuario' => $existing['usuario'], 'password' => '', 'es_nuevo' => false, 'conservada' => true,
+                    'correo' => $correoCred];
         }
 
         if ($existing) {
             $this->pdo->prepare("UPDATE usuarios SET password_hash = ? WHERE id = ?")
                       ->execute([password_hash($password, PASSWORD_DEFAULT), $existing['id']]);
-            return ['usuario' => $existing['usuario'], 'password' => $password, 'es_nuevo' => false];
+            $this->anotarCuentaPortal($quien, "Cuenta {$existing['usuario']} sin estrenar",
+                "Contraseña nueva de la cuenta {$existing['usuario']} del portal (empresa {$idCliente}), para mandarla a "
+                . "{$correoCred} (envío de documentos del participante " . (int)($p['id'] ?? 0) . ")", 'UPDATE');
+            return ['usuario' => $existing['usuario'], 'password' => $password, 'es_nuevo' => false, 'correo' => $correoCred];
         }
 
         // Crear nuevo usuario — garantizar unicidad del nombre de usuario
@@ -2322,12 +3054,150 @@ HTML;
         }
 
         $nombreCuenta = !empty($p['empresa_nombre']) ? $p['empresa_nombre'] : ($p['nombre_completo'] ?? '');
+        // usuarios no tiene columna de correo: el correo va en el mensaje.
         $this->pdo->prepare(
-            "INSERT INTO usuarios (usuario, password_hash, rol, id_cliente, nombre, correo, activo)
-             VALUES (?, ?, 'CLIENTE', ?, ?, ?, 1)"
-        )->execute([$usuario, password_hash($password, PASSWORD_DEFAULT), $idCliente, $nombreCuenta, $correo]);
+            "INSERT INTO usuarios (usuario, password_hash, rol, id_cliente, nombre, activo)
+             VALUES (?, ?, 'CLIENTE', ?, ?, 1)"
+        )->execute([$usuario, password_hash($password, PASSWORD_DEFAULT), $idCliente, $nombreCuenta]);
+        $this->anotarCuentaPortal($quien, null,
+            "Alta de la cuenta {$usuario} del portal (empresa {$idCliente}), con usuario y contraseña para mandarlos a "
+            . "{$correoCred} (envío de documentos del participante " . (int)($p['id'] ?? 0) . ")", 'INSERT');
 
-        return ['usuario' => $usuario, 'password' => $password, 'es_nuevo' => true];
+        return ['usuario' => $usuario, 'password' => $password, 'es_nuevo' => true, 'correo' => $correoCred];
+    }
+
+    /**
+     * Cuenta principal de cliente (sin usuario_padre_id) cuya lista de
+     * empresas incluye a ésta ('99505,99506', con o sin espacios); null si no
+     * hay. Complementa a cuentaPrincipalCliente(), que sólo ve el id exacto.
+     *
+     * Sólo la clave tal cual (aquí siempre de 5 dígitos), no la clave sin
+     * ceros a la izquierda como en Certificaciones: en producción hay listas
+     * que la columna de 10 caracteres cortó ('99505,9950'), y la clave
+     * recortada podría coincidir con la de otra empresa sin sus ceros.
+     *
+     * Sólo cuentas activas: una cuenta de grupo desactivada no puede entrar, y
+     * si se reutilizara el correo mandaría un usuario inservible y la empresa
+     * se quedaría sin la cuenta propia que sí se le crea por el camino normal.
+     *
+     * @return array{id:int, usuario:string}|null
+     */
+    private function cuentaVariasEmpresas(string $idCliente): ?array {
+        $idCliente = trim($idCliente);
+        if ($idCliente === '') return null;
+        try {
+            $soloPrincipal = columnaExiste($this->pdo, 'usuarios', 'usuario_padre_id')
+                ? ' AND (usuario_padre_id IS NULL OR usuario_padre_id = 0)' : '';
+            $st = $this->pdo->prepare("SELECT id, usuario FROM usuarios
+                                        WHERE rol = 'CLIENTE' AND id_cliente LIKE '%,%'{$soloPrincipal}
+                                          AND COALESCE(activo, 1) = 1
+                                          AND FIND_IN_SET(?, REPLACE(id_cliente, ' ', '')) > 0
+                                        ORDER BY id LIMIT 1");
+            $st->execute([$idCliente]);
+            $r = $st->fetch(PDO::FETCH_ASSOC);
+            return $r ? ['id' => (int)$r['id'], 'usuario' => (string)$r['usuario']] : null;
+        } catch (\Throwable $e) {
+            error_log('[Personal] cuentaVariasEmpresas: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Credenciales para el correo sin que un fallo tumbe la emisión: el
+     * documento ya se generó y el correo debe salir aunque la cuenta no se
+     * pueda crear. Deja en $aviso lo que haya que decirle a quien emite.
+     */
+    private function credencialesSeguras(array $p, string &$aviso, string $quien = ''): array {
+        $aviso = '';
+        try {
+            $c = $this->gestionarCredencialesParticipante($p, $quien);
+            if (!$c && $this->motivoSinCredenciales !== '') {
+                $aviso = 'No se enviaron accesos al portal: ' . $this->motivoSinCredenciales . '.';
+            }
+            return $c;
+        } catch (\Throwable $e) {
+            error_log('[Personal] credenciales: ' . $e->getMessage());
+            $aviso = 'No se pudieron preparar los accesos al portal; el correo salió sin ellos.';
+            return [];
+        }
+    }
+
+    /**
+     * Correos de contacto de la empresa que pasan la regla estricta
+     * (correoSimple), en minúsculas y sin repetir. Uno inválido que haya
+     * quedado de antes ('N/A', 'juan@empresa') se ignora: a él no se manda.
+     */
+    private static function contactosValidos(string $texto): array {
+        $out = [];
+        foreach (preg_split('/[\s,;]+/', mb_strtolower(trim($texto))) ?: [] as $c) {
+            if ($c !== '' && self::correoSimple($c)) $out[$c] = true;
+        }
+        return array_keys($out);
+    }
+
+    /**
+     * ¿Todos los destinatarios del envío son contactos de la empresa? Sólo
+     * entonces las credenciales van en el mismo correo de los documentos; si
+     * no, salen aparte y sólo al contacto (enviarCredencialesAparte).
+     */
+    private static function soloContactos(array $destinos, string $contactos): bool {
+        $dest = array_values(array_unique(array_filter(array_map(
+            fn($d) => mb_strtolower(trim((string)$d)), $destinos))));
+        return $dest !== [] && array_diff($dest, self::contactosValidos($contactos)) === [];
+    }
+
+    /**
+     * Correo aparte, sólo al contacto de la empresa, con el acceso al portal.
+     * Se usa cuando los documentos van a destinatarios que no son contactos de
+     * la empresa. Sin adjuntos: los documentos ya salieron en el otro correo y
+     * quedan en el portal. Nunca lanza: devuelve el aviso para la pantalla.
+     */
+    private function enviarCredencialesAparte(array $cred, array $p, string $usuario): string {
+        $destinos = self::contactosValidos((string)($cred['correo'] ?? ''));
+        $lista    = implode(', ', $destinos);
+        try {
+            if (!$destinos) throw new \RuntimeException('la empresa no tiene un correo de contacto válido');
+            if (!class_exists('PHPMailer\PHPMailer\PHPMailer')) throw new \RuntimeException('servicio de correo no disponible');
+            $esc     = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+            $empresa = trim((string)($p['empresa_nombre'] ?? ''));
+            $curso   = trim((string)($p['curso_nombre'] ?? ''));
+            $mail = new PHPMailer(true);
+            configurarMailer($mail, $this->pdo);
+            foreach ($destinos as $d) $mail->addAddress($d);
+            $mail->Subject = 'Acceso al portal de clientes AVBA';
+            $mail->isHTML(true);
+            $mail->Body = plantillaCorreoHtml($this->pdo, "
+      <p style=\"font-size:15px;color:#1a1a2e;margin:0 0 12px\">Estimado(a) cliente" . ($empresa !== '' ? " <strong>{$esc($empresa)}</strong>" : '') . ",</p>
+      <p style=\"font-size:14px;color:#5a6072;line-height:1.7;margin:0 0 20px\">
+        Le compartimos su acceso al portal de clientes AVBA, donde puede consultar y descargar los documentos
+        de capacitación de su personal" . ($curso !== '' ? ", entre ellos los del curso <strong>{$esc($curso)}</strong>" : '') . ".
+      </p>" . $this->bloqueCredencialesHtml($cred));
+            // El alta o la contraseña nueva ya quedaron en el historial; la
+            // bitácora sólo anota si este correo falla (no hay archivo que reenviar).
+            enviarYRegistrar($this->pdo, $mail, ['sin_bitacora' => true, 'modulo' => 'personal',
+                'registro_id' => (int)($p['id'] ?? 0) ?: null, 'cliente' => $empresa ?: null,
+                'correo' => implode(',', $destinos), 'usuario' => $usuario]);
+            return 'El acceso al portal se mandó en un correo aparte, sólo al correo de contacto de la empresa ('
+                 . $lista . '): el usuario y la contraseña nunca se mandan a los demás destinatarios.';
+        } catch (\Throwable $e) {
+            // Los documentos ya salieron: no se da por fallido el envío.
+            return 'Los documentos se enviaron, pero el correo con el acceso al portal'
+                 . ($lista !== '' ? ' para ' . $lista : '') . ' no salió (' . $e->getMessage() . ').'
+                 . ' Vuelve a enviar con credenciales más tarde.';
+        }
+    }
+
+    /**
+     * Deja en el historial el alta o la contraseña nueva de la cuenta del
+     * portal (sin registro de equipo: es de personal). Nunca impide el envío.
+     */
+    private function anotarCuentaPortal(string $quien, ?string $antes, string $despues, string $accion): void {
+        try {
+            registrarHistorial($this->pdo, $quien !== '' ? $quien : 'sistema', null, 'cuenta_portal',
+                               $antes, mb_substr($despues, 0, 2000), $accion);
+        } catch (\Throwable $e) {
+            error_log('[Personal] historial cuenta_portal: ' . $e->getMessage());
+        }
     }
 
     public function enviarDocumento(int $id, string $tipo, string|array $correoDestino, string $usuario, array $credenciales = []): array {
@@ -2366,11 +3236,9 @@ HTML;
             }
         }
 
-        // Convertir URL a ruta local y validar path traversal
-        $rutaArchivo = str_replace(UPLOAD_URL, UPLOAD_DIR, $urlDoc);
-        $realArchivo = realpath($rutaArchivo);
-        $realUpload  = realpath(UPLOAD_DIR);
-        if (!$realArchivo || !$realUpload || strncmp($realArchivo, $realUpload, strlen($realUpload)) !== 0) {
+        // Convertir URL a ruta local (sólo dentro de uploads/)
+        $rutaArchivo = $this->rutaEnUploads($urlDoc);
+        if ($rutaArchivo === '') {
             return ['status' => 'error', 'message' => 'El archivo del documento no se encontró en el servidor.'];
         }
 
@@ -2409,18 +3277,36 @@ HTML;
         del curso <strong>{$esc($curso)}</strong>.
       </p>";
 
-        if (!empty($credenciales)) {
-            $usuario   = $esc($credenciales['usuario'] ?? '');
-            $password  = $esc($credenciales['password'] ?? '');
-            $portalUrl = rtrim(defined('SITE_URL') ? SITE_URL : '', '/') . '/portal-cliente.html';
-            $accion    = ($credenciales['es_nuevo'] ?? true)
-                ? 'Se ha creado su cuenta en el portal AVBA'
-                : 'Se ha actualizado su contraseña del portal AVBA';
-            if (!empty($credenciales['conservada'])) {
-                $accion   = 'Su acceso al portal AVBA';
-                $password = 'La que ya utiliza (no se cambió)';
+        $cuerpo .= $this->bloqueCredencialesHtml($credenciales);
+
+        return plantillaCorreoHtml($this->pdo, $cuerpo);
+    }
+
+    /**
+     * Recuadro con el usuario y la contraseña del portal ('' sin credenciales).
+     * Uno solo para los tres correos (documentos de un participante, de una
+     * sesión y el aparte para el contacto de la empresa).
+     */
+    private function bloqueCredencialesHtml(array $credenciales): string {
+        if (empty($credenciales)) return '';
+        $esc       = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+        $usuario   = $esc($credenciales['usuario'] ?? '');
+        $password  = $esc($credenciales['password'] ?? '');
+        $portalUrl = $esc(rtrim(defined('SITE_URL') ? SITE_URL : '', '/') . '/portal-cliente.html');
+        $accion    = ($credenciales['es_nuevo'] ?? true)
+            ? 'Se ha creado su cuenta en el portal AVBA'
+            : 'Se ha actualizado su contraseña del portal AVBA';
+        if (!empty($credenciales['conservada'])) {
+            $accion   = 'Su acceso al portal AVBA';
+            $password = 'La que ya utiliza (no se cambió)';
+            // Cuenta que también abre otras empresas: su contraseña no se
+            // cambia ni se manda por aquí. Si el contacto no la conoce, la
+            // pide a AVBA (quien administra las cuentas), no se le reinicia.
+            if (!empty($credenciales['varias_empresas'])) {
+                $password = 'La de esta cuenta (no se cambió; si no la tiene, solicítela a AVBA)';
             }
-            $cuerpo .= "
+        }
+        return "
       <div style=\"margin-top:20px;padding:16px 18px;background:#F0F7ED;border-left:4px solid #2e7d32;border-radius:6px\">
         <p style=\"font-weight:700;color:#1b5e20;margin:0 0 10px;font-size:14px\">{$esc($accion)}</p>
         <table style=\"border-collapse:collapse\">
@@ -2437,9 +3323,6 @@ HTML;
           <a href=\"{$portalUrl}\" style=\"color:#185FA5\">{$portalUrl}</a>
         </p>
       </div>";
-        }
-
-        return plantillaCorreoHtml($this->pdo, $cuerpo);
     }
 
     // ══════════════════════════════════════════════════════
@@ -2467,7 +3350,7 @@ HTML;
         $dir = UPLOAD_DIR . $subdir . '/';
         if (!is_dir($dir)) mkdir($dir, 0755, true);
 
-        $nombre = date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+        $nombre = date('Ymd_His') . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
         if (!move_uploaded_file($file['tmp_name'], $dir . $nombre))
             return ['status' => 'error', 'message' => 'No se pudo guardar la imagen.'];
 
@@ -2476,11 +3359,13 @@ HTML;
 
     private function parseFecha(string $fecha): ?string {
         if (!$fecha) return null;
-        // Acepta dd/mm/yyyy o yyyy-mm-dd
+        // Acepta dd/mm/yyyy o yyyy-mm-dd. Además del formato, la fecha tiene
+        // que existir: un 31/02/2026 pasaba la revisión y el INSERT tronaba
+        // con error 500 en vez del aviso de fecha inválida.
         if (preg_match('/^(\d{2})\/(\d{2})\/(\d{4})$/', $fecha, $m))
-            return "{$m[3]}-{$m[2]}-{$m[1]}";
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha))
-            return $fecha;
+            return checkdate((int)$m[2], (int)$m[1], (int)$m[3]) ? "{$m[3]}-{$m[2]}-{$m[1]}" : null;
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $fecha, $m))
+            return checkdate((int)$m[2], (int)$m[3], (int)$m[1]) ? $fecha : null;
         return null;
     }
 
@@ -2576,7 +3461,9 @@ HTML;
         $dir = UPLOAD_DIR . 'personal/docs/';
         if (!is_dir($dir)) mkdir($dir, 0755, true);
 
-        $nombre = strtoupper($tipo) . '_' . $folio . '_' . date('Ymd_His') . '.pdf';
+        // Parte aleatoria al final, igual que en htmlToPdfMpdf: el PDF lleva
+        // datos personales y personal/docs no es carpeta protegida.
+        $nombre = strtoupper($tipo) . '_' . $folio . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(8)) . '.pdf';
         file_put_contents($dir . $nombre, protegerPdf($dompdf->output()));
 
         return UPLOAD_URL . 'personal/docs/' . $nombre;
@@ -2812,8 +3699,11 @@ HTML;
             ? str_ireplace('{capacidad}', $capVal, $tbase)
             : ($p['curso_nombre'] ?? '')));
 
+        // El año del folio es el de la fecha del curso, no el de hoy: una
+        // credencial regenerada en enero de un curso de diciembre salía con
+        // otro folio que el resto de sus documentos y que el sistema.
         $folio = $esc($p['control']
-            ? 'AB.' . $p['control'] . '-' . date('Y') . 'MX'
+            ? formatoFolio($p['control'], $p['fecha_curso'] ?? null)
             : 'PART-' . str_pad((string)($p['id'] ?? 0), 5, '0', STR_PAD_LEFT));
 
         $fechaCert = $vigencia = $fechaVig = '';
@@ -2839,12 +3729,10 @@ HTML;
         // ── Foto: remoción de fondo, recorte proporcional (6:7), esquinas redondeadas ──
         $fotoB64 = '';
         if (!empty($p['foto_persona_url'])) {
-            $uploadUrl = defined('UPLOAD_URL') ? rtrim(UPLOAD_URL, '/') : '';
-            $uploadDir = defined('UPLOAD_DIR') ? rtrim(UPLOAD_DIR, '/') : '';
-            $fotoPath  = ($uploadUrl && $uploadDir)
-                ? $uploadDir . '/' . ltrim(str_replace($uploadUrl, '', $p['foto_persona_url']), '/')
-                : dirname(__DIR__) . '/' . ltrim($p['foto_persona_url'], '/');
-            if (file_exists($fotoPath)) {
+            // Del disco y sólo dentro de uploads/: la URL viene de la base y, en
+            // registros viejos, pudo llegar de una pantalla sin validar ('../..').
+            $fotoPath = $this->rutaEnUploads((string)$p['foto_persona_url']);
+            if ($fotoPath !== '') {
                 $bgRemoved = $this->processPhotoBg($fotoPath);
                 $raw       = $bgRemoved ?: $this->fotoBase64WithExif($fotoPath);
                 // Recortar proporcionalmente al marco: 29.7×35mm → 224×264px (2×)
@@ -2913,7 +3801,7 @@ HTML;
         $horasStr  = $horas > 0 ? rtrim(rtrim(number_format($horas, 1, '.', ''), '0'), '.') . ' horas' : '';
         $area      = $esc(trim($p['area_tematica'] ?? ''));
         $folio     = $esc($p['control']
-            ? 'AB.' . $p['control'] . '-' . date('Y') . 'MX'
+            ? formatoFolio($p['control'], $p['fecha_curso'] ?? null)
             : 'PART-' . str_pad((string)$p['id'], 5, '0', STR_PAD_LEFT));
         $emision   = $esc(date('d/m/Y'));
 
@@ -3090,11 +3978,36 @@ table table td { border: none; }
 HTML;
     }
 
+    /** Documentos que acepta un auto-registro (INE por ambos lados, CURP, licencia…). */
+    private const MAX_DOCS_AUTOREGISTRO = 5;
+
+    /**
+     * Tope de auto-registros por sesión. El código del curso se comparte con
+     * todo el grupo y la página es pública: sin tope, quien lo tenga puede
+     * llenar la cola de Calidad (y el disco) con registros falsos.
+     */
+    private const MAX_AUTOREGISTROS_SESION = 200;
+
     // ── AUTOREGISTRO COMPLETO POR PARTICIPANTE ────────────
+    /**
+     * Lo que cambió, y por qué:
+     *  · sin empresa, el folio es del prefijo reservado (controlSinCliente).
+     *    Antes se llamaba generarControl con el NOMBRE DE LA PERSONA, que la
+     *    daba de alta como empresa en el catálogo de clientes;
+     *  · el folio se pide hasta que todo se validó y los archivos subieron:
+     *    un registro que fallaba a medias ya no deja clientes ni folios;
+     *  · nombre y puesto en texto estándar, como en el resto del sistema;
+     *  · a lo más MAX_DOCS_AUTOREGISTRO documentos (de 8 MB las imágenes y
+     *    20 MB los PDF) y un tope de registros por sesión;
+     *  · un doble envío ya no crea a la persona dos veces: si ya está en el
+     *    mismo curso y fecha, se devuelve su registro;
+     *  · usuario_registro es el instructor de la sesión (quien firma su DC-3);
+     *    el origen queda en origen_registro = 'PARTICIPANTE'.
+     */
     public function participanteRegistrar(array $payload, array $files, int $sesionId): array {
-        $nombre    = trim($payload['nombre_completo'] ?? '');
-        $curp      = strtoupper(trim($payload['curp'] ?? ''));
-        $puesto    = trim($payload['puesto'] ?? '');
+        $nombre    = mb_substr(textoEstandar($payload['nombre_completo'] ?? ''), 0, 300);
+        $curp      = strtoupper(trim((string)($payload['curp'] ?? '')));
+        $puesto    = mb_substr(textoEstandar($payload['puesto'] ?? ''), 0, 200);
         $cursoId   = (int)($payload['curso_id'] ?? 0);
         $empresaId = (int)($payload['sesion_empresa_id'] ?? 0); // ID en sesion_empresas
 
@@ -3116,7 +4029,10 @@ HTML;
 
         // Obtener datos de la sesión
         $stmtS = $this->pdo->prepare(
-            "SELECT sesion_nombre, fecha_curso FROM curso_sesiones_acceso WHERE id = ? AND activa = 1"
+            "SELECT a.sesion_nombre, a.fecha_curso, u.usuario AS instructor
+               FROM curso_sesiones_acceso a
+               LEFT JOIN usuarios u ON u.id = a.inspector_id
+              WHERE a.id = ? AND a.activa = 1"
         );
         $stmtS->execute([$sesionId]);
         $sesion = $stmtS->fetch();
@@ -3136,7 +4052,7 @@ HTML;
             $stmtE->execute([$empresaId, $sesionId]);
             $emp = $stmtE->fetch();
             if ($emp) {
-                $empresaNombre = $emp['nombre_empresa'];
+                $empresaNombre = trim((string)$emp['nombre_empresa']);
                 $empresaRfc    = $emp['rfc']           ?? '';
                 $empresaRep    = $emp['representante']  ?? '';
                 $empresaDir    = $emp['direccion']      ?? '';
@@ -3144,10 +4060,54 @@ HTML;
             }
         }
 
-        // Generar control de folio
-        $control = generarControl($this->pdo, $empresaNombre ?: $nombre);
+        // ¿Ya se registró (doble toque, reintento sin señal)? Se devuelve su registro.
+        // Aquí no se le pone la huella de este teléfono (marcarTelefonoRegistro):
+        // la coincidencia es por CURP o por nombre y empresa, que ve todo el
+        // grupo, y no prueba que sea la misma persona. El reintento del mismo
+        // teléfono no la necesita (ya la puso su primer envío), y un registro
+        // que capturó el instructor no debe quedar en manos de quien escriba
+        // ese nombre.
+        $previo = $this->participanteYaRegistrado($cursoId, (string)($sesion['fecha_curso'] ?? ''), $curp, $nombre, $empresaNombre, $sesionId);
+        if ($previo) {
+            $r = $this->completarRegistroDeExamen($previo, $files, $sesionId, $puesto);
+            if (!empty($r['error'])) return ['status' => 'error', 'message' => $r['error']];
+            $this->vincularSesion($sesionId, (int)$previo['id']);
+            $traiaArchivos = !empty($files['foto_persona']['tmp_name'])
+                || (bool)array_filter(array_keys($files), fn($k) => str_starts_with((string)$k, 'documento_') && !empty($files[$k]['tmp_name']));
+            if ($r['guardados']) {
+                $msg = 'Ya estabas registrado en este curso (por tu evaluación): se agregó a ese registro tu '
+                     . implode(' y tu ', $r['guardados']) . '.';
+            } elseif ($traiaArchivos) {
+                $msg = 'Ya estabas registrado en este curso, así que no se creó otro registro ni se guardaron los archivos. '
+                     . 'Si falta tu foto o tu identificación, o hay que cambiarlas, entrégaselas a tu instructor.';
+            } else {
+                $msg = 'Ya estabas registrado en este curso.';
+            }
+            return ['status' => 'success', 'message' => $msg,
+                    'id' => (int)$previo['id'], 'control' => $previo['control'], 'ya_existia' => true];
+        }
 
-        // Subir foto de medio cuerpo (requerida)
+        // Tope de registros por sesión.
+        $stmtN = $this->pdo->prepare("SELECT COUNT(*) FROM sesion_acceso_participantes WHERE sesion_acceso_id = ?");
+        $stmtN->execute([$sesionId]);
+        if ((int)$stmtN->fetchColumn() >= self::MAX_AUTOREGISTROS_SESION) {
+            return ['status' => 'error', 'message' => 'Esta sesión ya alcanzó el máximo de registros. Comunícate con tu instructor.'];
+        }
+
+        // Documentos: se cuentan antes de subir nada.
+        $docKeys = array_values(array_filter(array_keys($files), fn($k) => str_starts_with((string)$k, 'documento_')
+            && !empty($files[$k]['tmp_name']) && is_uploaded_file($files[$k]['tmp_name'])));
+        if (count($docKeys) > self::MAX_DOCS_AUTOREGISTRO) {
+            return ['status' => 'error', 'message' => 'Puedes subir hasta ' . self::MAX_DOCS_AUTOREGISTRO . ' documentos.'];
+        }
+        // Sólo se guarda el primero: la fila tiene un solo lugar para la
+        // identificación (foto_documentacion_url) y los demás se subían al
+        // disco sin que ninguna pantalla los mostrara. participante.html ya
+        // pide uno solo; una página vieja en caché que mande varios no deja
+        // archivos sueltos.
+        $docKeys = array_slice($docKeys, 0, 1);
+
+        // Subir foto de medio cuerpo (la pantalla la exige)
         $fotoPersonaUrl = null;
         if (!empty($files['foto_persona']['tmp_name']) && is_uploaded_file($files['foto_persona']['tmp_name'])) {
             $res = $this->subirFoto($files['foto_persona'], 'participantes/persona');
@@ -3155,20 +4115,23 @@ HTML;
             $fotoPersonaUrl = $res['url'];
         }
 
-        // Subir documentos (múltiples: imágenes o PDF)
+        // Subir documentos (imágenes o PDF). Uno que no pase la validación ya
+        // no se ignora en silencio: se avisa para que lo cambie, y lo que ya se
+        // había subido en este intento se borra (si no, cada reintento dejaría
+        // fotos huérfanas de la persona en el servidor).
         $fotoDocUrl = null;
         $docsUrls   = [];
-        $docKeys    = array_filter(array_keys($files), fn($k) => str_starts_with($k, 'documento_'));
         foreach ($docKeys as $key) {
             $file = $files[$key];
-            if (empty($file['tmp_name']) || !is_uploaded_file($file['tmp_name'])) continue;
             $ext = strtolower(pathinfo($file['name'] ?? '', PATHINFO_EXTENSION));
-            if ($ext === 'pdf') {
-                $res = $this->subirArchivoPdf($file, 'participantes/documentos');
-            } else {
-                $res = $this->subirFoto($file, 'participantes/documentos');
+            $res = $ext === 'pdf'
+                ? $this->subirArchivoPdf($file, 'participantes/documentos')
+                : $this->subirFoto($file, 'participantes/documentos');
+            if ($res['status'] !== 'success') {
+                $this->borrarSubidos(array_merge([$fotoPersonaUrl], $docsUrls));
+                return ['status' => 'error', 'message' => 'Documento «' . mb_substr(basename((string)($file['name'] ?? '')), 0, 60) . '»: ' . $res['message']];
             }
-            if ($res['status'] === 'success') $docsUrls[] = $res['url'];
+            $docsUrls[] = $res['url'];
         }
         if ($docsUrls) $fotoDocUrl = $docsUrls[0]; // primer doc como foto_documentacion_url
 
@@ -3177,14 +4140,17 @@ HTML;
         $this->ensureQrColumn();
         $this->ensureParticipanteColumns();
 
-        $stmt = $this->pdo->prepare(
-            "INSERT INTO participantes_cursos
-             (nombre_completo, curp, puesto, curso_id, fecha_curso, control,
-              empresa_nombre, empresa_rfc, empresa_representante, empresa_direccion,
-              foto_persona_url, foto_documentacion_url, estatus, usuario_registro)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'PENDIENTE','PARTICIPANTE')"
-        );
-        $stmt->execute([
+        // Folio: con empresa de la sesión (la configuró el instructor), el de
+        // esa empresa; sin empresa, el prefijo reservado de los independientes.
+        $control = $empresaNombre !== ''
+            ? generarControl($this->pdo, $empresaNombre)
+            : controlSinCliente($this->pdo);
+
+        $cols = "nombre_completo, curp, puesto, curso_id, fecha_curso, control,
+                 empresa_nombre, empresa_rfc, empresa_representante, empresa_direccion,
+                 foto_persona_url, foto_documentacion_url, estatus, usuario_registro";
+        $vals = "?,?,?,?,?,?,?,?,?,?,?,?,'PENDIENTE',?";
+        $par  = [
             $nombre,
             $curp    ?: null,
             $puesto  ?: null,
@@ -3197,13 +4163,19 @@ HTML;
             $empresaDir    ?: null,
             $fotoPersonaUrl,
             $fotoDocUrl,
-        ]);
+            $sesion['instructor'] ?: 'PARTICIPANTE',
+        ];
+        if (columnaExiste($this->pdo, 'participantes_cursos', 'origen_registro')) {
+            $cols .= ", origen_registro";
+            $vals .= ", 'PARTICIPANTE'";
+        }
+        $this->pdo->prepare("INSERT INTO participantes_cursos ($cols) VALUES ($vals)")->execute($par);
         $participanteId = (int)$this->pdo->lastInsertId();
 
-        // Vincular a la sesión
-        $this->pdo->prepare(
-            "INSERT IGNORE INTO sesion_acceso_participantes (sesion_acceso_id, participante_id) VALUES (?,?)"
-        )->execute([$sesionId, $participanteId]);
+        // Vincular a la sesión, con la huella del teléfono que hizo el registro
+        // (sólo ese podrá corregirlo, ver participanteAutoGuardar).
+        $this->vincularSesion($sesionId, $participanteId);
+        $this->marcarTelefonoRegistro($sesionId, $participanteId);
 
         // Actualizar cliente si viene de empresa existente
         if ($primeraParte) {
@@ -3215,6 +4187,154 @@ HTML;
         }
 
         return ['status' => 'success', 'message' => 'Registro guardado correctamente.', 'id' => $participanteId, 'control' => $control];
+    }
+
+    /**
+     * Cuando quien se registra en el formulario ya tenía fila porque aprobó
+     * la evaluación de la sesión (origen EXAMEN), esa fila no tiene foto ni
+     * identificación: el examen no las pide. Antes se le respondía «Ya
+     * estabas registrado» y se tiraba lo que subió, y la credencial no se
+     * podía emitir. Ahora lo recién subido se guarda en esa fila, sólo en los
+     * campos vacíos (nunca reemplaza nada), y sólo si:
+     *  · la fila salió del examen (las demás las capturó alguien que ya se
+     *    ocupó de las fotos, o el propio teléfono con el formulario);
+     *  · sigue PENDIENTE o DEVUELTO (Calidad todavía la revisa: ve la foto);
+     *  · está ligada a esta misma sesión.
+     * Devuelve ['guardados' => [qué se guardó], 'error' => mensaje si un
+     * archivo no pasó la validación].
+     */
+    private function completarRegistroDeExamen(array $fila, array $files, int $sesionId, string $puesto): array {
+        $out = ['guardados' => [], 'error' => null];
+        $vacio = fn($v) => trim((string)$v) === '';
+        if (strtoupper((string)($fila['origen_registro'] ?? '')) !== 'EXAMEN') return $out;
+        if (!in_array(strtoupper(trim((string)($fila['estatus'] ?? ''))), ['', 'PENDIENTE', 'DEVUELTO'], true)) return $out;
+        try {
+            $st = $this->pdo->prepare(
+                "SELECT 1 FROM sesion_acceso_participantes WHERE sesion_acceso_id = ? AND participante_id = ?"
+            );
+            $st->execute([$sesionId, (int)$fila['id']]);
+            if (!$st->fetchColumn()) return $out;
+        } catch (\Throwable $e) { return $out; }
+
+        $sets = [];
+        $par  = [];
+        $subidos = [];
+        if ($vacio($fila['foto_persona_url'] ?? '') && !empty($files['foto_persona']['tmp_name'])
+                && is_uploaded_file($files['foto_persona']['tmp_name'])) {
+            $res = $this->subirFoto($files['foto_persona'], 'participantes/persona');
+            if ($res['status'] !== 'success') return ['guardados' => [], 'error' => $res['message']];
+            $subidos[] = $res['url'];
+            $sets[] = "foto_persona_url = IF(foto_persona_url IS NULL OR foto_persona_url = '', ?, foto_persona_url)";
+            $par[]  = $res['url'];
+            $out['guardados'][] = 'foto';
+        }
+        if ($vacio($fila['foto_documentacion_url'] ?? '')) {
+            // El primer documento, como en el alta normal.
+            foreach (array_keys($files) as $k) {
+                if (!str_starts_with((string)$k, 'documento_') || empty($files[$k]['tmp_name'])
+                        || !is_uploaded_file($files[$k]['tmp_name'])) continue;
+                $file = $files[$k];
+                $res = strtolower(pathinfo($file['name'] ?? '', PATHINFO_EXTENSION)) === 'pdf'
+                    ? $this->subirArchivoPdf($file, 'participantes/documentos')
+                    : $this->subirFoto($file, 'participantes/documentos');
+                if ($res['status'] !== 'success') {
+                    $this->borrarSubidos($subidos);
+                    return ['guardados' => [], 'error' => 'Documento «' . mb_substr(basename((string)($file['name'] ?? '')), 0, 60) . '»: ' . $res['message']];
+                }
+                $subidos[] = $res['url'];
+                $sets[] = "foto_documentacion_url = IF(foto_documentacion_url IS NULL OR foto_documentacion_url = '', ?, foto_documentacion_url)";
+                $par[]  = $res['url'];
+                $out['guardados'][] = 'identificación';
+                break;
+            }
+        }
+        if (!$sets) return $out;
+        if ($puesto !== '' && $vacio($fila['puesto'] ?? '')) {
+            $sets[] = "puesto = IF(puesto IS NULL OR puesto = '', ?, puesto)";
+            $par[]  = $puesto;
+        }
+        try {
+            $par[] = (int)$fila['id'];
+            $this->pdo->prepare(
+                "UPDATE participantes_cursos SET " . implode(', ', $sets) . "
+                  WHERE id = ? AND (estatus IS NULL OR estatus IN ('', 'PENDIENTE', 'DEVUELTO'))"
+            )->execute($par);
+        } catch (\Throwable $e) {
+            error_log('[participanteRegistrar] completar registro del examen: ' . $e->getMessage());
+            $this->borrarSubidos($subidos);
+            return ['guardados' => [], 'error' => null];
+        }
+        return $out;
+    }
+
+    /**
+     * Guarda en sesion_acceso_participantes.token_registro la huella (sha256)
+     * del token del curso con que llegó el registro. Todo el grupo entra con el
+     * mismo código de la sesión; la huella es lo que distingue al teléfono que
+     * se registró, y participanteAutoGuardar la exige para corregir. Sólo se
+     * pone si está vacía (nunca cambia de dueño). La columna la crea
+     * Auth::ensureParticipanteTables, que ya corrió al validar el token; si no
+     * está, el registro sigue igual y simplemente nadie lo corrige desde el
+     * teléfono.
+     */
+    private function marcarTelefonoRegistro(int $sesionId, int $participanteId): void {
+        $token = function_exists('avbaTokenSesionActual') ? avbaTokenSesionActual() : null;
+        if (!$sesionId || !$participanteId || !$token) return;
+        if (!columnaExiste($this->pdo, 'sesion_acceso_participantes', 'token_registro')) return;
+        try {
+            $this->pdo->prepare(
+                "UPDATE sesion_acceso_participantes SET token_registro = ?
+                  WHERE sesion_acceso_id = ? AND participante_id = ? AND token_registro IS NULL"
+            )->execute([hash('sha256', $token), $sesionId, $participanteId]);
+        } catch (\Throwable $e) {
+            error_log('[participanteRegistrar] huella del teléfono: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Ruta en disco de un archivo de uploads/ a partir de la URL guardada, o ''
+     * si no existe o queda fuera de UPLOAD_DIR. Los PDF y las fotos se leen
+     * siempre del disco, nunca por HTTP: varias de esas carpetas se cierran al
+     * acceso directo (AVBA_CARPETAS_PROTEGIDAS).
+     *
+     * Entiende todas las formas en que la base guarda esas URL: 'uploads/…'
+     * (PDF reemplazados a mano, fotos del personal AVBA), '/uploads/…',
+     * UPLOAD_URL + ruta (http con el dominio de producción), https y un enlace
+     * descargar.php?tipo=archivo&f=… (urlArchivoOriginal lo vuelve 'uploads/…').
+     * Antes se hacía str_replace(UPLOAD_URL, UPLOAD_DIR, …): en producción
+     * UPLOAD_URL es 'http://dominio/uploads/' y con las formas relativas no
+     * cambiaba nada, así que el PDF reemplazado a mano no se adjuntaba y la
+     * credencial de un empleado AVBA salía sin foto.
+     */
+    private function rutaEnUploads(?string $url): string {
+        $url = trim((string)$url);
+        if ($url === '') return '';
+        if (function_exists('urlArchivoOriginal')) $url = trim((string)urlArchivoOriginal($url));
+        $ruta = '/' . ltrim(rawurldecode((string)(parse_url($url, PHP_URL_PATH) ?: '')), '/');
+        $rel  = null;
+        $prefijos = ['/uploads/'];
+        $deConfig = defined('UPLOAD_URL') ? (string)parse_url((string)UPLOAD_URL, PHP_URL_PATH) : '';
+        if ($deConfig !== '' && trim($deConfig, '/') !== '') $prefijos[] = '/' . trim($deConfig, '/') . '/';
+        foreach (array_unique($prefijos) as $pre) {
+            if (($i = strpos($ruta, $pre)) !== false) { $rel = substr($ruta, $i + strlen($pre)); break; }
+        }
+        // Nunca salir de uploads/, ni con '..' ni con un enlace simbólico.
+        if ($rel === null || $rel === '' || str_contains($rel, '..') || str_contains($rel, "\0")) return '';
+        $base = realpath(rtrim(defined('UPLOAD_DIR') ? (string)UPLOAD_DIR : dirname(__DIR__) . '/uploads/', '/\\'));
+        $abs  = $base ? realpath($base . '/' . $rel) : false;
+        if ($abs === false || !str_starts_with($abs, $base . DIRECTORY_SEPARATOR)) return '';
+        return is_file($abs) ? $abs : '';
+    }
+
+    /** Borra archivos recién subidos en un intento que no terminó (sólo dentro de uploads/). */
+    private function borrarSubidos(array $urls): void {
+        $base = realpath(rtrim(defined('UPLOAD_DIR') ? (string)UPLOAD_DIR : dirname(__DIR__) . '/uploads/', '/\\'));
+        if (!$base) return;
+        foreach ($urls as $u) {
+            if (!is_string($u) || $u === '' || !str_starts_with($u, UPLOAD_URL)) continue;
+            $abs = realpath($base . '/' . substr($u, strlen(UPLOAD_URL)));
+            if ($abs && is_file($abs) && str_starts_with($abs, $base . DIRECTORY_SEPARATOR)) @unlink($abs);
+        }
     }
 
     // ── SUBIR PDF ─────────────────────────────────────────
@@ -3241,7 +4361,7 @@ HTML;
 
         $dir = rtrim(UPLOAD_DIR, '/') . '/' . $subdir . '/';
         if (!is_dir($dir)) mkdir($dir, 0755, true);
-        $nombre  = date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.pdf';
+        $nombre  = date('Ymd_His') . '_' . bin2hex(random_bytes(8)) . '.pdf';
         $destino = $dir . $nombre;
         if (!move_uploaded_file($file['tmp_name'], $destino)) {
             return ['status' => 'error', 'message' => 'Error al guardar el archivo.'];
@@ -3255,19 +4375,53 @@ HTML;
         $participanteId = (int)($payload['participante_id'] ?? 0);
         if (!$participanteId) return ['status' => 'error', 'message' => 'participante_id requerido.'];
 
-        // Verificar que el participante pertenece a esta sesión
+        // Verificar que el participante pertenece a esta sesión. La huella sólo
+        // se pide si la columna existe: nombrar una que falta rompería la
+        // consulta entera (sin ella no hay huella y no se corrige nada).
+        $conHuella = columnaExiste($this->pdo, 'sesion_acceso_participantes', 'token_registro');
         $stmt = $this->pdo->prepare(
-            "SELECT 1 FROM sesion_acceso_participantes WHERE sesion_acceso_id = ? AND participante_id = ?"
+            "SELECT p.estatus, " . ($conHuella ? 's.token_registro' : 'NULL AS token_registro') . "
+               FROM sesion_acceso_participantes s
+               JOIN participantes_cursos p ON p.id = s.participante_id
+              WHERE s.sesion_acceso_id = ? AND s.participante_id = ?"
         );
         $stmt->execute([$sesionId, $participanteId]);
-        if (!$stmt->fetch()) return ['status' => 'error', 'message' => 'Participante no pertenece a esta sesión.'];
+        $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$fila) return ['status' => 'error', 'message' => 'Participante no pertenece a esta sesión.'];
+        $estatus = $fila['estatus'];
+
+        // Sólo corrige el teléfono que hizo el registro. Todo el grupo entra
+        // con el mismo código y la lista de la sesión trae los ids de todos,
+        // así que con ese código se cambiaba el nombre o la CURP de un
+        // compañero. participanteRegistrar guarda la huella del token con que
+        // se registró; sin huella (lo capturó el instructor, salió del examen o
+        // es de antes de este cambio) ningún teléfono lo corrige: lo hacen el
+        // instructor o Calidad, como con cualquier participante. Ninguna
+        // pantalla usa hoy esta acción (participante.html sólo registra), así
+        // que nadie pierde nada. Se revisa antes que el estatus para no decirle
+        // a otro en qué va un registro ajeno.
+        $token  = function_exists('avbaTokenSesionActual') ? (string)(avbaTokenSesionActual() ?? '') : '';
+        $huella = trim((string)($fila['token_registro'] ?? ''));
+        if ($huella === '' || $token === '' || !hash_equals($huella, hash('sha256', $token))) {
+            return ['status' => 'error', 'message' =>
+                'Sólo se puede corregir desde el teléfono con que te registraste. Pide la corrección a tu instructor.'];
+        }
+
+        // Con el código del curso (que conoce todo el grupo) se cambiaban
+        // nombre y CURP de constancias ya aprobadas o emitidas. Sólo se
+        // corrige lo que Calidad todavía no aprueba.
+        if (!in_array(strtoupper(trim((string)$estatus)), ['', 'PENDIENTE', 'DEVUELTO'], true)) {
+            return ['status' => 'error', 'message' => 'Tu registro ya fue revisado por Calidad: pide la corrección a tu instructor.'];
+        }
 
         $sets   = [];
         $params = [];
 
         if (!empty($payload['nombre_completo'])) {
+            $n = mb_substr(textoEstandar($payload['nombre_completo']), 0, 300);
+            if ($n === '') return ['status' => 'error', 'message' => 'El nombre completo es obligatorio.'];
             $sets[]   = 'nombre_completo = ?';
-            $params[] = trim($payload['nombre_completo']);
+            $params[] = $n;
         }
         if (!empty($payload['curp'])) {
             $curp      = strtoupper(trim($payload['curp']));
@@ -3348,9 +4502,14 @@ HTML;
 
         ini_set('pcre.backtrack_limit', $prevBacktrack);
 
-        $mpdf->SetProtection(['print'], '', 'Avba@Cert2024!');
+        // La contraseña de propietario sale de la configuración del servidor
+        // (PDF_CLAVE_PROPIETARIO), no de una cadena fija en el código.
+        $mpdf->SetProtection(['print'], '', clavePropietarioPdf());
 
-        $nombre  = $sufijo . '_AVBA_' . $folio . '_' . date('Ymd_His') . '.pdf';
+        // personal/docs no es carpeta protegida y el PDF lleva nombre, CURP y
+        // folio: con sólo folio y hora el nombre se podía adivinar. La parte
+        // aleatoria va al final para no alterar el orden por fecha.
+        $nombre  = $sufijo . '_AVBA_' . $folio . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(8)) . '.pdf';
         $destino = $rutaDir . $nombre;
         $mpdf->Output($destino, 'F');
         return UPLOAD_URL . 'personal/docs/' . $nombre;
@@ -3364,7 +4523,7 @@ HTML;
         // Fallback inline HTML (should never be needed if template file is present)
         $e = fn($s) => htmlspecialchars($this->sinAcentos((string)($s ?? '')), ENT_QUOTES, 'UTF-8');
         $folio = $e($p['control']
-            ? 'AB.' . $p['control'] . '-' . date('Y') . 'MX'
+            ? formatoFolio($p['control'], $p['fecha_curso'] ?? null)
             : 'PART-' . str_pad((string)$p['id'], 5, '0', STR_PAD_LEFT));
         $nombre  = $e(mb_strtoupper(trim($p['nombre_completo'] ?? ''), 'UTF-8'));
         $empresa = $e(mb_strtoupper(trim($p['empresa_nombre'] ?? ''), 'UTF-8'));
@@ -3376,7 +4535,7 @@ HTML;
         $e = fn($s) => htmlspecialchars((string)($s ?? ''), ENT_QUOTES, 'UTF-8');
 
         $folio = $e($p['control']
-            ? 'AB.' . $p['control'] . '-' . date('Y') . 'MX'
+            ? formatoFolio($p['control'], $p['fecha_curso'] ?? null)
             : 'PART-' . str_pad((string)$p['id'], 5, '0', STR_PAD_LEFT));
 
         $capVal     = $p['capacidad_na'] ? 'N/A' : trim($p['capacidad'] ?? '');

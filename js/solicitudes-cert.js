@@ -21,8 +21,22 @@
     CANCELADA:   ['Cancelada',   '#7a8494', '#f1f3f5'],
   };
 
+  // También el apóstrofo: un texto que acaba dentro de un atributo entre
+  // comillas simples (o de un manejador) no debe poder cerrarlo.
   function esc(s) {
-    return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  // Un enlace guardado sólo se abre si es una ruta del sitio o http(s): un
+  // 'javascript:' en la URL de un documento no debe ejecutarse al hacer clic.
+  // El esquema se revisa sin espacios, tabuladores, saltos de línea ni
+  // caracteres de control, porque el navegador los ignora al leer la URL
+  // ('java\nscript:' o '\x01javascript:' también son javascript:). Las rutas
+  // relativas (descargar.php?…) se dejan: la app las manda a su servidor.
+  function urlSegura(u) {
+    const t = String(u ?? '').trim();
+    const esquema = t.replace(/[\u0000-\u0020\u007F]/g, '');
+    return t && (!/^[a-z][a-z0-9+.\-]*:/i.test(esquema) || /^https?:/i.test(esquema)) ? t : '';
   }
 
   function pastilla(estado) {
@@ -112,12 +126,12 @@
       const icono = s.tipo === 'personal' ? '👷' : '🏗️';
       return `
       <div style="border:1.5px solid var(--borde,#cdd8e3);border-radius:11px;margin-bottom:10px;overflow:hidden;background:#fff">
-        <div data-sol="${s.id}" style="padding:12px 14px;cursor:pointer;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <div data-sol="${Number(s.id) || 0}" style="padding:12px 14px;cursor:pointer;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
           <span style="font-size:18px">${icono}</span>
           <div style="flex:1;min-width:190px">
             <div style="font-size:14px;font-weight:700;color:var(--texto,#0B2545)">${esc(s.cliente)}</div>
             <div style="font-size:11.5px;color:var(--texto-hint,#7a8494)">
-              ${esc(s.folio)} · ${s.total_items} ${s.tipo === 'personal' ? 'persona(s)' : 'equipo(s)'}
+              ${esc(s.folio)} · ${Number(s.total_items) || 0} ${s.tipo === 'personal' ? 'persona(s)' : 'equipo(s)'}
               ${s.servicio ? ' · ' + esc(s.servicio) : ''}
             </div>
           </div>
@@ -167,7 +181,7 @@
 
     function acciones(s) {
       const btn = (acc, txt, color) =>
-        `<button type="button" data-accion="${acc}" data-sol="${s.id}"
+        `<button type="button" data-accion="${acc}" data-sol="${Number(s.id) || 0}"
                  style="padding:7px 14px;border-radius:7px;border:1.5px solid ${color};background:#fff;
                         color:${color};font-size:12px;font-weight:600;cursor:pointer">${txt}</button>`;
       const b = [`${btn('docs', 'Ver documentación', '#185FA5')}`];
@@ -223,7 +237,7 @@
       '<div class="sc-docs-modal">' +
         '<div class="sc-docs-hdr">' +
           '<div><strong>Documentación de respaldo</strong>' +
-            '<div class="sc-docs-sub">' + esc(d.folio || '') + ' · ' + (d.total || 0) +
+            '<div class="sc-docs-sub">' + esc(d.folio || '') + ' · ' + (Number(d.total) || 0) +
             ' documento(s) guardados al solicitar</div></div>' +
           '<button type="button" class="sc-docs-x" aria-label="Cerrar">×</button>' +
         '</div>' +
@@ -275,7 +289,7 @@
   }
 
   function fila(x) {
-    const enlace = x.copia_url || x.archivo_url;
+    const enlace = urlSegura(x.copia_url || x.archivo_url);
     const propia = !!x.copia_url;
     const etq = x.origen === 'certificacion'
       ? '<span class="sc-tag" style="background:#e9f7ef;color:#2e9e5b">Certificación</span>'

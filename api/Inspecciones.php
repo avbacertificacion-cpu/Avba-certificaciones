@@ -709,11 +709,310 @@ class Inspecciones {
     }
 
     // ── Guardar inspección desde la web ───────────────────
-    public function guardarInspeccion(array $payload, string $usuarioActual, bool $puedeCambiarFecha = false): array {
+
+    /** Roles que registran inspecciones: los mismos de la captura en campo del
+     *  enrutador (R_CAMPO), revisados también aquí por si la clase se usa desde
+     *  otra ruta. */
+    private const ROLES_CAPTURA = ['INSPECTOR', 'CALIDAD', 'ADMIN'];
+
+    /** Fotos por inspección: la pantalla deja 9; esto es el tope de lo que se acepta. */
+    private const FOTOS_MAX      = 40;
+    private const FOTO_MAX_BYTES = 12 * 1024 * 1024;
+
+    /**
+     * Anchos que necesitan los datos del equipo. El correo guarda varios
+     * separados por coma (cuatro ya no cabían en 150) y la capacidad se
+     * escribe con unidades y equivalencias («18 TON (36,000 LB)…»). La
+     * capacidad no pasa de 100 porque se copia tal cual a cliente_equipos,
+     * que es VARCHAR(100).
+     */
+    private const ANCHOS_EQUIPO = ['correo' => 500, 'capacidad' => 100];
+
+    /**
+     * Columnas que el guardado llena y que una base vieja puede no tener.
+     * Antes se agregaban con un ALTER suelto a media inspección; ahora van
+     * con los demás cambios de asegurarEsquemaGuardado, con la espera corta.
+     * Si la columna ya existe, el ALTER ni se intenta.
+     */
+    private const COLUMNAS_EQUIPO_GUARDADO = [
+        'prueba_carga'          => 'JSON NULL',
+        'horquillas'            => 'JSON NULL',
+        'comentarios_inspector' => 'TEXT NULL',
+        'prueba_hidrostatica'   => 'JSON NULL',
+    ];
+
+    /**
+     * Segundos sin volver a intentar los ALTER de equipos después de uno que
+     * no entró (casi siempre porque otra conexión tenía la tabla ocupada).
+     * Sin la pausa, cada envío de cada inspector volvería a formar la fila de
+     * espera de cinco segundos sobre la tabla.
+     */
+    private const PAUSA_TRAS_FALLO_DDL = 120;
+
+    /** Columnas de equipos con su ancho real, leído una vez por petición. */
+    private ?array $anchosEquipos = null;
+    private bool $conIdEnvio = false;
+
+    /**
+     * Deja la tabla lista para lo que el guardado necesita: la columna del
+     * identificador de envío (con llave única, que es la que impide guardar
+     * dos veces la misma inspección) y los anchos de ANCHOS_EQUIPO. Sólo
+     * agranda; nunca achica una columna. Si la base no deja cambiar la tabla,
+     * se sigue con lo que hay y los largos se validan contra el ancho real.
+     */
+    private function asegurarEsquemaGuardado(): void {
+        if ($this->anchosEquipos !== null) return;
+        $this->anchosEquipos = [];
         try {
+            $leer = function (): array {
+                $st = $this->pdo->query(
+                    "SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE
+                     FROM information_schema.COLUMNS
+                     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'equipos'"
+                );
+                $cols = [];
+                foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $c) $cols[strtolower($c['COLUMN_NAME'])] = $c;
+                return $cols;
+            };
+            $cols = $leer();
+            // Cada cambio por separado: si uno no se puede, los demás sí entran.
+            $cambios = [];
+            if (!isset($cols['id_envio'])) {
+                $cambios[] = "ADD COLUMN id_envio VARCHAR(64) NULL DEFAULT NULL, ADD UNIQUE KEY uq_equipos_id_envio (id_envio)";
+            }
+            foreach (self::ANCHOS_EQUIPO as $col => $ancho) {
+                $c = $cols[$col] ?? null;
+                if ($c && in_array(strtolower((string)$c['DATA_TYPE']), ['varchar', 'char'], true)
+                       && (int)$c['CHARACTER_MAXIMUM_LENGTH'] < $ancho) {
+                    $cambios[] = "MODIFY `{$col}` VARCHAR({$ancho}) "
+                               . ($c['IS_NULLABLE'] === 'YES' ? 'NULL DEFAULT NULL' : "NOT NULL DEFAULT ''");
+                }
+            }
+            foreach (self::COLUMNAS_EQUIPO_GUARDADO as $col => $tipo) {
+                if (!isset($cols[$col])) $cambios[] = "ADD COLUMN IF NOT EXISTS `{$col}` {$tipo}";
+            }
+            if ($cambios) {
+                $marca = self::marcaFalloDdl();
+                $mt = ($marca !== '' && is_file($marca)) ? @filemtime($marca) : false;
+                if ($mt !== false && time() - $mt < self::PAUSA_TRAS_FALLO_DDL) {
+                    // Hace poco no se pudo: se guarda con lo que hay y se
+                    // reintenta pasada la pausa.
+                    $cambios = [];
+                }
+            }
+            if ($cambios) {
+                /* Un ALTER espera a que nadie más use la tabla (bloqueo de
+                   metadatos), y mientras espera, toda consulta nueva a equipos
+                   se forma detrás de él. MariaDB espera hasta 86400 s por
+                   omisión: un listado largo o una transacción sin cerrar
+                   congelaba la tabla entera. Con cinco segundos el ALTER se
+                   rinde, la inspección se guarda con lo que hay y se reintenta
+                   más tarde. Igual que conEsperaCorta en Accesorios y Arneses. */
+                $fallo = false;
+                $this->conEsperaCorta(function () use ($cambios, &$fallo): void {
+                    foreach ($cambios as $cambio) {
+                        try {
+                            $this->pdo->exec("ALTER TABLE equipos " . $cambio);
+                        } catch (\Throwable $e) {
+                            $fallo = true;
+                            error_log('[Inspecciones] no se pudo ajustar equipos (' . $cambio . '): ' . $e->getMessage());
+                            // Tabla ocupada (1205): los demás ALTER esperarían
+                            // lo mismo, cinco segundos cada uno. Se deja para
+                            // después de la pausa.
+                            if ($e instanceof \PDOException && (int)($e->errorInfo[1] ?? 0) === 1205) break;
+                        }
+                    }
+                });
+                $marca = self::marcaFalloDdl();
+                if ($marca !== '') {
+                    if ($fallo) @touch($marca);
+                    elseif (is_file($marca)) @unlink($marca);
+                }
+                $cols = $leer();
+            }
+            foreach ($cols as $nombre => $c) {
+                if ($c['CHARACTER_MAXIMUM_LENGTH'] !== null) $this->anchosEquipos[$nombre] = (int)$c['CHARACTER_MAXIMUM_LENGTH'];
+            }
+            $this->conIdEnvio = isset($cols['id_envio']);
+        } catch (\Throwable $e) {
+            error_log('[Inspecciones] esquema de equipos: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Archivo cuya fecha marca el último ALTER de equipos que no entró, para
+     * respetar PAUSA_TRAS_FALLO_DDL entre peticiones. Uno por base, en la
+     * carpeta temporal del servidor. Cadena vacía si no hay dónde escribir.
+     */
+    private static function marcaFalloDdl(): string {
+        $dir = sys_get_temp_dir();
+        if ($dir === '' || !is_dir($dir) || !is_writable($dir)) return '';
+        $base = (defined('DB_HOST') ? DB_HOST : '') . '|' . (defined('DB_NAME') ? DB_NAME : '');
+        return rtrim($dir, '/\\') . '/avba_equipos_ddl_' . md5($base) . '.fallo';
+    }
+
+    /**
+     * Corre $fn con lock_wait_timeout (bloqueo de metadatos, el de los ALTER)
+     * e innodb_lock_wait_timeout en 5 s, y deja los valores como estaban.
+     * Mismo patrón que Accesorios::conEsperaCorta.
+     */
+    private function conEsperaCorta(callable $fn) {
+        $previo = null;
+        try {
+            $previo = $this->pdo->query("SELECT @@SESSION.lock_wait_timeout")->fetchColumn();
+            $this->pdo->exec("SET SESSION lock_wait_timeout = 5");
+        } catch (\Throwable $e) { $previo = null; }
+        $previoFilas = null;
+        try {
+            $previoFilas = $this->pdo->query("SELECT @@SESSION.innodb_lock_wait_timeout")->fetchColumn();
+            $this->pdo->exec("SET SESSION innodb_lock_wait_timeout = 5");
+        } catch (\Throwable $e) { $previoFilas = null; }
+        try {
+            return $fn();
+        } finally {
+            if ($previo !== null && $previo !== false) {
+                try { $this->pdo->exec("SET SESSION lock_wait_timeout = " . (int)$previo); }
+                catch (\Throwable $e) { /* la conexión se cierra al terminar la petición */ }
+            }
+            if ($previoFilas !== null && $previoFilas !== false) {
+                try { $this->pdo->exec("SET SESSION innodb_lock_wait_timeout = " . (int)$previoFilas); }
+                catch (\Throwable $e) { /* ídem */ }
+            }
+        }
+    }
+
+    /**
+     * Revisa que cada dato quepa en su columna. Antes un dato largo (cuatro
+     * correos, una capacidad con su equivalencia) llegaba al INSERT y la base
+     * contestaba con un error de SQL que el inspector no podía entender, y
+     * que en la cola sin señal se repetía para siempre.
+     */
+    private function datoDemasiadoLargo(array $campos): ?string {
+        foreach ($campos as $col => [$etiqueta, $valor, $porOmision]) {
+            if ($valor === null || $valor === '') continue;
+            $max = $this->anchosEquipos[$col] ?? $porOmision;
+            $largo = mb_strlen((string)$valor, 'UTF-8');
+            if ($largo > $max) {
+                return "{$etiqueta} tiene {$largo} caracteres y el máximo es {$max}. "
+                     . 'Revisa ese dato y vuelve a enviar la inspección.';
+            }
+        }
+        return null;
+    }
+
+    /**
+     * ¿Se puede guardar este tipo de maquinaria? Se guarda tal cual (sólo en
+     * mayúsculas) y sale en las listas de Calidad, Certificaciones y el
+     * portal. Esas pantallas ya lo escapan; por si alguna no lo hiciera, aquí
+     * no entra un tipo con signos de HTML (< > " ' ` &), con los que se arma
+     * código aunque vaya en mayúsculas (&#99;…), salvo que sea un nombre del
+     * catálogo: a ése lo da de alta administración y se acepta como está.
+     * Un tipo que no está en el catálogo pero no trae esos signos se sigue
+     * aceptando como antes: una inspección capturada sin señal con un tipo
+     * que después se renombró no debe quedarse rechazada en la cola.
+     */
+    private function maquinariaAceptable(string $maquinaria): bool {
+        if (!preg_match('/[<>"\'`&]/u', $maquinaria)) return true;
+        try {
+            $t = $this->pdo->prepare("SELECT 1 FROM maquinaria_tipos WHERE UPPER(TRIM(nombre)) = ? LIMIT 1");
+            $t->execute([$maquinaria]);
+            return (bool)$t->fetchColumn();
+        } catch (\Throwable $e) {
+            // Sin catálogo no hay cómo confirmarlo: con esos signos no entra.
+            error_log('[Inspecciones] catálogo de maquinaria: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    /** ¿La cuenta puede registrar inspecciones? */
+    private function puedeRegistrar(string $usuario): bool {
+        if ($usuario === '') return false;
+        $u = null;
+        foreach (["SELECT rol, roles_extra FROM usuarios WHERE usuario = ? AND activo = 1 LIMIT 1",
+                  // Base sin la columna de roles adicionales: sólo el principal
+                  "SELECT rol FROM usuarios WHERE usuario = ? AND activo = 1 LIMIT 1"] as $sql) {
+            try {
+                $st = $this->pdo->prepare($sql);
+                $st->execute([$usuario]);
+                $u = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+                break;
+            } catch (\Throwable $e) { /* se intenta la consulta sencilla */ }
+        }
+        if (!$u) return false;
+        // resolverRolActivo ya descarta los roles adicionales de una cuenta de
+        // cliente, participante o caseta.
+        $roles = resolverRolActivo($u)['roles'] ?? [];
+        return (bool)array_intersect($roles, self::ROLES_CAPTURA);
+    }
+
+    /** El identificador de envío, sólo si tiene la forma de los que genera el teléfono. */
+    private static function limpiarIdEnvio($v): string {
+        $v = trim((string)$v);
+        return preg_match('/^[A-Za-z0-9-]{16,64}$/', $v) ? $v : '';
+    }
+
+    /**
+     * La inspección que ya se guardó con este identificador de envío.
+     * null: no hay ninguna. false: el id ya lo tiene una inspección de otra
+     * cuenta u otro equipo; eso no es un reintento y el id no se usa.
+     */
+    private function inspeccionPorIdEnvio(string $idEnvio, string $usuario, string $serie) {
+        if ($idEnvio === '' || !$this->conIdEnvio) return null;
+        $st = $this->pdo->prepare(
+            "SELECT id, control, evidencia_url, reporte_url, inspector, serie FROM equipos WHERE id_envio = ? LIMIT 1"
+        );
+        $st->execute([$idEnvio]);
+        $f = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$f) return null;
+        if (strcasecmp((string)$f['inspector'], $usuario) !== 0 || (string)$f['serie'] !== $serie) return false;
+        return $f;
+    }
+
+    /** Respuesta para un envío que ya se había guardado: el mismo folio, nada nuevo. */
+    private function respuestaYaRegistrada(array $f): array {
+        error_log("[Inspecciones] envío repetido de la inspección {$f['id']} (folio {$f['control']}): no se guardó otra vez");
+        return [
+            'status'        => 'success',
+            'message'       => 'Esta inspección ya estaba registrada; no se guardó otra vez.',
+            'control'       => $f['control'],
+            'url'           => $f['evidencia_url'] ?? '',
+            'reporte_url'   => $f['reporte_url'] ?? null,
+            'reporte_error' => null,
+            'duplicado'     => true,
+        ];
+    }
+
+    /** ¿Es un choque con una llave única (MySQL 1062)? */
+    private static function esDuplicado(\Throwable $e): bool {
+        return $e instanceof \PDOException
+            && ((int)($e->errorInfo[1] ?? 0) === 1062
+                || ((string)$e->getCode() === '23000' && stripos($e->getMessage(), 'duplicate') !== false));
+    }
+
+    /** «lat,lng» si las coordenadas tienen esa forma; '' si no (sin punto). */
+    private static function coordsValidas($v): string {
+        $v = trim((string)$v);
+        if (!preg_match('/^(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/', $v, $m)) return '';
+        if (abs((float)$m[1]) > 90 || abs((float)$m[2]) > 180) return '';
+        return mb_substr($m[1], 0, 28) . ',' . mb_substr($m[2], 0, 28);
+    }
+
+    public function guardarInspeccion(array $payload, string $usuarioActual, bool $puedeCambiarFecha = false): array {
+        $rutaFotos = '';   // carpeta creada en esta petición: se quita si algo falla
+        try {
+            // La ruta acepta cualquier sesión válida: aquí se revisa que la
+            // cuenta sea de las que inspeccionan. Antes una cuenta de cliente o
+            // de la caseta podía dar de alta inspecciones (y subir archivos).
+            if (!$this->puedeRegistrar($usuarioActual)) {
+                return ['status' => 'error', 'message' => 'Tu cuenta no tiene permiso para registrar inspecciones.'];
+            }
+
             $info      = $payload['info']      ?? $payload;
             $checklist = $payload['checklist'] ?? [];
             $fotos     = $payload['fotos']     ?? [];
+            if (!is_array($info))      $info = [];
+            if (!is_array($checklist)) $checklist = [];
+            if (!is_array($fotos))     $fotos = [];
 
             // Campos requeridos — todo en mayúsculas antes de guardar
             // textoEstandar(): mayúsculas sin acentos ni símbolos (strtoupper()
@@ -721,11 +1020,55 @@ class Inspecciones {
             // —con él se buscan plantilla, checklist y normas—: sólo mayúsculas.
             $cliente    = textoEstandar($info['cliente']    ?? '');
             $serie      = textoEstandar($info['serie']      ?? '');
-            $maquinaria = mb_strtoupper(trim($info['maquinaria'] ?? ''), 'UTF-8');
+            $maquinaria = mb_strtoupper(trim((string)($info['maquinaria'] ?? '')), 'UTF-8');
 
             if (!$cliente || !$serie || !$maquinaria) {
                 return ['status' => 'error', 'message' => 'cliente, serie y maquinaria son requeridos.'];
             }
+
+            $this->asegurarEsquemaGuardado();
+
+            /* Envío repetido de la misma inspección: la respuesta del primero se
+               perdió (corte de señal a media respuesta) y el teléfono la volvió
+               a mandar desde la cola. Se contesta con el folio que ya tiene en
+               vez de registrarla dos veces. */
+            $idEnvio = self::limpiarIdEnvio($payload['id_envio'] ?? '');
+            if ($idEnvio !== '') {
+                $previo = $this->inspeccionPorIdEnvio($idEnvio, $usuarioActual, $serie);
+                if ($previo === false) {
+                    error_log("[Inspecciones] id de envío $idEnvio ya usado por otra inspección; se guarda como nueva");
+                    $idEnvio = '';
+                } elseif ($previo) {
+                    return $this->respuestaYaRegistrada($previo);
+                }
+            }
+
+            $u = fn($v) => $v !== null && $v !== '' ? textoEstandar($v) : null;
+            $marca     = $u($info['marca']      ?? '');
+            $modelo    = $u($info['modelo']     ?? '');
+            $idEquipo  = $u($info['id_cliente'] ?? '');
+            $capacidad = $u($info['capacidad']  ?? '');
+            $correo    = $this->normalizarEmails((string)($info['email_cliente'] ?? '')) ?: null;
+
+            // Va después de revisar el envío repetido: si la primera vez sí se
+            // guardó, el reintento recibe su folio y no un rechazo.
+            if (!$this->maquinariaAceptable($maquinaria)) {
+                return ['status' => 'error', 'message' =>
+                    'El tipo de maquinaria no es válido: no puede llevar los signos < > " \' ` &. '
+                    . 'Elígelo de la lista del paso 1 y vuelve a enviar la inspección.'];
+            }
+
+            $largo = $this->datoDemasiadoLargo([
+                'cliente'    => ['El nombre del cliente', $cliente, 150],
+                'maquinaria' => ['El tipo de maquinaria', $maquinaria, 150],
+                'marca'      => ['La marca', $marca, 100],
+                'modelo'     => ['El modelo', $modelo, 100],
+                'serie'      => ['El número de serie', $serie, 100],
+                'id_equipo'  => ['El ID del equipo', $idEquipo, 50],
+                'capacidad'  => ['La capacidad', $capacidad, 80],
+                'correo'     => ['La lista de correos', $correo, 150],
+            ]);
+            if ($largo !== null) return ['status' => 'error', 'message' => $largo];
 
             // Fecha de la inspección: hoy, salvo que sea una inspección preparada
             // con la fecha en que ya se hizo (de los últimos 60 días). Sólo cuenta
@@ -740,6 +1083,23 @@ class Inspecciones {
                     $bf->execute([$borradorId, $usuarioActual, self::BORRADOR]);
                     $fechaInsp = self::fechaPasada((string)($bf->fetchColumn() ?: '')) ?? $fechaInsp;
                 } catch (\Throwable $e) { /* se queda la de hoy */ }
+            }
+
+            /* Capturada sin señal: la cola del teléfono manda el día en que se
+               capturó. La inspección se hizo ese día, no el día en que por fin
+               llegó. Sólo de hoy o de hasta 3 días atrás (nunca a futuro): el
+               reloj del teléfono no es de fiar y la cola no tarda más que eso. */
+            $fechaCaptura = null;
+            $capturadoEn  = trim((string)($payload['capturado_en'] ?? ''));
+            if ($capturadoEn !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $capturadoEn)) {
+                $t   = strtotime($capturadoEn . ' 00:00:00');
+                $hoy = date('Y-m-d');
+                if ($t !== false && date('Y-m-d', $t) === $capturadoEn && $capturadoEn < $hoy
+                    && $capturadoEn >= date('Y-m-d', strtotime('-3 days', strtotime($hoy)))
+                    && $fechaInsp === $hoy) {
+                    $fechaCaptura = $capturadoEn;
+                    $fechaInsp    = $capturadoEn;
+                }
             }
 
             // Quien además tiene Calidad, Certificaciones o Admin puede poner la
@@ -761,33 +1121,16 @@ class Inspecciones {
                     error_log("[Inspecciones] $usuarioActual puso la fecha de inspección $fechaPedida (serie $serie)");
                 }
                 $fechaInsp = $fechaPedida;
+                if ($fechaCaptura !== null && $fechaCaptura !== $fechaInsp) $fechaCaptura = null;
             }
 
-            // Generar folio de control
-            $control = generarControl($this->pdo, $cliente);
-
-            // Subir fotos al servidor
-            $urlCarpeta = '';
-            if (!empty($fotos)) {
-                $urlCarpeta = $this->guardarFotos($fotos, $cliente, $serie);
-            }
-
-            // Auto-add prueba_carga column if migration_011 not applied yet
-            try {
-                $this->pdo->exec(
-                    "ALTER TABLE equipos ADD COLUMN IF NOT EXISTS prueba_carga JSON NULL"
-                );
-            } catch (\Throwable $e) {}
-
-            // Auto-add horquillas column
-            try {
-                $this->pdo->exec(
-                    "ALTER TABLE equipos ADD COLUMN IF NOT EXISTS horquillas JSON NULL"
-                );
-            } catch (\Throwable $e) {}
+            // Las columnas prueba_carga, horquillas, comentarios_inspector y
+            // prueba_hidrostatica las agrega asegurarEsquemaGuardado (arriba,
+            // antes de la transacción: en MySQL un ALTER confirma lo que
+            // hubiera abierto) con la espera corta de bloqueo.
 
             $pruebaCargaJson = null;
-            if (!empty($payload['prueba_carga'])) {
+            if (!empty($payload['prueba_carga']) && is_array($payload['prueba_carga'])) {
                 $pc = $payload['prueba_carga'];
                 /* Grúa torre: la altura bajo gancho se MIDE y, en la abatible, el
                    ángulo se lee del indicador. Aquí se recalculaban los dos con el
@@ -799,26 +1142,53 @@ class Inspecciones {
                 $plantillaPc = (string)($pc['plantilla'] ?? '');
                 $esTorre     = str_starts_with($plantillaPc, 'dictamen_grua_torre');
                 $esAbatible  = $plantillaPc === 'dictamen_grua_torre_abatible.html';
-                // Recalcular ángulo server-side: arccos(radio/pluma) para cada fila
-                foreach ($pc as $key => &$row) {
-                    if (!is_array($row)) continue;
-                    if ($esTorre) {
-                        if (!$esAbatible) $row['angulo'] = '';
-                        continue;
+                // Sólo en grúa móvil y sobre orugas el ángulo y la altura salen
+                // del triángulo; en las demás plantillas se capturan a mano.
+                $calculaGeo  = in_array($plantillaPc, ['dictamen_preview.html', 'dictamen_grua_oruga.html'], true);
+
+                /* La prueba tiene que ser de la plantilla del tipo de equipo que
+                   se registra. Si el inspector la capturó para una grúa y luego
+                   cambió el tipo, llegaba igual y salía en el dictamen de otro
+                   equipo. Un tipo que no está en el catálogo no se puede revisar:
+                   se deja como viene. */
+                $plantillaTipo = null;
+                try {
+                    $st = $this->pdo->prepare("SELECT plantilla_dict_html FROM maquinaria_tipos WHERE nombre = ? LIMIT 1");
+                    $st->execute([$maquinaria]);
+                    $v = $st->fetchColumn();
+                    if ($v !== false) $plantillaTipo = (string)$v;
+                } catch (\Throwable $e) { /* sin catálogo: no se revisa */ }
+
+                if ($plantillaTipo !== null && $plantillaPc !== '' && $plantillaPc !== $plantillaTipo) {
+                    error_log("[Inspecciones] prueba de carga de $plantillaPc descartada: el tipo $maquinaria usa '" . $plantillaTipo . "'");
+                } else {
+                    // Recalcular ángulo server-side: arccos(radio/pluma) para cada fila
+                    foreach ($pc as $key => &$row) {
+                        if (!is_array($row)) continue;
+                        if ($esTorre) {
+                            if (!$esAbatible) $row['angulo'] = '';
+                            continue;
+                        }
+                        $r = (float)($row['radio'] ?? 0);
+                        $l = (float)($row['pluma'] ?? 0);
+                        if ($r > 0 && $l >= $r) {
+                            $row['angulo'] = round(rad2deg(acos($r / $l)), 1);
+                            $row['altura'] = round(sqrt(max(0, $l * $l - $r * $r)), 2);
+                        } elseif ($calculaGeo && ($l <= 0 || $r < 0 || $r > $l)) {
+                            /* Sin triángulo posible (sin pluma, o el radio mayor que
+                               la pluma) no hay ángulo ni altura: lo que venga ahí
+                               sólo puede ser de un cálculo anterior. */
+                            if (array_key_exists('angulo', $row)) $row['angulo'] = '';
+                            if (array_key_exists('altura', $row)) $row['altura'] = '';
+                        }
                     }
-                    $r = (float)($row['radio'] ?? 0);
-                    $l = (float)($row['pluma'] ?? 0);
-                    if ($r > 0 && $l >= $r) {
-                        $row['angulo'] = round(rad2deg(acos($r / $l)), 1);
-                        $row['altura'] = round(sqrt(max(0, $l * $l - $r * $r)), 2);
-                    }
+                    unset($row);
+                    $pruebaCargaJson = json_encode($pc, JSON_UNESCAPED_UNICODE);
                 }
-                unset($row);
-                $pruebaCargaJson = json_encode($pc, JSON_UNESCAPED_UNICODE);
             }
 
             $horquillasJson = null;
-            if (!empty($payload['horquillas'])) {
+            if (!empty($payload['horquillas']) && is_array($payload['horquillas'])) {
                 $h = $payload['horquillas'];
                 $horquillasJson = json_encode([
                     'marca'          => textoEstandar($h['marca']          ?? ''),
@@ -828,94 +1198,144 @@ class Inspecciones {
                 ], JSON_UNESCAPED_UNICODE);
             }
 
-            $stmt = $this->pdo->prepare(
-                "INSERT INTO equipos
-                 (marca_temporal, cliente, coords_inspeccion, maquinaria, marca, modelo, serie,
-                  id_equipo, fecha_inspeccion, correo, control, evidencia_url, direccion,
-                  capacidad, estado, envio_direccion, coordenadas_envio, inspector, prueba_carga,
-                  horquillas)
-                 VALUES (NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDIENTE', ?, ?, ?, ?, ?)"
-            );
-            $u = fn($v) => $v !== null && $v !== '' ? textoEstandar($v) : null;
+            $comentarios = trim((string)($info['comentarios'] ?? ''));
+            $ph = PruebaHidrostatica::normalizar($payload['prueba_hidrostatica'] ?? null);
 
-            $coordsInsp = trim($info['coords_insp']  ?? '');
-            $coordsEnv  = trim($info['coords_envio'] ?? '');
+            // Subir fotos al servidor, cada inspección en su propia carpeta
+            $urlCarpeta = '';
+            $fotosOmitidas = 0;
+            if (!empty($fotos)) {
+                $rf = $this->guardarFotos($fotos, $cliente, $serie, $fechaInsp);
+                // Si la falla es del servidor (disco, permisos) va marcada como
+                // reintentable: la cola del teléfono la deja pendiente en vez de
+                // darla por «rechazada» cuando no hay nada que corregir.
+                if (isset($rf['error'])) {
+                    return ['status' => 'error', 'message' => $rf['error']]
+                         + (!empty($rf['reintentable']) ? ['reintentable' => true] : []);
+                }
+                $urlCarpeta    = $rf['url'];
+                $rutaFotos     = $rf['ruta'];
+                $fotosOmitidas = $rf['omitidas'];
+            }
+
+            $coordsInsp = self::coordsValidas($info['coords_insp']  ?? '');
+            $coordsEnv  = self::coordsValidas($info['coords_envio'] ?? '');
 
             // Si el inspector seleccionó del buscador, usar ese texto directamente.
             // Solo reverse-geocodificar cuando el pin fue arrastrado sin buscar.
             // Con el formato de los documentos: mayúsculas con acentos, sin la
             // "Región …" del mapa y el código postal como "C.P. 45659".
-            $dirInspManual = formatoDireccion($info['dir_insp_manual']  ?? '');
-            $dirEnvManual  = formatoDireccion($info['dir_envio_manual'] ?? '');
+            $dirInspManual = formatoDireccion((string)($info['dir_insp_manual']  ?? ''));
+            $dirEnvManual  = formatoDireccion((string)($info['dir_envio_manual'] ?? ''));
 
             $dirInsp = $dirInspManual ?: ($this->geocodificarCoordenadas($coordsInsp) ?: null);
             $dirEnv  = $dirEnvManual  ?: ($this->geocodificarCoordenadas($coordsEnv)  ?: null);
 
-            $stmt->execute([
-                $cliente,
-                $coordsInsp ?: null,
-                $maquinaria,
-                $u($info['marca']      ?? ''),
-                $u($info['modelo']     ?? ''),
-                $serie,
-                $u($info['id_cliente'] ?? ''),
-                $fechaInsp,
-                $this->normalizarEmails($info['email_cliente'] ?? '') ?: null,
-                $control,
-                $urlCarpeta ?: null,
-                $dirInsp,
-                $u($info['capacidad']  ?? ''),
-                $dirEnv,
-                $coordsEnv ?: null,
-                $usuarioActual,
-                $pruebaCargaJson,
-                $horquillasJson,
-            ]);
+            $columnas = "marca_temporal, cliente, coords_inspeccion, maquinaria, marca, modelo, serie,
+                  id_equipo, fecha_inspeccion, correo, control, evidencia_url, direccion,
+                  capacidad, estado, envio_direccion, coordenadas_envio, inspector, prueba_carga,
+                  horquillas";
+            $marcas = "NOW(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDIENTE', ?, ?, ?, ?, ?";
+            if ($this->conIdEnvio) { $columnas .= ", id_envio"; $marcas .= ", ?"; }
+            $stmt = $this->pdo->prepare("INSERT INTO equipos ({$columnas}) VALUES ({$marcas})");
 
-            $equipoId = (int) $this->pdo->lastInsertId();
-
-            /* Los comentarios del inspector: la pantalla promete que los lee
-               Calidad, pero no se guardaban en ningún lado. Son internos: no
-               salen en el dictamen ni en el portal. */
-            $comentarios = trim((string)($info['comentarios'] ?? ''));
-            if ($comentarios !== '') {
-                try { $this->pdo->exec("ALTER TABLE equipos ADD COLUMN IF NOT EXISTS comentarios_inspector TEXT NULL"); }
-                catch (\Throwable $e) { /* ya existe o no aplica */ }
+            /* El folio se pide justo antes de guardar —ya con las fotos y la
+               dirección listas— y el registro, sus comentarios, su prueba
+               hidrostática y su checklist entran juntos o no entra nada: con el
+               identificador de envío, un registro a medias se daría por bueno en
+               el reintento. Si otra inspección tomó el mismo folio en ese
+               instante (llave única de control), se pide otro. */
+            $equipoId = 0;
+            $control  = '';
+            for ($intento = 1; ; $intento++) {
+                $control = generarControl($this->pdo, $cliente);
+                $this->pdo->beginTransaction();
                 try {
-                    $this->pdo->prepare("UPDATE equipos SET comentarios_inspector = ? WHERE id = ?")
-                        ->execute([mb_substr($comentarios, 0, 4000), $equipoId]);
-                } catch (\Throwable $e) {
-                    error_log('[Inspecciones] comentarios_inspector: ' . $e->getMessage());
+                    $valores = [
+                        $cliente,
+                        $coordsInsp ?: null,
+                        $maquinaria,
+                        $marca,
+                        $modelo,
+                        $serie,
+                        $idEquipo,
+                        $fechaInsp,
+                        $correo,
+                        $control,
+                        $urlCarpeta ?: null,
+                        $dirInsp,
+                        $capacidad,
+                        $dirEnv,
+                        $coordsEnv ?: null,
+                        $usuarioActual,
+                        $pruebaCargaJson,
+                        $horquillasJson,
+                    ];
+                    if ($this->conIdEnvio) $valores[] = $idEnvio !== '' ? $idEnvio : null;
+                    $stmt->execute($valores);
+
+                    $equipoId = (int) $this->pdo->lastInsertId();
+
+                    /* Los comentarios del inspector: la pantalla promete que los lee
+                       Calidad, pero no se guardaban en ningún lado. Son internos: no
+                       salen en el dictamen ni en el portal. */
+                    if ($comentarios !== '') {
+                        $this->pdo->prepare("UPDATE equipos SET comentarios_inspector = ? WHERE id = ?")
+                            ->execute([mb_substr($comentarios, 0, 4000), $equipoId]);
+                    }
+
+                    /* Prueba hidrostática (recipientes sujetos a presión): en su propia
+                       columna, normalizada aquí —factor, caída y resultado se calculan,
+                       no se toman de la pantalla—. */
+                    if ($ph) {
+                        $this->pdo->prepare("UPDATE equipos SET prueba_hidrostatica = ? WHERE id = ?")
+                            ->execute([json_encode($ph, JSON_UNESCAPED_UNICODE), $equipoId]);
+                    }
+
+                    // Guardar respuestas del checklist
+                    if (!empty($checklist)) {
+                        $ins = $this->pdo->prepare(
+                            "INSERT INTO inspeccion_checklist (equipo_id, tag, valor)
+                             VALUES (?, ?, ?)
+                             ON DUPLICATE KEY UPDATE valor = VALUES(valor)"
+                        );
+                        foreach ($checklist as $tag => $valor) {
+                            $v = strtoupper(trim((string)$valor));
+                            if (!in_array($v, ['C', 'NC', 'NA'], true)) $v = null;
+                            $ins->execute([$equipoId, $tag, $v]);
+                        }
+                    }
+
+                    $this->pdo->commit();
+                    break;
+                } catch (\PDOException $e) {
+                    if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+                    if (self::esDuplicado($e) && $idEnvio !== '' && stripos($e->getMessage(), 'id_envio') !== false) {
+                        // Otra petición con este mismo envío se guardó primero.
+                        $previo = $this->inspeccionPorIdEnvio($idEnvio, $usuarioActual, $serie);
+                        if ($previo) {
+                            $this->borrarCarpetaFotos($rutaFotos);
+                            $rutaFotos = '';
+                            return $this->respuestaYaRegistrada($previo);
+                        }
+                        $idEnvio = '';   // lo tiene otra inspección: ésta se guarda sin él
+                        continue;
+                    }
+                    if (self::esDuplicado($e) && $intento < 4) {
+                        usleep(random_int(20000, 120000));
+                        continue;
+                    }
+                    throw $e;
                 }
             }
+            $rutaFotos = '';   // ya pertenece al registro guardado
 
-            /* Prueba hidrostática (recipientes sujetos a presión): en su propia
-               columna, normalizada aquí —factor, caída y resultado se calculan,
-               no se toman de la pantalla—. */
-            $ph = PruebaHidrostatica::normalizar($payload['prueba_hidrostatica'] ?? null);
-            if ($ph) {
-                try { $this->pdo->exec("ALTER TABLE equipos ADD COLUMN IF NOT EXISTS prueba_hidrostatica JSON NULL"); }
-                catch (\Throwable $e) { /* ya existe o no aplica */ }
+            if ($fechaCaptura !== null) {
+                // Queda dicho que llegó otro día: «capturada sin señal el X, recibida el Y».
+                error_log("[Inspecciones] inspección $equipoId capturada sin señal el $fechaCaptura, recibida el " . date('Y-m-d'));
                 try {
-                    $this->pdo->prepare("UPDATE equipos SET prueba_hidrostatica = ? WHERE id = ?")
-                        ->execute([json_encode($ph, JSON_UNESCAPED_UNICODE), $equipoId]);
-                } catch (\Throwable $e) {
-                    error_log('[Inspecciones] prueba_hidrostatica: ' . $e->getMessage());
-                }
-            }
-
-            // Guardar respuestas del checklist
-            if (!empty($checklist)) {
-                $ins = $this->pdo->prepare(
-                    "INSERT INTO inspeccion_checklist (equipo_id, tag, valor)
-                     VALUES (?, ?, ?)
-                     ON DUPLICATE KEY UPDATE valor = VALUES(valor)"
-                );
-                foreach ($checklist as $tag => $valor) {
-                    $v = strtoupper(trim($valor));
-                    if (!in_array($v, ['C', 'NC', 'NA'], true)) $v = null;
-                    $ins->execute([$equipoId, $tag, $v]);
-                }
+                    registrarHistorial($this->pdo, $usuarioActual, $equipoId, 'fecha_inspeccion', date('Y-m-d'), $fechaCaptura, 'UPDATE');
+                } catch (\Throwable $e) { error_log('[Inspecciones] historial de captura sin señal: ' . $e->getMessage()); }
             }
 
             // Recomendaciones del inspector: lo que vio en campo y no
@@ -935,59 +1355,182 @@ class Inspecciones {
             }
 
             // Historial
-            registrarHistorial($this->pdo, $usuarioActual, $equipoId, 'estado', null, 'PENDIENTE', 'INSERT');
+            try {
+                registrarHistorial($this->pdo, $usuarioActual, $equipoId, 'estado', null, 'PENDIENTE', 'INSERT');
+            } catch (\Throwable $e) { error_log('[Inspecciones] historial: ' . $e->getMessage()); }
 
             // La inspección preparada ya cumplió: lo guardado es una inspección
             // normal, con su folio y sus fotos. Se borra después de insertar,
             // para que un fallo a medias no deje al inspector sin las dos.
-            $this->cerrarBorrador((int)($payload['borrador_id'] ?? 0), $usuarioActual);
+            $this->cerrarBorrador($borradorId, $usuarioActual);
 
-            // Generar reporte PDF de inspección
-            $reporte     = ReporteInspeccion::generar($this->pdo, $equipoId, $usuarioActual);
+            // Generar reporte PDF de inspección. La inspección ya está guardada:
+            // si el reporte falla, se avisa, pero el envío fue bueno.
+            try {
+                $reporte = ReporteInspeccion::generar($this->pdo, $equipoId, $usuarioActual);
+            } catch (\Throwable $e) {
+                error_log('[Inspecciones] reporte de la inspección ' . $equipoId . ': ' . $e->getMessage());
+                $reporte = ['status' => 'error', 'message' => 'No se pudo generar el reporte PDF.'];
+            }
             $reporteUrl  = $reporte['url'] ?? null;
             $reporteMsg  = ($reporte['status'] !== 'success') ? ($reporte['message'] ?? 'Error desconocido') : null;
 
+            $mensaje = 'Inspección registrada correctamente.';
+            if ($fotosOmitidas > 0) {
+                $mensaje .= $fotosOmitidas === 1
+                    ? ' Una foto no era una imagen válida y no se guardó.'
+                    : " {$fotosOmitidas} fotos no eran imágenes válidas y no se guardaron.";
+            }
             return [
                 'status'         => 'success',
-                'message'        => 'Inspección registrada correctamente.',
+                'message'        => $mensaje,
                 'control'        => $control,
                 'url'            => $urlCarpeta,
                 'reporte_url'    => $reporteUrl,
                 'reporte_error'  => $reporteMsg,
             ];
-        } catch (Exception $e) {
-            return ['status' => 'error', 'message' => $e->getMessage()];
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                try { $this->pdo->rollBack(); } catch (\Throwable $e2) {}
+            }
+            $this->borrarCarpetaFotos($rutaFotos);
+            // El detalle (SQL, rutas) va al log, no a la pantalla del inspector.
+            // Es una falla del servidor, no de los datos: la cola del teléfono
+            // la vuelve a intentar más tarde en vez de darla por rechazada.
+            error_log('[Inspecciones] guardarInspeccion: ' . $e->getMessage());
+            return ['status' => 'error', 'reintentable' => true,
+                    'message' => 'No se pudo guardar la inspección por un problema del servidor. Intenta de nuevo en unos minutos.'];
         }
     }
 
-    // ── Guardar fotos en el servidor ───────────────────────
-    private function guardarFotos(array $fotos, string $cliente, string $serie): string {
-        $fechaHoy   = date('Y-m-d');
-        $nombreDir  = preg_replace('/[^a-zA-Z0-9_\-]/', '_', "{$fechaHoy}_{$cliente}_{$serie}");
-        $rutaDir    = UPLOAD_DIR . $nombreDir . '/';
-        $urlDir     = UPLOAD_URL . $nombreDir . '/';
-
-        if (!is_dir($rutaDir)) {
-            mkdir($rutaDir, 0755, true);
+    /**
+     * Guarda las fotos de evidencia de una inspección.
+     *
+     * Cada inspección va en su propia carpeta, con una parte al azar en el
+     * nombre: antes la carpeta era fecha_cliente_serie y los archivos
+     * Evidencia_N_serie, así que dos inspecciones del mismo cliente y serie en
+     * el mismo día (una reinspección, una corrección) escribían en la misma
+     * carpeta y la segunda sobrescribía las fotos de la primera; además, el
+     * nombre se podía adivinar. Lo que llega se revisa —tiene que ser una
+     * imagen JPG, PNG o WebP de verdad, de tamaño razonable— y se vuelve a
+     * codificar, como las demás imágenes que recibe el sistema.
+     *
+     * Si el problema es del servidor —no se puede crear la carpeta o escribir
+     * una foto válida: disco lleno, permisos— no se guarda nada y el error va
+     * con 'reintentable' => true: la cola del teléfono la vuelve a intentar más
+     * tarde, con todas sus fotos, en vez de pedirle al inspector que corrija
+     * algo que está bien (o de registrarla sin parte de la evidencia).
+     *
+     * @return array ['url'=>…, 'ruta'=>…, 'omitidas'=>n] o ['error'=>mensaje(, 'reintentable'=>true)]
+     */
+    private function guardarFotos(array $fotos, string $cliente, string $serie, string $fecha = ''): array {
+        $fotos = array_values(array_filter($fotos, 'is_array'));
+        if (!$fotos) return ['url' => '', 'ruta' => '', 'omitidas' => 0];
+        if (count($fotos) > self::FOTOS_MAX) {
+            return ['error' => 'Son demasiadas fotos para una inspección (máximo ' . self::FOTOS_MAX . ').'];
         }
 
+        // La carpeta lleva el día de la inspección (el de captura si llegó desde
+        // la cola sin señal), no el del envío.
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) $fecha = date('Y-m-d');
+        $base = substr(preg_replace('/[^a-zA-Z0-9_\-]/', '_', "{$fecha}_{$cliente}_{$serie}"), 0, 120);
+        do {
+            $nombreDir = $base . '_' . bin2hex(random_bytes(8));
+        } while (file_exists(UPLOAD_DIR . $nombreDir));
+        $rutaDir = UPLOAD_DIR . $nombreDir . '/';
+        $urlDir  = UPLOAD_URL . $nombreDir . '/';
+        $falloServidor = ['error' => 'No se pudo guardar la evidencia en el servidor. Intenta de nuevo en unos minutos.',
+                          'reintentable' => true];
+        if (!@mkdir($rutaDir, 0755, true) && !is_dir($rutaDir)) {
+            error_log('[Inspecciones] no se pudo crear ' . $rutaDir);
+            return $falloServidor;
+        }
+
+        $serieArchivo = preg_replace('/[^a-zA-Z0-9]/', '_', $serie);
+        $tipos = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png'];
+        if (defined('IMAGETYPE_WEBP')) $tipos[IMAGETYPE_WEBP] = 'webp';
+        $guardadas = 0;
+        $omitidas  = 0;
         foreach ($fotos as $i => $foto) {
-            $base64 = $foto['base64'] ?? '';
-            $mime   = $foto['mimeType'] ?? 'image/jpeg';
-
+            $base64 = (string)($foto['base64'] ?? '');
             // Limpiar prefijo data:image/...;base64,
-            $base64 = preg_replace('/^data:[^;]+;base64,/', '', $base64);
+            $base64 = preg_replace('/^data:[^;,]*;base64,/', '', $base64);
             $base64 = str_replace(["\n", "\r", ' '], '', $base64);
+            if ($base64 === '' || strlen($base64) > (int)ceil(self::FOTO_MAX_BYTES * 4 / 3) + 4) { $omitidas++; continue; }
 
-            $bytes = base64_decode($base64);
-            if ($bytes === false) continue;
+            $bytes = base64_decode($base64, true);
+            if ($bytes === false || $bytes === '') { $omitidas++; continue; }
 
-            $ext  = ($mime === 'image/png') ? 'png' : 'jpg';
-            $file = $rutaDir . "Evidencia_" . ($i + 1) . "_" . preg_replace('/[^a-zA-Z0-9]/', '_', $serie) . ".{$ext}";
-            file_put_contents($file, $bytes);
+            // El tipo se decide leyendo la imagen, no por lo que diga el teléfono.
+            $img  = @getimagesizefromstring($bytes);
+            $tipo = (int)($img[2] ?? 0);
+            if (!isset($tipos[$tipo]) || (int)($img[0] ?? 0) < 1 || (int)($img[1] ?? 0) < 1) { $omitidas++; continue; }
+            // Una imagen de dimensiones absurdas (la cámara del teléfono manda
+            // 1400 px de ancho) agotaría la memoria al recodificarla.
+            if ((int)$img[0] * (int)$img[1] > 40000000) { $omitidas++; continue; }
+
+            $destino = $rutaDir . 'Evidencia_' . ($i + 1) . '_' . $serieArchivo . '.' . $tipos[$tipo];
+            // Recodificar deja sólo la imagen (sin nada pegado detrás) y le baja
+            // el peso; si el servidor no puede, se guarda la ya revisada.
+            $tmp = @tempnam(sys_get_temp_dir(), 'avbaev');
+            $ok  = false;
+            if ($tmp !== false && @file_put_contents($tmp, $bytes) !== false) {
+                $hecho = comprimirImagen($tmp, $destino, 1600, 1600, 82);
+                // imagejpeg()/imagepng() dicen que sí aunque el disco se llene a
+                // media escritura: el archivo queda cortado o vacío. Se revisa
+                // que haya quedado completo; si no, se intenta como viene.
+                if ($hecho !== false) {
+                    $ok = self::imagenCompletaEnDisco($rutaDir . $hecho);
+                    if (!$ok) @unlink($rutaDir . $hecho);
+                }
+            }
+            if ($tmp !== false) @unlink($tmp);
+            if (!$ok) $ok = @file_put_contents($destino, $bytes) !== false;
+            if (!$ok) {
+                // Era una imagen buena y no se pudo escribir: es el disco o los
+                // permisos del servidor, no la foto. Antes contaba como «no era
+                // una imagen válida» y la inspección se guardaba sin ella.
+                error_log("[Inspecciones] no se pudo escribir $destino");
+                $this->borrarCarpetaFotos($rutaDir);
+                return $falloServidor;
+            }
+            $guardadas++;
         }
 
-        return $urlDir;
+        if ($guardadas === 0) {
+            $this->borrarCarpetaFotos($rutaDir);
+            if ($omitidas > 0) {
+                return ['error' => 'Ninguna de las fotos es una imagen válida (JPG o PNG). Vuelve a tomarlas e intenta de nuevo.'];
+            }
+            return ['url' => '', 'ruta' => '', 'omitidas' => 0];
+        }
+        if ($omitidas) error_log("[Inspecciones] $omitidas foto(s) omitidas al guardar en $nombreDir");
+        return ['url' => $urlDir, 'ruta' => $rutaDir, 'omitidas' => $omitidas];
+    }
+
+    /** ¿La foto recodificada quedó entera en disco? Un JPEG completo termina
+     *  en FF D9 y un PNG en el bloque IEND; si el disco se llenó, el archivo
+     *  queda vacío o cortado antes de ese final. */
+    private static function imagenCompletaEnDisco(string $ruta): bool {
+        clearstatcache(true, $ruta);
+        if ((int)@filesize($ruta) < 16 || !($f = @fopen($ruta, 'rb'))) return false;
+        fseek($f, -12, SEEK_END);
+        $cola = (string)fread($f, 12);
+        fclose($f);
+        $ext = strtolower(pathinfo($ruta, PATHINFO_EXTENSION));
+        if ($ext === 'png') return substr($cola, -8, 4) === 'IEND';
+        if ($ext === 'jpg' || $ext === 'jpeg') return substr($cola, -2) === "\xFF\xD9";
+        return true;
+    }
+
+    /** Quita una carpeta de fotos creada en esta petición (sólo dentro de uploads/). */
+    private function borrarCarpetaFotos(string $rutaDir): void {
+        if ($rutaDir === '' || !is_dir($rutaDir)) return;
+        $base = realpath(UPLOAD_DIR);
+        $dir  = realpath($rutaDir);
+        if ($base === false || $dir === false || $dir === $base || !str_starts_with($dir, $base . DIRECTORY_SEPARATOR)) return;
+        foreach (glob($dir . '/*') ?: [] as $f) { if (is_file($f)) @unlink($f); }
+        @rmdir($dir);
     }
 
     // ── Historial de inspecciones del inspector ────────────
@@ -1027,7 +1570,9 @@ class Inspecciones {
 
     private function formatearInspecciones(array $rows): array {
         foreach ($rows as &$r) {
-            $r['folio']     = formatoFolio($r['control'] ?? '');
+            // El año sale de la fecha de la inspección (dd/mm/aaaa aquí), igual
+            // que en los documentos: «Mis inspecciones» muestra el mismo folio.
+            $r['folio']     = formatoFolio((string)($r['control'] ?? ''), $r['fecha_inspeccion'] ?? null);
             $r['qr_url']    = $r['qr_codigo'] ? urlQR($r['qr_codigo']) : '';
             $r['checklist'] = $this->getChecklistEquipo((int)$r['id']);
         }

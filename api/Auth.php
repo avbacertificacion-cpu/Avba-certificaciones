@@ -9,9 +9,19 @@ class Auth {
 
     public function __construct(PDO $pdo) {
         $this->pdo = $pdo;
-        $this->ensureFirmaColumn();
-        $this->ensureRolAdministrativo();
-        $this->ensureMultiRol();
+        // Las columnas y tablas de las cuentas se aseguran una vez por petición
+        // (y por base), y nunca a media transacción: todo DDL —ALTER y CREATE
+        // aunque no cambien nada— confirma en silencio la transacción abierta.
+        // Antes corrían en cada `new Auth`, también en el que hace Dispositivos
+        // para confirmar la contraseña.
+        static $listo = [];
+        $k = spl_object_id($pdo);
+        if (!isset($listo[$k]) && !$pdo->inTransaction()) {
+            $listo[$k] = true;
+            $this->ensureFirmaColumn();
+            $this->ensureRolAdministrativo();
+            $this->ensureMultiRol();
+        }
     }
 
     /**
@@ -206,6 +216,14 @@ class Auth {
 
     // ── TABLAS PARTICIPANTE ────────────────────────────────
     private function ensureParticipanteTables(): void {
+        // validarTokenParticipante llama aquí en cada petición de un
+        // participante: diez sentencias DDL cada vez. Basta una vez por
+        // petición (y por base), y nunca a media transacción (ver el
+        // constructor): las tablas existen desde el primer curso.
+        static $listo = [];
+        $k = spl_object_id($this->pdo);
+        if (isset($listo[$k]) || $this->pdo->inTransaction()) return;
+        $listo[$k] = true;
         try {
             $this->pdo->exec("
                 CREATE TABLE IF NOT EXISTS curso_sesiones_acceso (
@@ -243,6 +261,14 @@ class Auth {
                   PRIMARY KEY (sesion_acceso_id, participante_id)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             ");
+            // Huella (sha256) del token del curso con que el participante se
+            // registró desde su teléfono. Es para que sólo ese teléfono pueda
+            // corregir su nombre o su CURP (PARTICIPANTE_GUARDAR): todo el
+            // grupo comparte el código de la sesión, y con él se podía editar
+            // a un compañero. La llena y la revisa Personal.php.
+            try {
+                $this->pdo->exec("ALTER TABLE sesion_acceso_participantes ADD COLUMN IF NOT EXISTS token_registro CHAR(64) NULL");
+            } catch (\PDOException $e) {}
             $this->pdo->exec("
                 CREATE TABLE IF NOT EXISTS sesion_acceso_tokens (
                   token            CHAR(64) NOT NULL PRIMARY KEY,
@@ -426,12 +452,22 @@ class Auth {
         $ident = strtoupper(trim($identificador));
 
         $stmt = $this->pdo->prepare(
-            "SELECT id, sesion_nombre, password_hash FROM curso_sesiones_acceso WHERE identificador = ? AND activa = 1"
+            "SELECT id, sesion_nombre, password_hash, fecha_curso, created_at,
+                    COALESCE(modalidad,'PRESENCIAL') AS modalidad
+               FROM curso_sesiones_acceso WHERE identificador = ? AND activa = 1"
         );
         $stmt->execute([$ident]);
         $sesion = $stmt->fetch();
 
         if (!$sesion || !password_verify($password, $sesion['password_hash'])) return null;
+
+        // Ya cerró sola (accesoCursoVigente). Se dice con todas sus letras, y
+        // sólo a quien trae la contraseña del grupo: con «credenciales
+        // inválidas» el participante creería que la escribió mal.
+        if (!$this->accesoCursoVigente($sesion)) {
+            return ['status' => 'error', 'message' =>
+                'El acceso de esta sesión de curso ya cerró. Si aún necesitas registrarte, pide a tu instructor un acceso nuevo.'];
+        }
 
         $token   = generarToken();
         $expires = date('Y-m-d H:i:s', time() + 7200);
@@ -449,11 +485,50 @@ class Auth {
         ];
     }
 
+    /**
+     * ¿La sesión de acceso de un curso sigue abierta para los participantes?
+     *
+     * Además de que el inspector no la haya cerrado (activa = 1), cierra sola
+     * unos días después del curso: PARTICIPANTE_ACCESO_DIAS (7) en las
+     * presenciales y PARTICIPANTE_ACCESO_DIAS_EN_LINEA (30) en las en línea,
+     * donde cada quien presenta la evaluación a su ritmo. Antes seguía
+     * abierta hasta que el inspector la cerraba; si se le olvidaba, o perdía
+     * la pantalla (sólo ahí queda cuál abrió), el código y la contraseña que
+     * se anotaron en el pizarrón servían para siempre: registrar gente o ver
+     * los nombres del grupo días o meses después.
+     *
+     * Se cuenta desde la fecha del curso o desde que se abrió la sesión, la
+     * que sea más tarde: una sesión que se abre hoy para un curso de la
+     * semana pasada no nace cerrada. Con 0 en la configuración no hay cierre
+     * automático (como antes). Lo usan el LOGIN y validarTokenParticipante,
+     * así que los tokens de 2 h ya entregados también dejan de valer.
+     */
+    private function accesoCursoVigente(array $s): bool {
+        $enLinea = strtoupper(trim((string)($s['modalidad'] ?? ''))) === 'EN_LINEA';
+        $dias = $enLinea
+            ? (defined('PARTICIPANTE_ACCESO_DIAS_EN_LINEA') ? (int)PARTICIPANTE_ACCESO_DIAS_EN_LINEA : 30)
+            : (defined('PARTICIPANTE_ACCESO_DIAS') ? (int)PARTICIPANTE_ACCESO_DIAS : 7);
+        if ($dias <= 0) return true;
+
+        $desde = '';
+        foreach ([(string)($s['fecha_curso'] ?? ''), substr((string)($s['created_at'] ?? ''), 0, 10)] as $f) {
+            if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $f, $m)
+                && checkdate((int)$m[2], (int)$m[3], (int)$m[1]) && $f > $desde) {
+                $desde = $f;
+            }
+        }
+        // Sin ninguna fecha válida no hay desde cuándo contar: se queda como
+        // antes, abierta hasta que el inspector la cierre.
+        if ($desde === '') return true;
+        // Fechas de la base y de PHP en la misma zona (index.php la fija).
+        return date('Y-m-d') <= date('Y-m-d', strtotime($desde . ' +' . $dias . ' days'));
+    }
+
     // ── VALIDAR TOKEN DE PARTICIPANTE ─────────────────────
     public function validarTokenParticipante(string $token): ?array {
         $this->ensureParticipanteTables();
         $stmt = $this->pdo->prepare(
-            "SELECT t.sesion_acceso_id, a.sesion_nombre, a.activa,
+            "SELECT t.sesion_acceso_id, a.sesion_nombre, a.activa, a.fecha_curso, a.created_at,
                     COALESCE(a.modalidad,'PRESENCIAL') AS modalidad
              FROM sesion_acceso_tokens t
              JOIN curso_sesiones_acceso a ON a.id = t.sesion_acceso_id
@@ -461,7 +536,7 @@ class Auth {
         );
         $stmt->execute([$token]);
         $row = $stmt->fetch();
-        if (!$row || !$row['activa']) return null;
+        if (!$row || !$row['activa'] || !$this->accesoCursoVigente($row)) return null;
         return [
             'id'            => (int)$row['sesion_acceso_id'],
             'rol'           => 'PARTICIPANTE',
@@ -471,10 +546,21 @@ class Auth {
     }
 
     // ── OBTENER PARTICIPANTES EN SESIÓN ───────────────────
+    /**
+     * Quiénes ya se registraron en una sesión de curso: id, nombre, empresa y
+     * curso. Nada más, a propósito.
+     *
+     * Lo piden PARTICIPANTE_MIS_DATOS —con la contraseña del grupo, que
+     * comparten todos los asistentes— y la lista del inspector
+     * (OBTENER_PARTICIPANTES_SESION). Antes devolvía también la CURP y la
+     * identificación de todos: cualquiera del grupo veía los datos personales
+     * de sus compañeros. Ninguna pantalla los usaba; la revisión de cada
+     * participante sigue en Calidad, que sí tiene permiso de verlos.
+     */
     public function getParticipantesEnSesion(int $sesionId): array {
         $this->ensureParticipanteTables();
         $stmt = $this->pdo->prepare(
-            "SELECT p.id, p.nombre_completo, p.curp, p.foto_documentacion_url,
+            "SELECT p.id, p.nombre_completo,
                     p.empresa_nombre, c.nombre AS curso_nombre
              FROM sesion_acceso_participantes s
              JOIN participantes_cursos p ON p.id = s.participante_id
@@ -516,11 +602,15 @@ class Auth {
         }
 
         try {
+            // padre_activo: un sub-usuario sólo entra si la cuenta principal
+            // de su cliente existe y está activa (SQL_PADRE_ACTIVO, helpers.php).
             $stmt = $this->pdo->prepare(
-                "SELECT id, usuario, password_hash, rol, nombre, id_cliente, activo,
-                        usuario_padre_id, permiso_sub, permiso_mantenimiento, permiso_rh,
-                        roles_extra
-                 FROM usuarios WHERE usuario = ?"
+                "SELECT u.id, u.usuario, u.password_hash, u.rol, u.nombre, u.id_cliente, u.activo,
+                        u.usuario_padre_id, u.permiso_sub, u.permiso_mantenimiento, u.permiso_rh,
+                        u.roles_extra, COALESCE(" . SQL_PADRE_ACTIVO . ", 0) AS padre_activo
+                 FROM usuarios u
+                 LEFT JOIN usuarios p ON p.id = u.usuario_padre_id
+                 WHERE u.usuario = ?"
             );
             $stmt->execute([$usuario]);
             $row = $stmt->fetch();
@@ -534,12 +624,18 @@ class Auth {
             $row = $stmt->fetch();
         }
 
-        // Siempre verificar para evitar timing attacks
-        $hashVerificar = $row['password_hash'] ?? '$2y$10$invalidhashpadding000000000000000000000000000000000000000';
-        $valido = $row && $row['activo'] && password_verify($pass, $hashVerificar);
+        // La contraseña se comprueba SIEMPRE y primero, exista o no la cuenta.
+        // Antes el «&&» cortaba antes de password_verify cuando la cuenta no
+        // existía o estaba inactiva, y la respuesta llegaba ~50 ms antes: por
+        // el tiempo se sabía qué usuarios existen. El hash de relleno cuesta lo
+        // mismo que uno real (hashRelleno).
+        $hashVerificar = (string)($row['password_hash'] ?? '') ?: self::hashRelleno();
+        $claveOk = password_verify($pass, $hashVerificar);
+        $cuentaOk = $row && $row['activo'] && (int)($row['padre_activo'] ?? 1) === 1;
+        $valido = $cuentaOk && $claveOk;
 
         // Migración silenciosa de MD5 heredado al primer login exitoso
-        if (!$valido && $row && $row['activo'] && strlen($row['password_hash']) === 32
+        if (!$valido && $cuentaOk && strlen($row['password_hash']) === 32
             && $row['password_hash'] === md5($pass)) {
             $nuevoHash = password_hash($pass, PASSWORD_BCRYPT);
             $this->pdo->prepare("UPDATE usuarios SET password_hash = ? WHERE id = ?")->execute([$nuevoHash, $row['id']]);
@@ -569,16 +665,80 @@ class Auth {
     }
 
     /**
+     * Hash bcrypt de relleno para cuando la cuenta no existe, del mismo costo
+     * que los que guarda password_hash() en esta instalación (10 hasta PHP 8.3,
+     * 12 desde PHP 8.4): verificarlo tarda lo mismo que verificar uno real.
+     */
+    private static function hashRelleno(): string {
+        $costo = defined('PASSWORD_BCRYPT_DEFAULT_COST') ? (int)PASSWORD_BCRYPT_DEFAULT_COST : 10;
+        return $costo >= 12
+            ? '$2y$12$xZaEEZNym40OnFvZ51ZTPeQoL/z3dm8s6GgszUdvgNHz3y/reeMOa'
+            : '$2y$10$4.RjoFaHEwyvJ02qY9PWiO237kXDVf2DSiTJe/iFtiDkQwfNBVEvu';
+    }
+
+    /**
+     * Comprueba la contraseña de la cuenta de una sesión ya abierta. La pide el
+     * alta de un acceso con huella, rostro o Windows Hello (Dispositivos.php):
+     * ese acceso no vence y abre sesiones nuevas, así que no basta con tener
+     * un token —que pudo robarse— para crearlo.
+     *
+     * Cuenta como intento de inicio de sesión: un fallo suma a la misma espera
+     * por intentos que el LOGIN, y con la espera vigente ni se revisa. Así no
+     * sirve para tantear contraseñas con un token en la mano.
+     *
+     * @return array ['ok' => bool, 'message' => …, 'espera' => segundos]
+     */
+    public function verificarClaveCuenta(array $usr, string $password): array {
+        $pass    = trim($password);                       // igual que el LOGIN
+        $usuario = strtolower(trim((string)($usr['usuario'] ?? '')));
+        $id      = (int)($usr['id'] ?? 0);
+        if ($pass === '') return ['ok' => false, 'message' => 'Escribe tu contraseña.'];
+        if ($usuario === '' || $id <= 0) return ['ok' => false, 'message' => 'Sesión no válida.'];
+        $ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+
+        $this->ensureLoginIntentosTable();
+        $blk = $this->pdo->prepare("SELECT intentos, bloqueado_hasta FROM login_intentos WHERE usuario = ? LIMIT 1");
+        $blk->execute([$usuario]);
+        $intento = $blk->fetch();
+        if ($intento && $intento['bloqueado_hasta'] && $intento['bloqueado_hasta'] > date('Y-m-d H:i:s')) {
+            $restan = max(1, min(strtotime($intento['bloqueado_hasta']) - time(),
+                                 self::segundosDeBloqueo((int)$intento['intentos'])));
+            return ['ok' => false, 'espera' => $restan,
+                    'message' => 'Demasiados intentos fallidos. ' . self::textoEspera($restan) . '.'];
+        }
+
+        $st = $this->pdo->prepare("SELECT password_hash FROM usuarios WHERE id = ? AND activo = 1");
+        $st->execute([$id]);
+        $hash = (string)($st->fetchColumn() ?: '');
+        $ok = password_verify($pass, $hash !== '' ? $hash : self::hashRelleno());
+        // Cuentas con el MD5 heredado (se migran al entrar por el LOGIN).
+        if (!$ok && strlen($hash) === 32 && hash_equals($hash, md5($pass))) $ok = true;
+
+        if (!$ok) {
+            $espera = $this->registrarIntento($usuario, $ip, false);
+            return $espera > 0
+                ? ['ok' => false, 'espera' => $espera,
+                   'message' => 'Demasiados intentos fallidos. ' . self::textoEspera($espera) . '.']
+                : ['ok' => false, 'message' => 'La contraseña no es correcta.'];
+        }
+        $this->registrarIntento($usuario, $ip, true);
+        return ['ok' => true];
+    }
+
+    /**
      * La cuenta, con lo que hace falta para abrirle sesión, si está activa.
      * La usa el acceso con huella, rostro o Windows Hello (Dispositivos.php),
      * que ya comprobó la identidad por su lado.
      */
     public function filaParaSesion(int $id): ?array {
         try {
+            // Un sub-usuario cuyo cliente se dio de baja tampoco entra por aquí.
             $st = $this->pdo->prepare(
-                "SELECT id, usuario, rol, nombre, id_cliente, activo, usuario_padre_id, permiso_sub,
-                        permiso_mantenimiento, permiso_rh, roles_extra
-                 FROM usuarios WHERE id = ? AND activo = 1"
+                "SELECT u.id, u.usuario, u.rol, u.nombre, u.id_cliente, u.activo, u.usuario_padre_id, u.permiso_sub,
+                        u.permiso_mantenimiento, u.permiso_rh, u.roles_extra
+                 FROM usuarios u
+                 LEFT JOIN usuarios p ON p.id = u.usuario_padre_id
+                 WHERE u.id = ? AND u.activo = 1 AND " . SQL_PADRE_ACTIVO
             );
             $st->execute([$id]);
         } catch (\PDOException $e) {
@@ -645,6 +805,14 @@ class Auth {
         static $hecho = [];
         $k = spl_object_id($pdo);
         if (isset($hecho[$k])) return;
+        // cerrarSesiones puede llamarse con una transacción abierta (baja o
+        // cambio de clave dentro de otra operación): ahí sólo se comprueba que
+        // la tabla exista, porque crearla confirmaría esa transacción.
+        if ($pdo->inTransaction()) {
+            $pdo->query("SELECT 1 FROM sesiones_usuario LIMIT 0");
+            $hecho[$k] = true;
+            return;
+        }
         $pdo->exec(
             "CREATE TABLE IF NOT EXISTS sesiones_usuario (
                token       VARCHAR(100) NOT NULL PRIMARY KEY,
@@ -676,14 +844,66 @@ class Auth {
         }
     }
 
-    /** Cierra todas las sesiones abiertas de la cuenta (contraseña nueva, baja). */
-    public static function cerrarSesiones(PDO $pdo, int $usuarioId): void {
+    /**
+     * Cierra todas las sesiones abiertas de la cuenta (contraseña nueva, baja,
+     * eliminación) y le retira los accesos con huella, rostro o Windows Hello.
+     *
+     * Los accesos de dispositivo no dependen de la contraseña: sin retirarlos,
+     * quien hubiera activado uno con una sesión robada seguía entrando después
+     * del cambio de clave, y al reactivar una cuenta dada de baja volvían a
+     * servir solos. La persona los activa otra vez tras entrar con su clave.
+     *
+     * $conservar: el token de la sesión que hace el cambio, para no sacar al
+     * administrador que se cambia su propia contraseña (sus otras sesiones sí
+     * se cierran).
+     *
+     * Cada paso va por separado: una tabla que todavía no existe en esta base
+     * no impide cerrar lo demás.
+     */
+    public static function cerrarSesiones(PDO $pdo, int $usuarioId, ?string $conservar = null): void {
+        if ($usuarioId <= 0) return;
+        $conservar = trim((string)$conservar);
+        $c = $conservar !== '';
+        try { self::asegurarTablaSesiones($pdo); } catch (\Throwable $e) { /* se intenta igual */ }
+        $pasos = [
+            $c ? ["UPDATE usuarios SET session_token = NULL, token_expires = NULL
+                    WHERE id = ? AND (session_token IS NULL OR session_token <> ?)", [$usuarioId, $conservar]]
+               : ["UPDATE usuarios SET session_token = NULL, token_expires = NULL WHERE id = ?", [$usuarioId]],
+            $c ? ["DELETE FROM sesiones_usuario WHERE usuario_id = ? AND token <> ?", [$usuarioId, $conservar]]
+               : ["DELETE FROM sesiones_usuario WHERE usuario_id = ?", [$usuarioId]],
+            // Enlaces de descarga ya firmados por esas sesiones.
+            $c ? ["DELETE FROM tickets_descarga WHERE usuario_id = ? AND token <> ?", [$usuarioId, $conservar]]
+               : ["DELETE FROM tickets_descarga WHERE usuario_id = ?", [$usuarioId]],
+            // Vistas del portal abiertas desde Administración sobre esta cuenta.
+            ["DELETE FROM sesiones_vista WHERE usuario_id = ?", [$usuarioId]],
+            ["UPDATE accesos_dispositivo SET activo = 0 WHERE usuario_id = ? AND activo = 1", [$usuarioId]],
+        ];
+        // Y las que ESTA cuenta abrió como administrador sobre el portal de un
+        // cliente (sesiones_vista.admin guarda su usuario). Quien le robó la
+        // sesión pudo abrir una; con la clave cambiada o la cuenta dada de
+        // baja ya no debe seguir viendo ese portal hasta que la vista venza.
+        // Si el administrador se cambia su propia clave, sus vistas también
+        // se cierran: la tabla no dice desde qué sesión se abrió cada una, y
+        // volver a abrirla es un clic. El usuario se busca aparte y va como
+        // parámetro: las dos tablas no tienen la misma intercalación.
         try {
-            $pdo->prepare("UPDATE usuarios SET session_token = NULL WHERE id = ?")->execute([$usuarioId]);
-            self::asegurarTablaSesiones($pdo);
-            $pdo->prepare("DELETE FROM sesiones_usuario WHERE usuario_id = ?")->execute([$usuarioId]);
+            $st = $pdo->prepare("SELECT usuario FROM usuarios WHERE id = ?");
+            $st->execute([$usuarioId]);
+            $nombreCuenta = (string)($st->fetchColumn() ?: '');
+            if ($nombreCuenta !== '') $pasos[] = ["DELETE FROM sesiones_vista WHERE admin = ?", [$nombreCuenta]];
         } catch (\Throwable $e) {
-            error_log('[Auth] cerrarSesiones: ' . $e->getMessage());
+            error_log('[Auth] cerrarSesiones (vistas abiertas): ' . $e->getMessage());
+        }
+        foreach ($pasos as [$sql, $params]) {
+            try {
+                $pdo->prepare($sql)->execute($params);
+            } catch (\Throwable $e) {
+                // Tabla todavía no creada en esta base (42S02): ahí no hay nada
+                // que cerrar. Cualquier otra falla se anota.
+                if (!($e instanceof \PDOException && (string)$e->getCode() === '42S02')) {
+                    error_log('[Auth] cerrarSesiones: ' . $e->getMessage());
+                }
+            }
         }
     }
 
@@ -828,21 +1048,38 @@ class Auth {
     // ── EDITAR USUARIO ─────────────────────────────────────
     public function editarUsuario(array $payload, string $usuarioEditor): array {
         // Aceptar búsqueda por id o por usuario
-        if (!empty($payload['id'])) {
-            $stmt = $this->pdo->prepare("SELECT id FROM usuarios WHERE id = ?");
-            $stmt->execute([(int)$payload['id']]);
-        } else {
-            $usuario = strtolower(trim($payload['usuario'] ?? ''));
-            if (!$usuario) return ['status' => 'error', 'message' => 'id o usuario requerido.'];
-            $stmt = $this->pdo->prepare("SELECT id FROM usuarios WHERE usuario = ?");
-            $stmt->execute([$usuario]);
-        }
-        $row = $stmt->fetch();
+        $row = $this->cuentaPorIdOUsuario($payload);
+        if ($row === null) return ['status' => 'error', 'message' => 'id o usuario requerido.'];
         if (!$row) return ['status' => 'error', 'message' => 'Usuario no encontrado.'];
 
-        $actual = $this->pdo->prepare("SELECT rol FROM usuarios WHERE id = ?");
-        $actual->execute([$row['id']]);
-        $rolActual = (string)($actual->fetchColumn() ?: '');
+        $rolActual = (string)($row['rol'] ?? '');
+
+        // La contraseña se recorta igual que en el LOGIN y en el alta: con un
+        // espacio pegado al final (copiada de un mensaje) se guardaba un hash
+        // que ninguna forma de escribirla podía igualar, y la cuenta quedaba
+        // sin acceso. El mínimo es el mismo que ya pide el panel.
+        $clave = is_scalar($payload['password'] ?? null) ? trim((string)$payload['password']) : '';
+        if ($clave !== '' && mb_strlen($clave) < 6) {
+            return ['status' => 'error', 'message' => 'La contraseña debe tener al menos 6 caracteres.'];
+        }
+
+        // Cómo queda la cuenta después de esta edición.
+        $rolFinal    = isset($payload['rol']) ? strtoupper(trim((string)$payload['rol'])) : $rolActual;
+        $activoAntes = (int)($row['activo'] ?? 1) === 1;
+        $activoFinal = isset($payload['activo']) ? (bool)$payload['activo'] : $activoAntes;
+        $extraFinal  = array_key_exists('roles_extra', $payload)
+            ? (in_array($rolFinal, ['CLIENTE', 'ACCESOS'], true) ? null
+               : $this->normalizarRolesExtra($payload['roles_extra'], $rolFinal))
+            : ($row['roles_extra'] ?? null);
+
+        // Que nunca quede el sistema sin quien lo administre, ni un
+        // administrador se deje fuera a sí mismo por un clic.
+        $eraAdmin  = $activoAntes && $this->tieneRolAdmin($rolActual, $row['roles_extra'] ?? null);
+        $seraAdmin = $activoFinal && $this->tieneRolAdmin($rolFinal, $extraFinal);
+        if ($eraAdmin && !$seraAdmin) {
+            $negativa = $this->negativaQuitarAdmin($row, $usuarioEditor);
+            if ($negativa) return $negativa;
+        }
 
         $sets   = [];
         $params = [];
@@ -867,9 +1104,9 @@ class Auth {
             $sets[] = 'activo = ?';
             $params[] = $payload['activo'] ? 1 : 0;
         }
-        if (!empty($payload['password'])) {
+        if ($clave !== '') {
             $sets[] = 'password_hash = ?';
-            $params[] = password_hash($payload['password'], PASSWORD_BCRYPT);
+            $params[] = password_hash($clave, PASSWORD_BCRYPT);
         }
         if (array_key_exists('registro_stps', $payload)) {
             $sets[] = 'registro_stps = ?';
@@ -878,10 +1115,8 @@ class Auth {
         if (array_key_exists('roles_extra', $payload)) {
             // Contra el rol que quede, no contra el que tenía: si en la misma
             // edición se le cambia el principal, el adicional repetido sobra.
-            $rolFinal = isset($payload['rol']) ? strtoupper(trim($payload['rol'])) : $rolActual;
             $sets[]   = 'roles_extra = ?';
-            $params[] = in_array($rolFinal, ['CLIENTE', 'ACCESOS'], true) ? null
-                      : $this->normalizarRolesExtra($payload['roles_extra'], $rolFinal);
+            $params[] = $extraFinal;
             // El rol en uso tiene que seguir siendo uno de los suyos. Sin esto,
             // quitarle un rol adicional dejaría trabajando en ese módulo a quien
             // ya lo tuviera puesto hasta que cerrara sesión.
@@ -894,22 +1129,126 @@ class Auth {
         $sql = "UPDATE usuarios SET " . implode(', ', $sets) . " WHERE id = ?";
         $this->pdo->prepare($sql)->execute($params);
 
-        // Con contraseña nueva, la cuenta deja de estar bloqueada por los
-        // intentos fallidos con la anterior: quien la tenía mal no tiene por
-        // qué esperar a que se le pase el castigo para entrar con la buena.
-        if (!empty($payload['password'])) {
+        if ($clave !== '') {
+            // Contraseña nueva: se cierran las sesiones abiertas con la anterior
+            // y se retiran los accesos de dispositivo. Antes el token viejo
+            // seguía valiendo hasta 8 horas —el teléfono perdido seguía
+            // entrando—, aunque cerrarSesiones existía justo para esto. Si el
+            // administrador se cambia la suya, conserva la sesión desde la que
+            // lo hace.
+            $propia = $this->esLaMismaCuenta($row, $usuarioEditor);
+            self::cerrarSesiones($this->pdo, (int)$row['id'],
+                $propia && function_exists('avbaTokenSesionActual') ? avbaTokenSesionActual() : null);
+
+            // Con contraseña nueva, la cuenta deja de estar bloqueada por los
+            // intentos fallidos con la anterior: quien la tenía mal no tiene por
+            // qué esperar a que se le pase el castigo para entrar con la buena.
             try {
-                $u = $this->pdo->prepare("SELECT usuario FROM usuarios WHERE id = ?");
-                $u->execute([$row['id']]);
-                $nom = strtolower(trim((string)$u->fetchColumn()));
+                $nom = strtolower(trim((string)($row['usuario'] ?? '')));
                 if ($nom !== '') {
                     $this->ensureLoginIntentosTable();
                     $this->pdo->prepare("DELETE FROM login_intentos WHERE usuario = ?")->execute([$nom]);
                 }
             } catch (\Throwable $e) { /* el bloqueo vence solo */ }
         }
+        if ($activoAntes && !$activoFinal) {
+            // Baja desde «Editar»: igual que desactivarUsuario.
+            self::cerrarSesiones($this->pdo, (int)$row['id']);
+        }
 
         return ['status' => 'success', 'message' => 'Usuario actualizado.'];
+    }
+
+    /**
+     * La cuenta que indica el panel, por id o por nombre de usuario: id,
+     * usuario, rol, activo y roles_extra. null si no se indicó ninguna; false
+     * si no existe.
+     */
+    private function cuentaPorIdOUsuario(array $payload) {
+        if (!empty($payload['id'])) {
+            $donde = 'id = ?';
+            $valor = (int)$payload['id'];
+        } else {
+            $valor = strtolower(trim((string)($payload['usuario'] ?? '')));
+            if ($valor === '') return null;
+            $donde = 'usuario = ?';
+        }
+        try {
+            $st = $this->pdo->prepare("SELECT id, usuario, rol, activo, roles_extra FROM usuarios WHERE $donde");
+            $st->execute([$valor]);
+        } catch (\PDOException $e) {
+            // Sin la columna del multi-rol todavía.
+            $st = $this->pdo->prepare("SELECT id, usuario, rol, activo FROM usuarios WHERE $donde");
+            $st->execute([$valor]);
+        }
+        return $st->fetch() ?: false;
+    }
+
+    /** ¿Tiene la cuenta el rol ADMIN, como principal o como adicional? */
+    private function tieneRolAdmin(string $rol, ?string $rolesExtra): bool {
+        return in_array('ADMIN', $this->rolesDe(['rol' => $rol, 'roles_extra' => $rolesExtra]), true);
+    }
+
+    /** ¿Es $row la cuenta de quien hace la petición? */
+    private function esLaMismaCuenta(array $row, ?string $usuarioActual): bool {
+        $u = strtolower(trim((string)$usuarioActual));
+        return $u !== '' && $u === strtolower(trim((string)($row['usuario'] ?? '')));
+    }
+
+    /**
+     * La negativa a dejar a $row sin rol de administrador (baja o cambio de
+     * rol), o null si se puede. No se permite sobre la propia cuenta —el
+     * administrador quedaba fuera al instante— ni si es la última cuenta
+     * activa con ADMIN: nadie podría reactivarla sin entrar a la base.
+     */
+    private function negativaQuitarAdmin(array $row, ?string $usuarioActual): ?array {
+        if ($this->esLaMismaCuenta($row, $usuarioActual)) {
+            return ['status' => 'error', 'message' =>
+                'No puedes desactivar tu propia cuenta ni quitarte el rol de administrador. Pídeselo a otro administrador.'];
+        }
+        if ($this->otrosAdminsActivos((int)$row['id']) === 0) {
+            return ['status' => 'error', 'message' =>
+                'Es la única cuenta de administrador activa: sin ella nadie podría administrar el sistema. '
+                . 'Da primero el rol de administrador a otra cuenta.'];
+        }
+        return null;
+    }
+
+    /** Cuántas cuentas activas, además de $exceptoId, tienen el rol ADMIN. */
+    private function otrosAdminsActivos(int $exceptoId): int {
+        try {
+            // LIKE es sólo un primer filtro (también trae ADMINISTRATIVO); el
+            // rol exacto lo decide rolesDe, igual que al entrar.
+            $st = $this->pdo->prepare(
+                "SELECT rol, roles_extra FROM usuarios
+                 WHERE activo = 1 AND id <> ? AND (rol = 'ADMIN' OR roles_extra LIKE '%ADMIN%')"
+            );
+            $st->execute([$exceptoId]);
+            $n = 0;
+            foreach ($st->fetchAll() as $r) {
+                if ($this->tieneRolAdmin((string)$r['rol'], $r['roles_extra'] ?? null)) $n++;
+            }
+            return $n;
+        } catch (\PDOException $e) {
+            $st = $this->pdo->prepare("SELECT COUNT(*) FROM usuarios WHERE activo = 1 AND id <> ? AND rol = 'ADMIN'");
+            $st->execute([$exceptoId]);
+            return (int)$st->fetchColumn();
+        }
+    }
+
+    /**
+     * Quién hace la petición en curso, por el token con que llegó
+     * (avbaTokenSesionActual). Para los métodos a los que el router todavía
+     * no les pasa la cuenta.
+     */
+    private function usuarioDeLaPeticion(): ?array {
+        $tok = function_exists('avbaTokenSesionActual') ? avbaTokenSesionActual() : null;
+        if (!$tok) return null;
+        try {
+            return validarToken($this->pdo, $tok);
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 
     /**
@@ -997,17 +1336,37 @@ class Auth {
     }
 
     // ── DESACTIVAR USUARIO ─────────────────────────────────
-    public function desactivarUsuario(array $payload): array {
-        if (!empty($payload['id'])) {
-            $stmt = $this->pdo->prepare("UPDATE usuarios SET activo = 0 WHERE id = ?");
-            $stmt->execute([(int)$payload['id']]);
-        } else {
-            $usuario = strtolower(trim($payload['usuario'] ?? ''));
-            if (!$usuario) return ['status' => 'error', 'message' => 'id o usuario requerido.'];
-            $stmt = $this->pdo->prepare("UPDATE usuarios SET activo = 0 WHERE usuario = ?");
-            $stmt->execute([$usuario]);
+    /**
+     * Da de baja una cuenta: deja de poder entrar y se le cierran en el acto
+     * las sesiones abiertas y los accesos de dispositivo (cerrarSesiones).
+     * Antes sólo se marcaba inactiva: el token abierto dejaba de validar, pero
+     * los accesos con huella volvían a servir en cuanto se reactivaba.
+     *
+     * No se permite desactivar la propia cuenta ni la última de administrador
+     * (negativaQuitarAdmin). $usuarioActual es quien lo pide; si el router no
+     * lo pasa, se toma de la sesión de la petición.
+     */
+    public function desactivarUsuario(array $payload, ?string $usuarioActual = null): array {
+        $row = $this->cuentaPorIdOUsuario($payload);
+        if ($row === null) return ['status' => 'error', 'message' => 'id o usuario requerido.'];
+        if (!$row) return ['status' => 'error', 'message' => 'Usuario no encontrado.'];
+
+        if ($usuarioActual === null) {
+            $quien = $this->usuarioDeLaPeticion();
+            $usuarioActual = $quien['usuario'] ?? null;
         }
-        if ($stmt->rowCount() === 0) return ['status' => 'error', 'message' => 'Usuario no encontrado.'];
+        if ((int)($row['activo'] ?? 1) === 1) {
+            // Nadie se desactiva a sí mismo, aunque no sea administrador.
+            if ($this->esLaMismaCuenta($row, $usuarioActual)
+                || $this->tieneRolAdmin((string)($row['rol'] ?? ''), $row['roles_extra'] ?? null)) {
+                $negativa = $this->negativaQuitarAdmin($row, $usuarioActual);
+                if ($negativa) return $negativa;
+            }
+            $this->pdo->prepare("UPDATE usuarios SET activo = 0 WHERE id = ?")->execute([(int)$row['id']]);
+        }
+        // También si ya estaba inactiva: así una baja repetida termina de
+        // cerrar lo que hubiera quedado abierto.
+        self::cerrarSesiones($this->pdo, (int)$row['id']);
         return ['status' => 'success', 'message' => 'Usuario desactivado.'];
     }
 
@@ -1031,14 +1390,81 @@ class Auth {
         $disp = class_exists('Dispositivos') ? (new Dispositivos($this->pdo))->conteos() : [];
         foreach ($rows as &$r) {
             $r['dispositivos'] = $disp[(int)$r['id']] ?? 0;
+            // uploads/firmas es carpeta protegida (AVBA_CARPETAS_PROTEGIDAS):
+            // la miniatura sale por descargar.php con el ticket de esta sesión,
+            // y admin.html la vuelve a firmar con avbaUrlDescarga. firma_imagen
+            // (la ruta cruda) se queda igual: de ahí la leen los PDF.
             $r['firma_url'] = ($r['firma_imagen'] ?? null)
-                ? rtrim(SITE_URL, '/') . '/' . ltrim($r['firma_imagen'], '/')
+                ? $this->urlFirma((string)$r['firma_imagen'])
                 : null;
         }
         return $rows;
     }
 
+    /**
+     * URL para mostrar una firma en pantalla: descargar.php con ticket si cae
+     * en uploads/firmas (urlArchivoProtegido); si no, la de siempre, con el
+     * dominio delante. Nunca para guardar ni para los PDF: el ticket caduca.
+     */
+    private function urlFirma(string $ruta): string {
+        $url = rtrim(SITE_URL, '/') . '/' . ltrim($ruta, '/');
+        return function_exists('urlArchivoProtegido') ? (string)urlArchivoProtegido($this->pdo, $url) : $url;
+    }
+
     // ── SUBIR FIRMA ────────────────────────────────────────
+    /**
+     * Archivo fijo de la firma del Director Técnico titular, el mismo que
+     * Certificaciones::FIRMANTE_TITULAR['firma'] usa de respaldo en el
+     * dictamen. Si cambia allá, cambiarlo aquí.
+     */
+    private const FIRMA_TITULAR_ARCHIVO = 'uploads/firmas/firma_jose_marcos.jpg';
+    /** Cómo se reconoce la cuenta del titular por su nombre (FIRMANTE_TITULAR['clave']). */
+    private const FIRMA_TITULAR_CLAVE = 'JOSE MARCOS';
+
+    /**
+     * Si la imagen subida es, byte por byte, la firma que ya tiene otra cuenta
+     * o el archivo fijo del titular, el nombre de a quién pertenece; si no,
+     * null. Se compara el contenido (sha1), no el nombre del archivo: la
+     * copia de la firma del titular que estaba en el perfil de la sustituta
+     * tenía otro nombre.
+     *
+     * El titular sí puede tener en su cuenta su propio archivo fijo. Un
+     * archivo que no se puede leer no detiene la carga: esto es una revisión,
+     * no un candado.
+     */
+    private function duenaDeFirmaIdentica(string $tmp, int $usuarioId): ?string {
+        $huella = $tmp !== '' ? @sha1_file($tmp) : false;
+        if (!$huella) return null;
+        $raiz = realpath(__DIR__ . '/..');
+        $mismo = function (string $rel) use ($huella, $raiz): bool {
+            $abs = realpath(__DIR__ . '/../' . ltrim($rel, '/'));
+            return $abs !== false && $raiz !== false && str_starts_with($abs, $raiz . DIRECTORY_SEPARATOR)
+                && is_file($abs) && @sha1_file($abs) === $huella;
+        };
+
+        $esTitular = false;
+        try {
+            $st = $this->pdo->prepare("SELECT id, usuario, nombre, firma_imagen FROM usuarios");
+            $st->execute();
+            foreach ($st->fetchAll() as $r) {
+                $nombre = trim((string)($r['nombre'] ?? '')) ?: (string)($r['usuario'] ?? '');
+                if ((int)$r['id'] === $usuarioId) {
+                    $esTitular = str_contains(textoEstandar($nombre), self::FIRMA_TITULAR_CLAVE);
+                    continue;
+                }
+                if (!empty($r['firma_imagen']) && $mismo((string)$r['firma_imagen'])) {
+                    return 'la cuenta de ' . $nombre;
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('[Auth] duenaDeFirmaIdentica: ' . $e->getMessage());
+        }
+        if (!$esTitular && $mismo(self::FIRMA_TITULAR_ARCHIVO)) {
+            return 'el Director Técnico titular';
+        }
+        return null;
+    }
+
     public function subirFirma(int $usuarioId, array $file): array {
         $stmt = $this->pdo->prepare("SELECT id, firma_imagen FROM usuarios WHERE id = ?");
         $stmt->execute([$usuarioId]);
@@ -1054,15 +1480,25 @@ class Auth {
             return ['status' => 'error', 'message' => 'Formato no permitido. Use PNG, JPG, GIF o WEBP.'];
         }
 
-        // Eliminar firma anterior si existe
-        if ($u['firma_imagen']) {
-            $old = __DIR__ . '/../' . $u['firma_imagen'];
-            if (file_exists($old)) @unlink($old);
+        // La firma de una cuenta es la rúbrica de esa persona. Si la imagen es
+        // idéntica a la que ya tiene otra cuenta —o al archivo del Director
+        // Técnico titular—, es una copia: así llegó al perfil de la sustituta
+        // la firma del titular y los dictámenes salían con una rúbrica que no
+        // era de quien firmaba. Certificaciones ya no la estampa al generar
+        // (esFirmaDelTitular), pero aquí se ataja antes, con un aviso claro.
+        $duena = $this->duenaDeFirmaIdentica((string)$file['tmp_name'], (int)$u['id']);
+        if ($duena !== null) {
+            return ['status' => 'error', 'message' =>
+                'Esa imagen es la misma firma que ya tiene ' . $duena . '. '
+                . 'Cada cuenta lleva la firma de su propia persona: carga la imagen de la firma de este usuario.'];
         }
 
         $dir = __DIR__ . '/../uploads/firmas/';
         if (!is_dir($dir)) mkdir($dir, 0755, true);
-        $nombre  = 'firma_' . $usuarioId . '.' . $ext;
+        // Nombre que no se puede adivinar: con «firma_<id>» bastaba contar
+        // del 1 en adelante para bajar la firma de todo el personal. La ruta
+        // queda guardada en firma_imagen, que es de donde la leen los PDF.
+        $nombre  = 'firma_' . $usuarioId . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
         $destino = $dir . $nombre;
 
         if (!move_uploaded_file($file['tmp_name'], $destino)) {
@@ -1072,10 +1508,20 @@ class Auth {
         $ruta = 'uploads/firmas/' . $nombre;
         $this->pdo->prepare("UPDATE usuarios SET firma_imagen = ? WHERE id = ?")->execute([$ruta, $usuarioId]);
 
+        // La anterior se borra hasta que la nueva quedó guardada: antes se
+        // borraba primero, y si la nueva no se podía guardar la cuenta se
+        // quedaba sin firma. Nunca se borra el archivo fijo del titular, que
+        // los PDF usan de respaldo aunque una cuenta lo tuviera asignado.
+        $anterior = trim((string)($u['firma_imagen'] ?? ''));
+        if ($anterior !== '' && $anterior !== $ruta && basename($anterior) !== basename(self::FIRMA_TITULAR_ARCHIVO)) {
+            $old = __DIR__ . '/../' . ltrim($anterior, '/');
+            if (file_exists($old)) @unlink($old);
+        }
+
         return [
             'status'    => 'success',
             'message'   => 'Firma actualizada.',
-            'firma_url' => rtrim(SITE_URL, '/') . '/' . $ruta,
+            'firma_url' => $this->urlFirma($ruta),
         ];
     }
 
@@ -1087,8 +1533,14 @@ class Auth {
         if (!$u) return ['status' => 'error', 'message' => 'Usuario no encontrado.'];
 
         if ($u['firma_imagen']) {
-            $path = __DIR__ . '/../' . $u['firma_imagen'];
-            if (file_exists($path)) @unlink($path);
+            // El archivo fijo del titular nunca se borra (igual que en
+            // subirFirma): los dictámenes lo usan de respaldo, y con
+            // uploads/firmas fuera del repositorio la copia del servidor es
+            // la única. A la cuenta sólo se le quita la referencia.
+            if (basename((string)$u['firma_imagen']) !== basename(self::FIRMA_TITULAR_ARCHIVO)) {
+                $path = __DIR__ . '/../' . $u['firma_imagen'];
+                if (file_exists($path)) @unlink($path);
+            }
             $this->pdo->prepare("UPDATE usuarios SET firma_imagen = NULL WHERE id = ?")->execute([$usuarioId]);
         }
         return ['status' => 'success', 'message' => 'Firma eliminada.'];
@@ -1103,11 +1555,17 @@ class Auth {
         if ($u['usuario'] === $usuarioActual)
             return ['status' => 'error', 'message' => 'No puedes eliminar tu propia cuenta.'];
 
-        if ($u['firma_imagen']) {
+        // Su firma se borra con la cuenta, salvo el archivo fijo del titular
+        // (ver eliminarFirma).
+        if ($u['firma_imagen'] && basename((string)$u['firma_imagen']) !== basename(self::FIRMA_TITULAR_ARCHIVO)) {
             $path = __DIR__ . '/../' . $u['firma_imagen'];
             if (file_exists($path)) @unlink($path);
         }
 
+        // Primero se cierra todo lo que tenía abierto. Si no, sus sesiones y
+        // sus accesos de dispositivo quedaban apuntando a un id que la base
+        // puede volver a asignar a otra cuenta nueva.
+        self::cerrarSesiones($this->pdo, (int)$id);
         $this->pdo->prepare("DELETE FROM usuarios WHERE id = ?")->execute([$id]);
         return ['status' => 'success', 'message' => 'Usuario eliminado.'];
     }
@@ -1224,8 +1682,13 @@ class Auth {
             // Las piezas de la sesión, con el certificado propio de cada una.
             // Se piden aparte porque la consulta de arriba viene agrupada por
             // sesión: ahí sólo caben los totales, no una fila por accesorio.
+            // Sólo de piezas que cumplen, como el buscador de accesorios del
+            // portal (Accesorios.php): una que pasó a NO CUMPLE antes de que
+            // la edición y la reemisión retiraran el certificado conservaba
+            // en la base el de la emisión anterior, y aquí se seguía
+            // ofreciendo hasta la siguiente reemisión.
             $colCertPieza = columnaExiste($this->pdo, 'accesorios_izaje', 'cert_url')
-                ? 'a.cert_url' : "'' AS cert_url";
+                ? "CASE WHEN a.estado = 'CUMPLE' THEN a.cert_url ELSE '' END AS cert_url" : "'' AS cert_url";
             $stPiezasAcc = $this->pdo->prepare(
                 "SELECT a.id, a.id_accesorio, a.marca, a.modelo, a.serie, a.capacidad,
                         a.estado, a.qr_codigo, {$colCertPieza},
@@ -1312,9 +1775,12 @@ class Auth {
             $stmt->execute([$like]);
             $sesionesArn = $stmt->fetchAll();
 
+            // El certificado, sólo de piezas que no quedaron NO APTO: el mismo
+            // criterio con que Arneses lo retira al editar y al reemitir, para
+            // las que cambiaron de resultado antes de esa corrección.
             $stPiezas = $this->pdo->prepare(
                 "SELECT i.id, i.id_arnes, i.marca, i.modelo, i.serie, i.resultado,
-                        i.qr_codigo, i.cert_url,
+                        i.qr_codigo, CASE WHEN i.resultado <> 'NO APTO' THEN i.cert_url ELSE '' END AS cert_url,
                         DATE_FORMAT(i.vigencia,'%d/%m/%Y')     AS vigencia,
                         DATE_FORMAT(i.fecha_retiro,'%d/%m/%Y') AS retiro,
                         COALESCE(t.nombre,'') AS tipo_nombre

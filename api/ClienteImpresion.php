@@ -98,14 +98,23 @@ class ClienteImpresion {
         return $ext ?: 'otro';
     }
 
-    /** Convierte la URL guardada en una ruta local segura dentro de uploads/. */
+    /**
+     * Convierte la URL guardada en una ruta local segura dentro de uploads/.
+     * Igual que borrarArchivoSubido() de ClienteEquipos: se toma lo que sigue a
+     * «/uploads/» (así también sirve si el sistema vive en una subcarpeta,
+     * https://dominio/beta/uploads/…, donde antes no se encontraba ningún
+     * documento) y la ruta real tiene que quedar DENTRO de UPLOAD_DIR, con el
+     * separador al final para que «uploads_viejos/» no pase por «uploads/».
+     */
     private function rutaLocal(string $url): ?string {
-        $rel = preg_replace('#^https?://[^/]+/#i', '', trim($url));
-        $rel = ltrim($rel, '/');
-        if ($rel === '' || strpos($rel, '..') !== false) return null;
-        $abs  = realpath(dirname(__DIR__) . '/' . $rel);
-        $base = realpath(rtrim(UPLOAD_DIR, '/'));
-        if (!$abs || !$base || strncmp($abs, $base, strlen($base)) !== 0) return null;
+        $u = (string)preg_replace('#^(?:[a-z][a-z0-9+.\-]*:)?//[^/]*#i', '', trim($url));   // sin esquema ni dominio
+        $u = '/' . ltrim(rawurldecode((string)preg_replace('/[?#].*$/s', '', $u)), '/');
+        if (strpos($u, '..') !== false) return null;
+        $i = strpos($u, '/uploads/');
+        $rel = $i !== false ? substr($u, $i + strlen('/uploads/')) : ltrim($u, '/');
+        $base = realpath(rtrim(UPLOAD_DIR, '/\\'));
+        $abs  = ($rel !== '' && $base) ? realpath($base . '/' . $rel) : false;
+        if (!$abs || !str_starts_with($abs, $base . DIRECTORY_SEPARATOR)) return null;
         return is_file($abs) ? $abs : null;
     }
 
@@ -214,6 +223,14 @@ class ClienteImpresion {
         if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
             return ['status' => 'error', 'message' => 'No se pudo crear la carpeta de impresiones en el servidor.'];
         }
+        // El expediente sólo se usa en el momento: el portal lo abre por
+        // descargar.php en cuanto se genera y nada lo vuelve a listar. Los de
+        // más de un día se borran para que no se acumulen en el servidor copias
+        // de INE, licencias y certificados con un nombre que se puede adivinar
+        // (la carpeta, además, debe quedar cerrada al acceso directo).
+        foreach (glob($dir . 'EXPEDIENTE_*.pdf') ?: [] as $viejo) {
+            if (is_file($viejo) && filemtime($viejo) < time() - 86400) @unlink($viejo);
+        }
         // El id_cliente va en el nombre para que descargar.php pueda comprobar
         // que quien lo pide es de la misma empresa.
         $nombre = 'EXPEDIENTE_' . $idCliente . '_' . strtoupper($tipo) . '_' . $id . '_' . date('Ymd_His') . '.pdf';
@@ -223,7 +240,7 @@ class ClienteImpresion {
         // (nombre, destino). Invertirlos deja el archivo sin escribir.
         $pdf->Output('F', $destino);
 
-        // No devolver una URL si el archivo no quedó escrito: el usuario veria
+        // No devolver una URL si el archivo no quedó escrito: el usuario vería
         // un 404 al abrirlo y parecería que el sistema funcionó.
         if (!is_file($destino) || filesize($destino) < 100) {
             error_log('[ClienteImpresion] no se escribió el PDF en ' . $destino);
@@ -232,10 +249,32 @@ class ClienteImpresion {
 
         // Se entrega por descargar.php y no como archivo estático: en este
         // hosting Apache no sirve los archivos recién creados bajo uploads/
-        // (ya ocurrió con el informe de inspecciones y se resolvió igual).
+        // (ya ocurrió con el informe de inspecciones y se resolvió igual), y
+        // uploads/impresiones es carpeta protegida, cerrada al acceso directo.
+        // El enlace sale de aquí ya firmado: urlArchivoProtegido lo arma con el
+        // ticket de esta sesión, y quién puede abrirlo lo decide
+        // puedeVerArchivoProtegido (las empresas de la cuenta y, si es
+        // sub-usuario, el equipo o empleado asignado). Si la carpeta todavía no
+        // figura entre las protegidas, si su regla no deja pasar a quien lo
+        // acaba de generar (descargar.php le daría 403) o si la petición no
+        // trae con qué firmar, va el enlace de siempre, tipo=expediente, que
+        // revisa lo mismo: nunca la ruta directa a uploads/. 'archivo' se
+        // conserva para el portal que el celular pueda tener guardado.
+        $url = urlArchivoProtegido($this->pdo, 'uploads/impresiones/' . $nombre);
+        $porArchivo = is_string($url) && preg_match('#(^|/)descargar\.php\?#', $url);
+        if ($porArchivo) {
+            $tok = avbaTokenSesionActual();
+            $usr = $tok !== null ? validarToken($this->pdo, $tok) : null;
+            $porArchivo = $usr && puedeVerArchivoProtegido($this->pdo, $usr, 'impresiones/' . $nombre);
+        }
+        if (!$porArchivo) {
+            $ticket = ticketDescargaActual($this->pdo);
+            $url = 'descargar.php?tipo=expediente&f=' . rawurlencode($nombre) . ($ticket ? '&ticket=' . $ticket : '');
+        }
         return [
             'status'   => 'success',
             'archivo'  => $nombre,
+            'url'      => $url,
             'paginas'  => $paginas,
             'omitidos' => $omitidos,
         ];

@@ -184,6 +184,16 @@ class SolicitudesCert {
                 $this->pdo->exec("ALTER TABLE cliente_solicitudes_cert_item
                                   ADD COLUMN IF NOT EXISTS ocupacion VARCHAR(150) NULL");
             } catch (\Throwable $e) { /* ya existe */ }
+            // Último consecutivo entregado por cliente y prefijo; la comparte
+            // con ClienteMantenimiento (SM, SE, OM). Ver siguienteFolio().
+            $this->pdo->exec("
+                CREATE TABLE IF NOT EXISTS cliente_folio_consecutivo (
+                  id_cliente VARCHAR(20) NOT NULL,
+                  prefijo    VARCHAR(10) NOT NULL,
+                  ultimo     INT UNSIGNED NOT NULL DEFAULT 0,
+                  PRIMARY KEY (id_cliente, prefijo)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
         } catch (\Throwable $e) {
             error_log('[SolicitudesCert] migrate: ' . $e->getMessage());
         }
@@ -194,13 +204,34 @@ class SolicitudesCert {
         return ctype_digit($id) ? str_pad($id, 5, '0', STR_PAD_LEFT) : $id;
     }
 
-    /** Folio por cliente: SC-00123-0004. Secuencial por cliente, como el de materiales. */
+    /**
+     * Folio por cliente: SC-00123-0004. Secuencial por cliente, como los de
+     * materiales (ClienteMantenimiento::siguienteFolio): con COUNT(*) un
+     * renglón borrado hacía que se repitiera el último folio. Se guarda el
+     * último consecutivo entregado (cliente_folio_consecutivo), así un folio
+     * no se vuelve a dar aunque se borre su solicitud, y dos solicitudes que
+     * llegan al mismo tiempo reciben números distintos (el UPSERT con
+     * LAST_INSERT_ID() toma el renglón con candado). Nunca baja del más alto
+     * que ya existe; sin la tabla queda el más alto + 1.
+     */
     private function siguienteFolio(string $idCliente): string {
         try {
-            $s = $this->pdo->prepare("SELECT COUNT(*) FROM cliente_solicitudes_cert WHERE id_cliente = ?");
-            $s->execute([$idCliente]);
+            $s = $this->pdo->prepare(
+                "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(folio, '-', -1) AS UNSIGNED)), 0)
+                 FROM cliente_solicitudes_cert WHERE id_cliente = ? AND folio LIKE ?"
+            );
+            $s->execute([$idCliente, 'SC-' . $idCliente . '-%']);
             $n = (int)$s->fetchColumn() + 1;
         } catch (\Throwable $e) { $n = 1; }
+        try {
+            $this->pdo->prepare(
+                "INSERT INTO cliente_folio_consecutivo (id_cliente, prefijo, ultimo) VALUES (?, 'SC', LAST_INSERT_ID(?))
+                 ON DUPLICATE KEY UPDATE ultimo = LAST_INSERT_ID(GREATEST(ultimo + 1, VALUES(ultimo)))"
+            )->execute([$idCliente, $n]);
+            $n = max($n, (int)$this->pdo->query("SELECT LAST_INSERT_ID()")->fetchColumn());
+        } catch (\Throwable $e) {
+            error_log('[SolicitudesCert] consecutivo SC: ' . $e->getMessage());
+        }
         return 'SC-' . $idCliente . '-' . str_pad((string)$n, 4, '0', STR_PAD_LEFT);
     }
 
@@ -234,6 +265,14 @@ class SolicitudesCert {
         // Sólo lo que es suyo: un id de otra empresa no entra aunque se inyecte.
         $filas = $this->leerOrigen($tipo, $ids, $idCliente);
         if (!$filas) return ['status' => 'error', 'message' => 'No se encontraron esos registros en tu empresa.'];
+        // Si falta alguno se avisa en vez de omitirlo: antes la solicitud salía
+        // con menos renglones de los elegidos y nadie se enteraba (pasaba con
+        // los equipos certificados por AVBA, cuyo id no es de «Mis Equipos»;
+        // el portal ahora manda el de su registro en «Mis Equipos»).
+        if (count($filas) < count($ids)) {
+            return ['status' => 'error', 'message' =>
+                'Uno o más de los registros elegidos ya no están en tu empresa. Vuelve a abrir la lista y elígelos de nuevo.'];
+        }
 
         $curps = is_array($payload['curps'] ?? null) ? $payload['curps'] : [];
         /* Qué se certifica a cada quien: operador de grúa, maniobrista,
@@ -458,9 +497,13 @@ class SolicitudesCert {
                 return [null, $bytes, 'No se pudo crear la carpeta de respaldo'];
             }
             // El nombre lleva un prefijo único: dos personas pueden tener su INE
-            // con el mismo nombre de archivo y una no debe pisar a la otra.
-            $base = preg_replace('/[^A-Za-z0-9_\-\.]/', '_', basename($url));
-            $destino = $destinoDir . substr(md5($url), 0, 8) . '_' . $base;
+            // con el mismo nombre de archivo y una no debe pisar a la otra. Es
+            // al azar, no derivado de la URL: así la ruta de la copia tampoco se
+            // puede adivinar. El resto, del archivo en disco y no de la URL: una
+            // URL con «?v=…» dejaba la copia sin su extensión y descargar.php
+            // ya no la servía.
+            $base = preg_replace('/[^A-Za-z0-9_\-\.]/', '_', basename($origen));
+            $destino = $destinoDir . bin2hex(random_bytes(8)) . '_' . $base;
             if (!@copy($origen, $destino)) return [null, $bytes, 'No se pudo copiar el archivo'];
         } catch (\Throwable $e) {
             return [null, $bytes, 'No se pudo copiar el archivo'];
@@ -472,22 +515,26 @@ class SolicitudesCert {
     /**
      * Dónde vive de verdad un archivo cuyo archivo_url guardado es una ruta web.
      *
-     * Se guarda con el prefijo "uploads/", que ya es la propia carpeta de subidas,
-     * así que concatenarlo a secas da una ruta con "uploads/uploads/". Se prueban
-     * las dos formas antes de darlo por perdido.
+     * Se lee del disco, nunca por HTTP: las carpetas de documentos personales
+     * están cerradas al acceso directo. La URL se guarda como 'uploads/…' (a
+     * veces con el dominio delante o con '/' al inicio). Antes se le quitaba
+     * UPLOAD_URL como prefijo de texto, y con la de producción —completa,
+     * 'http://dominio/uploads/'— la ruta 'uploads/…' quedaba como
+     * '…/uploads/uploads/…': ninguna copia se hacía («No se encontró el
+     * archivo»). Como borrarArchivoSubido() y ClienteImpresion::rutaLocal(): se
+     * toma lo que sigue a '/uploads/' y la ruta real tiene que quedar DENTRO de
+     * UPLOAD_DIR (con el separador al final, para que «uploads_x/» no pase).
      */
     private function rutaFisica(string $url): ?string {
-        $base = rtrim(UPLOAD_DIR, '/') . '/';
-        $rel  = ltrim($url, '/');
-        $pref = ltrim(UPLOAD_URL, '/');
-        foreach ([
-            $base . ($pref !== '' && str_starts_with($rel, $pref) ? substr($rel, strlen($pref)) : $rel),
-            $base . $rel,
-            $rel,
-        ] as $cand) {
-            if ($cand !== '' && is_file($cand)) return $cand;
-        }
-        return null;
+        $u = (string)preg_replace('#^(?:[a-z][a-z0-9+.\-]*:)?//[^/]*#i', '', trim($url));   // sin esquema ni dominio
+        $u = '/' . ltrim(rawurldecode((string)preg_replace('/[?#].*$/s', '', $u)), '/');
+        if (strpos($u, '..') !== false) return null;
+        $i = strpos($u, '/uploads/');
+        $rel = $i !== false ? substr($u, $i + strlen('/uploads/')) : ltrim($u, '/');
+        $base = realpath(rtrim(UPLOAD_DIR, '/\\'));
+        $abs  = ($rel !== '' && $base) ? realpath($base . '/' . $rel) : false;
+        if (!$abs || !str_starts_with($abs, $base . DIRECTORY_SEPARATOR)) return null;
+        return is_file($abs) ? $abs : null;
     }
 
     private function fecha($v): ?string {
@@ -752,6 +799,16 @@ class SolicitudesCert {
             $i['documentos'] = $porItem[(int)$i['id']] ?? [];
             $total += count($i['documentos']);
         }
+        unset($i);
+
+        /* La copia (uploads/solicitudes/…) y el original de un empleado
+           (personal_cliente/docs/…) están en carpetas protegidas, cerradas al
+           acceso directo: la pantalla los recibe como descargar.php con el
+           ticket de esta sesión (urlArchivoProtegido). Lo demás —documentos de
+           equipos, certificaciones— sale igual. SOLCERT_DOCS también lo
+           envuelve en la ruta; dos veces no cambia nada. Lo guardado en la base
+           sigue siendo la ruta cruda. */
+        $items = protegerUrlsArchivos($this->pdo, $items, ['archivo_url', 'copia_url']);
 
         return ['status' => 'success', 'tipo' => $sol['tipo'], 'folio' => $sol['folio'],
                 'total' => $total, 'items' => $items];

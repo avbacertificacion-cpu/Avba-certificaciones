@@ -759,6 +759,7 @@
     .offline-banner .ob-ico { font-size: 20px; flex-shrink: 0; }
     .offline-banner .ob-txt { flex: 1; }
     .offline-banner .ob-txt b { display: block; margin-bottom: 2px; }
+    .offline-banner .ob-txt > small { font-size: 11.5px; opacity: .85; }
     .offline-banner button {
       flex-shrink: 0;
       padding: 7px 12px;
@@ -782,6 +783,15 @@
     .offline-banner .prep-fila span { flex: 1; min-width: 0; font-size: 12.5px; }
     .offline-banner .prep-fila small { display: block; opacity: .8; font-size: 11.5px; }
     .offline-banner .prep-fila button { min-height: 36px; }
+    /* Inspección de la cola rechazada por el servidor: corregir o descartar. */
+    .offline-banner.rechazada { background: #FDECEC; color: #7A1F1F; border: 1px solid #F1A9A9; }
+    .offline-banner.rechazada .prep-fila { border-color: #F1A9A9; flex-wrap: wrap; }
+    /* El motivo ocupa todo el renglón y los botones van debajo: en el teléfono,
+       al lado de los botones, el texto quedaba en una columna angosta. */
+    .offline-banner.rechazada .prep-fila span { flex: 1 1 100%; }
+    .offline-banner.rechazada .prep-fila button { flex: 1 1 auto; }
+    .offline-banner.rechazada .prep-fila button { background: #7A1F1F; color: #fff; }
+    .offline-banner.rechazada .prep-fila button.ob-descartar { background: transparent; color: #7A1F1F; border: 1px solid #F1A9A9; }
     .offline-banner.borrador  { background: #E6F1FB; color: #0C447C; border: 1px solid #A9CCEE; }
     .offline-banner.borrador button.ob-continuar { background: #185FA5; color: #fff; }
     .offline-banner.borrador button.ob-descartar { background: transparent; color: #0C447C; border: 1px solid #A9CCEE; margin-left: 6px; }
@@ -1587,8 +1597,20 @@
     <div class="ob-txt">
       <b id="banner-pendientes-txt">1 inspección pendiente de envío</b>
       Se guardó en este dispositivo y se enviará sola en cuanto haya conexión.
+      <small id="banner-pendientes-nota" style="display:none;margin-top:4px">El último intento sí llegó al servidor, pero no la pudo guardar en ese momento. Se vuelve a intentar sola, cada vez más espaciado.</small>
     </div>
     <button onclick="reintentarPendientesAhora()">Reintentar ahora</button>
+  </div>
+
+  <!-- Inspecciones de la cola que el servidor rechazó (un dato que no pasa la
+       validación): ya no se reintentan solas. Se corrigen o se descartan. -->
+  <div class="offline-banner rechazada" id="banner-rechazadas">
+    <div class="ob-ico">⚠️</div>
+    <div class="ob-txt">
+      <b id="banner-rechazadas-txt">Una inspección no se pudo enviar</b>
+      El servidor la rechazó y ya no se reintentará sola: ábrela para corregir lo que indica o descártala.
+      <div class="prep-lista" id="banner-rechazadas-lista"></div>
+    </div>
   </div>
 
   <div class="offline-banner preparada" id="banner-insp-preparada">
@@ -2496,7 +2518,7 @@
       <div class="field" id="f-cliente">
         <label>Cliente <span class="req">*</span></label>
         <div style="position:relative">
-          <input type="text" id="cliente" placeholder="Nombre de la empresa u organización" autocomplete="off">
+          <input type="text" id="cliente" placeholder="Nombre de la empresa u organización" autocomplete="off" maxlength="150">
           <input type="hidden" id="cliente-id" value="">
         </div>
         <div class="errmsg">El nombre del cliente es obligatorio</div>
@@ -2524,30 +2546,32 @@
       <div class="row2">
         <div class="field">
           <label>Marca</label>
-          <input type="text" id="marca" placeholder="Ej: Caterpillar">
+          <input type="text" id="marca" placeholder="Ej: Caterpillar" maxlength="100">
         </div>
         <div class="field">
           <label>Modelo</label>
-          <input type="text" id="modelo" placeholder="Ej: 320D">
+          <input type="text" id="modelo" placeholder="Ej: 320D" maxlength="100">
         </div>
       </div>
 
       <div class="row2">
         <div class="field" id="f-serie">
           <label>No. de serie <span class="req">*</span></label>
-          <input type="text" id="serie" placeholder="Ej: SN-00123">
+          <input type="text" id="serie" placeholder="Ej: SN-00123" maxlength="100">
           <div class="errmsg">El número de serie es obligatorio</div>
         </div>
         <div class="field">
           <label>ID del equipo</label>
-          <input type="text" id="id_cliente" placeholder="Ej: CLI-99">
+          <input type="text" id="id_cliente" placeholder="Ej: CLI-99" maxlength="50">
         </div>
       </div>
 
       <div class="field">
         <label>Capacidad del equipo</label>
-        <input type="text" id="capacidad" placeholder="Ej: 3 toneladas, 500 kg, 10 m³">
-        <div class="hint">Capacidad nominal o de carga del equipo</div>
+        <!-- Los límites de largo son los de la base: un dato más largo hacía
+             fallar el guardado con un error de SQL que el inspector no entendía. -->
+        <input type="text" id="capacidad" placeholder="Ej: 3 toneladas, 500 kg, 10 m³" maxlength="100">
+        <div class="hint">Capacidad nominal o de carga del equipo (hasta 100 caracteres)</div>
       </div>
 
       <!-- Horquillas — montacargas y telehandler. Se habilitan con la casilla:
@@ -2595,7 +2619,7 @@
         <label>Correo(s) del cliente</label>
         <div class="emails-wrap" id="emails-wrap">
           <div class="email-row">
-            <input type="email" class="email-input" placeholder="correo@empresa.com" autocomplete="email">
+            <input type="email" class="email-input" placeholder="correo@empresa.com" autocomplete="email" maxlength="254">
           </div>
         </div>
         <button type="button" class="btn-add-email" onclick="agregarEmail()">
@@ -2790,7 +2814,7 @@
         <div class="success-title">¡Inspección enviada!</div>
         <div id="success-folio" style="display:none;font-size:13px;font-weight:700;color:var(--azul);margin:4px 0 8px;letter-spacing:.04em"></div>
         <div class="success-msg">El reporte fue guardado y el PDF está siendo generado.<br>Recibirás confirmación en el correo registrado.</div>
-        <button class="btn-nueva" onclick="location.reload()">Nueva inspección</button>
+        <button class="btn-nueva" onclick="nuevaInspeccion()">Nueva inspección</button>
         <button class="btn-nueva" style="background:var(--azul-dark);margin-top:10px" onclick="volverMenu()">← Volver al menú</button>
       </div>
     </div>
@@ -3341,6 +3365,25 @@ let inspeccionPreparadaId = null;  // id del borrador que se está completando
 let inspeccionPreparadaNota = '';  // su nota, para volver a mostrarla al reanudar
 let pruebaCargaData = {};
 let enviando        = false;
+// La inspección de la pantalla ya se envió (o quedó en la cola sin señal): al
+// salir de la pantalla de «¡Inspección enviada!» todo vuelve a una nueva.
+let inspeccionTerminada = false;
+
+/* Identificador de envío: uno por inspección capturada, generado en el
+   teléfono. Viaja con el borrador y con la copia de la cola sin señal, y el
+   servidor lo usa para no guardar dos veces la misma inspección cuando una
+   respuesta se pierde y el envío se repite (reintento de la cola, doble toque
+   tras un corte). */
+function nuevoIdEnvio() {
+  try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+  const b = new Uint8Array(16);
+  try { crypto.getRandomValues(b); } catch (e) { for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256); }
+  return Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+}
+let idEnvioInspeccion = nuevoIdEnvio();
+// Día en que se capturó una inspección que volvió de la cola para corregirse
+// ('' en una normal: su fecha es la del envío).
+let capturadoEnInspeccion = '';
 
 /* ═══════════════════════════════════════════════════════════
    GEOMETRÍA DE LA PRUEBA DE CARGA
@@ -3574,6 +3617,9 @@ function abrirModulo(modulo) {
   ocultarTodas();
 
   if (modulo === 'inspeccion') {
+    // Si la última se envió mientras el inspector estaba en otro lado, se
+    // abre una nueva, no la pantalla de la ya enviada.
+    prepararSiTerminada();
     document.getElementById('pantalla-inspeccion').style.display = 'block';
     document.getElementById('steps-track').style.display = 'flex';
     document.getElementById('header-title').textContent = 'Nueva inspección';
@@ -3628,6 +3674,8 @@ function abrirModulo(modulo) {
 }
 
 function volverMenu() {
+  // Se sale de la pantalla de «¡Inspección enviada!»: la próxima es otra.
+  prepararSiTerminada();
   ['pantalla-inspeccion', 'pantalla-historial', 'pantalla-cursos', 'pantalla-accesorios', 'pantalla-arneses'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = 'none';
@@ -3676,7 +3724,9 @@ function histAbrirSeccion(cual) {
 
   if (cual === 'gruas')      { historialData  !== null ? renderHistorial(historialData)       : cargarHistorial();      }
   if (cual === 'accesorios') { accesoriosData !== null ? renderMisAccesorios()                : cargarMisAccesorios();  }
-  if (cual === 'cursos')     { cursosData     !== null ? renderMisCursos(cursosData)          : cargarMisCursos();      }
+  // Con los datos ya precargados se pinta por filtrarMisCursos: respeta lo que
+  // quedó escrito en el buscador y deja _cursFiltrado igual que las tarjetas.
+  if (cual === 'cursos')     { cursosData     !== null ? filtrarMisCursos()                   : cargarMisCursos();      }
 }
 
 function histVolverSubmenu() {
@@ -3748,19 +3798,20 @@ function renderMisAccesorios() {
       ? `<span class="badge-estado badge-CONFORME">Finalizado</span>`
       : s.estatus === 'BORRADOR'
       ? `<span class="badge-estado badge-PENDIENTE">Por enviar</span>`
-      : `<span class="badge-estado badge-PENDIENTE">${s.estatus || 'Pendiente'}</span>`;
+      : `<span class="badge-estado badge-PENDIENTE">${escHtmlInsp(s.estatus || 'Pendiente')}</span>`;
+    // Lo que viene de la base, escapado (ver renderHistorial).
     return `
     <div class="hist-card" onclick="abrirDetalleAccesorio(${i})">
       <div class="hist-card-top">
         <div>
-          <div class="hist-card-cliente">${s.cliente || '—'}</div>
+          <div class="hist-card-cliente">${escHtmlInsp(s.cliente || '—')}</div>
           <div class="hist-card-maq">${total} accesorio${total!==1?'s':''} · ${cumple} cumplen · ${noCumple} no cumplen</div>
         </div>
         ${estadoBadge}
       </div>
       <div class="hist-card-bottom">
-        <span class="hist-folio">${s.control || '—'}</span>
-        <span class="hist-fecha">${s.fecha || s.fecha_registro || '—'}</span>
+        <span class="hist-folio">${escHtmlInsp(s.control || '—')}</span>
+        <span class="hist-fecha">${escHtmlInsp(s.fecha || s.fecha_registro || '—')}</span>
       </div>
     </div>`;
   }).join('');
@@ -3777,29 +3828,30 @@ async function abrirDetalleAccesorio(idx) {
 
   const s = JSON.parse(localStorage.getItem('avba_session') || '{}');
   try {
-    const res  = await fetch(`${WEB_APP_URL}?action=DETALLE_SESION_ACCESORIOS&id=${sesionResumen.id}`, { headers: { 'X-Token': s.token || '' } });
+    const res  = await fetch(`${WEB_APP_URL}?action=DETALLE_SESION_ACCESORIOS&id=${encodeURIComponent(sesionResumen.id)}`, { headers: { 'X-Token': s.token || '' } });
     const data = await res.json();
     if (data.status !== 'success') { document.getElementById('modal-acc-cuerpo').innerHTML = `<div style="color:var(--rojo);padding:20px">Error al cargar.</div>`; return; }
     const d = data.data;
+    const e = escHtmlInsp;   // todo dato de la base, escapado (ver renderHistorial)
     let html = '';
 
     // Datos de la sesión
     html += `<div class="det-section">
       <div class="det-section-title">Datos de la sesión</div>
       <div class="det-grid">
-        <div class="det-item"><label>Cliente</label><span>${d.cliente||'—'}</span></div>
-        <div class="det-item"><label>Control</label><span>${d.control||'—'}</span></div>
-        <div class="det-item"><label>Fecha</label><span>${d.fecha||'—'}</span></div>
-        <div class="det-item"><label>Dirección</label><span>${d.direccion||'—'}</span></div>
-        <div class="det-item"><label>Inspector</label><span>${d.usuario||'—'}</span></div>
-        <div class="det-item"><label>Estado</label><span>${d.estatus||'—'}</span></div>
+        <div class="det-item"><label>Cliente</label><span>${e(d.cliente||'—')}</span></div>
+        <div class="det-item"><label>Control</label><span>${e(d.control||'—')}</span></div>
+        <div class="det-item"><label>Fecha</label><span>${e(d.fecha||'—')}</span></div>
+        <div class="det-item"><label>Dirección</label><span>${e(d.direccion||'—')}</span></div>
+        <div class="det-item"><label>Inspector</label><span>${e(d.usuario||'—')}</span></div>
+        <div class="det-item"><label>Estado</label><span>${e(d.estatus||'—')}</span></div>
       </div>
     </div>`;
 
     // Informe PDF si existe
     if (d.informe_url) {
       html += `<div class="det-section"><div class="det-section-title">Documentos</div>
-        <a href="${d.informe_url}" target="_blank" rel="noopener"
+        <a href="${urlSegura(d.informe_url)}" target="_blank" rel="noopener"
            style="display:inline-flex;align-items:center;gap:6px;padding:9px 16px;background:var(--azul-light);border:1.5px solid var(--azul);border-radius:8px;color:var(--azul);font-size:12px;font-weight:600;text-decoration:none">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" style="width:14px;height:14px"><path d="M3 2h7l3 3v9H3V2z"/><path d="M10 2v3h3"/><path d="M5 7h6M5 10h4"/></svg>
           📄 Ver informe de inspección
@@ -3823,18 +3875,18 @@ async function abrirDetalleAccesorio(idx) {
           ? `<span class="chip-C">Cumple</span>`
           : `<span class="chip-NC">No Cumple</span>`;
         const fotos = Array.isArray(acc.fotos) && acc.fotos.length ? acc.fotos.map(url =>
-          `<a href="${url}" target="_blank" rel="noopener">
-             <img src="${url}" style="width:60px;height:60px;object-fit:cover;border-radius:6px;border:1px solid var(--borde)" loading="lazy">
+          `<a href="${urlSegura(url)}" target="_blank" rel="noopener">
+             <img src="${urlSegura(url)}" style="width:60px;height:60px;object-fit:cover;border-radius:6px;border:1px solid var(--borde)" loading="lazy">
            </a>`).join('') : '';
         html += `<div style="border:1.5px solid var(--borde);border-radius:10px;padding:12px 14px">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:6px">
             <div>
-              <div style="font-size:13px;font-weight:700">${acc.tipo_nombre||'Accesorio'}</div>
-              <div style="font-size:11px;color:var(--texto-sub);margin-top:2px">${[acc.marca,acc.modelo,acc.serie].filter(Boolean).join(' · ')||'—'}</div>
+              <div style="font-size:13px;font-weight:700">${e(acc.tipo_nombre||'Accesorio')}</div>
+              <div style="font-size:11px;color:var(--texto-sub);margin-top:2px">${e([acc.marca,acc.modelo,acc.serie].filter(Boolean).join(' · ')||'—')}</div>
             </div>
             ${chip}
           </div>
-          ${acc.capacidad||acc.medidas ? `<div style="font-size:11px;color:var(--texto-sub)">${acc.capacidad?'Cap: '+acc.capacidad:''} ${acc.medidas?'· '+acc.medidas:''}</div>` : ''}
+          ${acc.capacidad||acc.medidas ? `<div style="font-size:11px;color:var(--texto-sub)">${acc.capacidad?'Cap: '+e(acc.capacidad):''} ${acc.medidas?'· '+e(acc.medidas):''}</div>` : ''}
           ${fotos ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${fotos}</div>` : ''}
         </div>`;
       });
@@ -3885,6 +3937,10 @@ const ESTATUS_BADGE_CUR = {
 };
 
 function renderMisCursos(lista) {
+  // Cada tarjeta abre abrirDetalleCurso(i) sobre _cursFiltrado: tiene que ser
+  // la misma lista que se pinta. Tras la precarga de contadores se pintaba
+  // cursosData con _cursFiltrado todavía vacío y tocar una tarjeta no hacía nada.
+  _cursFiltrado = lista;
   const cont = document.getElementById('hist-cur-lista');
   const ctr  = document.getElementById('hist-cur-contador');
   ctr.textContent = `${lista.length} participante${lista.length !== 1 ? 's' : ''}`;
@@ -3900,18 +3956,21 @@ function renderMisCursos(lista) {
   }
   cont.innerHTML = lista.map((p, i) => {
     const [bClass, bLabel] = ESTATUS_BADGE_CUR[p.estatus] || ['badge-PENDIENTE', p.estatus || 'Pendiente'];
+    // El nombre lo teclea el propio participante en su registro: se escapa
+    // todo lo que viene de la base (ver renderHistorial).
+    const e = escHtmlInsp;
     return `
     <div class="hist-card" onclick="abrirDetalleCurso(${i})">
       <div class="hist-card-top">
         <div>
-          <div class="hist-card-cliente">${p.nombre_completo || '—'}</div>
-          <div class="hist-card-maq">${p.curso_nombre || '—'} ${p.empresa_nombre ? '· ' + p.empresa_nombre : ''}</div>
+          <div class="hist-card-cliente">${e(p.nombre_completo || '—')}</div>
+          <div class="hist-card-maq">${e(p.curso_nombre || '—')} ${p.empresa_nombre ? '· ' + e(p.empresa_nombre) : ''}</div>
         </div>
-        <span class="badge-estado ${bClass}">${bLabel}</span>
+        <span class="badge-estado ${e(bClass)}">${e(bLabel)}</span>
       </div>
       <div class="hist-card-bottom">
-        <span class="hist-folio">${p.control || '—'}</span>
-        <span class="hist-fecha">${p.fecha_curso || p.fecha_registro || '—'}</span>
+        <span class="hist-folio">${e(p.control || '—')}</span>
+        <span class="hist-fecha">${e(p.fecha_curso || p.fecha_registro || '—')}</span>
       </div>
     </div>`;
   }).join('');
@@ -3924,18 +3983,19 @@ function abrirDetalleCurso(idx) {
   document.getElementById('modal-cur-titulo').textContent = p.nombre_completo || 'Participante';
   document.getElementById('modal-cur-sub').textContent    = p.control || '';
 
+  const e = escHtmlInsp;   // todo dato de la base, escapado (ver renderMisCursos)
   let html = '';
 
   // Datos personales
   html += `<div class="det-section">
     <div class="det-section-title">Datos del participante</div>
     <div class="det-grid">
-      <div class="det-item"><label>Nombre completo</label><span>${p.nombre_completo||'—'}</span></div>
-      <div class="det-item"><label>CURP</label><span style="font-family:monospace;font-size:11px">${p.curp||'—'}</span></div>
-      <div class="det-item"><label>Puesto</label><span>${p.puesto||'—'}</span></div>
-      <div class="det-item"><label>Teléfono</label><span>${p.telefono||'—'}</span></div>
-      <div class="det-item"><label>Correo</label><span>${p.correo||'—'}</span></div>
-      <div class="det-item"><label>Capacidad / N.° Lic.</label><span>${p.capacidad_na?'N/A':p.capacidad||'—'}</span></div>
+      <div class="det-item"><label>Nombre completo</label><span>${e(p.nombre_completo||'—')}</span></div>
+      <div class="det-item"><label>CURP</label><span style="font-family:monospace;font-size:11px">${e(p.curp||'—')}</span></div>
+      <div class="det-item"><label>Puesto</label><span>${e(p.puesto||'—')}</span></div>
+      <div class="det-item"><label>Teléfono</label><span>${e(p.telefono||'—')}</span></div>
+      <div class="det-item"><label>Correo</label><span>${e(p.correo||'—')}</span></div>
+      <div class="det-item"><label>Capacidad / N.° Lic.</label><span>${p.capacidad_na?'N/A':e(p.capacidad||'—')}</span></div>
     </div>
   </div>`;
 
@@ -3943,11 +4003,11 @@ function abrirDetalleCurso(idx) {
   html += `<div class="det-section">
     <div class="det-section-title">Curso y empresa</div>
     <div class="det-grid">
-      <div class="det-item"><label>Curso</label><span>${p.curso_nombre||'—'}</span></div>
-      <div class="det-item"><label>Duración</label><span>${p.duracion_horas ? p.duracion_horas + ' h' : '—'}</span></div>
-      <div class="det-item"><label>Fecha del curso</label><span>${p.fecha_curso||'—'}</span></div>
-      <div class="det-item"><label>Empresa</label><span>${p.empresa_nombre||'—'}</span></div>
-      <div class="det-item"><label>Ocupación</label><span>${p.ocupacion_nombre||'—'}</span></div>
+      <div class="det-item"><label>Curso</label><span>${e(p.curso_nombre||'—')}</span></div>
+      <div class="det-item"><label>Duración</label><span>${p.duracion_horas ? e(p.duracion_horas) + ' h' : '—'}</span></div>
+      <div class="det-item"><label>Fecha del curso</label><span>${e(p.fecha_curso||'—')}</span></div>
+      <div class="det-item"><label>Empresa</label><span>${e(p.empresa_nombre||'—')}</span></div>
+      <div class="det-item"><label>Ocupación</label><span>${e(p.ocupacion_nombre||'—')}</span></div>
     </div>
   </div>`;
 
@@ -3956,20 +4016,27 @@ function abrirDetalleCurso(idx) {
   html += `<div class="det-section">
     <div class="det-section-title">Estado del proceso</div>
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-      <span class="badge-estado ${bClass}" style="font-size:12px;padding:5px 14px">${bLabel}</span>
-      ${p.control ? `<span style="font-size:13px;color:var(--azul);font-weight:600">${p.control}</span>` : ''}
+      <span class="badge-estado ${e(bClass)}" style="font-size:12px;padding:5px 14px">${e(bLabel)}</span>
+      ${p.control ? `<span style="font-size:13px;color:var(--azul);font-weight:600">${e(p.control)}</span>` : ''}
     </div>
   </div>`;
 
-  // Documentos / fotos
+  // Documentos / fotos. Las URLs de archivos protegidos llegan envueltas
+  // (descargar.php?…) y ya no terminan en la extensión: esUrlImagen() la busca
+  // también antes de un «&».
+  // Sólo archivos del propio sistema (urlArchivoSistema): un dato viejo con
+  // otra dirección no se enlaza.
   const docs = [];
-  if (p.foto_persona_url)       docs.push({ label: '📷 Foto del participante', url: p.foto_persona_url, es_img: true });
-  if (p.foto_documentacion_url) docs.push({ label: '📄 Documentación', url: p.foto_documentacion_url, es_img: /\.(jpg|jpeg|png|webp)$/i.test(p.foto_documentacion_url) });
+  const urlFoto = urlArchivoSistema(p.foto_persona_url), urlDoc = urlArchivoSistema(p.foto_documentacion_url);
+  if (urlFoto) docs.push({ label: '📷 Foto del participante', url: urlFoto, es_img: true });
+  if (urlDoc)  docs.push({ label: '📄 Documentación', url: urlDoc, es_img: esUrlImagen(p.foto_documentacion_url) });
 
   if (docs.length) {
     html += `<div class="det-section">
       <div class="det-section-title">Evidencia y documentos</div>
       <div style="display:flex;flex-wrap:wrap;gap:12px">`;
+    // doc.url ya viene escapada de urlArchivoSistema: no se vuelve a escapar
+    // (un «&ticket=» quedaría como «&amp;amp;» y el enlace dejaría de abrir).
     docs.forEach(doc => {
       if (doc.es_img) {
         html += `<a href="${doc.url}" target="_blank" rel="noopener" style="display:flex;flex-direction:column;align-items:center;gap:5px;text-decoration:none">
@@ -4055,6 +4122,10 @@ function renderHistorial(lista) {
     return;
   }
 
+  /* Todo lo que viene de la base se escapa: cliente, serie, motivo o estado los
+     escribe gente (el inspector, Calidad) y un «<img onerror=…>» guardado en
+     cualquiera se ejecutaba aquí con la sesión de quien abriera el historial. */
+  const e = escHtmlInsp;
   cont.innerHTML = lista.map((r, i) => {
     const [bdgClass, bdgLabel] = ESTADO_BADGE[r.estado] || ['badge-PENDIENTE', r.estado];
     const maqInfo = [r.maquinaria, r.marca, r.modelo].filter(Boolean).join(' · ');
@@ -4062,14 +4133,14 @@ function renderHistorial(lista) {
     <div class="hist-card" onclick="abrirDetalleInspeccion(${i})">
       <div class="hist-card-top">
         <div>
-          <div class="hist-card-cliente">${r.cliente || '—'}</div>
-          <div class="hist-card-maq">${maqInfo || '—'} ${r.serie ? '· S/N: ' + r.serie : ''}</div>
+          <div class="hist-card-cliente">${e(r.cliente || '—')}</div>
+          <div class="hist-card-maq">${e(maqInfo || '—')} ${r.serie ? '· S/N: ' + e(r.serie) : ''}</div>
         </div>
-        <span class="badge-estado ${bdgClass}">${bdgLabel}</span>
+        <span class="badge-estado ${e(bdgClass)}">${e(bdgLabel)}</span>
       </div>
       <div class="hist-card-bottom">
-        <span class="hist-folio">${r.folio || r.control || '—'}</span>
-        <span class="hist-fecha">${r.fecha_inspeccion || r.fecha_registro || '—'}</span>
+        <span class="hist-folio">${e(r.folio || r.control || '—')}</span>
+        <span class="hist-fecha">${e(r.fecha_inspeccion || r.fecha_registro || '—')}</span>
       </div>
     </div>`;
   }).join('');
@@ -4088,23 +4159,25 @@ function abrirDetalleInspeccion(idx) {
   document.getElementById('modal-titulo').textContent = r.cliente || 'Detalle de inspección';
   document.getElementById('modal-folio').textContent  = r.folio || r.control || '';
 
-  // Construir cuerpo
+  // Construir cuerpo. Cada dato se escapa (ver renderHistorial): el motivo de
+  // rechazo, el correo o el domicilio llegan tal como los capturó otra persona.
+  const e = escHtmlInsp;
   let html = '';
 
   // Datos del equipo
   html += `<div class="det-section">
     <div class="det-section-title">Datos del equipo</div>
     <div class="det-grid">
-      <div class="det-item"><label>Cliente</label><span>${r.cliente || '—'}</span></div>
-      <div class="det-item"><label>Tipo de equipo</label><span>${r.maquinaria || '—'}</span></div>
-      <div class="det-item"><label>Marca</label><span>${r.marca || '—'}</span></div>
-      <div class="det-item"><label>Modelo</label><span>${r.modelo || '—'}</span></div>
-      <div class="det-item"><label>No. de Serie</label><span>${r.serie || '—'}</span></div>
-      <div class="det-item"><label>No. Económico</label><span>${r.id_equipo || '—'}</span></div>
-      <div class="det-item"><label>Capacidad</label><span>${r.capacidad || '—'}</span></div>
-      <div class="det-item"><label>Fecha de inspección</label><span>${r.fecha_inspeccion || '—'}</span></div>
-      <div class="det-item"><label>Domicilio</label><span>${r.direccion || '—'}</span></div>
-      <div class="det-item"><label>Correo cliente</label><span>${r.correo || '—'}</span></div>
+      <div class="det-item"><label>Cliente</label><span>${e(r.cliente || '—')}</span></div>
+      <div class="det-item"><label>Tipo de equipo</label><span>${e(r.maquinaria || '—')}</span></div>
+      <div class="det-item"><label>Marca</label><span>${e(r.marca || '—')}</span></div>
+      <div class="det-item"><label>Modelo</label><span>${e(r.modelo || '—')}</span></div>
+      <div class="det-item"><label>No. de Serie</label><span>${e(r.serie || '—')}</span></div>
+      <div class="det-item"><label>No. Económico</label><span>${e(r.id_equipo || '—')}</span></div>
+      <div class="det-item"><label>Capacidad</label><span>${e(r.capacidad || '—')}</span></div>
+      <div class="det-item"><label>Fecha de inspección</label><span>${e(r.fecha_inspeccion || '—')}</span></div>
+      <div class="det-item"><label>Domicilio</label><span>${e(r.direccion || '—')}</span></div>
+      <div class="det-item"><label>Correo cliente</label><span>${e(r.correo || '—')}</span></div>
     </div>
   </div>`;
 
@@ -4112,9 +4185,9 @@ function abrirDetalleInspeccion(idx) {
   html += `<div class="det-section">
     <div class="det-section-title">Estado del proceso</div>
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-      <span class="badge-estado ${bdgClass}" style="font-size:12px;padding:5px 14px">${bdgLabel}</span>
-      ${r.folio ? `<span style="font-size:13px;color:var(--azul);font-weight:600">${r.folio}</span>` : ''}
-      ${r.motivo ? `<span style="font-size:12px;color:var(--rojo)">Motivo: ${r.motivo}</span>` : ''}
+      <span class="badge-estado ${e(bdgClass)}" style="font-size:12px;padding:5px 14px">${e(bdgLabel)}</span>
+      ${r.folio ? `<span style="font-size:13px;color:var(--azul);font-weight:600">${e(r.folio)}</span>` : ''}
+      ${r.motivo ? `<span style="font-size:12px;color:var(--rojo)">Motivo: ${e(r.motivo)}</span>` : ''}
     </div>
   </div>`;
 
@@ -4132,7 +4205,9 @@ function abrirDetalleInspeccion(idx) {
         Checklist completo (PDF)
       </button>`;
     if (r.evidencia_url) {
-      html += `<button class="tactil" onclick="verEvidencia('${r.evidencia_url}')"
+      // La URL no se mete en un onclick="…'…'": una comilla en ella cerraba la
+      // cadena. El clic se conecta abajo, ya con el dato como variable.
+      html += `<button class="tactil" type="button" id="det-btn-evidencia"
          style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;
                 background:var(--gris-bg);border:1.5px solid var(--borde);border-radius:8px;
                 color:var(--azul);font-size:12px;font-weight:600;cursor:pointer;">
@@ -4144,7 +4219,7 @@ function abrirDetalleInspeccion(idx) {
       </button>`;
     }
     if (r.reporte_url) {
-      html += `<a href="${r.reporte_url}" target="_blank" rel="noopener"
+      html += `<a href="${urlSegura(r.reporte_url)}" target="_blank" rel="noopener"
          style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;
                 background:var(--azul-light);border:1.5px solid var(--azul);border-radius:8px;
                 color:var(--azul);font-size:12px;font-weight:600;text-decoration:none;">
@@ -4166,7 +4241,7 @@ function abrirDetalleInspeccion(idx) {
     r.checklist.forEach(item => {
       if (item.seccion_nombre !== seccionActual) {
         seccionActual = item.seccion_nombre;
-        clHtml += `<div class="checklist-seccion-title">${seccionActual || 'General'}</div>`;
+        clHtml += `<div class="checklist-seccion-title">${e(seccionActual || 'General')}</div>`;
       }
       const chip = item.valor === 'C'
         ? `<span class="chip-C">Conforme</span>`
@@ -4178,7 +4253,7 @@ function abrirDetalleInspeccion(idx) {
       else if (item.valor === 'NC') totNC++;
       else totNA++;
 
-      clHtml += `<div class="checklist-item"><span>${item.descripcion}</span>${chip}</div>`;
+      clHtml += `<div class="checklist-item"><span>${e(item.descripcion)}</span>${chip}</div>`;
     });
 
     const total = r.checklist.length;
@@ -4204,13 +4279,13 @@ function abrirDetalleInspeccion(idx) {
       <div class="det-section-title">Documentos generados</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">`;
     if (r.certificado_url)
-      html += `<a href="${r.certificado_url}" target="_blank"
+      html += `<a href="${urlSegura(r.certificado_url)}" target="_blank" rel="noopener"
                   style="padding:7px 14px;background:var(--azul-light);border:1.5px solid var(--azul);
                          border-radius:8px;color:var(--azul-dark);font-size:12px;font-weight:600;text-decoration:none">
                   📄 Certificado
                </a>`;
     if (r.dictamen_url)
-      html += `<a href="${r.dictamen_url}" target="_blank"
+      html += `<a href="${urlSegura(r.dictamen_url)}" target="_blank" rel="noopener"
                   style="padding:7px 14px;background:#FFF3E0;border:1.5px solid #D4922A;
                          border-radius:8px;color:#854F0B;font-size:12px;font-weight:600;text-decoration:none">
                   📋 Dictamen
@@ -4219,6 +4294,8 @@ function abrirDetalleInspeccion(idx) {
   }
 
   document.getElementById('modal-cuerpo').innerHTML = html;
+  const btnEv = document.getElementById('det-btn-evidencia');
+  if (btnEv) btnEv.addEventListener('click', () => verEvidencia(r.evidencia_url));
   document.getElementById('modal-insp').style.display = 'block';
   document.body.style.overflow = 'hidden';
 }
@@ -4234,7 +4311,11 @@ document.addEventListener('click', e => {
   if (e.target === modal) cerrarModal();
 });
 
-function cerrarSesion() {
+async function cerrarSesion() {
+  // Primero se avisa al servidor (js/movil.js) para que el token deje de valer:
+  // borrar sólo el localStorage lo dejaba vivo hasta que venciera. La función
+  // nunca lanza y no espera más de un segundo y medio.
+  if (window.avbaLogoutServidor) await avbaLogoutServidor();
   localStorage.removeItem('avba_session');
   location.href = 'login.html';
 }
@@ -4368,6 +4449,13 @@ function validarPaso(n) {
     }
   });
 
+  // Todos los correos juntos se guardan en un solo campo de 500 caracteres.
+  if (ok && obtenerEmails().length > 500) {
+    mostrarToast('Son demasiados correos para un solo registro (máximo 500 caracteres en total). Deja los principales.', 'err');
+    document.getElementById('emails-wrap')?.scrollIntoView({ behavior: "smooth", block: "center" });
+    return false;
+  }
+
   if (!ok) {
     // Scroll al primer error
     const primer = document.querySelector(".has-error");
@@ -4381,9 +4469,19 @@ function validarPaso(n) {
 ════════════════════════════════════════ */
 async function cargarMaquinaria() {
   const select = document.getElementById("maquinaria");
+  let opts = null;
   try {
-    const res  = await fetch(WEB_APP_URL + "?action=getMaquinaria");
-    const opts = await res.json();
+    const res = await fetch(WEB_APP_URL + "?action=getMaquinaria");
+    opts = await res.json();
+  } catch (e) {
+    console.error("cargarMaquinaria:", e);
+  }
+  // El tipo que ya esté elegido se conserva al rehacer la lista. Abrir una
+  // rechazada recién abierta la app dispara dos cargas (la de abrirModulo y la
+  // de la restauración): si la primera llegaba al último dejaba el tipo en
+  // blanco y, al volver a elegirlo, el checklist capturado se borraba.
+  const previo = select.value;
+  if (Array.isArray(opts)) {
     select.innerHTML = '<option value="">Selecciona un equipo...</option>';
     opts.forEach(o => {
       const el = document.createElement("option");
@@ -4393,9 +4491,17 @@ async function cargarMaquinaria() {
       el.textContent = o.nombre;
       select.appendChild(el);
     });
-  } catch (e) {
+  } else {
     select.innerHTML = '<option value="">Error de conexión — recarga</option>';
-    console.error("cargarMaquinaria:", e);
+  }
+  if (previo) {
+    select.value = previo;
+    if (select.value !== previo) {          // ya no viene en el catálogo
+      const op = document.createElement('option');
+      op.value = op.textContent = previo;
+      select.appendChild(op);
+      select.value = previo;
+    }
   }
 }
 
@@ -4563,6 +4669,8 @@ function renderPruebaCarga() {
     html += `</tr>`;
   });
   html += `</tbody></table></div>`;
+  // Aviso de pcGuardar cuando un renglón no forma triángulo (radio > pluma).
+  html += `<div id="pc-aviso-geo" style="display:none;margin-top:10px;padding:8px 12px;border-radius:8px;background:#FEF3C7;border:1px solid #F0C040;color:#78350F;font-size:12px"></div>`;
 
   cont.innerHTML = html;
   pcGuardar();
@@ -4609,36 +4717,40 @@ function pcGuardar() {
       result[f.id] = el ? el.value.trim() : '';
     });
   }
+  const imposibles = [];   // renglones con el radio mayor que la pluma
   tpl.rows.forEach(row => {
     // Leer radio y pluma para calcular campos derivados
     const radio = parseFloat(document.getElementById(`pc_${row.key}_radio`)?.value || 0) || 0;
     const pluma = parseFloat(document.getElementById(`pc_${row.key}_pluma`)?.value || 0) || 0;
 
     result[row.key] = {};
+    let calcula = false;
     tpl.cols.forEach(c => {
-      if (c.type === 'calculated') {
-        // Calcular aquí directamente; no depender del valor del DOM
+      const el = document.getElementById(`pc_${row.key}_${c.id}`);
+      if (c.type === 'calculated' && (c.id === 'angulo' || c.id === 'altura')) {
+        /* Siempre del cálculo, nunca del campo: sin geometría válida (sin
+           pluma, o con el radio mayor que la pluma) queda vacío. Antes se
+           tomaba lo que hubiera en el campo —el resultado de un cálculo
+           anterior— y un ángulo y una altura viejos llegaban al dictamen. */
+        calcula = true;
         const geo = pcGeometria(radio, pluma);
-        if (c.id === 'angulo' && geo.angulo !== null) {
-          const val = geo.angulo.toFixed(1);
-          result[row.key][c.id] = val;
-          const el = document.getElementById(`pc_${row.key}_${c.id}`);
-          if (el) el.value = val; // actualizar visual también
-        } else if (c.id === 'altura' && geo.altura !== null) {
-          const val = geo.altura.toFixed(2);
-          result[row.key][c.id] = val;
-          const el = document.getElementById(`pc_${row.key}_${c.id}`);
-          if (el) el.value = val;
-        } else {
-          const el = document.getElementById(`pc_${row.key}_${c.id}`);
-          result[row.key][c.id] = el ? el.value.trim() : '';
-        }
+        const v   = c.id === 'angulo' ? geo.angulo : geo.altura;
+        const val = v === null ? '' : v.toFixed(c.id === 'angulo' ? 1 : 2);
+        result[row.key][c.id] = val;
+        if (el) el.value = val;   // actualizar visual también
       } else {
-        const el = document.getElementById(`pc_${row.key}_${c.id}`);
         result[row.key][c.id] = el ? el.value.trim() : '';
       }
     });
+    if (calcula && pluma > 0 && radio > pluma) imposibles.push(row.label);
   });
+  const aviso = document.getElementById('pc-aviso-geo');
+  if (aviso) {
+    aviso.textContent = imposibles.length
+      ? `${imposibles.join(' y ')}: el radio no puede ser mayor que la pluma. Revisa los dos valores; mientras tanto el ángulo y la altura quedan vacíos.`
+      : '';
+    aviso.style.display = imposibles.length ? 'block' : 'none';
+  }
   pruebaCargaData = result;
   guardarBorradorDebounced();
 }
@@ -4920,8 +5032,22 @@ window.AVBA_ATRAS = (function () {
   else window.addEventListener('resize', poner);
 }());
 
+/* La prueba de carga que se manda tiene que ser la del tipo de equipo elegido
+   AHORA. Si el inspector la capturó para una grúa y luego cambió el tipo a uno
+   sin prueba de carga (una excavadora) o con otra plantilla, esos datos son de
+   otro equipo: antes viajaban igual y salían en el dictamen equivocado. Se
+   quedan en memoria por si vuelve al tipo anterior, pero no se envían. */
 function getPruebaCargaData() {
-  return Object.keys(pruebaCargaData).length ? pruebaCargaData : null;
+  if (!pruebaCargaData || !Object.keys(pruebaCargaData).length) return null;
+  const sel = document.getElementById('maquinaria');
+  const opt = sel && sel.options[sel.selectedIndex];
+  // Un tipo que ya no está en el catálogo (borrador viejo) no dice su
+  // plantilla: lo capturado se manda tal cual y el servidor decide.
+  if (!opt || opt.dataset.dictHtml === undefined) return pruebaCargaData;
+  const dictHtml = opt.dataset.dictHtml || '';
+  if (!PC_TEMPLATES[dictHtml]) return null;
+  if (pruebaCargaData.plantilla && pruebaCargaData.plantilla !== dictHtml) return null;
+  return pruebaCargaData;
 }
 
 async function actualizarChecklist() {
@@ -4955,31 +5081,33 @@ async function actualizarChecklist() {
       secDiv.className = "check-seccion";
       secDiv.dataset.seccion = cod;
 
-      // Header con nombre y botones de bloque
+      // Header con nombre y botones de bloque. Los textos del catálogo se
+      // escapan, y la sección y el punto no van dentro de los onclick: se
+      // leen del data-seccion / data-tag del propio elemento.
       secDiv.innerHTML = `
         <div class="check-seccion-header">
-          <span class="check-seccion-nombre">${sec.nombre}</span>
+          <span class="check-seccion-nombre">${escIns(sec.nombre)}</span>
           <div class="check-bloque-btns">
-            <button class="btn-bloque btn-bloque-c"  onclick="marcarBloque('${cod}','C')">Todo C</button>
-            <button class="btn-bloque btn-bloque-nc" onclick="marcarBloque('${cod}','NC')">Todo NC</button>
-            <button class="btn-bloque btn-bloque-na" onclick="marcarBloque('${cod}','NA')">Todo N/A</button>
+            <button class="btn-bloque btn-bloque-c"  onclick="marcarBloque(this.closest('.check-seccion').dataset.seccion,'C')">Todo C</button>
+            <button class="btn-bloque btn-bloque-nc" onclick="marcarBloque(this.closest('.check-seccion').dataset.seccion,'NC')">Todo NC</button>
+            <button class="btn-bloque btn-bloque-na" onclick="marcarBloque(this.closest('.check-seccion').dataset.seccion,'NA')">Todo N/A</button>
           </div>
         </div>
-        <div class="check-seccion-items" id="sec-${cod}"></div>`;
+        <div class="check-seccion-items"></div>`;
 
       contenedor.appendChild(secDiv);
 
-      const itemsContainer = document.getElementById(`sec-${cod}`);
+      const itemsContainer = secDiv.querySelector('.check-seccion-items');
       sec.items.forEach(p => {
         const div = document.createElement("div");
         div.className = "check-item";
         div.dataset.tag = p.tag;
         div.innerHTML = `
-          <span class="check-pregunta">${p.pregunta}</span>
+          <span class="check-pregunta">${escIns(p.pregunta)}</span>
           <div class="btn-group-check">
-            <button class="btn-c"  onclick="marcar(this,'${p.tag}','C')"><span class="ck-corto">C</span><span class="ck-largo">Conforme</span></button>
-            <button class="btn-nc" onclick="marcar(this,'${p.tag}','NC')"><span class="ck-corto">NC</span><span class="ck-largo">No conforme</span></button>
-            <button class="btn-na" onclick="marcar(this,'${p.tag}','NA')"><span class="ck-corto">N/A</span><span class="ck-largo">No aplica</span></button>
+            <button class="btn-c"  onclick="marcar(this,this.closest('.check-item').dataset.tag,'C')"><span class="ck-corto">C</span><span class="ck-largo">Conforme</span></button>
+            <button class="btn-nc" onclick="marcar(this,this.closest('.check-item').dataset.tag,'NC')"><span class="ck-corto">NC</span><span class="ck-largo">No conforme</span></button>
+            <button class="btn-na" onclick="marcar(this,this.closest('.check-item').dataset.tag,'NA')"><span class="ck-corto">N/A</span><span class="ck-largo">No aplica</span></button>
           </div>`;
         itemsContainer.appendChild(div);
       });
@@ -5001,7 +5129,7 @@ function marcar(btn, tag, valor) {
 }
 
 function marcarBloque(seccion, valor) {
-  const secDiv = document.querySelector(`.check-seccion[data-seccion="${seccion}"]`);
+  const secDiv = [...document.querySelectorAll('.check-seccion')].find(d => d.dataset.seccion === String(seccion));
   if (!secDiv) return;
   /* «Todo C» pisa lo que ya se respondió punto por punto, y en el teléfono es
      fácil tocarlo sin querer: un NC capturado no puede perderse así. Si la
@@ -5191,6 +5319,17 @@ function crearMapa(id, tipo, lat, lng) {
   initBuscarDir(UBIC_IDS[tipo].input, UBIC_IDS[tipo].suger, tipo);
 }
 
+/** El punto marcado aunque el mapa no exista: el del marcador o, si el mapa
+ *  todavía no se vuelve a crear, el recordado en pendingMapPos. Al restaurar
+ *  un borrador (o retomar una preparada ya empezada) en el paso 4 o después,
+ *  reiniciarFormularioInspeccion desmonta los mapas de los pasos 2 y 3 y sólo
+ *  renacen al visitarlos: leer únicamente el marcador mandaba «0,0» en las dos
+ *  coordenadas y el autoguardado dejaba el borrador sin ellas. */
+function puntoMapa(tipo) {
+  const p = markers[tipo] ? markers[tipo].getLatLng() : pendingMapPos[tipo];
+  return (p && isFinite(+p.lat) && isFinite(+p.lng)) ? { lat: +p.lat, lng: +p.lng } : null;
+}
+
 /** Pone el punto (y lo recuerda aunque el mapa todavía no exista). */
 function colocarMarcador(tipo, lat, lng, { centrar = false, porUsuario = false, guardar = true } = {}) {
   pendingMapPos[tipo] = { lat, lng };
@@ -5305,7 +5444,7 @@ function agregarEmail() {
   const row  = document.createElement('div');
   row.className = 'email-row';
   row.innerHTML = `
-    <input type="email" class="email-input" placeholder="correo@empresa.com" autocomplete="email">
+    <input type="email" class="email-input" placeholder="correo@empresa.com" autocomplete="email" maxlength="254">
     <button type="button" class="btn-rm-email" onclick="this.parentElement.remove(); guardarBorradorDebounced();" title="Eliminar">×</button>`;
   wrap.appendChild(row);
   row.querySelector('input').addEventListener('input', guardarBorradorDebounced);
@@ -5454,12 +5593,12 @@ function recomSesPintar(cual, lista) {
           <div style="display:flex;gap:8px;align-items:flex-start">
             <div style="flex:1;min-width:0">
               <div style="font-size:9.5px;font-weight:800;color:${col[r.prioridad] || '#1e5fa8'};
-                          letter-spacing:.03em;margin-bottom:3px">${(r.prioridad || '').toUpperCase()}</div>
+                          letter-spacing:.03em;margin-bottom:3px">${escIns((r.prioridad || '').toUpperCase())}</div>
               <div style="font-size:12.5px;line-height:1.45">${escIns(r.texto)}</div>
             </div>
             ${r.estado === 'BORRADOR'
               ? `<button type="button" class="recom-del" title="Quitar"
-                   onclick="recomSesBorrar('${cual}',${r.id})">✕</button>`
+                   onclick="recomSesBorrar('${cual}',${parseInt(r.id, 10) || 0})">✕</button>`
               : `<span style="font-size:9.5px;color:var(--verde);font-weight:700;white-space:nowrap">✓ enviada</span>`}
           </div>
         </div>`).join('')}
@@ -5469,7 +5608,8 @@ function recomSesPintar(cual, lista) {
 }
 
 function escIns(t) {
-  return String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  // También la comilla simple: el texto puede acabar dentro de un atributo '…'.
+  return String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
 function recomSesNueva(cual) {
@@ -5540,22 +5680,47 @@ function procesarFotosSeleccionadas() {
   const espacios = 9 - fotosData.length;
   const aCargar  = archivos.slice(0, espacios);
 
+  /* Cada archivo cuenta como procesado aunque no se pueda abrir: una foto HEIC
+     del iPhone (que no todos los navegadores leen) o un archivo dañado no
+     disparaba onload, el contador nunca llegaba al total y las demás fotos del
+     mismo lote no aparecían ni se guardaban en el borrador. */
   let procesadas = 0;
+  const fallidas = [];
+  const terminar = () => {
+    procesadas++;
+    if (procesadas < aCargar.length) return;
+    renderFotosGrid();
+    guardarBorradorDebounced();
+    if (fallidas.length) {
+      mostrarToast(`No se pudo abrir ${fallidas.length === 1 ? 'la foto' : 'las fotos'} ${fallidas.join(', ')}. `
+                 + 'Usa fotos JPG o PNG (en el iPhone: Ajustes › Cámara › Formatos › Más compatible).', 'err');
+    }
+  };
   aCargar.forEach(file => {
     const img = new Image();
+    const url = URL.createObjectURL(file);
     img.onload = () => {
-      const canvas = document.createElement("canvas");
-      const MAX = 1400;
-      let w = img.width, h = img.height;
-      if (w > MAX) { h = h * (MAX / w); w = MAX; }
-      canvas.width = w; canvas.height = h;
-      canvas.getContext("2d").drawImage(img, 0, 0, w, h);
-      const base64 = canvas.toDataURL("image/jpeg", 0.75).split(",")[1];
-      fotosData.push({ base64, mimeType: "image/jpeg", nombre: file.name });
-      procesadas++;
-      if (procesadas === aCargar.length) { renderFotosGrid(); guardarBorradorDebounced(); }
+      URL.revokeObjectURL(url);   // ya se leyó: no se queda ocupando memoria
+      try {
+        const canvas = document.createElement("canvas");
+        const MAX = 1400;
+        let w = img.width, h = img.height;
+        if (w > MAX) { h = h * (MAX / w); w = MAX; }
+        canvas.width = w; canvas.height = h;
+        canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+        const base64 = canvas.toDataURL("image/jpeg", 0.75).split(",")[1];
+        if (fotosData.length < 9) fotosData.push({ base64, mimeType: "image/jpeg", nombre: file.name });
+      } catch (e) {
+        fallidas.push(file.name || 'sin nombre');
+      }
+      terminar();
     };
-    img.src = URL.createObjectURL(file);
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      fallidas.push(file.name || 'sin nombre');
+      terminar();
+    };
+    img.src = url;
   });
   input.value = "";
 }
@@ -5575,7 +5740,9 @@ function eliminarFoto(e, idx) {
    no está tiraba el resumen entero. El paso 6 se quedaba con el recuadro vacío
    y, de paso, no se guardaba el borrador al llegar ahí. */
 function renderResumen() {
-  const c  = v => v || "<span style='color:var(--texto-hint)'>—</span>";
+  // Escapado: los campos pueden venir de una inspección preparada (los
+  // escribió otra persona) y aquí van por innerHTML.
+  const c  = v => v ? escIns(v) : "<span style='color:var(--texto-hint)'>—</span>";
   const nc = Object.values(respuestasCheck).filter(v => v === "NC").length;
   const co = Object.values(respuestasCheck).filter(v => v === "C").length;
 
@@ -5595,12 +5762,12 @@ function renderResumen() {
   document.getElementById("resumen-contenido").innerHTML = `
     <div class="resumen-item"><span class="resumen-key">Cliente</span><span class="resumen-val">${c(document.getElementById("cliente").value)}</span></div>
     <div class="resumen-item"><span class="resumen-key">Maquinaria</span><span class="resumen-val">${c(document.getElementById("maquinaria").value)}</span></div>
-    <div class="resumen-item"><span class="resumen-key">Marca / Modelo</span><span class="resumen-val">${c(document.getElementById("marca").value)} ${document.getElementById("modelo").value || ""}</span></div>
+    <div class="resumen-item"><span class="resumen-key">Marca / Modelo</span><span class="resumen-val">${c(document.getElementById("marca").value)} ${escIns(document.getElementById("modelo").value || "")}</span></div>
     <div class="resumen-item"><span class="resumen-key">No. de serie</span><span class="resumen-val">${c(document.getElementById("serie").value)}</span></div>
     <div class="resumen-item"><span class="resumen-key">ID del equipo</span><span class="resumen-val">${c(document.getElementById("id_cliente").value)}</span></div>
     <div class="resumen-item"><span class="resumen-key">Capacidad</span><span class="resumen-val">${c(document.getElementById("capacidad").value)}</span></div>
     <div class="resumen-item"><span class="resumen-key">Correo</span><span class="resumen-val">${c(obtenerEmails().split(',').join(', '))}</span></div>
-    <div class="resumen-item"><span class="resumen-key">Fecha</span><span class="resumen-val">${document.getElementById("fecha").value}</span></div>
+    <div class="resumen-item"><span class="resumen-key">Fecha</span><span class="resumen-val">${escIns(document.getElementById("fecha").value)}</span></div>
     <div class="resumen-item"><span class="resumen-key">Lugar de inspección</span><span class="resumen-val">${direccionEscrita('insp') ? escIns(direccionEscrita('insp')) : "<span style='color:var(--texto-hint)'>La del punto marcado en el mapa</span>"}</span></div>
     <div class="resumen-item"><span class="resumen-key">Envío de documentos</span><span class="resumen-val">${direccionEscrita('env') ? escIns(direccionEscrita('env')) : "<span style='color:var(--texto-hint)'>La del punto marcado en el mapa</span>"}</span></div>
     ${plantillaActual() === PH_PLANTILLA ? `<div class="resumen-item"><span class="resumen-key">Prueba hidrostática</span><span class="resumen-val">${(() => {
@@ -5644,6 +5811,10 @@ async function enviarFormulario() {
   if (sinResp > 0 && !confirm(`Quedan ${sinResp} punto${sinResp === 1 ? '' : 's'} del checklist sin responder `
                             + `(de ${pend.total}). ¿Enviar la inspección así?`)) return;
   enviando = true;
+  // Un autoguardado pendiente que se disparara a media respuesta volvía a
+  // escribir el borrador después de borrarlo: la inspección enviada (o ya en
+  // la cola) reaparecía como «sin terminar» y podía enviarse dos veces.
+  clearTimeout(_borradorTimer);
 
   const btnEnviar  = document.getElementById("btn-enviar");
   const btnsPaso5  = document.getElementById("btns-paso6");
@@ -5660,8 +5831,9 @@ async function enviarFormulario() {
   try {
     setProgreso(20, "Obteniendo coordenadas...");
 
-    const latLngInsp = markers.insp ? markers.insp.getLatLng() : null;
-    const latLngEnv  = markers.env  ? markers.env.getLatLng()  : null;
+    // Con el mapa sin volver a crear, el punto recordado (ver puntoMapa).
+    const latLngInsp = puntoMapa('insp');
+    const latLngEnv  = puntoMapa('env');
 
     setProgreso(40, "Preparando fotos...");
 
@@ -5701,9 +5873,16 @@ async function enviarFormulario() {
         recomendaciones: recomDatos(),
         fotos: fotosData,
         // Al guardarse, el servidor da por enviada la inspección preparada.
-        borrador_id: inspeccionPreparadaId || 0
+        borrador_id: inspeccionPreparadaId || 0,
+        // Mismo id en cada reintento de ESTA inspección: si la respuesta se
+        // pierde y se vuelve a mandar, el servidor devuelve el folio que ya
+        // le dio en vez de registrarla otra vez.
+        id_envio: idEnvioInspeccion
       }
     };
+    // Una inspección que se capturó sin señal y vuelve de la cola para
+    // corregirse conserva el día en que se hizo (el servidor lo acota).
+    if (capturadoEnInspeccion) payload.payload.capturado_en = capturadoEnInspeccion;
 
     setProgreso(80, "Generando reporte PDF...");
 
@@ -5729,12 +5908,25 @@ async function enviarFormulario() {
         folioEl.textContent = 'No. de control: ' + resultado.control;
         folioEl.style.display = 'block';
       }
+      // Terminada: desde aquí no se autoguarda y, al salir de esta pantalla,
+      // el formulario vuelve a uno nuevo (reiniciarPantallaEnvio). Antes
+      // `enviando` se quedaba en true y la siguiente no se podía enviar.
+      inspeccionTerminada = true;
+      enviando = false;
+      clearTimeout(_borradorTimer);
       await AvbaOffline.borrarBorrador('inspeccion');
+      await soltarRechazadasDe(payload.payload.id_envio);
       // La preparada ya se mandó: el servidor borró su borrador.
       inspeccionPreparadaId = null;
       inspeccionPreparadaNota = '';
+      capturadoEnInspeccion = '';
+      idEnvioInspeccion = nuevoIdEnvio();   // la próxima es otra inspección
       ponerFechaDeHoy();   // una preparada pudo traer la fecha en que se hizo
       revisarInspeccionPreparada();
+      // Si el inspector se fue al menú a media respuesta, que se entere igual.
+      if (!document.getElementById('pantalla-inspeccion')?.getClientRects().length) {
+        mostrarToast('Inspección enviada' + (resultado.control ? ' · No. de control ' + resultado.control : '') + '.', 'ok');
+      }
     } else {
       throw new Error(resultado.message || "Error desconocido del servidor");
     }
@@ -5743,13 +5935,29 @@ async function enviarFormulario() {
     // Sin conexión: la inspección NO se pierde — se guarda en el dispositivo
     // y se reintenta sola en cuanto vuelva la señal.
     if (payload && esFalloDeRed(err)) {
-      await AvbaOffline.encolar('inspeccion', WEB_APP_URL, payload);
+      // El día en que se capturó: la cola puede tardar en salir (horas, o el
+      // día siguiente) y la inspección se hizo hoy, no el día en que llegue.
+      if (!payload.payload.capturado_en) payload.payload.capturado_en = fechaIso(new Date());
+      const enCola = await AvbaOffline.encolar('inspeccion', WEB_APP_URL, payload);
+      if (!enCola) {
+        // Sin IndexedDB no hay dónde guardarla: se deja la captura en pantalla.
+        enviando = false;
+        cardProg.style.display  = "none";
+        btnsPaso5.style.display = "flex";
+        mostrarToast("Sin conexión y no se pudo guardar en el dispositivo. No cierres esta pantalla e inténtalo cuando vuelva la señal.", "err");
+        return;
+      }
+      inspeccionTerminada = true;
+      clearTimeout(_borradorTimer);
       await AvbaOffline.borrarBorrador('inspeccion'); // ya está a salvo en la cola
+      await soltarRechazadasDe(payload.payload.id_envio);   // la entrada nueva la reemplaza
       ponerFechaDeHoy();
       // Va en la cola con su borrador_id: cuando salga, el servidor cierra el
       // borrador. Aquí ya no se vuelve a usar.
       inspeccionPreparadaId = null;
       inspeccionPreparadaNota = '';
+      capturadoEnInspeccion = '';
+      idEnvioInspeccion = nuevoIdEnvio();   // la de la cola se queda con el suyo
       enviando = false;
       mostrarInspeccionEncolada();
       actualizarBadgePendientes();
@@ -5768,6 +5976,7 @@ function mostrarInspeccionEncolada() {
   const cardProg   = document.getElementById("card-progress");
   const progBox    = document.getElementById("progress-box");
   const successBox = document.getElementById("success-box");
+  textosExitoOriginales();   // se apuntan antes de cambiarlos, para poder reponerlos
   progBox.style.display = "none";
 
   const icon  = successBox.querySelector(".success-icon");
@@ -5781,22 +5990,160 @@ function mostrarInspeccionEncolada() {
 }
 
 /* ════════════════════════════════════════
+   EMPEZAR OTRA INSPECCIÓN
+   Tras enviar una (o dejarla en la cola sin señal) la pantalla se quedaba como
+   al final del envío: `enviando` en true, los botones del paso 6 ocultos, el
+   recuadro «¡Inspección enviada!» a la vista y los datos del equipo anterior en
+   los campos. Al volver al menú y abrir otra —una preparada, por ejemplo— no
+   había forma de enviarla. Ahora, al salir de esa pantalla, todo vuelve al
+   estado de una inspección nueva.
+════════════════════════════════════════ */
+let _textosExito = null;
+/** Título y mensaje originales del recuadro de éxito (el modo «sin conexión» los cambia). */
+function textosExitoOriginales() {
+  if (!_textosExito) {
+    const box = document.getElementById('success-box');
+    _textosExito = {
+      titulo:  box?.querySelector('.success-title')?.textContent || '¡Inspección enviada!',
+      mensaje: box?.querySelector('.success-msg')?.innerHTML || '',
+    };
+  }
+  return _textosExito;
+}
+
+/** El paso 6 listo para enviar: sin progreso, sin recuadro de éxito y con sus botones. */
+function reiniciarPantallaEnvio() {
+  enviando = false;
+  const box  = document.getElementById('success-box');
+  const orig = textosExitoOriginales();
+  const icon = box.querySelector('.success-icon'), title = box.querySelector('.success-title'), msg = box.querySelector('.success-msg');
+  if (icon)  { icon.style.background = ''; icon.style.color = ''; }
+  if (title) title.textContent = orig.titulo;
+  if (msg)   msg.innerHTML = orig.mensaje;
+  box.style.display = 'none';
+  const folio = document.getElementById('success-folio');
+  folio.textContent = '';
+  folio.style.display = 'none';
+  document.getElementById('card-progress').style.display = 'none';
+  document.getElementById('progress-box').style.display  = 'block';
+  setProgreso(0, 'Iniciando...');
+  document.getElementById('btns-paso6').style.display = 'flex';
+}
+
+/** El formulario como el de una inspección nueva: nada del equipo, el cliente,
+ *  los correos, la ubicación, las fotos ni las pruebas de la anterior. */
+function reiniciarFormularioInspeccion() {
+  clearTimeout(_borradorTimer);
+  ['cliente', 'cliente-id', 'marca', 'modelo', 'serie', 'id_cliente', 'capacidad', 'comentarios',
+   'horquilla_marca', 'horquilla_serie', 'horquilla_capacidad', 'horquilla_cg'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  document.querySelectorAll('#paso1 .has-error').forEach(f => f.classList.remove('has-error'));
+  document.querySelectorAll('#paso1 .err').forEach(el => el.classList.remove('err'));
+
+  // Correos: una sola fila, vacía (antes la primera conservaba el correo de
+  // la inspección anterior cuando la nueva no traía ninguno).
+  const wrap = document.getElementById('emails-wrap');
+  wrap.querySelectorAll('.email-row').forEach((row, i) => { if (i > 0) row.remove(); });
+  const primero = wrap.querySelector('.email-input');
+  if (primero) primero.value = '';
+
+  ponerFechaDeHoy();
+  const selMaq = document.getElementById('maquinaria');
+  if (selMaq) selMaq.value = '';
+  const chk = document.getElementById('horquilla_aplica');
+  if (chk) { chk.checked = false; delete chk.dataset.tocado; }
+
+  // Ubicación de inspección y de envío: los mapas se desmontan y vuelven a
+  // nacer al visitar los pasos 2 y 3, como en una pantalla recién abierta. Si
+  // sólo se borraba la dirección, el marcador seguía en el punto anterior y el
+  // servidor sacaba de ahí la dirección de envío del cliente anterior.
+  ['insp', 'env'].forEach(t => {
+    if (maps[t]) { try { maps[t].remove(); } catch (e) { /* ya no estaba */ } }
+    maps[t] = null;
+    markers[t] = null;
+    pendingMapPos[t] = null;
+    marcadorPuesto[t] = false;
+    pedidoDireccion[t]++;            // descarta una dirección que venga en camino
+    ponerDireccion(t, '', '', false);
+  });
+
+  fotosData = [];
+  const fi = document.getElementById('fotos-input');
+  if (fi) fi.value = '';
+  renderFotosGrid();
+  recomRestaurar([]);
+
+  respuestasCheck = {};
+  const cont = document.getElementById('contenedorCheck');
+  if (cont) cont.innerHTML = '<div class="check-loading">Selecciona el tipo de maquinaria en el paso 1.</div>';
+  actualizarCheckStats();
+  pruebaCargaData = {};
+  pruebaHidroData = {};
+  toggleHorquillasSection();
+  renderPruebaCarga();
+
+  inspeccionPreparadaId   = null;
+  inspeccionPreparadaNota = '';
+  const aviso = document.getElementById('insp-preparada-aviso');
+  if (aviso) { aviso.style.display = 'none'; aviso.innerHTML = ''; }
+  capturadoEnInspeccion = '';
+  idEnvioInspeccion = nuevoIdEnvio();
+
+  // Al paso 1, sin pasar por irA (no hay nada que validar ni que guardar).
+  document.querySelectorAll('.paso').forEach(p => p.classList.remove('activo'));
+  document.getElementById('paso1')?.classList.add('activo');
+  pasoActual = 1;
+  renderStepsBar(1);
+}
+
+/** Si la inspección de la pantalla ya se envió, deja todo listo para otra. */
+function prepararSiTerminada() {
+  if (!inspeccionTerminada || enviando) return;
+  reiniciarPantallaEnvio();
+  reiniciarFormularioInspeccion();
+  inspeccionTerminada = false;
+}
+
+/** Botón «Nueva inspección» de la pantalla de éxito. Antes recargaba la
+ *  página, y sin señal (inspección recién dejada en la cola) la recarga podía
+ *  no volver a abrir la pantalla. */
+function nuevaInspeccion() {
+  if (enviando) return;
+  inspeccionTerminada = true;   // por si se llega aquí sin haber enviado
+  prepararSiTerminada();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+/* ════════════════════════════════════════
    BORRADOR AUTOMÁTICO (autoguardado)
 ════════════════════════════════════════ */
 let _borradorTimer = null;
+// Mientras se restaura un borrador el formulario está a medias (en blanco y
+// llenándose, con esperas a la red): un autoguardado en ese momento pisaba el
+// borrador bueno con uno sin fotos ni checklist.
+let _restaurandoBorrador = false;
 function guardarBorradorDebounced() {
   clearTimeout(_borradorTimer);
   _borradorTimer = setTimeout(guardarBorradorInspeccion, 600);
 }
 
+/** Devuelve true si el borrador quedó guardado en el teléfono, false si no se
+ *  pudo guardar (sin IndexedDB, memoria llena con muchas fotos) y null si no
+ *  había nada que guardar. */
 async function guardarBorradorInspeccion() {
+  // Ni a media entrega ni con la inspección ya enviada (o en la cola): el
+  // borrador que se escribiera entonces revivía una inspección terminada.
+  if (enviando || inspeccionTerminada || _restaurandoBorrador) return null;
   // Solo tiene sentido autoguardar si hay al menos un dato mínimo capturado.
   const cliente = document.getElementById('cliente')?.value?.trim();
   const maquinaria = document.getElementById('maquinaria')?.value?.trim();
-  if (!cliente && !maquinaria && !fotosData.length) return;
+  if (!cliente && !maquinaria && !fotosData.length) return null;
 
-  const latLngInsp = markers.insp ? markers.insp.getLatLng() : null;
-  const latLngEnv  = markers.env  ? markers.env.getLatLng()  : null;
+  // Igual que al enviar: sin el mapa a la vista, el punto recordado.
+  const latLngInsp = puntoMapa('insp');
+  const latLngEnv  = puntoMapa('env');
 
   const draft = {
     paso: pasoActual,
@@ -5828,10 +6175,14 @@ async function guardarBorradorInspeccion() {
     // Si es una inspección preparada, su id: sin él, una recarga del teléfono
     // la enviaba como nueva y la preparada volvía a aparecer (segundo folio).
     preparada: inspeccionPreparadaId ? { id: inspeccionPreparadaId, nota: inspeccionPreparadaNota || '' } : null,
-    fotos: fotosData
+    fotos: fotosData,
+    // El id de envío de ESTA inspección (ver nuevoIdEnvio) y, si volvió de la
+    // cola, el día en que se capturó.
+    id_envio: idEnvioInspeccion,
+    capturado_en: capturadoEnInspeccion || ''
   };
 
-  await AvbaOffline.guardarBorrador('inspeccion', draft);
+  return await AvbaOffline.guardarBorrador('inspeccion', draft);
 }
 
 /** Revisa si hay un borrador guardado al entrar al módulo de Inspección. */
@@ -5852,7 +6203,7 @@ async function revisarBorradorAlAbrir() {
 
 async function continuarBorrador() {
   const draft = window._borradorPendiente;
-  if (!draft) return;
+  if (!draft || enviando) return;
   document.getElementById('banner-borrador').classList.remove('show');
   await restaurarBorradorInspeccion(draft);
   if (draft.preparada && draft.preparada.id) {
@@ -5870,6 +6221,25 @@ async function descartarBorrador() {
 }
 
 async function restaurarBorradorInspeccion(draft, mensaje) {
+  _restaurandoBorrador = true;
+  try {
+    await restaurarBorradorInspeccionSinGuardar(draft, mensaje);
+  } finally {
+    _restaurandoBorrador = false;
+  }
+  // Ya completo, se guarda (después de que quien llamó termine de ajustar,
+  // p. ej. el id de la preparada en continuarBorrador).
+  guardarBorradorDebounced();
+}
+
+async function restaurarBorradorInspeccionSinGuardar(draft, mensaje) {
+  // Primero, todo en blanco: lo que no traiga el borrador (correo, ubicación,
+  // fotos, pruebas…) no puede quedarse con lo de la inspección anterior.
+  reiniciarPantallaEnvio();
+  reiniciarFormularioInspeccion();
+  inspeccionTerminada = false;
+  if (draft.id_envio) idEnvioInspeccion = String(draft.id_envio);
+  capturadoEnInspeccion = /^\d{4}-\d{2}-\d{2}$/.test(draft.capturado_en || '') ? draft.capturado_en : '';
   const info = draft.info || {};
   document.getElementById('cliente').value      = info.cliente || '';
   document.getElementById('cliente-id').value   = info.cliente_id || '';
@@ -6043,9 +6413,39 @@ function fotoDesdeUrl(url) {
   });
 }
 
+/** La inspección sin enviar que hay en el teléfono (o en pantalla), si trae algo capturado. */
+async function capturaEnCurso() {
+  if (inspeccionTerminada || enviando) return null;
+  // Lo de la pantalla puede ir hasta 600 ms por delante del borrador guardado.
+  clearTimeout(_borradorTimer);
+  await guardarBorradorInspeccion();
+  const d = await AvbaOffline.obtenerBorrador('inspeccion');
+  return (d && (d.info?.cliente || d.info?.maquinaria || (d.fotos || []).length)) ? d : null;
+}
+
 async function abrirInspeccionPreparada(id) {
+  if (enviando) { mostrarToast('Espera a que termine de enviarse la inspección en curso.', 'info'); return; }
   const prep = (inspPreparada && (!id || +inspPreparada.id === +id)) ? inspPreparada : await leerInspeccionPreparada(id);
   if (!prep) { mostrarToast('Ya no hay ninguna inspección preparada.', 'err'); return; }
+
+  /* Hay una inspección a medias: abrir la preparada la reemplazaba sin decir
+     nada (el borrador es uno solo). Si es esta misma preparada, ya empezada,
+     se continúa donde se quedó —volver a bajarla del servidor borraba el
+     checklist ya levantado—; si es otra, se pregunta antes de descartarla. */
+  const actual = await capturaEnCurso();
+  if (actual) {
+    if (actual.preparada && +actual.preparada.id === +prep.id) {
+      abrirModulo('inspeccion');
+      window._borradorPendiente = actual;
+      await continuarBorrador();
+      // El aviso de «inspección sin terminar» pudo volver a salir mientras se cargaba.
+      document.getElementById('banner-borrador')?.classList.remove('show');
+      return;
+    }
+    const eq = [actual.info?.cliente, actual.info?.maquinaria, actual.info?.serie ? 'serie ' + actual.info.serie : '']
+      .filter(Boolean).join(' · ') || 'sin nombre';
+    if (!confirm(`Tienes una inspección sin enviar (${eq}). Si abres la preparada, esa captura se descarta.\n\n¿Descartarla y abrir la preparada?`)) return;
+  }
 
   abrirModulo('inspeccion');
   mostrarToast('Cargando la inspección preparada…', 'info');
@@ -6053,6 +6453,11 @@ async function abrirInspeccionPreparada(id) {
   // Las fotos ya están en el servidor; se bajan y se tratan como las que toma
   // la cámara, para que el envío siga siendo exactamente el de siempre.
   const fotos = (await Promise.all((prep.fotos || []).map(fotoDesdeUrl))).filter(Boolean);
+
+  // El punto de inspección, si la preparada lo trae («lat,lng»; «0,0» es no tenerlo).
+  const ci = String(prep.coords_inspeccion || '').split(',').map(x => parseFloat(x));
+  const coordsInsp = (ci.length === 2 && ci.every(isFinite) && !(ci[0] === 0 && ci[1] === 0))
+    ? { lat: ci[0], lng: ci[1] } : null;
 
   await restaurarBorradorInspeccion({
     paso: 1,
@@ -6064,7 +6469,8 @@ async function abrirInspeccionPreparada(id) {
       serie:      prep.serie      || '',
       id_cliente: prep.id_equipo  || '',
       capacidad:  prep.capacidad  || '',
-      emails:     prep.correo ? [prep.correo] : [],
+      emails:     prep.correo ? String(prep.correo).split(',').map(x => x.trim()).filter(Boolean) : [],
+      coords_insp: coordsInsp,
       dir_insp:   prep.direccion  || '',
       // La fecha en que se hizo la inspección (el servidor la conserva al
       // enviarla) y los comentarios internos que ya trae para Calidad.
@@ -6122,12 +6528,127 @@ async function actualizarBadgePendientes() {
   if (n > 0) {
     document.getElementById('banner-pendientes-txt').textContent =
       n === 1 ? '1 inspección pendiente de envío' : `${n} inspecciones pendientes de envío`;
+    // Si lo que la detiene no es la señal sino una falla del servidor, se dice:
+    // si no, el inspector cree que sigue sin conexión.
+    const nota = document.getElementById('banner-pendientes-nota');
+    if (nota) {
+      const conFalla = (await AvbaOffline.listarPendientes('inspeccion')).some(x => x.estado !== 'rechazado' && x.ultimo_error);
+      nota.style.display = conFalla ? 'block' : 'none';
+    }
     banner.classList.add('show');
     _iniciarReintentoAutomatico();
   } else {
     banner.classList.remove('show');
     if (_reintentoInterval) { clearInterval(_reintentoInterval); _reintentoInterval = null; }
   }
+  await pintarRechazadas();
+}
+
+/* Las rechazadas se listan aparte, cada una con el motivo que dio el servidor.
+   Antes se quedaban en la cola, se reenviaban cada 45 s para siempre y el
+   inspector sólo veía «pendiente de envío». */
+async function pintarRechazadas() {
+  const banner = document.getElementById('banner-rechazadas');
+  const lista  = document.getElementById('banner-rechazadas-lista');
+  if (!banner || !lista) return;
+  const rech = await AvbaOffline.listarRechazados('inspeccion');
+  if (!rech.length) { banner.classList.remove('show'); lista.innerHTML = ''; return; }
+  document.getElementById('banner-rechazadas-txt').textContent = rech.length === 1
+    ? 'Una inspección no se pudo enviar' : `${rech.length} inspecciones no se pudieron enviar`;
+  lista.innerHTML = rech.map((it, i) => {
+    const inf = (it.body && it.body.payload && it.body.payload.info) || {};
+    const eq  = [inf.cliente, inf.maquinaria, inf.serie ? 'Serie ' + inf.serie : ''].filter(Boolean).join(' · ') || 'Inspección';
+    const cuando = it.creado ? new Date(it.creado).toLocaleString('es-MX', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+    return `<div class="prep-fila"><span><b>${escIns(eq)}</b>`
+         + `<small>${cuando ? 'Capturada el ' + escIns(cuando) + ' · ' : ''}${escIns(it.mensaje || 'El servidor la rechazó.')}</small></span>`
+         + `<button type="button" data-i="${i}" data-accion="abrir">Abrir para corregir</button>`
+         + `<button type="button" class="ob-descartar" data-i="${i}" data-accion="descartar">Descartar</button></div>`;
+  }).join('');
+  // Los botones llevan el índice; el id de la cola nunca va dentro de un onclick.
+  lista.querySelectorAll('button[data-accion]').forEach(b => b.addEventListener('click', () => {
+    const it = rech[+b.dataset.i];
+    if (!it) return;
+    if (b.dataset.accion === 'abrir') abrirRechazada(it.id);
+    else descartarRechazada(it.id);
+  }));
+  banner.classList.add('show');
+}
+
+/** Vuelve a poner en pantalla una inspección rechazada, para corregirla y reenviarla. */
+async function abrirRechazada(idCola) {
+  if (enviando) { mostrarToast('Espera a que termine de enviarse la inspección en curso.', 'info'); return; }
+  const it = (await AvbaOffline.listarRechazados('inspeccion')).find(x => x.id === idCola);
+  if (!it) { mostrarToast('Esa inspección ya no está en la cola.', 'info'); actualizarBadgePendientes(); return; }
+  const actual = await capturaEnCurso();
+  if (actual) {
+    const eq = [actual.info?.cliente, actual.info?.maquinaria].filter(Boolean).join(' · ') || 'sin nombre';
+    if (!confirm(`Tienes una inspección sin enviar (${eq}). Si abres la rechazada, esa captura se descarta.\n\n¿Descartarla y abrir la rechazada?`)) return;
+  }
+  const p   = (it.body && it.body.payload) || {};
+  const inf = p.info || {};
+  const coords = t => {
+    const c = String(t || '').split(',').map(x => parseFloat(x));
+    return (c.length === 2 && c.every(isFinite) && !(c[0] === 0 && c[1] === 0)) ? { lat: c[0], lng: c[1] } : null;
+  };
+  const iso = String(inf.fecha_inspeccion || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const h   = p.horquillas || {};
+  abrirModulo('inspeccion');
+  await restaurarBorradorInspeccion({
+    paso: 1,
+    info: {
+      cliente: inf.cliente || '', maquinaria: inf.maquinaria || '', marca: inf.marca || '',
+      modelo: inf.modelo || '', serie: inf.serie || '', id_cliente: inf.id_cliente || '',
+      capacidad: inf.capacidad || '',
+      emails: String(inf.email_cliente || '').split(',').map(x => x.trim()).filter(Boolean),
+      fecha: iso ? `${iso[3]}/${iso[2]}/${iso[1]}` : '',
+      comentarios: inf.comentarios || '',
+      coords_insp: coords(inf.coords_insp), coords_envio: coords(inf.coords_envio),
+      dir_insp: inf.dir_insp_manual || '', dir_envio: inf.dir_envio_manual || '',
+    },
+    checklist: p.checklist || {}, recomendaciones: p.recomendaciones || [],
+    prueba_carga: p.prueba_carga || {}, prueba_hidrostatica: p.prueba_hidrostatica || {},
+    horquillas: h, horquillas_aplica: Object.values(h).some(x => String(x || '').trim() !== ''),
+    fotos: Array.isArray(p.fotos) ? p.fotos : [],
+    // Mismo id de envío y mismo día de captura: sigue siendo la misma inspección.
+    id_envio: p.id_envio || '', capturado_en: p.capturado_en || '',
+  }, 'Inspección recuperada. Corrige lo que indicó el servidor y vuelve a enviarla.');
+  if (p.borrador_id) {
+    inspeccionPreparadaId   = p.borrador_id;
+    inspeccionPreparadaNota = '';
+  }
+  document.getElementById('banner-borrador')?.classList.remove('show');
+  // Primero queda a salvo como borrador; sólo entonces sale de la cola. Si el
+  // teléfono no pudo guardar el borrador (memoria llena, con muchas fotos), se
+  // queda también en la cola: antes se borraba igual y, si la app se cerraba
+  // antes de reenviarla, la inspección se perdía. Sale de la cola cuando la
+  // corregida se envía o queda en la cola con sus datos nuevos (mismo
+  // id_envio, ver soltarRechazadasDe).
+  clearTimeout(_borradorTimer);
+  const aSalvo = await guardarBorradorInspeccion();
+  if (aSalvo === true) await AvbaOffline.eliminarPendiente(it.id);
+  actualizarBadgePendientes();
+  const avisos = [];
+  if (it.mensaje) avisos.push('El servidor indicó: ' + it.mensaje);
+  if (aSalvo === false) avisos.push('No hubo espacio para guardarla en el teléfono: sigue también en la lista de '
+    + 'rechazadas. Corrígela y envíala sin cerrar la app.');
+  if (avisos.length) setTimeout(() => mostrarToast(avisos.join(' '), 'err'), 1200);
+}
+
+/** Las rechazadas de la cola que son esta misma inspección (mismo id_envio; ver
+ *  abrirRechazada) ya sobran: la corregida se envió o quedó en la cola con sus
+ *  datos nuevos. Sólo las rechazadas: la entrada nueva de la cola no se toca. */
+async function soltarRechazadasDe(idEnvio) {
+  if (!idEnvio) return;
+  const viejas = (await AvbaOffline.listarRechazados('inspeccion'))
+    .filter(x => String((x.body && x.body.payload && x.body.payload.id_envio) || '') === String(idEnvio));
+  for (const x of viejas) await AvbaOffline.eliminarPendiente(x.id);
+  if (viejas.length) actualizarBadgePendientes();
+}
+
+async function descartarRechazada(idCola) {
+  if (!confirm('¿Descartar esta inspección? Se pierde lo capturado (datos, checklist y fotos) y no se puede recuperar.')) return;
+  await AvbaOffline.eliminarPendiente(idCola);
+  actualizarBadgePendientes();
 }
 
 function _iniciarReintentoAutomatico() {
@@ -6137,23 +6658,36 @@ function _iniciarReintentoAutomatico() {
   _reintentoInterval = setInterval(() => { reintentarPendientes(false); }, 45000);
 }
 
-async function reintentarPendientes(mostrarToastSiVacio) {
-  if (!navigator.onLine) return;
+async function reintentarPendientes(mostrarToastSiVacio, forzar) {
+  if (!navigator.onLine) {
+    if (mostrarToastSiVacio) mostrarToast('Sigue sin haber conexión: se enviarán solas en cuanto vuelva la señal.', 'info');
+    return;
+  }
   const antes = await AvbaOffline.contarPendientes('inspeccion');
-  if (antes === 0) { if (mostrarToastSiVacio) mostrarToast('No hay inspecciones pendientes.', 'info'); return; }
+  if (antes === 0) { if (mostrarToastSiVacio) mostrarToast('No hay inspecciones pendientes.', 'info'); await pintarRechazadas(); return; }
 
-  const enviados = await AvbaOffline.procesarPendientes('inspeccion', (item, status) => {
+  let rechazadas = 0, fallaServidor = false;
+  const enviados = await AvbaOffline.procesarPendientes('inspeccion', (item, status, data) => {
+    if (status === 'rechazado') rechazadas++;
     if (status === 'error') {
-      console.warn('[AvbaOffline] Pendiente rechazado por el servidor:', item.id);
+      fallaServidor = true;
+      console.warn('[AvbaOffline] El servidor no pudo recibir el pendiente; se reintenta más tarde:', item.id, data);
     }
-  });
+  }, { forzar: !!forzar });
   await actualizarBadgePendientes();
   if (enviados > 0) {
     mostrarToast(enviados === 1 ? 'Inspección pendiente enviada.' : `${enviados} inspecciones pendientes enviadas.`, 'ok');
   }
+  if (rechazadas > 0) {
+    setTimeout(() => mostrarToast(rechazadas === 1
+      ? 'El servidor rechazó una inspección pendiente: revísala en el menú.'
+      : `El servidor rechazó ${rechazadas} inspecciones pendientes: revísalas en el menú.`, 'err'), enviados > 0 ? 3600 : 0);
+  } else if (fallaServidor && mostrarToastSiVacio) {
+    mostrarToast('El servidor no pudo recibirla ahora; se volverá a intentar en unos minutos.', 'info');
+  }
 }
 
-function reintentarPendientesAhora() { reintentarPendientes(true); }
+function reintentarPendientesAhora() { reintentarPendientes(true, true); }
 
 window.addEventListener('online', () => reintentarPendientes(false));
 
@@ -6208,7 +6742,8 @@ async function initCursos() {
     curOcupaciones = Array.isArray(rO) ? rO : [];
 
     const opsCurso = '<option value="">— Seleccionar curso —</option>' +
-      curCursos.map(c => `<option value="${c.id}">${c.nombre} (${c.duracion_horas}h)</option>`).join('');
+      // Nombres del catálogo escapados, como en el resto de la pantalla.
+      curCursos.map(c => `<option value="${escHtmlInsp(c.id)}">${escHtmlInsp(c.nombre)} (${escHtmlInsp(c.duracion_horas)}h)</option>`).join('');
 
     // Selector en formulario individual
     const selCurso = document.getElementById('cur-curso');
@@ -6216,7 +6751,7 @@ async function initCursos() {
     selCurso.addEventListener('change', function() {
       const c = curCursos.find(x => x.id == this.value);
       const info = document.getElementById('cur-curso-info');
-      if (c) { info.style.display = 'block'; info.innerHTML = `<strong>${c.nombre}</strong> — ${c.duracion_horas}h · ${c.area_tematica}`; }
+      if (c) { info.style.display = 'block'; info.innerHTML = `<strong>${escHtmlInsp(c.nombre)}</strong> — ${escHtmlInsp(c.duracion_horas)}h · ${escHtmlInsp(c.area_tematica)}`; }
       else   { info.style.display = 'none'; }
     });
 
@@ -6225,7 +6760,7 @@ async function initCursos() {
 
     const selOcup = document.getElementById('cur-ocupacion');
     selOcup.innerHTML = '<option value="">— Seleccionar —</option>' +
-      curOcupaciones.map(o => `<option value="${o.id}">${o.nombre}</option>`).join('');
+      curOcupaciones.map(o => `<option value="${escHtmlInsp(o.id)}">${escHtmlInsp(o.nombre)}</option>`).join('');
 
   } catch (e) {
     console.error('Error cargando catálogos:', e);
@@ -6380,7 +6915,7 @@ function sesRenderEmpresasSetup() {
     <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:#f9fbff;border:1px solid var(--borde);border-radius:8px">
       <div style="flex:1;min-width:0">
         <div style="font-size:13px;font-weight:600">${escHtmlInsp(e.nombre_empresa)}</div>
-        ${e.primera_parte ? `<div style="font-size:11px;color:var(--texto-sub)">ID: ${e.primera_parte}</div>` : ''}
+        ${e.primera_parte ? `<div style="font-size:11px;color:var(--texto-sub)">ID: ${escHtmlInsp(e.primera_parte)}</div>` : ''}
       </div>
       <button onclick="sesQuitarEmpresaSetup(${i})" style="color:var(--rojo);background:none;border:none;font-size:16px;cursor:pointer;padding:2px">✕</button>
     </div>`).join('') || '<div style="font-size:12px;color:var(--texto-sub);padding:4px 0">No hay empresas agregadas aún</div>';
@@ -6396,12 +6931,55 @@ function sesRenderEmpresasLista() {
   lista.innerHTML = curSesionEmpresas.map(e => `
     <div style="padding:8px 12px;background:#f9fbff;border:1px solid var(--borde);border-radius:8px;font-size:13px">
       <strong>${escHtmlInsp(e.nombre_empresa)}</strong>
-      ${e.primera_parte ? `<span style="font-size:11px;color:var(--texto-sub);margin-left:6px">ID: ${e.primera_parte}</span>` : ''}
+      ${e.primera_parte ? `<span style="font-size:11px;color:var(--texto-sub);margin-left:6px">ID: ${escHtmlInsp(e.primera_parte)}</span>` : ''}
     </div>`).join('') || '<div style="font-size:12px;color:var(--texto-sub);padding:4px 0">Sin empresas configuradas</div>';
 }
 
+/* Escapa para HTML, también dentro de un atributo entre comillas dobles o
+   simples: antes no escapaba comillas y un dato como «x" onmouseover="…» se
+   salía del value="…" donde se ponía. Un 0 se muestra como 0, no como vacío. */
 function escHtmlInsp(s) {
-  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+/* Para un href/src que viene de la base: sólo rutas del propio sistema o
+   http(s). Un «javascript:…» guardado en un campo de URL no debe ejecutarse al
+   tocar el enlace. Devuelve el valor ya escapado para el atributo. */
+function urlSegura(u) {
+  const t = String(u == null ? '' : u).trim();
+  if (!t) return '';
+  // El navegador ignora tabuladores y saltos dentro del esquema («java\nscript:»):
+  // se revisa sin ellos.
+  const sinCtl = t.replace(/[\u0000-\u0020\u007f]+/g, '');
+  return (/^https?:\/\//i.test(sinCtl) || !/^[a-z][a-z0-9+.-]*:/i.test(sinCtl)) ? escHtmlInsp(t) : '#';
+}
+
+/* Enlace a un archivo guardado por el propio sistema (foto y documentación del
+   participante): sólo «uploads/…» o «descargar.php…», relativos o del mismo
+   servidor de la API. Un dato viejo con otra dirección (otro sitio, un
+   «javascript:») no se enlaza ni se muestra. Devuelve el valor ya escapado
+   para el atributo, o '' si no es un archivo nuestro. */
+function urlArchivoSistema(u) {
+  const t = String(u == null ? '' : u).trim();
+  if (!t || /[\u0000-\u001f\u007f\\]/.test(t)) return '';
+  if (/^(\.?\/)?(uploads\/|descargar\.php(\?|$))/i.test(t)) return escHtmlInsp(t);
+  try {
+    const abs = new URL(t);
+    const api = new URL(WEB_APP_URL, location.href);
+    if (/^https?:$/.test(abs.protocol) && (abs.host === location.host || abs.host === api.host)
+        && /\/(uploads\/|descargar\.php$)/i.test(abs.pathname)) return escHtmlInsp(t);
+  } catch (e) { /* no es una URL absoluta válida */ }
+  return '';
+}
+
+/* ¿Es la URL de una imagen? Las de archivos protegidos llegan envueltas
+   (descargar.php?…&ticket=…) y terminan en el ticket, no en la extensión: se
+   busca la extensión al final o justo antes de un «&». */
+function esUrlImagen(url) {
+  let t = String(url || '');
+  try { t = decodeURIComponent(t); } catch (e) { /* URL mal formada: se revisa tal cual */ }
+  return /\.(jpe?g|png|webp|gif)(?=&|$)/i.test(t);
 }
 
 
@@ -6448,11 +7026,12 @@ async function exiCargar() {
   cont.innerHTML = '<div style="padding:16px;font-size:12px;color:var(--texto-sub)">Cargando…</div>';
   try {
     const buscar = document.getElementById('exi-buscar')?.value || '';
+    // El token va en la cabecera X-Token, no en la URL: en la URL queda en el
+    // historial del navegador y en los registros del servidor.
     const url = `${API}?action=LISTAR_PARTICIPANTES_EMPRESA&empresa=${encodeURIComponent(empresa)}`
               + `&curso_id=${encodeURIComponent(cursoId)}&fecha=${encodeURIComponent(curSesion?.fecha || '')}`
-              + `&buscar=${encodeURIComponent(buscar)}`
-              + `&token=${encodeURIComponent(s.token || '')}`;
-    const r = await fetch(url);
+              + `&buscar=${encodeURIComponent(buscar)}`;
+    const r = await fetch(url, { headers: { 'X-Token': s.token || '' } });
     const d = await r.json();
     _exiDatos = (d && d.participantes) ? d.participantes : [];
   } catch(_) { _exiDatos = []; }
@@ -6475,21 +7054,37 @@ function exiRender() {
   cont.innerHTML = vis.map(p => {
     const emp = (p.empresa_nombre || '').trim();
     const propia = empSel !== '' && emp.toUpperCase() === empSel;
+    // Al inspector la lista ya no le trae la CURP, el teléfono ni las fotos:
+    // sólo curp_mascara y tiene_identificacion. Con una cuenta que sí los
+    // recibe (ADMIN, CALIDAD) la CURP se enmascara aquí igual, y el ícono de
+    // identificación sale de la foto.
+    const curpVis = p.curp_mascara || mascaraCurp(p.curp);
+    const ti = p.tiene_identificacion;
+    const conIdent = (ti === undefined || ti === null) ? !!p.foto_documentacion_url : (ti === true || +ti === 1);
     return `
     <label style="display:flex;align-items:center;gap:10px;padding:9px 6px;border-bottom:1px solid var(--borde);cursor:pointer">
-      <input type="checkbox" class="exi-chk" value="${p.id}" style="width:auto;margin:0">
+      <input type="checkbox" class="exi-chk" value="${parseInt(p.id, 10) || 0}" style="width:auto;margin:0">
       <div style="flex:1;min-width:0">
         <div style="font-size:13px;font-weight:600;color:var(--texto)">${escHtmlInsp(p.nombre_completo)}</div>
         <div style="font-size:11px;color:var(--texto-sub)">
-          ${p.curp ? escHtmlInsp(p.curp) + ' · ' : ''}${escHtmlInsp(p.puesto || 'Sin puesto')}
-          ${p.cursos_tomados ? ' · ' + p.cursos_tomados + ' curso(s)' : ''}
+          ${curpVis ? '<span style="font-family:monospace">' + escHtmlInsp(curpVis) + '</span> · ' : ''}${escHtmlInsp(p.puesto || 'Sin puesto')}
+          ${p.cursos_tomados ? ' · ' + escHtmlInsp(p.cursos_tomados) + ' curso(s)' : ''}
         </div>
         <div style="font-size:11px;color:${propia ? 'var(--verde)' : 'var(--texto-hint)'}">
           ${emp ? escHtmlInsp(emp) : 'Sin empresa'}${propia ? ' · empresa de la sesión' : ''}
         </div>
       </div>
-      ${p.foto_documentacion_url ? '<span title="Tiene identificación" style="font-size:13px">🪪</span>' : ''}
+      ${conIdent ? '<span title="Tiene identificación" style="font-size:13px">🪪</span>' : ''}
     </label>`; }).join('');
+}
+
+/** CURP enmascarada como en la validación pública (ValidarQR::curpPublica):
+ *  los 4 primeros y los 2 últimos caracteres, lo demás con «*». */
+function mascaraCurp(curp) {
+  const c = String(curp == null ? '' : curp).trim().toUpperCase();
+  if (!c) return '';
+  if (c.length <= 6) return '*'.repeat(c.length);
+  return c.slice(0, 4) + '*'.repeat(c.length - 6) + c.slice(-2);
 }
 
 /* La búsqueda consulta al servidor: la lista viene acotada, así que filtrar
@@ -6510,41 +7105,63 @@ async function exiAgregar() {
   const btn = document.getElementById('exi-btn-add');
   btn.disabled = true;
   const s = JSON.parse(localStorage.getItem('avba_session') || '{}');
-  let ok = 0; const fallos = [];
+  // ok: altas nuevas; enTel: guardadas en el teléfono sin señal (todavía no
+  // llegan al servidor); yaEstaban: personas que ya estaban en ese curso y
+  // fecha (el servidor no crea otro registro y lo dice con ya_existia).
+  let ok = 0, enTel = 0; const fallos = [], yaEstaban = [];
 
   for (let i = 0; i < ids.length; i++) {
     const p = _exiDatos.find(x => x.id === ids[i]);
     if (!p) continue;
     btn.textContent = `Agregando ${i+1} de ${ids.length}…`;
+    const datos = {
+      // Registro del que se copia a la persona (su curso más reciente, el que
+      // dio la lista). Con él el servidor toma CURP, teléfono y fotos de su
+      // propia base (Personal::datosDeOrigen) en vez de fiarse de lo que
+      // reenvía la pantalla. Va como origen_id, no como id: con id sería
+      // editar ese registro.
+      origen_id: p.id,
+      nombre_completo: p.nombre_completo, puesto: p.puesto,
+      ocupacion_id: p.ocupacion_id, capacidad: p.capacidad, capacidad_na: p.capacidad_na,
+      curso_id: cursoId, fecha_curso: curSesion?.fecha || '',
+      empresa_nombre: p.empresa_nombre, empresa_rfc: p.empresa_rfc,
+      empresa_representante: p.empresa_representante, empresa_direccion: p.empresa_direccion,
+      // Liga con la sesión abierta: sin esto el participante se guarda pero
+      // no aparece en la lista de la sesión.
+      sesion_acceso_id: curSesionAccesoId || 0,
+    };
+    // Al inspector la lista ya no le manda CURP, teléfono ni fotos (sólo la
+    // CURP enmascarada, que nunca se reenvía). Si llegan (ADMIN, CALIDAD) se
+    // reenvían como antes; el servidor de todos modos usa los de origen_id.
+    ['curp', 'telefono', 'foto_documentacion_url', 'foto_persona_url'].forEach(k => {
+      if (p[k]) datos[k] = p[k];
+    });
     try {
       const r = await fetch(API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Token': s.token || '' },
-        body: JSON.stringify({ action: 'GUARDAR_PARTICIPANTE', token: s.token || '', payload: {
-          nombre_completo: p.nombre_completo, curp: p.curp, puesto: p.puesto,
-          ocupacion_id: p.ocupacion_id, capacidad: p.capacidad, capacidad_na: p.capacidad_na,
-          telefono: p.telefono,
-          // Se reaprovechan las fotos ya cargadas: no hay que volver a pedirlas
-          foto_documentacion_url: p.foto_documentacion_url,
-          foto_persona_url: p.foto_persona_url,
-          curso_id: cursoId, fecha_curso: curSesion?.fecha || '',
-          empresa_nombre: p.empresa_nombre, empresa_rfc: p.empresa_rfc,
-          empresa_representante: p.empresa_representante, empresa_direccion: p.empresa_direccion,
-          // Liga con la sesión abierta: sin esto el participante se guarda pero
-          // no aparece en la lista de la sesión.
-          sesion_acceso_id: curSesionAccesoId || 0,
-        }})
+        body: JSON.stringify({ action: 'GUARDAR_PARTICIPANTE', token: s.token || '', payload: datos })
       });
       const d = await r.json();
-      if (d.status === 'success') ok++;
+      if (d.status === 'success' && d.ya_existia) {
+        yaEstaban.push(`${p.nombre_completo}: ${d.message || 'ya estaba registrado en este curso y fecha.'}`);
+      } else if (d.status === 'success' && d.sin_senal) enTel++;
+      else if (d.status === 'success') ok++;
       else fallos.push(`${p.nombre_completo}: ${d.message || 'error'}`);
     } catch(_) { fallos.push(`${p.nombre_completo}: error de conexión`); }
   }
 
   btn.disabled = false; btn.textContent = 'Agregar a la sesión';
   cerrarExistentes();
-  mostrarToast(`${ok} participante(s) agregado(s).`, ok ? 'ok' : 'err');
-  if (fallos.length) alert('No se pudieron agregar:\n\n• ' + fallos.join('\n• '));
+  const resumen = [`${ok} participante(s) agregado(s).`];
+  if (enTel) resumen.push(`${enTel} guardado(s) en el teléfono: se enviarán solos en cuanto haya señal.`);
+  if (yaEstaban.length) resumen.push(`${yaEstaban.length} ya estaba(n) registrado(s).`);
+  mostrarToast(resumen.join(' '), (ok || enTel) ? 'ok' : (yaEstaban.length && !fallos.length ? 'info' : 'err'));
+  // Un solo aviso con lo que no fue alta nueva, para no encadenar dos alert().
+  const detalle = [];
+  if (yaEstaban.length) detalle.push('Ya estaban registrados en este curso y fecha (no se creó otro registro):\n\n• ' + yaEstaban.join('\n• '));
+  if (fallos.length)    detalle.push('No se pudieron agregar:\n\n• ' + fallos.join('\n• '));
+  if (detalle.length) alert(detalle.join('\n\n'));
   sesRefrescarParticipantes();
 }
 
@@ -6565,12 +7182,14 @@ function sesRenderLista() {
     return;
   }
   empty.style.display = 'none';
+  // El nombre lo escribe el participante desde el QR de la sesión, sin pasar por
+  // nadie: se escapa. El «Sin nombre» de respaldo es nuestro y va tal cual.
   lista.innerHTML = curSesionParts.map((p, i) => `
     <div style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:#f9fbff;border:1px solid var(--borde);border-radius:10px">
       <div style="width:28px;height:28px;border-radius:50%;background:var(--azul-light);color:var(--azul-dark);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0">${i+1}</div>
       <div style="flex:1;min-width:0">
-        <div style="font-size:13px;font-weight:600;color:var(--texto);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${p.nombre_completo || '<em style="color:var(--texto-sub)">Sin nombre</em>'}</div>
-        <div style="font-size:11px;color:var(--texto-sub)">${p.curso_nombre || ''}${p.empresa_nombre ? ' · ' + p.empresa_nombre : ''}</div>
+        <div style="font-size:13px;font-weight:600;color:var(--texto);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${p.nombre_completo ? escHtmlInsp(p.nombre_completo) : '<em style="color:var(--texto-sub)">Sin nombre</em>'}</div>
+        <div style="font-size:11px;color:var(--texto-sub)">${escHtmlInsp(p.curso_nombre || '')}${p.empresa_nombre ? ' · ' + escHtmlInsp(p.empresa_nombre) : ''}</div>
       </div>
       <span style="color:var(--verde);font-size:16px">✓</span>
     </div>`).join('');
@@ -6802,7 +7421,7 @@ function ocr_previewDoc(event) {
 
   // Actualizar estado en sección Fotografías
   document.getElementById('cur-doc-status').innerHTML =
-    `<strong>✓</strong> Foto del documento cargada: ${file.name}`;
+    `<strong>✓</strong> Foto del documento cargada: ${escHtmlInsp(file.name)}`;
   document.getElementById('cur-doc-status').style.background = 'var(--verde-light)';
   document.getElementById('cur-doc-status').style.color = 'var(--verde)';
 }
@@ -6923,23 +7542,53 @@ async function curEnviar() {
     const res  = await fetch(WEB_APP_URL, { method: 'POST', body: fd });
     const data = await res.json();
 
-    if (data.status === 'success') {
+    if (data.status === 'success' && data.ya_existia) {
+      // No es un alta: la persona ya estaba registrada en este curso y fecha
+      // (un doble envío, o alguien que ya la había capturado) y el servidor
+      // devolvió ese registro sin crear otro. Antes se anunciaba como
+      // «registrado correctamente» y parecía una persona más. Se muestra su
+      // mensaje (con el folio). Si la coincidencia fue sólo por nombre
+      // (por_nombre), el formulario se queda como está para capturar la CURP
+      // si en realidad es otra persona; si fue por CURP, en sesión se vuelve
+      // a la lista (el servidor ya la ligó a la sesión).
+      const msgYa = data.message || 'Esta persona ya estaba registrada en este curso y fecha; no se creó otro registro.';
+      if (esSesion && !data.por_nombre) {
+        curMostrar('lista');
+        await sesRefrescarParticipantes();
+      }
+      // El aviso corto reemplaza al «registrado» que pudiera seguir en pantalla
+      // del alta anterior; el detalle (folio) va en el alert.
+      mostrarToast('Ya estaba registrada: no se creó otro registro.', 'info');
+      alert(msgYa);
+      // Independiente y por CURP: ya no hay nada que corregir en el formulario y
+      // no se llega a la pantalla de éxito (con su «+ Nuevo registro»), así que
+      // se vacían los datos de la persona para capturar a la siguiente; curso,
+      // fecha y empresa se conservan porque suelen ser los mismos.
+      if (!esSesion && !data.por_nombre) curLimpiarFormParticipante();
+    } else if (data.status === 'success') {
+      // Sin señal en la app, la capa de la app (js/app-shell.js) lo guarda en
+      // el teléfono y contesta success con sin_senal: todavía no está en el
+      // servidor, así que no se dice «registrado» sino su propio mensaje.
+      const enTelefono = !!data.sin_senal;
+      const msgOk = enTelefono
+        ? (data.message || 'Guardado en el teléfono: se enviará solo en cuanto haya señal.')
+        : '✓ Participante registrado correctamente';
       if (esSesion) {
         // Modo sesión: se relee del servidor en vez de empujar a mano, para que
         // la lista refleje lo que quedó guardado (curso, empresa, orden).
         curMostrar('lista');
         await sesRefrescarParticipantes();
-        mostrarToast('✓ Participante registrado correctamente', 'ok');
+        mostrarToast(msgOk, enTelefono ? 'info' : 'ok');
       } else {
         // Modo independiente: mostrar pantalla de éxito con folio
         const subEl = document.getElementById('cur-exito-sub');
         if (subEl) {
-          subEl.innerHTML = `Participante registrado correctamente.<br>
-            ${data.control ? `<strong style="color:var(--azul)">No. de control: ${data.control}</strong>` : ''}`;
+          subEl.innerHTML = `${enTelefono ? escHtmlInsp(msgOk) : 'Participante registrado correctamente.'}<br>
+            ${data.control ? `<strong style="color:var(--azul)">No. de control: ${escHtmlInsp(data.control)}</strong>` : ''}`;
         }
         document.getElementById('cur-form-wrap').style.display = 'none';
         document.getElementById('cur-exito').style.display     = 'flex';
-        mostrarToast('✓ Participante registrado correctamente', 'ok');
+        mostrarToast(msgOk, enTelefono ? 'info' : 'ok');
       }
     } else {
       mostrarToast('Error: ' + (data.message || 'No se pudo guardar el registro.'), 'err');
@@ -7155,7 +7804,7 @@ async function izaIniciar() {
   }
   const sel = document.getElementById('iza-tipo');
   sel.innerHTML = '<option value="">— Seleccionar —</option>' +
-    izaTipos.map(t => `<option value="${t.id}">${t.nombre}</option>`).join('');
+    izaTipos.map(t => `<option value="${escHtmlInsp(t.id)}">${escHtmlInsp(t.nombre)}</option>`).join('');
   izaCargarSugerencias();
 
   // Reset estado global
@@ -7497,7 +8146,8 @@ async function izaCargarSugerencias() {
   const tipo = (document.getElementById('iza-tipo') || {}).value || '';
   try {
     const s = JSON.parse(localStorage.getItem('avba_session') || '{}');
-    const r = await fetch(`${WEB_APP_URL}?action=SUGERENCIAS_ACC&tipo_id=${encodeURIComponent(tipo)}&token=${encodeURIComponent(s.token||'')}`);
+    // Token en la cabecera, no en la URL (historial del navegador y registros).
+    const r = await fetch(`${WEB_APP_URL}?action=SUGERENCIAS_ACC&tipo_id=${encodeURIComponent(tipo)}`, { headers: { 'X-Token': s.token || '' } });
     const d = await r.json();
     if (d.status !== 'success') return;
     ['marca','modelo','capacidad','medidas'].forEach(c => pintarDatalist('dl-iza-' + c, d.data[c]));
@@ -7508,7 +8158,7 @@ async function arnCargarSugerencias() {
   const tipo = (document.getElementById('arn-tipo') || {}).value || '';
   try {
     const s = JSON.parse(localStorage.getItem('avba_session') || '{}');
-    const r = await fetch(`${WEB_APP_URL}?action=SUGERENCIAS_ARNES&tipo_id=${encodeURIComponent(tipo)}&token=${encodeURIComponent(s.token||'')}`);
+    const r = await fetch(`${WEB_APP_URL}?action=SUGERENCIAS_ARNES&tipo_id=${encodeURIComponent(tipo)}`, { headers: { 'X-Token': s.token || '' } });
     const d = await r.json();
     if (d.status !== 'success') return;
     ['marca','modelo','talla'].forEach(c => pintarDatalist('dl-arn-' + c, d.data[c]));
@@ -7646,7 +8296,8 @@ function izaClonarEnFormulario() {
 }
 
 function escHtmlIza(v) {
-  return String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  // También la comilla simple: el texto puede acabar dentro de un atributo '…'.
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
 /* Un renglón por copia, con un campo por cada valor independiente: el código
@@ -7962,8 +8613,8 @@ function izaRenderLista() {
     <div class="iza-list-item">
       <div class="iza-list-num">${i + 1}</div>
       <div class="iza-list-info">
-        <div class="iza-list-tipo">${a.tipo_nombre}</div>
-        <div class="iza-list-meta">${[a.marca, a.serie].filter(Boolean).join(' · ') || '—'}</div>
+        <div class="iza-list-tipo">${escHtmlInsp(a.tipo_nombre)}</div>
+        <div class="iza-list-meta">${escHtmlInsp([a.marca, a.serie].filter(Boolean).join(' · ') || '—')}</div>
       </div>
       <span class="iza-list-badge ${a.estado === 'CUMPLE' ? 'cumple' : 'no-cumple'}">
         ${a.estado === 'CUMPLE' ? '✓ Cumple' : '✗ No cumple'}
@@ -8226,6 +8877,7 @@ let arnSesionInfo  = null;
 let arnPiezas      = [];      // resumen de lo capturado en esta sesión
 let arnFotos       = [];      // File[] de la pieza actual (máx 6)
 let arnResultadoVal = 'APTO';
+let arnAvisoGuardado = '';    // aviso del servidor al guardar la última pieza (p. ej. quedó NO APTO)
 let arnMap         = null;
 let arnMarker      = null;
 let arnTipos       = [];
@@ -8306,13 +8958,14 @@ function arnNormasSeleccionadas() {
 async function arnCargarTipos() {
   const s = JSON.parse(localStorage.getItem('avba_session') || '{}');
   try {
-    const r = await fetch(`${API}?action=LISTAR_TIPOS_ARNES&token=${encodeURIComponent(s.token || '')}`);
+    // Token en la cabecera, no en la URL (historial del navegador y registros).
+    const r = await fetch(`${API}?action=LISTAR_TIPOS_ARNES`, { headers: { 'X-Token': s.token || '' } });
     const d = await r.json();
     arnTipos = (d && d.tipos) ? d.tipos : [];
   } catch(_) { arnTipos = []; }
   const sel = document.getElementById('arn-tipo');
   sel.innerHTML = '<option value="">— Seleccionar —</option>' +
-    arnTipos.map(t => `<option value="${t.id}">${t.nombre}</option>`).join('');
+    arnTipos.map(t => `<option value="${escHtmlInsp(t.id)}">${escHtmlInsp(t.nombre)}</option>`).join('');
   arnCargarSugerencias();
 }
 
@@ -8372,7 +9025,7 @@ async function arnCargarChecklist() {
   cont.innerHTML = '<div style="font-size:12px;color:var(--texto-sub)">Cargando puntos…</div>';
   card.style.display = 'block';
   try {
-    const r = await fetch(`${API}?action=LISTAR_CHECKLIST_ARNES&tipo_id=${encodeURIComponent(tipoId)}&token=${encodeURIComponent(s.token || '')}`);
+    const r = await fetch(`${API}?action=LISTAR_CHECKLIST_ARNES&tipo_id=${encodeURIComponent(tipoId)}`, { headers: { 'X-Token': s.token || '' } });
     const d = await r.json();
     arnChecklist = (d && d.checklist) ? d.checklist : [];
   } catch(_) { arnChecklist = []; }
@@ -8383,18 +9036,20 @@ async function arnCargarChecklist() {
   }
   cont.innerHTML = arnChecklist.map(p => `
     <div style="padding:9px 0;border-bottom:1px solid var(--borde)">
-      <div style="font-size:12.5px;color:var(--texto);margin-bottom:6px">${p.descripcion}</div>
+      <div style="font-size:12.5px;color:var(--texto);margin-bottom:6px">${escHtmlInsp(p.descripcion)}</div>
       <div style="display:flex;gap:6px">
         ${['C','NC','NA'].map(v => `
-          <button type="button" class="arn-chk-btn" data-tag="${p.tag}" data-val="${v}"
-            onclick="arnSetChk('${p.tag}','${v}')"
+          <button type="button" class="arn-chk-btn" data-tag="${escHtmlInsp(p.tag)}" data-val="${v}"
+            onclick="arnSetChk(this.dataset.tag,this.dataset.val)"
             style="flex:1;padding:6px;border:1.5px solid var(--borde);background:#fff;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer">${v}</button>`).join('')}
       </div>
     </div>`).join('');
 }
 
 function arnSetChk(tag, val) {
-  document.querySelectorAll(`.arn-chk-btn[data-tag="${tag}"]`).forEach(b => {
+  // Se compara el data-tag en vez de armar un selector con él: un punto del
+  // catálogo con comillas rompía el selector.
+  [...document.querySelectorAll('.arn-chk-btn')].filter(b => b.dataset.tag === String(tag)).forEach(b => {
     const activo = b.dataset.val === val;
     b.style.background  = activo ? (val === 'C' ? '#e8f5e9' : val === 'NC' ? '#fdecea' : '#f0f0f0') : '#fff';
     b.style.borderColor = activo ? (val === 'C' ? '#43a047' : val === 'NC' ? '#e64646' : '#999')   : 'var(--borde)';
@@ -8428,7 +9083,7 @@ function arnCalcRetiro() {
 async function arnSugerirQR() {
   const s = JSON.parse(localStorage.getItem('avba_session') || '{}');
   try {
-    const r = await fetch(`${API}?action=GET_NEXT_QR_ARNES&token=${encodeURIComponent(s.token || '')}`);
+    const r = await fetch(`${API}?action=GET_NEXT_QR_ARNES`, { headers: { 'X-Token': s.token || '' } });
     const d = await r.json();
     if (d.status === 'success') document.getElementById('arn-qr').value = d.qr;
     else mostrarToast(d.message || 'Sin códigos disponibles.', 'err');
@@ -8540,7 +9195,10 @@ async function arnGuardarYRepetir() {
   const ok = await arnGuardar(true);
   if (!ok) return;
   await arnEscribirForm(datos);
-  mostrarToast('Datos conservados. Captura la serie de la siguiente pieza.', 'ok');
+  // Este aviso tapa al del guardado: si el servidor dijo algo (la pieza quedó
+  // NO APTO), se dice aquí también.
+  if (arnAvisoGuardado) mostrarToast(arnAvisoGuardado + ' Datos conservados para la siguiente pieza.', 'err');
+  else mostrarToast('Datos conservados. Captura la serie de la siguiente pieza.', 'ok');
   document.getElementById('arn-serie')?.focus();
 }
 
@@ -8584,16 +9242,20 @@ async function arnGuardar(repetir = false) {
     const d = await r.json();
     if (d.status !== 'success') { mostrarToast(d.message || 'No se pudo guardar.', 'err'); return false; }
     const tipoNombre = (arnTipos.find(t => String(t.id) === String(tipoId)) || {}).nombre || '';
+    // El resultado es el que guardó el servidor: APTO con algún punto NC lo
+    // guarda NO APTO, y la lista (y el conteo de aptos al finalizar) mostraba
+    // APTO. Su aviso se le enseña al inspector en vez del «registrada».
+    arnAvisoGuardado = d.message || '';
     arnPiezas.push({
       id: d.item_id,
       tipo: tipoNombre,
       serie: document.getElementById('arn-serie').value.trim(),
       marca: document.getElementById('arn-marca').value.trim(),
-      resultado: arnResultadoVal,
+      resultado: d.resultado || arnResultadoVal,
       datos: instantanea,
     });
     if (!repetir) {
-      mostrarToast('Pieza registrada.', 'ok');
+      mostrarToast(arnAvisoGuardado || 'Pieza registrada.', arnAvisoGuardado ? 'err' : 'ok');
       arnLimpiarForm();
     }
     arnRenderLista();
@@ -8616,10 +9278,10 @@ function arnRenderLista() {
     <div style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:#f9fbff;border:1px solid var(--borde);border-radius:10px;margin-bottom:6px">
       <div style="width:26px;height:26px;border-radius:50%;background:var(--azul-light);color:var(--azul-dark);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0">${i+1}</div>
       <div style="flex:1;min-width:0">
-        <div style="font-size:13px;font-weight:600;color:var(--texto)">${p.tipo || 'Equipo'}</div>
-        <div style="font-size:11px;color:var(--texto-sub)">${[p.marca, p.serie].filter(Boolean).join(' · ') || 'Sin serie'}</div>
+        <div style="font-size:13px;font-weight:600;color:var(--texto)">${escHtmlInsp(p.tipo || 'Equipo')}</div>
+        <div style="font-size:11px;color:var(--texto-sub)">${escHtmlInsp([p.marca, p.serie].filter(Boolean).join(' · ') || 'Sin serie')}</div>
       </div>
-      <span style="font-size:11px;font-weight:700;color:${color(p.resultado)}">${p.resultado}</span>
+      <span style="font-size:11px;font-weight:700;color:${color(p.resultado)}">${escHtmlInsp(p.resultado)}</span>
       <button onclick="arnDuplicarPieza(${i})" title="Capturar otra igual a esta"
               style="padding:4px 9px;background:var(--azul-light);border:none;color:var(--azul-dark);border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;flex-shrink:0">⧉</button>
     </div>`).join('');
@@ -8695,19 +9357,28 @@ async function verEvidencia(url) {
       grid.innerHTML = `<div style="text-align:center;padding:40px;color:#9299a8;grid-column:1/-1">
         <div style="font-size:40px;margin-bottom:12px">🖼️</div>
         <div style="font-weight:600;margin-bottom:8px;color:#5a6072">Sin imágenes en esta carpeta</div>
-        <a href="${url}" target="_blank" style="color:#185FA5;font-size:12px">Abrir carpeta directamente ↗</a>
-        ${dbg.dirExists===false?`<div style="font-size:11px;margin-top:8px;color:#c0392b">Carpeta no encontrada en servidor:<br><code style="font-size:10px">${dbg.localPath||''}</code></div>`:''}
+        <a href="${urlSegura(url)}" target="_blank" rel="noopener" style="color:#185FA5;font-size:12px">Abrir carpeta directamente ↗</a>
+        ${dbg.dirExists===false?`<div style="font-size:11px;margin-top:8px;color:#c0392b">Carpeta no encontrada en servidor:<br><code style="font-size:10px">${escHtmlInsp(dbg.localPath||'')}</code></div>`:''}
         ${dbg.dirExists&&dbg.archivos===0?`<div style="font-size:11px;margin-top:8px;color:#c0392b">Carpeta vacía (sin imágenes jpg/png)</div>`:''}
       </div>`;
     } else {
+      // La ruta de cada foto no va dentro de un onclick="…'…'": el nombre de la
+      // carpeta sale del cliente y la serie, y una comilla rompía la cadena. Se
+      // conecta el clic con la URL guardada en una variable.
       grid.innerHTML = imgs.map((src, i) =>
-        `<div class="ev-thumb" onclick="document.getElementById('ev-lightbox-img').src='${src}';document.getElementById('ev-lightbox').classList.add('open')">
-           <img src="${src}" alt="Evidencia ${i+1}" loading="lazy">
+        `<div class="ev-thumb" data-i="${i}">
+           <img src="${urlSegura(src)}" alt="Evidencia ${i+1}" loading="lazy">
          </div>`
       ).join('');
+      grid.querySelectorAll('.ev-thumb').forEach(el => el.addEventListener('click', () => {
+        const src = imgs[+el.dataset.i];
+        if (!src) return;
+        document.getElementById('ev-lightbox-img').src = src;
+        document.getElementById('ev-lightbox').classList.add('open');
+      }));
     }
   } catch(e) {
-    grid.innerHTML = `<div style="text-align:center;padding:40px;color:#A32D2D;grid-column:1/-1">Error: ${e.message}</div>`;
+    grid.innerHTML = `<div style="text-align:center;padding:40px;color:#A32D2D;grid-column:1/-1">Error: ${escHtmlInsp(e.message)}</div>`;
   }
 }
 </script>

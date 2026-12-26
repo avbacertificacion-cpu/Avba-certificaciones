@@ -582,7 +582,7 @@
     <button id="btn-volver-admin-cert" class="btn-hdr" onclick="location.href='admin.html'" style="display:none">
       ← Admin
     </button>
-    <button class="btn-hdr" onclick="localStorage.removeItem('avba_session');location.href='login.html'">
+    <button class="btn-hdr" onclick="cerrarSesion()">
       <span class="solo-pc">Cerrar sesión</span><span class="solo-movil">Salir</span>
     </button>
   </div>
@@ -770,10 +770,13 @@
       <table>
         <thead>
           <tr>
+            <!-- Mismo orden que las celdas de renderCursosCert(): curso, fecha,
+                 empresa y participantes. Estaban cruzados y la empresa se leía
+                 bajo «Aprobados». -->
             <th>Curso</th>
             <th style="width:100px">Fecha</th>
-            <th style="width:110px;text-align:center">Aprobados</th>
             <th style="width:160px">Empresa</th>
+            <th style="width:110px;text-align:center">Aprobados</th>
             <th></th>
           </tr>
         </thead>
@@ -945,7 +948,7 @@
       <!-- TAB ENVÍO -->
       <div class="tab-panel" id="panel-envio">
         <div class="sec-label">Dirección de entrega de documentos</div>
-        <div style="background:#E6F1FB;border-radius:10px;padding:10px 13px;margin-bottom:12px;font-size:12px;color:#0C447C;display:flex;gap:8px;align-items:flex-start">
+        <div id="envio-ayuda" style="background:#E6F1FB;border-radius:10px;padding:10px 13px;margin-bottom:12px;font-size:12px;color:#0C447C;display:flex;gap:8px;align-items:flex-start">
           Edita la dirección manualmente o haz clic en el mapa. Guarda los cambios cuando termines.
         </div>
         <div style="margin-bottom:10px">
@@ -991,7 +994,7 @@
         <input type="checkbox" id="chk-enviar-creds" style="width:16px;height:16px;cursor:pointer">
         <span>Incluir usuario y contraseña de acceso al portal</span>
       </label>
-      <p style="font-size:11px;color:#5a6072;margin:6px 0 0 26px">Si el cliente no tiene cuenta se creará una nueva. Si ya tiene, se generará una nueva contraseña.</p>
+      <p style="font-size:11px;color:#5a6072;margin:6px 0 0 26px">Las credenciales sólo van al correo de contacto de la empresa del folio (Calidad → Catálogos → Empresas DC-3): si los documentos van a otro correo, el acceso sale en un correo aparte y, sin correo de contacto, no se manda. Si la empresa no tiene cuenta se creará una; si ya la usa, se le recuerda su usuario y conserva su contraseña; si nunca ha entrado, se le manda una nueva.</p>
     </div>
     <div class="confirm-btns">
       <button class="btn-confirm-cancel" id="confirm-cancel" onclick="cerrarConfirm()">Cancelar</button>
@@ -1027,9 +1030,7 @@
         <input type="checkbox" id="chk-emit-per-creds" style="width:16px;height:16px;cursor:pointer">
         <span>Incluir usuario y contraseña de acceso al portal</span>
       </label>
-      <p style="font-size:11px;color:#5a6072;margin:6px 0 0 26px">
-        Si la empresa o persona no tiene cuenta se creará una nueva. Si ya tiene, se generará una nueva contraseña.
-      </p>
+      <p style="font-size:11px;color:#5a6072;margin:6px 0 0 26px">Las credenciales sólo van al correo de contacto de la empresa del participante (Calidad → Catálogos → Empresas DC-3): si los documentos van a otro correo, el acceso sale en un correo aparte y, sin correo de contacto (o si el participante no es de una empresa del catálogo), no se manda. Si la empresa no tiene cuenta se creará una; si ya la usa, se le recuerda su usuario y conserva su contraseña; si nunca ha entrado, se le manda una nueva.</p>
     </div>
     <div class="confirm-btns" style="margin-top:16px">
       <button class="btn-confirm-cancel" onclick="cerrarEmitPer()">Cancelar</button>
@@ -1094,7 +1095,7 @@
         <input type="checkbox" id="chk-envSes-creds" style="width:16px;height:16px;cursor:pointer">
         <span>Incluir usuario y contraseña de acceso al portal</span>
       </label>
-      <p style="font-size:11px;color:#5a6072;margin:5px 0 0 26px">La cuenta corresponde a la empresa; todos sus participantes aparecerán en el portal.</p>
+      <p style="font-size:11px;color:#5a6072;margin:5px 0 0 26px">Las credenciales sólo van al correo de contacto de la empresa del participante (Calidad → Catálogos → Empresas DC-3): si los documentos van a otro correo, el acceso sale en un correo aparte y, sin correo de contacto (o si el participante no es de una empresa del catálogo), no se manda. Si la empresa no tiene cuenta se creará una; si ya la usa, se le recuerda su usuario y conserva su contraseña; si nunca ha entrado, se le manda una nueva. La cuenta es de la empresa: todos sus participantes aparecen en el portal.</p>
     </div>
 
     <div class="confirm-btns">
@@ -1141,6 +1142,7 @@
         <input type="checkbox" id="chk-envTodos-creds" style="width:16px;height:16px;cursor:pointer">
         <span>Incluir usuario y contraseña de acceso al portal</span>
       </label>
+      <p style="font-size:11px;color:#5a6072;margin:5px 0 0 26px">Las credenciales sólo van al correo de contacto de la empresa del participante (Calidad → Catálogos → Empresas DC-3): si los documentos van a otro correo, el acceso sale en un correo aparte y, sin correo de contacto (o si el participante no es de una empresa del catálogo), no se manda. Si la empresa no tiene cuenta se creará una; si ya la usa, se le recuerda su usuario y conserva su contraseña; si nunca ha entrado, se le manda una nueva.</p>
     </div>
 
     <div class="confirm-btns">
@@ -1188,8 +1190,10 @@ function fechaMx(f) {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : String(f || '');
 }
 
+/* Escapa para HTML, en texto y en atributos (con comilla doble o simple). */
 function escH(s) {
-  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 const API = "api/index.php";
 // Interceptor: inyecta token en llamadas a /api/index.php
@@ -1238,6 +1242,68 @@ const API = "api/index.php";
   }
 }());
 
+/* Rol activo: emitir o sólo consultar.
+   Con el rol CALIDAD la pantalla es de consulta: emitir, enviar, publicar,
+   retornar, subir el PDF que sustituye al generado y guardar la dirección de
+   envío son de Certificaciones, y el servidor ya responde 403 «Tu rol no
+   tiene permiso para esta acción.» (R_CERT en api/index.php). Antes esos
+   botones seguían a la vista y cada clic terminaba en ese error. Las
+   credenciales de personal en lote son sólo de CERTIFICACIONES (ni ADMIN).
+   Cada función de la lista se cambia por un aviso, por si algún botón quedara
+   a la vista, y sus botones se ocultan con una regla de estilo. Ver PDF,
+   imprimir sin sellos, la hora y el correo (ACTUALIZAR_CALIDAD) siguen igual.
+   Cambiar de rol (js/cambio-rol.js) recarga la página, así que basta leerlo
+   al cargar. */
+const ROL_ACTIVO_CERT       = String((JSON.parse(localStorage.getItem('avba_session') || '{}')).rol || '').toUpperCase();
+const puedeEmitirCert       = ROL_ACTIVO_CERT === 'ADMIN' || ROL_ACTIVO_CERT === 'CERTIFICACIONES';
+const puedeCredencialesCert = ROL_ACTIVO_CERT === 'CERTIFICACIONES';
+const FUNCIONES_SOLO_CERT = [
+  // Equipos: enviar, publicar y retornar (confirmarAccion), PDF manual y dirección de envío
+  'confirmarAccion', 'subirDocManual', 'guardarEnvio',
+  // Arneses
+  'emitirArnCert', 'retornarArnCert', 'arncSubirDoc',
+  // Accesorios ("Imprimir" del informe y del certificado los emite)
+  'accPublicarPortal', 'accVisibilidadDoc', 'accCertUno', 'accCertsIndividuales', 'emitirInformeAcc',
+  'retornarAcc', 'imprimirInformeAcc', 'enviarInformeAcc', 'imprimirCertAcc', 'enviarCertAcc',
+  'enviarInformeCumple', 'enviarTodoAcc',
+  // Personal
+  'abrirEnviarSesionPer', 'abrirEnviarTodosPer', 'emitirDocPersonal', 'publicarPortalPer',
+  'publicarPortalSesionPer', 'publicarDoc', 'listaAsistenciaSel', 'listaAsistenciaSesion',
+];
+(function () {
+  const reglas = [];
+  const bloquear = (nombres, aviso) => nombres.forEach(n => {
+    if (typeof window[n] === 'function') window[n] = function () { mostrarToast(aviso, 'err'); };
+    reglas.push(`[onclick*="${n}("]`, `[onchange*="${n}("]`);
+  });
+  if (!puedeEmitirCert) {
+    bloquear(FUNCIONES_SOLO_CERT,
+      'Con el rol Calidad esta pantalla es de consulta: emitir, enviar, publicar y retornar los hace Certificaciones.');
+    const envio = document.getElementById('d-envio');
+    if (envio) envio.readOnly = true;
+    const ayuda = document.getElementById('envio-ayuda');
+    if (ayuda) ayuda.textContent = 'Sólo consulta: la dirección de envío la captura y la guarda Certificaciones.';
+  }
+  if (!puedeCredencialesCert) {
+    bloquear(['prevCredencialesLote'], 'Las credenciales de personal las genera Certificaciones.');
+  }
+  if (reglas.length) {
+    const st = document.createElement('style');
+    st.textContent = reglas.join(',') + '{display:none!important}';
+    document.head.appendChild(st);
+  }
+}());
+
+/* Cerrar sesión: primero se avisa al servidor para que el token deje de
+   valer (borrar localStorage no bastaba: quien lo hubiera copiado seguía
+   entrando hasta 8 horas). avbaLogoutServidor (js/movil.js) tarda a lo más
+   1.5 s y nunca falla, así que la salida no se traba sin señal. */
+async function cerrarSesion() {
+  try { if (window.avbaLogoutServidor) await window.avbaLogoutServidor(); } catch (e) {}
+  localStorage.removeItem('avba_session');
+  location.href = 'login.html';
+}
+
 // Días de alerta antes del vencimiento
 const DIAS_ALERTA = [5, 10, 15, 30];
 
@@ -1267,7 +1333,7 @@ async function cargar() {
   } catch (e) {
     document.getElementById("tabla").innerHTML =
       `<tr><td colspan="7" style="text-align:center;padding:36px;color:var(--rojo)">
-        Error: ${e.message}
+        Error: ${escH(e.message)}
         <button onclick="cargar()" style="margin-left:8px;color:var(--azul);background:none;border:none;cursor:pointer;text-decoration:underline;font-size:13px">Reintentar</button>
       </td></tr>`;
     console.error("cargar:", e);
@@ -1338,9 +1404,9 @@ function renderAlertas(data) {
       </div>
       <div class="alerta-body">
         <div class="alerta-title" style="color:${color}">
-          ${dias <= 0 ? "VENCIDO" : `Vence en ${dias} día${dias===1?"":"s"}`} — ${d.cliente}
+          ${dias <= 0 ? "VENCIDO" : `Vence en ${dias} día${dias===1?"":"s"}`} — ${escH(d.cliente)}
         </div>
-        <div class="alerta-sub">${d.serie} · ${d.maquinaria} · Folio: ${d.control || "—"} · Vence: ${fechaVencimiento(d.fecha)}</div>
+        <div class="alerta-sub">${escH(d.serie)} · ${escH(d.maquinaria)} · Folio: ${escH(d.control) || "—"} · Vence: ${fechaVencimiento(d.fecha)}</div>
       </div>
       <button class="btn-atender" onclick="atenderAlerta('${key}', this)">Orden atendida</button>
     </div>`;
@@ -1417,13 +1483,13 @@ function filaCert(r, agrupado) {
     diasBadge = `<span class="dias-badge ${cls}">${txt}</span>`;
   }
   return `
-      <td style="font-weight:600">${agrupado ? "" : (r.cliente || "—")}</td>
+      <td style="font-weight:600">${agrupado ? "" : (escH(r.cliente) || "—")}</td>
       <td>
-        <span style="color:var(--texto-sub);font-size:12px">${r.maquinaria || "—"}</span><br>
-        <span style="font-size:11px;color:var(--texto-hint);font-family:monospace">${r.serie || "—"}</span>
+        <span style="color:var(--texto-sub);font-size:12px">${escH(r.maquinaria) || "—"}</span><br>
+        <span style="font-size:11px;color:var(--texto-hint);font-family:monospace">${escH(r.serie) || "—"}</span>
       </td>
-      <td><span style="font-family:monospace;font-size:12px;font-weight:600;color:var(--azul-dark)">${formatoFolio(r.control)}</span></td>
-      <td style="color:var(--texto-sub);font-size:12px">${r.fecha || "—"}</td>
+      <td><span style="font-family:monospace;font-size:12px;font-weight:600;color:var(--azul-dark)">${escH(formatoFolio(r.control, r.fecha))}</span></td>
+      <td style="color:var(--texto-sub);font-size:12px">${escH(r.fecha) || "—"}</td>
       <td>${diasBadge}</td>
       <td><span class="badge ${bc}">${lbl}</span>${window.CtlDocs ? CtlDocs.marca('equipo', r.fila) : ''}</td>
       <td><button class="btn-ver" onclick="event.stopPropagation();ver(${r.fila})">Abrir</button></td>`;
@@ -1497,7 +1563,7 @@ function ver(fila) {
   const ini = (d.cliente || "--").split(" ").slice(0,2).map(w => w[0]||"").join("").toUpperCase();
   document.getElementById("m-avatar").textContent = ini;
   document.getElementById("m-title").textContent  = d.cliente || "Sin nombre";
-  document.getElementById("m-sub").textContent    = `${d.serie || "—"} · ${d.maquinaria || "—"} · Folio: ${formatoFolio(d.control)}`;
+  document.getElementById("m-sub").textContent    = `${d.serie || "—"} · ${d.maquinaria || "—"} · Folio: ${formatoFolio(d.control, d.fecha)}`;
 
   const dias = diasRestantes(d.fecha);
   const bc   = d.estado === "ENVIADO" ? "b-env" : "b-apro";
@@ -1550,7 +1616,7 @@ function ver(fila) {
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="1" width="10" height="14" rx="1.5"/><path d="M5 5h4M5 8h4"/></svg>
       Dictamen
     </button>
-    ${d.evidencia ? `<button onclick="verEvidencia('${d.evidencia}')" style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:8px;border:1.5px solid var(--borde);background:var(--gris-bg);color:var(--texto-sub);font-size:12px;font-weight:600;cursor:pointer;">
+    ${d.evidencia ? `<button onclick="verEvidencia(registroActual && registroActual.evidencia)" style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:8px;border:1.5px solid var(--borde);background:var(--gris-bg);color:var(--texto-sub);font-size:12px;font-weight:600;cursor:pointer;">
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="3" width="14" height="10" rx="2"/><circle cx="8" cy="8" r="2.5"/></svg>
       📷 Evidencia
     </button>` : ""}
@@ -1580,7 +1646,7 @@ function ver(fila) {
         const computed = window.getComputedStyle(qrBox);
         if (!computed.backgroundImage || computed.backgroundImage === "none") {
           qrBox.style.cssText = "";
-          qrBox.innerHTML = `<a href="${qrUrl}" target="_blank" style="font-size:10px;color:#185FA5;text-align:center;padding:6px;text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:4px">
+          qrBox.innerHTML = `<a href="${escH(qrUrl)}" target="_blank" rel="noopener" style="font-size:10px;color:#185FA5;text-align:center;padding:6px;text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:4px">
             <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
             Ver QR
           </a>`;
@@ -1593,7 +1659,9 @@ function ver(fila) {
     qrBox.appendChild(img);
     document.getElementById("qr-status").innerHTML =
       `<span style="color:var(--verde);font-weight:600">QR asignado</span>` +
-      (d.qr_codigo ? `<br><span style="font-family:monospace;font-size:11px;color:var(--texto-hint)">${d.qr_codigo}</span>` : "");
+      // El código se escapa: llega de la base y antes se pintaba como HTML
+      // (cabía un <base href=…> que desviaba los enlaces de la pantalla).
+      (d.qr_codigo ? `<br><span style="font-family:monospace;font-size:11px;color:var(--texto-hint)">${escH(d.qr_codigo)}</span>` : "");
   } else {
     qrBox.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="36" height="36"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>`;
     document.getElementById("qr-status").innerHTML = `<span style="color:var(--texto-hint)">Sin código QR en columna S</span>`;
@@ -1622,9 +1690,11 @@ function ver(fila) {
     document.getElementById("vig-fin").textContent     = "—";
   }
 
-  // Tab Envío
-  document.getElementById("d-envio").value       = d.envio       || "";
-  document.getElementById("d-coordenadas").value = d.coordenadas || "";
+  // Tab Envío. GET_DATA_CERTIFICACIONES las manda como envio_direccion y
+  // coordenadas_envio; se leían d.envio / d.coordenadas, así que la pestaña
+  // salía vacía y al guardar se borraba lo que capturó el inspector.
+  document.getElementById("d-envio").value       = d.envio_direccion   || "";
+  document.getElementById("d-coordenadas").value = coordsEnvio(d.coordenadas_envio);
 
   // Tab Historial
   renderHistorial(d);
@@ -1676,22 +1746,58 @@ function correoVisible(s) {
   return String(s == null ? '' : s).replace(/@/g, '@​');
 }
 
-function _detCorreoRenderChip(email) {
+/* Chip de correo armado con nodos y textContent, nunca con innerHTML: el
+   correo llega de la base y antes iba dentro de un onclick="…'${email}'…",
+   así que una comilla en el dato ejecutaba código al abrir la ficha. */
+function _crearChipCorreo(email, alQuitar) {
   const chip = document.createElement("div");
   chip.style.cssText = "display:inline-flex;align-items:center;gap:4px;background:#e8f0fe;color:#1a56db;border-radius:20px;padding:2px 10px 2px 10px;font-size:12px;max-width:100%;";
-  chip.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px"></span><span onclick="_detCorreoRemoveChip(this,'${email}')" style="cursor:pointer;font-size:14px;line-height:1;color:#1a56db;margin-left:2px">×</span>`;
-  chip.firstElementChild.textContent = correoVisible(email);
-  chip.firstElementChild.title = email;
-  document.getElementById("d-correo-chips").appendChild(chip);
+  const txt = document.createElement("span");
+  txt.style.cssText = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px";
+  txt.textContent = correoVisible(email);
+  txt.title = email;
+  const x = document.createElement("span");
+  x.style.cssText = "cursor:pointer;font-size:14px;line-height:1;color:#1a56db;margin-left:2px";
+  x.textContent = "×";
+  x.title = "Quitar";
+  x.addEventListener("click", () => alQuitar(x, email));
+  chip.append(txt, x);
+  return chip;
 }
 
+function _detCorreoRenderChip(email) {
+  document.getElementById("d-correo-chips").appendChild(_crearChipCorreo(email, _detCorreoRemoveChip));
+}
+
+/* Correos de entrega del equipo: la misma regla con la que los guarda el
+   servidor (Calidad::normalizarCorreos, vía ACTUALIZAR_CALIDAD), sin
+   comillas, apóstrofos, espacios ni < >. Aceptar aquí uno que el servidor
+   rechaza sólo movería el error al botón Guardar. */
+const RE_CORREO_SIMPLE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+
+/* Destinatarios de un envío de documentos de personal: el servidor los
+   revisa con FILTER_VALIDATE_EMAIL, que admite estos caracteres en la parte
+   local (o'brien@empresa.mx es un correo real). Sin comillas, espacios ni
+   < >. Es seguro mostrarlos: los chips se arman con textContent. */
+const RE_CORREO_ENVIO = /^[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+
+/* true si quedó en la lista (o ya estaba); false si no es un correo válido.
+   Antes un correo inválido se borraba en silencio y parecía aceptado: ahora
+   se queda escrito para corregirlo y se avisa. */
 function _detCorreoAddChip(email) {
-  email = email.trim().toLowerCase();
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { document.getElementById("d-correo-input").value = ""; return; }
-  if (_detCorreos.includes(email)) { document.getElementById("d-correo-input").value = ""; return; }
-  _detCorreos.push(email);
-  _detCorreoRenderChip(email);
-  document.getElementById("d-correo-input").value = "";
+  const inp = document.getElementById("d-correo-input");
+  email = String(email || "").trim().toLowerCase();
+  if (!email) { inp.value = ""; return true; }
+  if (!RE_CORREO_SIMPLE.test(email)) {
+    mostrarToast(`Correo no válido: «${email}». Escribe el correo completo (nombre@empresa.com), sin espacios, comillas ni apóstrofos.`, "err");
+    return false;
+  }
+  if (!_detCorreos.includes(email)) {
+    _detCorreos.push(email);
+    _detCorreoRenderChip(email);
+  }
+  inp.value = "";
+  return true;
 }
 
 function _detCorreoRemoveChip(span, email) {
@@ -1740,9 +1846,11 @@ async function guardarHoraInspeccion() {
 
 async function guardarCorreoCliente() {
   if (!registroActual) return;
-  // Si quedó texto sin confirmar en el input, inclúyelo
+  // Si quedó texto sin confirmar en el input, inclúyelo. Si no es un correo
+  // válido no se guarda nada: el aviso ya salió y el texto sigue ahí para
+  // corregirlo (antes se descartaba y se guardaba la lista sin él).
   const pendiente = document.getElementById("d-correo-input").value.trim();
-  if (pendiente) _detCorreoAddChip(pendiente);
+  if (pendiente && !_detCorreoAddChip(pendiente)) return;
 
   const correo = _detCorreos.join(",");
   const btn = document.getElementById("d-correo-guardar");
@@ -1757,9 +1865,16 @@ async function guardarCorreoCliente() {
     });
     const data = await res.json();
     if (data.status === "success") {
-      registroActual.correo = correo;
+      /* El servidor devuelve el correo como quedó en la base (normalizado por
+         Calidad::normalizarCorreos: minúsculas, separados por coma, sin
+         repetidos), también con «Sin cambios.». Se usa ése y no lo tecleado,
+         para que la ficha, la lista y los envíos lleven lo mismo que la base
+         sin recargar. Si no viene (un servidor anterior), lo que se mandó. */
+      const guardado = typeof data.correo === "string" ? data.correo : correo;
+      registroActual.correo = guardado;
       const d = datosGlobal.find(x => x.fila === registroActual.fila);
-      if (d) d.correo = correo;
+      if (d) d.correo = guardado;
+      if (guardado !== correo) _detCorreoInit(guardado);
       mostrarToast("Correo(s) actualizado.", "ok");
     } else {
       mostrarToast("Error al guardar: " + (data.message || "Error desconocido"), "err");
@@ -1796,6 +1911,20 @@ function cambiarTab(tab) {
 /* ═══════════════════════════════
    MAPA
 ═══════════════════════════════ */
+/* Coordenadas de envío "lat,lng" que sirven como punto, o ''. '0,0' es lo
+   que manda el inspector cuando guardó sin GPS (Inspecciones.php ya lo trata
+   como "sin coordenadas"): precargado, el mapa ponía el marcador en el
+   Atlántico y el campo parecía tener un dato. */
+function coordsEnvio(c) {
+  const s = String(c == null ? '' : c).trim();
+  const p = s.split(',');
+  if (p.length !== 2 || p[0].trim() === '' || p[1].trim() === '') return '';
+  const lat = Number(p[0]), lng = Number(p[1]);
+  if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return '';
+  if (lat === 0 && lng === 0) return '';
+  return s;
+}
+
 function initMapa() {
   const d = registroActual;
   if (!d) return;
@@ -1803,12 +1932,12 @@ function initMapa() {
   if (mapInstance) { mapInstance.remove(); mapInstance = null; }
 
   let lat = 19.4326, lng = -99.1332;
-  const coordsGuardadas = document.getElementById("d-coordenadas").value || d.coordenadas || "";
+  // Sin un punto real (vacío, inválido o el '0,0' de "sin GPS") el mapa se
+  // queda en el centro por omisión, no en el Atlántico.
+  const coordsGuardadas = coordsEnvio(document.getElementById("d-coordenadas").value) || coordsEnvio(d.coordenadas_envio);
   if (coordsGuardadas) {
-    const p = coordsGuardadas.toString().split(",");
-    if (p.length === 2 && !isNaN(p[0]) && !isNaN(p[1])) {
-      lat = parseFloat(p[0]); lng = parseFloat(p[1]);
-    }
+    const p = coordsGuardadas.split(",");
+    lat = parseFloat(p[0]); lng = parseFloat(p[1]);
   }
 
   setTimeout(() => {
@@ -1818,8 +1947,10 @@ function initMapa() {
       attribution: "© OpenStreetMap"
     }).addTo(mapInstance);
 
-    let markerMapa = L.marker([lat, lng], { draggable: true }).addTo(mapInstance);
-    markerMapa.bindPopup(document.getElementById("d-envio").value || "Ubicación de envío").openPopup();
+    // bindPopup con texto lo pinta como HTML: la dirección (de la base o del
+    // geocodificador) va escapada.
+    let markerMapa = L.marker([lat, lng], { draggable: puedeEmitirCert }).addTo(mapInstance);
+    markerMapa.bindPopup(escH(document.getElementById("d-envio").value) || "Ubicación de envío").openPopup();
 
     // Al arrastrar el marcador: actualizar coordenadas y geocodificar
     markerMapa.on("dragend", async function() {
@@ -1830,13 +1961,15 @@ function initMapa() {
         const data = await res.json();
         if (data && data.display_name) {
           document.getElementById("d-envio").value = data.display_name;
-          markerMapa.bindPopup(data.display_name).openPopup();
+          markerMapa.bindPopup(escH(data.display_name)).openPopup();
         }
       } catch(_) {}
     });
 
-    // Al hacer clic en el mapa: mover marcador
+    // Al hacer clic en el mapa: mover marcador (con el rol Calidad la
+    // dirección es de consulta: no se puede guardar, así que no se mueve).
     mapInstance.on("click", async function(e) {
+      if (!puedeEmitirCert) return;
       markerMapa.setLatLng(e.latlng);
       document.getElementById("d-coordenadas").value = e.latlng.lat + "," + e.latlng.lng;
       try {
@@ -1844,7 +1977,7 @@ function initMapa() {
         const data = await res.json();
         if (data && data.display_name) {
           document.getElementById("d-envio").value = data.display_name;
-          markerMapa.bindPopup(data.display_name).openPopup();
+          markerMapa.bindPopup(escH(data.display_name)).openPopup();
         }
       } catch(_) {}
     });
@@ -1856,8 +1989,11 @@ function initMapa() {
 async function guardarEnvio() {
   const d = registroActual;
   if (!d) return;
-  const envio       = document.getElementById("d-envio").value;
-  const coordenadas = document.getElementById("d-coordenadas").value;
+  const envio       = document.getElementById("d-envio").value.trim();
+  const coordenadas = document.getElementById("d-coordenadas").value.trim();
+  // Un campo vacío no borra lo guardado (el servidor tampoco lo acepta como
+  // borrado): sin nada que guardar no se manda nada.
+  if (!envio && !coordenadas) { mostrarToast("Escribe la dirección o marca el punto en el mapa.", "err"); return; }
   try {
     mostrarToast("Guardando dirección...", "info");
     const res  = await fetch(API, {
@@ -1866,7 +2002,8 @@ async function guardarEnvio() {
     });
     const data = JSON.parse(await res.text());
     if (data.status === "success") {
-      d.envio = envio; d.coordenadas = coordenadas;
+      if (envio)       d.envio_direccion   = envio;
+      if (coordenadas) d.coordenadas_envio = coordenadas;
       mostrarToast("Dirección guardada", "ok");
     } else {
       mostrarToast("Error al guardar: " + (data.message||""), "err");
@@ -1942,7 +2079,7 @@ function renderHistorial(d) {
       </div>
       <div class="hist-body">
         <div class="hist-title">${e.titulo}</div>
-        <div class="hist-date">${e.fecha || "Fecha no registrada"}</div>
+        <div class="hist-date">${escH(e.fecha) || "Fecha no registrada"}</div>
       </div>
     </div>`).join("");
 }
@@ -2027,7 +2164,9 @@ function renderAcciones(d) {
       label: "Eliminar registro",
       clase: "btn-accion btn-eliminar",
       icon: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h10M6 4V2h4v2M5 4v9h6V4H5zm2 2v5m2-5v5"/></svg>`,
-      fn: `eliminarEquipoCert(${d.fila},'${(d.cliente||'').replace(/'/g,'')}')`
+      // Sólo el id numérico: el nombre del cliente dentro del onclick rompía
+      // el atributo con una comilla doble. El nombre se busca al confirmar.
+      fn: `eliminarEquipoCert(${Number(d.fila) || 0})`
     });
   }
 
@@ -2042,25 +2181,42 @@ function renderAcciones(d) {
 /* ═══════════════════════════════
    ELIMINAR REGISTROS (ADMIN)
 ═══════════════════════════════ */
-async function _apiEliminarCert(action, id) {
+async function _apiEliminarCert(action, id, extra = {}) {
   const res  = await fetch(API, { method: 'POST', headers: {'Content-Type':'application/json'},
-                                   body: JSON.stringify({ action, payload: { id } }) });
+                                   body: JSON.stringify({ action, payload: { id, ...extra } }) });
   if (!res.ok) throw new Error('HTTP ' + res.status);
   const data = await res.json();
   if (data.status !== 'success') throw new Error(data.message || 'Error al eliminar.');
   return data;
 }
 
-async function eliminarEquipoCert(id, desc) {
+async function eliminarEquipoCert(id) {
+  const d    = datosGlobal.find(x => x.fila === id) || {};
+  const desc = [d.cliente, d.control ? formatoFolio(d.control, d.fecha) : ''].filter(Boolean).join(' · ') || ('#' + id);
   if (!confirm(`¿Eliminar permanentemente el registro "${desc}"?\nEl QR asociado quedará disponible.`)) return;
+  // Con documentos ya entregados al cliente el servidor pide el motivo de la
+  // baja (queda en la bitácora de eliminaciones); sin él la baja fallaba siempre.
+  const extra = {};
+  if (['ENVIADO', 'RETORNADO'].includes(String(d.estado || '').toUpperCase())) {
+    const motivo = (prompt('Este equipo ya tiene documentos entregados al cliente.\nIndica el motivo de la baja:') || '').trim();
+    if (!motivo) { mostrarToast('Baja cancelada: el motivo es obligatorio.', 'err'); return; }
+    extra.motivo = motivo;
+  }
   try {
-    await _apiEliminarCert('ELIMINAR_EQUIPO', id);
-    document.getElementById('overlay-det')?.classList.remove('open');
-    cargarDatos();
+    const r = await _apiEliminarCert('ELIMINAR_EQUIPO', id, extra);
+    cerrarDet();
+    mostrarToast(r.message || 'Registro eliminado.', 'ok');
+    // Se recarga la lista: antes llamaba a cargarDatos(), que no existe en esta
+    // pantalla, y el error hacía creer que la baja había fallado.
+    await cargar();
   } catch(e) { alert('Error: ' + e.message); }
 }
 
-async function eliminarSesionAccCert(id, desc) {
+/* Los botones de baja sólo pasan el id: el nombre se busca aquí para el
+   mensaje de confirmación, en vez de viajar dentro del onclick. */
+async function eliminarSesionAccCert(id) {
+  const r    = (accCertData || []).find(x => Number(x.id) === Number(id)) || {};
+  const desc = r.cliente || ('#' + id);
   if (!confirm(`¿Eliminar permanentemente la sesión "${desc}"?\nEl QR asociado quedará disponible.`)) return;
   try {
     await _apiEliminarCert('ELIMINAR_SESION_ACC', id);
@@ -2068,7 +2224,9 @@ async function eliminarSesionAccCert(id, desc) {
   } catch(e) { alert('Error: ' + e.message); }
 }
 
-async function eliminarParticipanteCert(id, nombre) {
+async function eliminarParticipanteCert(id) {
+  const p      = (perCertData || []).find(x => Number(x.id) === Number(id)) || {};
+  const nombre = p.nombre_completo || ('#' + id);
   if (!confirm(`¿Eliminar permanentemente al participante "${nombre}"?\nEl QR asociado quedará disponible.`)) return;
   try {
     await _apiEliminarCert('ELIMINAR_PARTICIPANTE', id);
@@ -2109,9 +2267,9 @@ async function _pdfAbrir(url, label) {
   console.log('[PDF] URL:', abs);
   document.getElementById('_pdf_modal_overlay')?.remove();
 
-  const esc   = label ? label.replace(/</g,'&lt;').replace(/>/g,'&gt;') : 'PDF';
+  const esc   = label ? escH(label) : 'PDF';
   const fname = abs.split('/').pop().split('?')[0] || 'documento.pdf';
-  const absEsc = abs.replace(/"/g, '%22');
+  const absEsc = escH(abs.replace(/"/g, '%22'));
 
   const overlay = document.createElement('div');
   overlay.id = '_pdf_modal_overlay';
@@ -2156,7 +2314,7 @@ async function _pdfAbrir(url, label) {
     if (!document.getElementById('_pdf_modal_overlay') || !pagesDiv) return;
     pagesDiv.innerHTML =
       '<div style="color:#ffaaaa;font-size:13px;padding:32px 16px;text-align:center;word-break:break-all">' +
-      msg + '<br><br>' +
+      escH(msg) + '<br><br>' +
       '<div style="font-size:11px;color:#888;margin-bottom:16px">URL: ' + absEsc + '</div>' +
       '<a href="' + absEsc + '" target="_blank" rel="noopener" ' +
       'style="color:#90c8ff;text-decoration:underline;font-size:14px">↗ Abrir PDF en nueva pestaña</a></div>';
@@ -2176,7 +2334,10 @@ async function _pdfAbrir(url, label) {
     await _ensurePdfJs();
     if (!document.getElementById('_pdf_modal_overlay')) return;
 
-    const pdf = await pdfjsLib.getDocument({ data: pdfBuffer }).promise;
+    // isEvalSupported:false — sin esto pdf.js compila con eval/new Function
+    // las fuentes del PDF; la CSP no lo permite y un PDF manipulado podría
+    // aprovecharlo (CVE-2024-4367).
+    const pdf = await pdfjsLib.getDocument({ data: pdfBuffer, isEvalSupported: false }).promise;
     if (!document.getElementById('_pdf_modal_overlay')) return;
     pagesDiv.innerHTML = '';
     const availW = pagesDiv.clientWidth - 24;
@@ -2214,10 +2375,22 @@ function _pdfWinNavegar(win, url) {
   }
 }
 
-/* Formatea folio para visualización */
-function formatoFolio(control) {
+/* Año de una fecha tal como llega del servidor ('dd/mm/aaaa' o 'aaaa-mm-dd'),
+   o '' si no se reconoce. Mismas reglas que anioDeFecha() de api/helpers.php. */
+function anioDeFechaTxt(f) {
+  const s = String(f == null ? '' : f).trim();
+  const m = s.match(/^(\d{4})(?:$|[-\/.\sT])/) || s.match(/^\d{1,2}[\/.\-]\d{1,2}[\/.\-](\d{4})\b/);
+  const a = m ? Number(m[1]) : 0;
+  return (a >= 1990 && a <= 2999) ? String(a) : '';
+}
+
+/* Formatea folio para visualización. El año es el de la fecha del registro,
+   igual que en el documento impreso (formatoFolio de api/helpers.php): con el
+   año en curso, en enero la pantalla enseñaba un folio distinto al del
+   certificado de diciembre. Sin fecha válida queda el año en curso. */
+function formatoFolio(control, fecha) {
   if (!control) return "—";
-  return "AB." + control + "-" + new Date().getFullYear() + "MX";
+  return "AB." + control + "-" + (anioDeFechaTxt(fecha) || new Date().getFullYear()) + "MX";
 }
 
 /* ── Reemplazar manualmente el PDF (certificado / dictamen) ── */
@@ -2287,6 +2460,7 @@ async function verDocPDF(tipo) {
     const data = await res.json();
     if (data.status === "success" && data.url) {
       _pdfAbrir(data.url, label);
+      avisosDeRespuesta(data);
     } else {
       mostrarToast("Error: " + (data.message || "No se pudo generar el PDF"), "err");
     }
@@ -2313,6 +2487,7 @@ async function imprimirDocPDF(tipo) {
     const data = await res.json();
     if (data.status === "success" && data.url) {
       _pdfAbrir(data.url, label + " (imprimir)");
+      avisosDeRespuesta(data);
     } else {
       mostrarToast("Error: " + (data.message || "No se pudo generar el PDF"), "err");
     }
@@ -2331,21 +2506,21 @@ function confirmarAccion(accion) {
       color: "#185FA5", bg: "#E6F1FB",
       icon: `<svg viewBox="0 0 24 24" fill="none" stroke="#185FA5" stroke-width="2"><path d="M4 4h16v12H4V4zm0 0l8 8 8-8"/></svg>`,
       titulo: "Enviar certificado",
-      sub: `Se generará el PDF del certificado y se enviará al correo <strong>${d.correo ? correoVisible(d.correo) : "del cliente"}</strong>. La URL se guardará en la columna T.`,
+      sub: `Se generará el PDF del certificado y se enviará al correo <strong>${d.correo ? escH(correoVisible(d.correo)) : "del cliente"}</strong>. La URL se guardará en la columna T.`,
       btnColor: "#185FA5", btnLabel: "Enviar certificado"
     },
     ENVIAR_DICT: {
       color: "#854F0B", bg: "#FAEEDA",
       icon: `<svg viewBox="0 0 24 24" fill="none" stroke="#854F0B" stroke-width="2"><path d="M4 4h16v12H4V4zm0 0l8 8 8-8"/></svg>`,
       titulo: "Enviar dictamen",
-      sub: `Se generará el PDF del dictamen y se enviará al correo <strong>${d.correo ? correoVisible(d.correo) : "del cliente"}</strong>. La URL se guardará en el registro.`,
+      sub: `Se generará el PDF del dictamen y se enviará al correo <strong>${d.correo ? escH(correoVisible(d.correo)) : "del cliente"}</strong>. La URL se guardará en el registro.`,
       btnColor: "#854F0B", btnLabel: "Enviar dictamen"
     },
     ENVIAR_TODO: {
       color: "#0C447C", bg: "#E6F1FB",
       icon: `<svg viewBox="0 0 24 24" fill="none" stroke="#0C447C" stroke-width="2"><path d="M4 4h16v12H4V4zm0 0l8 8 8-8"/></svg>`,
       titulo: "Enviar certificado y dictamen",
-      sub: `Se generarán ambos PDFs y se enviarán al correo <strong>${d.correo ? correoVisible(d.correo) : "del cliente"}</strong>. Las URLs se guardarán en columnas T y U.`,
+      sub: `Se generarán ambos PDFs y se enviarán al correo <strong>${d.correo ? escH(correoVisible(d.correo)) : "del cliente"}</strong>. Las URLs se guardarán en columnas T y U.`,
       btnColor: "#0C447C", btnLabel: "Enviar todo"
     },
     RECHAZAR: {
@@ -2380,7 +2555,21 @@ function confirmarAccion(accion) {
   document.getElementById("overlay-confirm").classList.add("open");
 }
 
+/* Acción de la ficha en curso (envío, publicación o retorno). Con un SMTP
+   lento el aviso se iba solo a los 3.5 s y los botones seguían activos: un
+   segundo clic mandaba el correo dos veces y, con credenciales, cambiaba la
+   contraseña que llevaba el primero. Mientras dura, los botones de la ficha y
+   el de confirmar quedan deshabilitados y el aviso no se quita. El servidor
+   tiene además su propio candado por registro. */
+let _accionEnCurso = false;
+
+function _bloquearFicha(bloquear) {
+  document.querySelectorAll('#acciones-grid button, #docs-links button, #confirm-ok')
+    .forEach(b => { b.disabled = bloquear; });
+}
+
 async function ejecutarAccion(accion) {
+  if (_accionEnCurso) { mostrarToast("Espera: todavía se está procesando la acción anterior.", "info"); return; }
   cerrarConfirm();
   const d = registroActual;
   if (!d) return;
@@ -2394,7 +2583,10 @@ async function ejecutarAccion(accion) {
   };
 
   const cfg = mapaAcciones[accion];
-  mostrarToast(cfg.msg, "info");
+  if (!cfg) return;
+  _accionEnCurso = true;
+  _bloquearFicha(true);
+  mostrarToast(cfg.msg, "info", 0);   // fijo hasta que responda el servidor
 
   const enviarCreds = document.getElementById('chk-enviar-creds')?.checked ?? false;
   const _s = JSON.parse(localStorage.getItem("avba_session") || "{}");
@@ -2414,14 +2606,22 @@ async function ejecutarAccion(accion) {
         : "Enviado correctamente",
         "ok"
       );
+      // Lo que el usuario tiene que leer sí o sí (documento sin firma, envío
+      // sin credenciales) va en un aviso que no se quita solo.
+      avisosDeRespuesta(data);
       cerrarDet();
       await cargar();
+    } else if (data.en_curso) {
+      mostrarToast(data.message || "Ya hay un envío en curso de este registro.", "info");
     } else {
       mostrarToast("Error: " + (data.message || "Error desconocido"), "err");
     }
   } catch (e) {
     mostrarToast("Error de conexión", "err");
     console.error("ejecutarAccion:", e);
+  } finally {
+    _accionEnCurso = false;
+    _bloquearFicha(false);
   }
 }
 
@@ -2451,7 +2651,8 @@ function cerrarConfirm() {
    TOAST
 ═══════════════════════════════ */
 let toastTimer = null;
-function mostrarToast(msg, tipo = "info") {
+/* ms = 0 deja el aviso fijo (lo quita el siguiente mostrarToast). */
+function mostrarToast(msg, tipo = "info", ms = 3500) {
   const t   = document.getElementById("toast");
   const ico = document.getElementById("toast-icon");
   t.className = "toast";
@@ -2461,7 +2662,53 @@ function mostrarToast(msg, tipo = "info") {
   document.getElementById("toast-msg").textContent = msg;
   t.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove("show"), 3500);
+  toastTimer = ms > 0 ? setTimeout(() => t.classList.remove("show"), ms) : null;
+}
+
+/* Aviso que no se va solo, para lo que el usuario TIENE que leer: un
+   documento que salió sin la firma de quien lo autoriza (nunca se pone la de
+   otra persona) o un envío que no llevó credenciales. Un toast de 3.5 s se
+   perdía detrás del visor del PDF. Va por encima de todo, con texto plano. */
+function mostrarAvisoFijo(texto) {
+  texto = String(texto || '').trim();
+  if (!texto) return;
+  let box = document.getElementById('aviso-fijo-docs');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'aviso-fijo-docs';
+    box.setAttribute('role', 'alert');
+    box.style.cssText = 'position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:10050;' +
+      'width:min(600px,calc(100vw - 24px));background:#FFF8E1;border:1.5px solid #C8A000;color:#5C4400;' +
+      'border-radius:10px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.25);font-size:13px;line-height:1.45;' +
+      'display:flex;gap:12px;align-items:flex-start';
+    const lista = document.createElement('div');
+    lista.className = 'aviso-fijo-lista';
+    lista.style.cssText = 'flex:1;min-width:0';
+    const ok = document.createElement('button');
+    ok.type = 'button';
+    ok.textContent = 'Entendido';
+    ok.style.cssText = 'flex:none;padding:6px 12px;border-radius:7px;border:1.5px solid #C8A000;background:#fff;color:#5C4400;font-size:12px;font-weight:600;cursor:pointer';
+    ok.addEventListener('click', () => box.remove());
+    box.append(lista, ok);
+    document.body.appendChild(box);
+  }
+  const lista = box.querySelector('.aviso-fijo-lista');
+  // Sin repetir el mismo aviso si se genera el documento varias veces.
+  if ([...lista.children].some(x => x.dataset.txt === texto)) return;
+  const linea = document.createElement('div');
+  linea.dataset.txt = texto;
+  linea.style.cssText = 'margin:2px 0';
+  linea.textContent = '⚠ ' + texto;
+  lista.appendChild(linea);
+}
+
+function avisosDeRespuesta(data) {
+  if (!data) return;
+  mostrarAvisoFijo(data.aviso_firma);
+  mostrarAvisoFijo(data.aviso_credenciales);
+  // Aviso aparte de una respuesta correcta (p. ej. envíos de personal que
+  // salieron sin accesos al portal o sin algún documento).
+  mostrarAvisoFijo(data.aviso);
 }
 
 /* ═══════════════════════════════
@@ -2479,11 +2726,12 @@ let _arncSesiones = [];
 async function cargarArnCert() {
   const cont = document.getElementById('arnc-lista');
   cont.innerHTML = '<div style="text-align:center;padding:26px;color:var(--texto-hint)">Cargando…</div>';
-  const s = JSON.parse(localStorage.getItem('avba_session') || '{}');
   try {
     // Igual que maquinaria: se muestran las aprobadas Y las ya emitidas, para
     // poder reemitir, consultar documentos o devolverlas despues de emitir.
-    const r = await fetch(`${API}?action=LISTAR_SESIONES_ARNESES&token=${encodeURIComponent(s.token||'')}`);
+    // El token va en la cabecera X-Token (lo pone el interceptor de fetch),
+    // no en la URL: ahí quedaba en el historial y en los registros del servidor.
+    const r = await fetch(`${API}?action=LISTAR_SESIONES_ARNESES`);
     const d = await r.json();
     if (d.status !== 'success') { cont.innerHTML = `<p style="color:var(--rojo);text-align:center;padding:18px">${escH(d.message||'Error')}</p>`; return; }
     _arncSesiones = (d.sesiones || []).filter(x => x.estatus === 'APROBADO_CALIDAD' || x.estatus === 'EMITIDO');
@@ -2636,9 +2884,9 @@ async function arncToggleDocs(id) {
   if (cont.style.display !== 'none') { cont.style.display = 'none'; return; }
   cont.style.display = 'block';
   cont.innerHTML = '<div style="color:var(--texto-hint);font-size:12px">Cargando piezas…</div>';
-  const s = JSON.parse(localStorage.getItem('avba_session') || '{}');
   try {
-    const r = await fetch(`${API}?action=DETALLE_SESION_ARNESES&id=${id}&token=${encodeURIComponent(s.token||'')}`);
+    // Token en la cabecera X-Token (interceptor de fetch), no en la URL.
+    const r = await fetch(`${API}?action=DETALLE_SESION_ARNESES&id=${encodeURIComponent(id)}`);
     const d = await r.json();
     if (d.status !== 'success') { cont.innerHTML = `<div style="color:var(--rojo);font-size:12px">${escH(d.message||'Error')}</div>`; return; }
 
@@ -2774,7 +3022,7 @@ async function cargarAccCert() {
     document.getElementById('ac-nocumple').textContent = nocumple;
   } catch(e) {
     document.getElementById('acc-cert-tabla').innerHTML =
-      `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--rojo)">Error: ${e.message}</td></tr>`;
+      `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--rojo)">Error: ${escH(e.message)}</td></tr>`;
   }
 }
 
@@ -2823,14 +3071,14 @@ function renderBuscarAccCert(data) {
     return;
   }
   tbody.innerHTML = data.map(a => {
-    const folio  = a.control ? 'AB.'+a.control+'-'+new Date().getFullYear()+'MX' : '—';
+    const folio  = a.control ? formatoFolio(a.control, a.fecha) : '—';   // año de la sesión
     const estado = a.estado === 'CUMPLE'
       ? `<span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px;background:#e8f5e9;color:#388e3c">CUMPLE</span>`
       : a.estado === 'NO CUMPLE'
         ? `<span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px;background:#ffebee;color:#c62828">NO CUMPLE</span>`
         : `<span style="font-size:10px;color:#9e9e9e">${escH(a.estado||'—')}</span>`;
     const id = [a.id_accesorio, a.marca, a.modelo].filter(Boolean).join(' / ');
-    return `<tr style="cursor:pointer" onclick="abrirAccCert(${a.sesion_id})" title="Ver certificado y documentos">
+    return `<tr style="cursor:pointer" onclick="abrirAccCert(${Number(a.sesion_id)||0})" title="Ver certificado y documentos">
       <td style="font-weight:600">${escH(a.tipo_nombre||'—')}</td>
       <td style="font-size:12px">${escH(id)}</td>
       <td style="font-size:11px;font-family:monospace">${escH(a.serie||'—')}</td>
@@ -2838,8 +3086,8 @@ function renderBuscarAccCert(data) {
       <td style="text-align:center">${estado}</td>
       <td style="font-size:12px">${escH(a.cliente||'—')}</td>
       <td style="font-size:11px;font-family:monospace;color:#1565c0">${escH(folio)}</td>
-      <td style="font-size:11px;color:#78909c">${a.fecha||'—'}</td>
-      <td><button class="btn-ver" style="font-size:10px;padding:3px 8px" onclick="event.stopPropagation();abrirAccCert(${a.sesion_id})">Ver</button></td>
+      <td style="font-size:11px;color:#78909c">${escH(a.fecha||'—')}</td>
+      <td><button class="btn-ver" style="font-size:10px;padding:3px 8px" onclick="event.stopPropagation();abrirAccCert(${Number(a.sesion_id)||0})">Ver</button></td>
     </tr>`;
   }).join('');
 }
@@ -2865,11 +3113,11 @@ function renderAccCert(data) {
     return;
   }
   tbody.innerHTML = data.map(r => {
-    const folio = r.control ? 'AB.'+r.control+'-'+new Date().getFullYear()+'MX' : '—';
+    const folio = r.control ? formatoFolio(r.control, r.fecha) : '—';   // año de la sesión
     return `<tr>
-      <td style="font-weight:600">${r.cliente||'—'}</td>
-      <td style="color:var(--texto-sub);font-size:12px">${r.fecha||'—'}</td>
-      <td style="font-size:11px;font-family:monospace;color:var(--azul-dark)">${folio}</td>
+      <td style="font-weight:600">${escH(r.cliente||'—')}</td>
+      <td style="color:var(--texto-sub);font-size:12px">${escH(r.fecha||'—')}</td>
+      <td style="font-size:11px;font-family:monospace;color:var(--azul-dark)">${escH(folio)}</td>
       <td style="text-align:center;font-weight:700">${r.total||0}</td>
       <td style="text-align:center"><span class="badge b-apro" style="font-size:10px">${r.cumple||0}</span></td>
       <td style="text-align:center"><span class="badge b-vencido" style="font-size:10px">${r.no_cumple||0}</span></td>
@@ -2880,7 +3128,7 @@ function renderAccCert(data) {
           <button class="btn-ver" style="font-size:11px;background:var(--rojo-light);border-color:var(--rojo);color:var(--rojo)"
                   onclick="retornarAcc(${r.id})">↩ Retornar a Calidad</button>
           ${isAdminCert ? `<button class="btn-ver" style="font-size:11px;background:var(--rojo-light);border-color:var(--rojo);color:var(--rojo)"
-                  onclick="eliminarSesionAccCert(${r.id},'${(r.cliente||'').replace(/'/g,'')}')">🗑</button>` : ''}
+                  onclick="eliminarSesionAccCert(${Number(r.id)||0})">🗑</button>` : ''}
         </div>
       </td>
     </tr>`;
@@ -2905,7 +3153,7 @@ async function abrirAccCert(sesionId) {
     const data = raw.data;
     currentAccCorreo = data.correo || '';
     document.getElementById('acc-det-cliente').textContent = data.cliente || '—';
-    const folio = data.control ? 'AB.'+data.control+'-'+new Date().getFullYear()+'MX' : '';
+    const folio = data.control ? formatoFolio(data.control, data.fecha) : '';   // año de la sesión
     document.getElementById('acc-det-fecha').textContent   =
       (data.fecha || '—') + (data.direccion ? ' · ' + data.direccion.substring(0,60) : '') +
       (folio ? ' · ' + folio : '');
@@ -3021,15 +3269,15 @@ async function abrirAccCert(sesionId) {
         html += `<div style="padding:14px 0;border-bottom:1px solid var(--borde)">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
             <span style="font-weight:600;font-size:14px">Accesorio ${i + 1}</span>
-            <span class="badge ${ec}">${a.estado||'—'}</span>
+            <span class="badge ${ec}">${escH(a.estado||'—')}</span>
           </div>
           <div class="grid2">
-            <div class="field"><label>ID</label><input disabled value="${a.id_accesorio||'—'}"></div>
-            <div class="field"><label>Tipo</label><input disabled value="${a.tipo_nombre||'—'}"></div>
-            <div class="field"><label>Marca</label><input disabled value="${a.marca||'—'}"></div>
-            <div class="field"><label>Modelo</label><input disabled value="${a.modelo||'—'}"></div>
-            <div class="field"><label>Serie</label><input disabled value="${a.serie||'—'}"></div>
-            <div class="field"><label>Capacidad</label><input disabled value="${a.capacidad||'—'}"></div>
+            <div class="field"><label>ID</label><input disabled value="${escH(a.id_accesorio||'—')}"></div>
+            <div class="field"><label>Tipo</label><input disabled value="${escH(a.tipo_nombre||'—')}"></div>
+            <div class="field"><label>Marca</label><input disabled value="${escH(a.marca||'—')}"></div>
+            <div class="field"><label>Modelo</label><input disabled value="${escH(a.modelo||'—')}"></div>
+            <div class="field"><label>Serie</label><input disabled value="${escH(a.serie||'—')}"></div>
+            <div class="field"><label>Capacidad</label><input disabled value="${escH(a.capacidad||'—')}"></div>
           </div>
           ${accCertFila(a, !!(data.equipo_serie || data.equipo_marca || data.equipo_modelo))}
         </div>`;
@@ -3039,7 +3287,7 @@ async function abrirAccCert(sesionId) {
     if (window.CtlDocs) CtlDocs.caja('accesorio', sesionId, document.getElementById('ctl-docs-acc'));
   } catch(e) {
     document.getElementById('acc-det-body').innerHTML =
-      `<div style="text-align:center;padding:24px;color:var(--rojo)">Error: ${e.message}</div>`;
+      `<div style="text-align:center;padding:24px;color:var(--rojo)">Error: ${escH(e.message)}</div>`;
   }
 }
 
@@ -3643,7 +3891,7 @@ async function cargarPerCursosCert() {
     renderCursosCert(agruparCursosCert(data));
   } catch(e) {
     document.getElementById('pc-tabla').innerHTML =
-      `<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--rojo)">Error: ${e.message}</td></tr>`;
+      `<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--rojo)">Error: ${escH(e.message)}</td></tr>`;
   }
 }
 
@@ -3814,20 +4062,20 @@ function abrirCursoCert(idx) {
                 onclick="subirDocManualPer(${p.id},'credencial')">Credencial</button>
         ${!emitido ? `
         <button class="btn-ver" style="font-size:11px;background:var(--verde-light);border-color:var(--verde);color:var(--verde)"
-                onclick="emitirDocPersonal(${p.id},'dc3',this,'${(p.correo||'').replace(/'/g,'')}')">Emitir DC-3</button>
+                onclick="emitirDocPersonal(${Number(p.id)||0},'dc3',this)">Emitir DC-3</button>
         <button class="btn-ver" style="font-size:11px;background:var(--verde-light);border-color:var(--verde);color:var(--verde)"
-                onclick="emitirDocPersonal(${p.id},'diploma',this,'${(p.correo||'').replace(/'/g,'')}')">Emitir Diploma</button>
+                onclick="emitirDocPersonal(${Number(p.id)||0},'diploma',this)">Emitir Diploma</button>
         <button class="btn-ver" style="font-size:11px;background:var(--verde-light);border-color:var(--verde);color:var(--verde)"
-                onclick="emitirDocPersonal(${p.id},'certificado',this,'${(p.correo||'').replace(/'/g,'')}')">Emitir Cert</button>` : ''}
+                onclick="emitirDocPersonal(${Number(p.id)||0},'certificado',this)">Emitir Cert</button>` : ''}
         <button class="btn-ver" style="font-size:11px;background:#E6F1FB;border-color:#0C447C;color:#0C447C"
                 title="Emite DC-3, diploma y certificado y los deja en el portal del cliente, sin enviar correo"
                 onclick="publicarPortalPer([${p.id}],this)">🌐 ${emitido ? 'Publicar en portal' : 'Publicar en portal (sin correo)'}</button>
         <button class="btn-ver" style="font-size:11px;background:var(--verde);border-color:var(--verde);color:#fff"
-                onclick="abrirEnviarTodosPer(${p.id},'${(p.nombre_completo||'').replace(/'/g,'')}','${(p.correo||'').replace(/'/g,'')}')">✉ Enviar por correo</button>
+                onclick="abrirEnviarTodosPer(${Number(p.id)||0})">✉ Enviar por correo</button>
         <button class="btn-ver" style="font-size:11px;background:var(--rojo-light);border-color:var(--rojo);color:var(--rojo)"
                 onclick="devolverParticipante(${p.id})">↩ Devolver</button>
         ${isAdminCert ? `<button class="btn-ver" style="font-size:11px;background:var(--rojo-light);border-color:var(--rojo);color:var(--rojo)"
-                onclick="eliminarParticipanteCert(${p.id},'${(p.nombre_completo||'').replace(/'/g,'')}')">🗑</button>` : ''}
+                onclick="eliminarParticipanteCert(${Number(p.id)||0})">🗑</button>` : ''}
       </div>
     </div>`;
   }).join('');
@@ -3904,7 +4152,8 @@ function abrirEnviarSesionPer(idx, tipo) {
   _envSesGrupIdx = idx;
   const count = g.participantes.length;
   document.getElementById('envSes-t').textContent = 'Enviar documentos de la sesión';
-  document.getElementById('envSes-s').textContent = `${count} participante${count!==1?'s':''} · ${escH(g.curso)} · ${escH(fechaMx(g.fecha))}${g.empresa ? ' · ' + escH(g.empresa) : ''}`;
+  // textContent ya pinta texto: con escH encima se veían '&amp;' y '&#39;'.
+  document.getElementById('envSes-s').textContent = `${count} participante${count!==1?'s':''} · ${g.curso || ''} · ${fechaMx(g.fecha)}${g.empresa ? ' · ' + g.empresa : ''}`;
   // Casillas: el botón con que se abrió marca lo suyo ("Todo" = DC-3, diploma
   // y certificado, como antes); el resto se marca o desmarca a gusto.
   marcarDocsEnvio('envSes', tipo === 'todo' || !tipo ? ['dc3', 'diploma', 'certificado'] : [tipo]);
@@ -3954,6 +4203,7 @@ async function ejecutarEnviarSesionPer(g) {
     const data = await res.json();
     if (data.status === 'success') {
       mostrarToast(data.message || 'Sesión enviada correctamente.', 'ok');
+      avisosDeRespuesta(data);
       // Actualizar correo guardado en el grupo en memoria
       if (window._cursosCertGrupos?.[_envSesGrupIdx]) {
         window._cursosCertGrupos[_envSesGrupIdx].empresa_correo = correo;
@@ -3974,7 +4224,17 @@ async function ejecutarEnviarSesionPer(g) {
 ═══════════════════════════════ */
 let _envTodosPid = 0;
 
+/* Recibe sólo el id: el nombre y el correo se buscan en lo ya cargado. Antes
+   viajaban dentro del onclick y una comilla doble en el dato rompía el
+   atributo (y permitía ejecutar código al pulsar el botón). */
+function _perRegCert(id) {
+  return (perCertData || []).find(x => Number(x.id) === Number(id)) || {};
+}
+
 function abrirEnviarTodosPer(pid, nombre, correo) {
+  const reg = _perRegCert(pid);
+  if (nombre === undefined) nombre = reg.nombre_completo || '';
+  if (correo === undefined) correo = reg.correo || '';
   _envTodosPid = pid;
   document.getElementById('envTodos-s').textContent = nombre || 'Participante';
   marcarDocsEnvio('envTodos', ['dc3', 'diploma', 'certificado', 'credencial']);
@@ -4019,6 +4279,7 @@ async function ejecutarEnviarTodosPer() {
     const data = await res.json();
     if (data.status === 'success') {
       mostrarToast(data.message || 'Documentos enviados.', 'ok');
+      avisosDeRespuesta(data);
       perCertCargados = false;
       cargarPerCursosCert();
     } else {
@@ -4047,7 +4308,7 @@ function attachCorreoAutocomplete(inp, box) {
   const render = () => {
     if (!items.length) { box.innerHTML = '<div class="correo-ac-empty">Sin coincidencias — se guardará como nuevo al enviar.</div>'; box.style.display = 'block'; return; }
     box.innerHTML = items.map((it, i) =>
-      '<div class="correo-ac-item' + (i === sel ? ' sel' : '') + '" data-correo="' + it.correo.replace(/"/g,'&quot;') + '">' +
+      '<div class="correo-ac-item' + (i === sel ? ' sel' : '') + '" data-correo="' + escH(it.correo) + '">' +
       '<span class="cae">' + escH(it.correo) + '</span>' +
       (it.nombre ? '<span class="can">' + escH(it.nombre) + '</span>' : '') +
       '</div>'
@@ -4099,7 +4360,7 @@ async function cargarPerIndepCert() {
     renderIndepCert(soloIndependientesCert(data));
   } catch(e) {
     document.getElementById('pi-tabla').innerHTML =
-      `<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--rojo)">Error: ${e.message}</td></tr>`;
+      `<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--rojo)">Error: ${escH(e.message)}</td></tr>`;
   }
 }
 
@@ -4154,9 +4415,9 @@ function renderIndepCert(data) {
   tbody.innerHTML = indep.map(p => {
     const emitido = p.estatus === 'EMITIDO';
     return `<tr>
-      <td style="font-weight:600">${p.nombre_completo||'—'}</td>
-      <td style="font-size:12px;font-family:monospace;color:var(--texto-sub)">${p.curp||'—'}</td>
-      <td style="font-size:12px">${p.curso_nombre||'—'}</td>
+      <td style="font-weight:600">${escH(p.nombre_completo||'—')}</td>
+      <td style="font-size:12px;font-family:monospace;color:var(--texto-sub)">${escH(p.curp||'—')}</td>
+      <td style="font-size:12px">${escH(p.curso_nombre||'—')}</td>
       <td style="font-size:12px;color:var(--texto-sub)">${escH(fechaMx(p.fecha_curso)||'—')}</td>
       <td style="text-align:center">${emitido
         ? `<span class="badge b-env" style="font-size:10px">Emitido</span>`
@@ -4179,18 +4440,18 @@ function renderIndepCert(data) {
                   onclick="imprimirDocPersonal(${p.id},'certificado')">🖨 Cert</button>
           ${!emitido ? `
           <button class="btn-ver" style="font-size:10px;background:var(--verde-light);border-color:var(--verde);color:var(--verde)"
-                  onclick="emitirDocPersonal(${p.id},'dc3',this,'${(p.correo||'').replace(/'/g,'')}')">Emitir DC-3</button>
+                  onclick="emitirDocPersonal(${Number(p.id)||0},'dc3',this)">Emitir DC-3</button>
           <button class="btn-ver" style="font-size:10px;background:var(--verde-light);border-color:var(--verde);color:var(--verde)"
-                  onclick="emitirDocPersonal(${p.id},'diploma',this,'${(p.correo||'').replace(/'/g,'')}')">Emitir Diploma</button>
+                  onclick="emitirDocPersonal(${Number(p.id)||0},'diploma',this)">Emitir Diploma</button>
           <button class="btn-ver" style="font-size:10px;background:var(--verde-light);border-color:var(--verde);color:var(--verde)"
-                  onclick="emitirDocPersonal(${p.id},'certificado',this,'${(p.correo||'').replace(/'/g,'')}')">Emitir Cert</button>` : ''}
+                  onclick="emitirDocPersonal(${Number(p.id)||0},'certificado',this)">Emitir Cert</button>` : ''}
           <button class="btn-ver" style="font-size:10px;background:#E6F1FB;border-color:#0C447C;color:#0C447C"
                   title="Emite DC-3, diploma y certificado y los deja en el portal del cliente, sin enviar correo"
                   onclick="publicarPortalPer([${p.id}],this).then(()=>cargarPerIndepCert())">🌐 Portal</button>
           <button class="btn-ver" style="font-size:10px;background:var(--rojo-light);border-color:var(--rojo);color:var(--rojo)"
                   onclick="devolverParticipante(${p.id})">↩</button>
           ${isAdminCert ? `<button class="btn-ver" style="font-size:10px;background:var(--rojo-light);border-color:var(--rojo);color:var(--rojo)"
-                  onclick="eliminarParticipanteCert(${p.id},'${(p.nombre_completo||'').replace(/'/g,'')}')">🗑</button>` : ''}
+                  onclick="eliminarParticipanteCert(${Number(p.id)||0})">🗑</button>` : ''}
         </div>
       </td>
     </tr>`;
@@ -4459,16 +4720,25 @@ async function prevCredencialesLote(idx) {
 let _emitPerBtn = null;
 let _emitPerCorreos = [];
 
+/* true si quedó en la lista (o ya estaba); false si no es un correo válido.
+   Usa RE_CORREO_ENVIO: con la regla estricta el correo guardado del
+   participante con apóstrofo se descartaba en silencio y el diálogo abría sin
+   destinatario. Un correo inválido ya no se borra sin decir nada: se avisa. */
 function _emitPerAddChip(email) {
-  email = email.trim().toLowerCase();
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
-  if (_emitPerCorreos.includes(email)) return;
-  _emitPerCorreos.push(email);
-  const chip = document.createElement('div');
-  chip.style.cssText = 'display:inline-flex;align-items:center;gap:4px;background:#e8f0fe;color:#1a56db;border-radius:20px;padding:2px 10px 2px 10px;font-size:12px;max-width:100%;';
-  chip.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px">${email}</span><span onclick="_emitPerRemoveChip(this,'${email}')" style="cursor:pointer;font-size:14px;line-height:1;color:#1a56db;margin-left:2px">×</span>`;
-  document.getElementById('emit-per-chips').appendChild(chip);
-  document.getElementById('emit-per-correo-input').value = '';
+  const inp = document.getElementById('emit-per-correo-input');
+  email = String(email || '').trim().toLowerCase();
+  if (!email) return true;
+  if (!RE_CORREO_ENVIO.test(email)) {
+    mostrarToast(`Correo no válido: «${email}». Escribe el correo completo (nombre@empresa.com), sin espacios ni comillas.`, 'err');
+    return false;
+  }
+  if (!_emitPerCorreos.includes(email)) {
+    _emitPerCorreos.push(email);
+    // Mismo chip seguro que en la ficha del equipo (nodos + textContent).
+    document.getElementById('emit-per-chips').appendChild(_crearChipCorreo(email, _emitPerRemoveChip));
+  }
+  inp.value = '';
+  return true;
 }
 
 function _emitPerRemoveChip(span, email) {
@@ -4476,7 +4746,10 @@ function _emitPerRemoveChip(span, email) {
   span.parentElement.remove();
 }
 
-function emitirDocPersonal(participanteId, tipo, btn, correoParticipante = '') {
+function emitirDocPersonal(participanteId, tipo, btn, correoParticipante) {
+  // Sin correo explícito se toma el del participante (los botones ya sólo
+  // pasan el id; ver _perRegCert).
+  if (correoParticipante === undefined) correoParticipante = _perRegCert(participanteId).correo || '';
   _emitPerBtn = btn;
   _emitPerCorreos = [];
   document.getElementById('emit-per-chips').innerHTML = '';
@@ -4485,7 +4758,8 @@ function emitirDocPersonal(participanteId, tipo, btn, correoParticipante = '') {
   document.getElementById('emit-per-t').textContent = `Emitir ${tipoLabel}`;
   document.getElementById('emit-per-s').textContent = 'El documento se generará y marcará como emitido. Si hay correo, se enviará automáticamente.';
   document.getElementById('chk-emit-per-creds').checked = false;
-  if (correoParticipante) _emitPerAddChip(correoParticipante);
+  // El correo guardado puede traer varios (separados por coma o punto y coma).
+  String(correoParticipante || '').split(/[,;\s]+/).filter(Boolean).forEach(_emitPerAddChip);
   document.getElementById('emit-per-correo-input').onkeydown = (e) => {
     if (e.key === 'Enter' || e.key === ',' || e.key === ' ') {
       e.preventDefault();
@@ -4509,7 +4783,9 @@ function cerrarEmitPer() {
 
 async function ejecutarEmitirPer(participanteId, tipo) {
   const inputVal = document.getElementById('emit-per-correo-input')?.value.trim();
-  if (inputVal) _emitPerAddChip(inputVal);
+  // Un correo escrito que no es válido: el diálogo sigue abierto para
+  // corregirlo (antes se emitía sin él y sin decir nada).
+  if (inputVal && !_emitPerAddChip(inputVal)) return;
   cerrarEmitPer();
   const btn  = _emitPerBtn;
   const orig = btn?.textContent;
@@ -4528,6 +4804,11 @@ async function ejecutarEmitirPer(participanteId, tipo) {
     if (data.status === 'success' && data.url) {
       mostrarToast(`${tipo.toUpperCase()} emitido`, 'ok');
       _pdfAbrir(data.url, tipo.charAt(0).toUpperCase() + tipo.slice(1));
+      // Con éxito, 'message' sólo llega si hay algo que avisar: «el documento
+      // quedó emitido, pero el correo no salió…» o «no se enviaron accesos al
+      // portal…». Antes se ignoraba y quien emitía creía que el correo salió.
+      if (data.message) mostrarAvisoFijo(data.message);
+      avisosDeRespuesta(data);
       perCertCargados = false;
       cerrarPcDet();
       if (document.getElementById('sub-btn-per-indep')?.classList.contains('active')) {
@@ -4546,7 +4827,16 @@ async function ejecutarEmitirPer(participanteId, tipo) {
 }
 
 async function devolverParticipante(participanteId) {
-  if (!confirm('¿Devolver este participante a Calidad para revisión?')) return;
+  // Un participante EMITIDO ya tiene documentos en manos del cliente: el
+  // aviso dice qué pasa con ellos, en vez del mismo confirm de siempre.
+  const p = _perRegCert(participanteId);
+  const pregunta = String(p.estatus || '').toUpperCase() === 'EMITIDO'
+    ? `${p.nombre_completo || 'Este participante'} ya tiene sus documentos EMITIDOS y entregados al cliente.\n\n` +
+      'Si lo devuelves, sale de Certificaciones hasta que Calidad lo vuelva a aprobar y se emita de nuevo. ' +
+      'Conserva su código QR, y lo publicado en el portal del cliente se mantiene hasta la nueva emisión.\n\n' +
+      '¿Devolverlo a Calidad de todos modos?'
+    : '¿Devolver este participante a Calidad para revisión?';
+  if (!confirm(pregunta)) return;
   const tok = (JSON.parse(localStorage.getItem('avba_session')||'{}')).token || '';
   try {
     const res  = await fetch(API, {
@@ -4584,7 +4874,21 @@ async function devolverParticipante(participanteId) {
 cargar();
 
 /* ─── VISOR DE EVIDENCIA FOTOGRÁFICA ──────────────────────────────────────── */
+/* Sólo enlaces http(s) o relativos: una URL "javascript:" guardada en el
+   registro se ejecutaría al pulsar el enlace. */
+function _urlSegura(u) {
+  u = String(u || '').trim();
+  // El esquema se revisa sobre la URL como la lee el navegador, que quita
+  // TAB, LF y CR de cualquier parte y los caracteres de control de las
+  // orillas: "java\tscript:…" pasaba el filtro y se ejecutaba igual. Quitar
+  // de más (también espacios) sólo puede volver "peligrosa" una URL rara, no
+  // al revés.
+  const vista = u.replace(/[\u0000-\u0020\u007f]/g, '');
+  return (/^https?:\/\//i.test(vista) || !/^[a-z][a-z0-9+.-]*:/i.test(vista)) ? u : '#';
+}
+
 async function verEvidencia(url) {
+  if (!url) return;
   document.getElementById('ov-evidencia').classList.add('open');
   document.getElementById('ev-lightbox').classList.remove('open');
   const grid = document.getElementById('ev-grid');
@@ -4597,17 +4901,29 @@ async function verEvidencia(url) {
       grid.innerHTML = `<div style="text-align:center;padding:40px;color:#9299a8;grid-column:1/-1">
         <div style="font-size:40px;margin-bottom:12px">🖼️</div>
         <div style="font-weight:600;margin-bottom:8px;color:#5a6072">Sin imágenes en esta carpeta</div>
-        <a href="${url}" target="_blank" style="color:#185FA5;font-size:12px">Abrir carpeta directamente ↗</a>
+        <a href="${escH(_urlSegura(url))}" target="_blank" rel="noopener" style="color:#185FA5;font-size:12px">Abrir carpeta directamente ↗</a>
       </div>`;
     } else {
-      grid.innerHTML = imgs.map((src, i) =>
-        `<div class="ev-thumb" onclick="document.getElementById('ev-lightbox-img').src='${src}';document.getElementById('ev-lightbox').classList.add('open')">
-           <img src="${src}" alt="Evidencia ${i+1}" loading="lazy">
-         </div>`
-      ).join('');
+      // Con nodos y addEventListener: la ruta de cada imagen iba dentro de un
+      // onclick="…'${src}'…" y una comilla en el nombre del archivo lo rompía.
+      grid.innerHTML = '';
+      imgs.forEach((src, i) => {
+        const caja = document.createElement('div');
+        caja.className = 'ev-thumb';
+        const img = document.createElement('img');
+        img.src = _urlSegura(src);
+        img.alt = 'Evidencia ' + (i + 1);
+        img.loading = 'lazy';
+        caja.appendChild(img);
+        caja.addEventListener('click', () => {
+          document.getElementById('ev-lightbox-img').src = _urlSegura(src);
+          document.getElementById('ev-lightbox').classList.add('open');
+        });
+        grid.appendChild(caja);
+      });
     }
   } catch(e) {
-    grid.innerHTML = `<div style="text-align:center;padding:40px;color:#A32D2D;grid-column:1/-1">Error: ${e.message}</div>`;
+    grid.innerHTML = `<div style="text-align:center;padding:40px;color:#A32D2D;grid-column:1/-1">Error: ${escH(e.message)}</div>`;
   }
 }
 </script>

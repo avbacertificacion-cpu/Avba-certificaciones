@@ -230,8 +230,12 @@ class LectorIA {
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_POST           => true,
+            // max_tokens incluye lo que el modelo piense antes de contestar: en
+            // los modelos actuales el razonamiento va activado aunque no se
+            // pida, y con 2000 la respuesta podía quedarse sin espacio. Sólo
+            // se cobra lo que se usa.
             CURLOPT_POSTFIELDS     => json_encode([
-                'model' => $modelo, 'max_tokens' => 2000,
+                'model' => $modelo, 'max_tokens' => 8000,
                 'messages' => [['role' => 'user', 'content' => $contenido]],
             ], JSON_UNESCAPED_UNICODE),
             CURLOPT_HTTPHEADER     => ['Content-Type: application/json',
@@ -247,7 +251,20 @@ class LectorIA {
             error_log('[LectorIA] Claude HTTP ' . $code . ' ' . substr((string)$resp, 0, 400));
             return [null, 'devolvió HTTP ' . $code, $modelo];
         }
-        $txt = json_decode((string)$resp, true)['content'][0]['text'] ?? '';
+        $j = json_decode((string)$resp, true);
+        if (!is_array($j)) return [null, 'devolvió algo que no se pudo interpretar', $modelo];
+        // Puede declinar: HTTP 200 con stop_reason «refusal» y sin texto.
+        if (($j['stop_reason'] ?? '') === 'refusal') {
+            error_log('[LectorIA] Claude declinó: ' . (string)($j['stop_details']['explanation'] ?? ''));
+            return [null, 'no quiso leer este documento', $modelo];
+        }
+        // content es una lista de bloques: con el razonamiento activado el
+        // primero es «thinking» y el texto viene después (o partido en
+        // varios). Antes se leía sólo content[0] y esas respuestas se perdían.
+        $txt = '';
+        foreach ((array)($j['content'] ?? []) as $b) {
+            if (($b['type'] ?? '') === 'text') $txt .= (string)($b['text'] ?? '');
+        }
         if (preg_match('/\{.*\}/s', $txt, $m)) {
             $out = json_decode($m[0], true);
             if (is_array($out)) return [$out, '', $modelo];

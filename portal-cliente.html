@@ -376,13 +376,25 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--gris-bg);}
 .flabel{display:block;font-size:11px;font-weight:600;color:var(--texto-sub);margin-bottom:4px;}
 .finput{width:100%;padding:9px 12px;border-radius:8px;border:1.5px solid var(--borde);font-size:13px;color:var(--texto);background:var(--blanco);}
 .finput:focus{outline:none;border-color:var(--azul);}
+/* Renglón de «Nueva solicitud» de material. En teléfono la descripción y el ✕
+   van arriba y cantidad, unidad y número de parte abajo: en una sola fila de
+   anchos fijos, a 320 px el ✕ quedaba fuera de la pantalla. */
+.sol-item-row{display:grid;grid-template-columns:minmax(0,1fr) 70px 80px 90px 28px;gap:6px;margin-bottom:6px;align-items:center;}
+.sol-item-row>*{min-width:0;}
+@media(max-width:520px){
+  .sol-item-row{grid-template-columns:repeat(3,minmax(0,1fr)) 28px;}
+  .sol-item-row .si-desc{grid-column:1/4;grid-row:1;}
+  .sol-item-row .btn-del{grid-column:4;grid-row:1;}
+}
 .fgrid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
 .fact{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;}
 
 /* Charts */
-.eq-charts{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px;}
-@media(max-width:600px){.eq-charts{grid-template-columns:1fr;}}
-.eq-chart-card{background:var(--blanco);border-radius:14px;border:1px solid rgba(0,0,0,.05);box-shadow:0 2px 12px rgba(0,0,0,.05);padding:16px 18px;}
+.eq-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:18px;}
+@media(max-width:600px){.eq-charts{grid-template-columns:minmax(0,1fr);}}
+/* minmax(0,1fr) y min-width:0: con 1fr la columna no se encogía por debajo del
+   ancho del canvas y en teléfonos de 320–350 px las tarjetas se salían. */
+.eq-chart-card{background:var(--blanco);border-radius:14px;border:1px solid rgba(0,0,0,.05);box-shadow:0 2px 12px rgba(0,0,0,.05);padding:16px 18px;min-width:0;}
 .eq-chart-title{font-size:12px;font-weight:700;color:var(--texto-sub);text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px;}
 .eq-chart-inner{position:relative;height:180px;}
 
@@ -447,9 +459,9 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--gris-bg);}
 .eq-stl-lbl{color:var(--texto-sub);}
 
 /* ══ 3-column charts ══════════════════════════════════════════ */
-.eq-charts-3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px;}
-@media(max-width:960px){.eq-charts-3{grid-template-columns:1fr 1fr;}}
-@media(max-width:600px){.eq-charts-3{grid-template-columns:1fr;}}
+.eq-charts-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:18px;}
+@media(max-width:960px){.eq-charts-3{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:600px){.eq-charts-3{grid-template-columns:minmax(0,1fr);}}
 
 /* ══ Upcoming expirations ══════════════════════════════════════ */
 .eq-upcoming-card{background:var(--blanco);border-radius:14px;border:1px solid rgba(0,0,0,.05);box-shadow:0 2px 12px rgba(0,0,0,.04);padding:16px 18px;margin-bottom:18px;}
@@ -1839,7 +1851,11 @@ body.solo-lectura [onclick="abrirModalEq(null)"],body.solo-lectura [onclick="abr
     if (this === window.localStorage && k === 'avba_session') { ri.call(window.sessionStorage, 'avba_vista'); return; }
     return ri.call(this, k);
   };
-  window.cerrarVistaAdmin = function () {
+  window.cerrarVistaAdmin = async function () {
+    // Se cierra también en el servidor la sesión de la VISTA (con el Storage
+    // interceptado, avbaLogoutServidor toma el token de la vista, nunca el del
+    // administrador): si no, ese token seguía sirviendo hasta que venciera.
+    if (window.avbaLogoutServidor) { try { await window.avbaLogoutServidor(); } catch (e) {} }
     ri.call(window.sessionStorage, 'avba_vista');
     window.close();
     setTimeout(function () { location.href = 'admin.html'; }, 150);
@@ -1863,6 +1879,23 @@ body.solo-lectura [onclick="abrirModalEq(null)"],body.solo-lectura [onclick="abr
 <script src="js/native-bridge.js"></script>
 <script src="js/chart/chart.umd.min.js"></script>
 <script>
+/* A dónde ir cuando la sesión ya no sirve o se pide salir. En la vista de
+   administrador NUNCA al login: login.html no tiene el Storage interceptado,
+   así que leería la sesión real del administrador (la de localStorage), la
+   cerraría en el servidor y la borraría de todas sus pestañas. Ahí se cierra
+   sólo la vista (cerrarVistaAdmin), una sola vez aunque fallen varias
+   peticiones juntas. */
+let _cerrandoVista = false;
+function irAlLogin(retraso) {
+  if (window.__AVBA_VISTA__ && window.cerrarVistaAdmin) {
+    if (!_cerrandoVista) { _cerrandoVista = true; setTimeout(window.cerrarVistaAdmin, retraso || 0); }
+    return;
+  }
+  localStorage.removeItem('avba_session');
+  if (retraso) setTimeout(function () { location.href = 'login.html'; }, retraso);
+  else location.href = 'login.html';
+}
+
 // ── Fetch interceptor (usa mismo avba_session que los demás módulos) ────────
 const _fetchNativo = window.fetch.bind(window);
 /* Las subidas de archivos llaman aquí directo, sin pasar por el interceptor de
@@ -1914,7 +1947,7 @@ window.fetch = function(url, opts = {}) {
   }
   if (isApi) {
     return _origFetch(url, opts).then(function(r) {
-      if (r.status === 401) { localStorage.removeItem('avba_session'); setTimeout(function(){ location.href='login.html'; }, 50); }
+      if (r.status === 401) irAlLogin(50);
       return r;
     });
   }
@@ -1925,17 +1958,20 @@ const API = 'api/index.php';
 
 // ── Session guard ──────────────────────────────────────────────────────────
 const _sesion = JSON.parse(localStorage.getItem('avba_session') || '{}');
-if (!_sesion.token || (_sesion.ts && (Date.now() - _sesion.ts) > 28800000)) { localStorage.removeItem('avba_session'); location.href = 'login.html'; }
+if (!_sesion.token || (_sesion.ts && (Date.now() - _sesion.ts) > 28800000)) irAlLogin();
 // Solo CLIENTE y ADMIN pueden acceder a esta vista
-if (!['CLIENTE', 'ADMIN'].includes(_sesion.rol)) { localStorage.removeItem('avba_session'); location.href = 'login.html'; }
+if (!['CLIENTE', 'ADMIN'].includes(_sesion.rol)) irAlLogin();
 
 // ── Visibilidad de pestañas según tipo de cuenta ──────────────────────────
 const _esSub       = !!_sesion.es_subusuario;
 const _puedeEditar = !_esSub || _sesion.permiso_sub !== 'lectura';
 function _configurarTabsPorRol() {
   if (_esSub) {
-    // Sub-usuario: solo ve los módulos asignables (Maquinaria, Mis Equipos, Mi Personal)
-    ['acc','per','pnd','proveedores','materiales','config','subusuarios','solicitudes','mantenimiento','rh'].forEach(t => {
+    // Sub-usuario: solo ve los módulos asignables (Maquinaria, Mis Equipos, Mi Personal).
+    // «Solicitar certificación» y «Arneses» también se ocultan: el servidor
+    // rechaza la solicitud de un sub-usuario y no le manda arneses, así que
+    // llenaba el formulario para nada y veía una lista siempre vacía.
+    ['acc','arn','per','pnd','proveedores','materiales','config','subusuarios','solicitudes','mantenimiento','rh','solcert'].forEach(t => {
       const b = document.getElementById('tabbtn-' + t); if (b) b.style.display = 'none';
     });
     if (_sesion.permiso_sub === 'lectura') document.body.classList.add('solo-lectura');
@@ -1974,7 +2010,7 @@ async function _initEmpresaSel() {
     const d = await r.json();
     if (d.status === 'success' && d.empresas.length) {
       sel.innerHTML = d.empresas.map(e =>
-        `<option value="${e.primera_parte}"${e.primera_parte === _clienteActivo ? ' selected' : ''}>${e.nombre_cliente}</option>`
+        `<option value="${escH(e.primera_parte)}"${e.primera_parte === _clienteActivo ? ' selected' : ''}>${escH(e.nombre_cliente)}</option>`
       ).join('');
       sel.style.display = '';
       document.querySelector('.header').classList.add('con-empresas');
@@ -1985,7 +2021,7 @@ async function _initEmpresaSel() {
   } catch {}
   // Fallback: mostrar IDs
   sel.innerHTML = _idsCliente.map(id =>
-    `<option value="${id}"${id === _clienteActivo ? ' selected' : ''}>${id}</option>`
+    `<option value="${escH(id)}"${id === _clienteActivo ? ' selected' : ''}>${escH(id)}</option>`
   ).join('');
   sel.style.display = '';
   document.querySelector('.header').classList.add('con-empresas');
@@ -2090,7 +2126,7 @@ async function solCertTipo(tipo) {
       if (tipo === solCertTipoActual) {
         document.getElementById('solcert-lista').innerHTML =
           `<p style="padding:18px;text-align:center;color:var(--rojo);font-size:13px">No se pudo cargar la lista.
-             <a href="#" onclick="event.preventDefault();solCertTipo('${tipo}')" style="color:var(--azul);font-weight:600">Reintentar</a></p>`;
+             <a href="#" onclick="event.preventDefault();solCertTipo('${tipo === 'equipo' ? 'equipo' : 'personal'}')" style="color:var(--azul);font-weight:600">Reintentar</a></p>`;
         actualizarContadorSolCert();
       }
       return;
@@ -2098,6 +2134,16 @@ async function solCertTipo(tipo) {
   }
   if (tipo !== solCertTipoActual) return;   // cambió de pestaña mientras cargaba
   pintarSolCertLista();
+}
+
+/* Con qué se identifica cada renglón. En personal, el id de la persona. En
+   equipos la lista mezcla los certificados por AVBA (id de la tabla de AVBA)
+   con los de «Mis Equipos» (id de cliente_equipos): dos equipos distintos
+   pueden tener el mismo número, y al marcar uno se marcaban los dos. Por eso
+   en equipos la clave lleva el origen: 'avba:27' / 'cliente:27'. */
+function solCertClave(r) {
+  if (solCertTipoActual !== 'equipo') return idN(r.id);
+  return (r.origen === 'avba' ? 'avba:' : 'cliente:') + idN(r.id);
 }
 
 function solCertRotulo(r) {
@@ -2125,20 +2171,23 @@ function pintarSolCertLista() {
 
   caja.innerHTML = filas.map(r => {
     const { titulo, detalle } = solCertRotulo(r);
-    const marcado = solCertElegidos.has(r.id);
+    const clave   = solCertClave(r);
+    const marcado = solCertElegidos.has(clave);
+    // En equipos la clave es texto ('avba:27'): va al manejador por su número.
+    const claveJs = typeof clave === 'number' ? clave : `leeTxt(${guardaTxt(clave)})`;
     // La CURP se pide sólo en personal: el certificado la lleva y la ficha del
     // portal no la guarda.
     const extra = solCertTipoActual === 'personal' && marcado
       ? `<div style="margin-top:8px;padding-left:26px;display:flex;gap:9px;flex-wrap:wrap;align-items:center">
            <label style="font-size:11.5px;color:#667;flex:1 1 210px;min-width:0">Certificar como
-             <select onchange="solCertOcupas[${r.id}]=this.value;pintarSolCertLista()"
+             <select onchange="solCertOcupas[${idN(r.id)}]=this.value;pintarSolCertLista()"
                      style="display:block;margin-top:3px;width:100%;min-width:0;padding:6px 9px;border:1.5px solid ${solCertOcupas[r.id] ? '#dde4ec' : '#e8a33d'};border-radius:7px;font-size:12px;background:#fff">
                <option value="">— Elige la certificación —</option>
                ${(solCertOcupaCat || []).map(o =>
                  `<option${o === solCertOcupas[r.id] ? ' selected' : ''}>${escH(o)}</option>`).join('')}
              </select>
            </label>
-           <button type="button" class="tactil" onclick="agregarOcupacionSolCert(${r.id})"
+           <button type="button" class="tactil" onclick="agregarOcupacionSolCert(${idN(r.id)})"
                    style="align-self:flex-end;margin-bottom:1px;padding:6px 12px;border-radius:7px;
                           border:1.5px solid #185FA5;background:#eef4fb;color:#185FA5;
                           font-size:11.5px;font-weight:600;cursor:pointer">+ No está en la lista</button>
@@ -2150,7 +2199,7 @@ function pintarSolCertLista() {
                 </label>`
              : `<label style="font-size:11.5px;color:#667">CURP <span style="color:#c0392b">— falta en su ficha</span>
                   <input type="text" value="${escH(solCertCurps[r.id] || '')}" placeholder="18 caracteres"
-                         maxlength="18" oninput="solCertCurps[${r.id}]=this.value.toUpperCase().replace(/\\s/g,'');this.value=solCertCurps[${r.id}]"
+                         maxlength="18" oninput="solCertCurps[${idN(r.id)}]=this.value.toUpperCase().replace(/\\s/g,'');this.value=solCertCurps[${idN(r.id)}]"
                          style="display:block;margin-top:3px;width:215px;max-width:100%;box-sizing:border-box;padding:6px 9px;border:1.5px solid #e8a33d;border-radius:7px;font-size:12px;text-transform:uppercase">
                   <span style="display:block;font-size:10.5px;color:#667;margin-top:2px">Se guardará en su ficha.</span>
                 </label>`}
@@ -2159,7 +2208,7 @@ function pintarSolCertLista() {
       <label style="display:block;padding:9px 11px;border-bottom:1px solid #eef1f5;cursor:pointer;
                     background:${marcado ? '#f2f8ff' : '#fff'}">
         <span style="display:flex;align-items:flex-start;gap:9px">
-          <input type="checkbox" ${marcado ? 'checked' : ''} onchange="alternarSolCert(${r.id}, this.checked)"
+          <input type="checkbox" ${marcado ? 'checked' : ''} onchange="alternarSolCert(${claveJs}, this.checked)"
                  style="margin-top:3px;cursor:pointer">
           <span style="flex:1;min-width:0">
             <span style="display:block;font-size:13px;font-weight:600;color:#0d2244">${escH(titulo)}</span>
@@ -2207,9 +2256,35 @@ async function enviarSolCert() {
     const sin = [...solCertElegidos].filter(id => !solCertOcupas[id]);
     if (sin.length) { alert('Falta indicar qué certificación necesita cada persona seleccionada.'); return; }
   }
+  let ids = [...solCertElegidos];
+  if (solCertTipoActual === 'equipo') {
+    /* La solicitud se guarda sobre el registro del equipo en «Mis Equipos».
+       Un equipo certificado por AVBA trae el id de la tabla de AVBA: antes se
+       mandaba tal cual y la solicitud daba error, lo omitía sin avisar o —si
+       el número coincidía con otro equipo propio— quedaba a nombre de otro
+       equipo. Ahora se pide primero su registro en «Mis Equipos»
+       (VINCULAR_EQUIPO_AVBA comprueba que sea de esta empresa y lo crea si
+       aún no existe, igual que «＋ Agregar info») y se manda ese id. */
+    try {
+      ids = [];
+      for (const clave of solCertElegidos) {
+        const [origen, num] = String(clave).split(':');
+        if (origen !== 'avba') { ids.push(idN(num)); continue; }
+        const rv = await fetch(API, { method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ action:'VINCULAR_EQUIPO_AVBA', payload:{ avba_equipo_id: idN(num) } }) });
+        const dv = await rv.json();
+        if (dv.status !== 'success' || !dv.id) {
+          alert(dv.message || 'No se pudo preparar uno de los equipos certificados por AVBA.');
+          return;
+        }
+        ids.push(idN(dv.id));
+      }
+      ids = [...new Set(ids)];
+    } catch (e) { alert('Error de conexión.'); return; }
+  }
   const payload = {
     tipo: solCertTipoActual,
-    ids:  [...solCertElegidos],
+    ids,
     curps: solCertCurps,
     ocupaciones: solCertOcupas,
     servicio:        document.getElementById('solcert-servicio').value.trim(),
@@ -2224,6 +2299,9 @@ async function enviarSolCert() {
     const d   = await res.json();
     if (d.status !== 'success') { alert(d.message || 'No se pudo enviar la solicitud.'); return; }
     alert(d.message);
+    // Los equipos AVBA pedidos ya tienen registro en «Mis Equipos»: las dos
+    // listas se vuelven a pedir para que salgan con su id nuevo.
+    if (solCertTipoActual === 'equipo') { solCertCatalogo.equipo = null; _eqCargado = false; }
     solCertElegidos = new Set();
     solCertCurps = {};
     solCertOcupas = {};
@@ -2274,7 +2352,7 @@ async function verMisSolCert() {
                         border-radius:5px;font-size:12.5px"><strong>Calidad indica:</strong> ${escH(s.motivo)}</div>` : ''}
       ${['ENVIADA','EN_REVISION'].includes(s.estado)
         ? `<button class="btn-sec" style="margin-top:10px;font-size:12px;padding:6px 13px"
-                   onclick="cancelarSolCert(${s.id}, '${escQ(s.folio)}')">Cancelar solicitud</button>` : ''}
+                   onclick="cancelarSolCert(${idN(s.id)}, leeTxt(${guardaTxt(s.folio)}))">Cancelar solicitud</button>` : ''}
     </div>`).join('');
 }
 
@@ -2293,8 +2371,72 @@ function verQR(folio, qrUrl) {
   document.getElementById('qr-overlay').classList.add('open');
 }
 function cerrarQR() { document.getElementById('qr-overlay').classList.remove('open'); }
-function escQ(s) { return (s||'').replace(/'/g, "\\'").replace(/"/g, '&quot;'); }
-function escH(s) { return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+/* Escape para armar HTML con datos, en texto y en atributos: & < > " '.
+   Antes había dos: escQ (pensada para onclick) sólo cambiaba las comillas y
+   se usaba también para el texto visible, así que un nombre capturado como
+   «X<img src=x onerror=…>» corría código al abrir el portal —también en la
+   vista de administrador— y D'ANGELO se veía «D\'ANGELO». Acepta números y
+   null (escH(5) antes fallaba). */
+function escH(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* Ningún texto va escrito dentro de un onclick="…": aunque se escapen las
+   comillas, una diagonal o una entidad (&#39;) bastan para salir de la cadena
+   y correr código. El texto se guarda aquí y el manejador recibe sólo su
+   número: onclick="verQR(leeTxt(3),leeTxt(4))". El mismo texto reusa su
+   número, así la lista no crece con cada repintado. */
+const _txtGuardados = [], _txtIndice = new Map();
+function guardaTxt(v) {
+  const s = String(v == null ? '' : v);
+  let i = _txtIndice.get(s);
+  if (i === undefined) { i = _txtGuardados.length; _txtGuardados.push(s); _txtIndice.set(s, i); }
+  return i;
+}
+function leeTxt(i) { return _txtGuardados[i] ?? ''; }
+/* Un id para incrustar en un manejador: sólo números (otra cosa queda en 0). */
+function idN(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
+/* El registro con ese id en una lista que ya está en memoria. Los botones
+   «Editar» lo buscan aquí: antes el registro entero viajaba como JSON dentro
+   del onclick, y un &quot; en cualquier campo cerraba la cadena. */
+function _porId(lista, id) { return (lista || []).find(x => Number(x.id) === Number(id)) || null; }
+
+/* Documentos de carpetas protegidas (INE, NSS, examen médico… del personal):
+   el servidor los manda como descargar.php con un ticket, nunca como ruta de
+   uploads/, que está cerrada al acceso directo. Esos enlaces llevan
+   data-descarga y al tocarlos se abren con avbaAbrirDescarga (js/movil.js):
+   la pestaña se abre en el mismo clic —el navegador no la bloquea— y con un
+   ticket vigente, aunque la ficha lleve horas abierta o venga de la copia sin
+   señal de la app. En la app, js/app-shell.js atiende data-descarga primero.
+   Sin movil.js queda el enlace normal, con el ticket que trajo. */
+function attrDescarga(u) {
+  return /(^|\/)descargar\.php$/i.test(String(u || '').split(/[?#]/)[0]) ? ' data-descarga="1"' : '';
+}
+document.addEventListener('click', ev => {
+  const a = ev.target && ev.target.closest ? ev.target.closest('a[data-descarga]') : null;
+  if (!a || ev.defaultPrevented || typeof window.avbaAbrirDescarga !== 'function') return;
+  ev.preventDefault();
+  window.avbaAbrirDescarga(a.getAttribute('href')).catch(() => {});
+});
+
+/* El folio como sale impreso: AB.<control>-<año>MX. El año es el de la fecha
+   del propio registro (inspección, sesión o curso), igual que formatoFolio()
+   en el servidor. Antes era el año en curso: desde el 1 de enero todo lo del
+   año anterior aparecía con un folio distinto al de su certificado. Sin fecha
+   válida queda el año en curso, como hace el servidor. Acepta 'dd/mm/aaaa'
+   (como llegan las listas) y 'aaaa-mm-dd'. */
+function anioDeFecha(f) {
+  const s = String(f == null ? '' : f).trim();
+  const m = s.match(/^(\d{4})(?:$|[-\/.\sT])/) || s.match(/^\d{1,2}[\/.\-]\d{1,2}[\/.\-](\d{4})\b/);
+  if (!m) return null;
+  const a = Number(m[1]);
+  return (a >= 1990 && a <= 2999) ? String(a) : null;
+}
+function folioAB(control, fecha) {
+  return control ? 'AB.' + control + '-' + (anioDeFecha(fecha) || new Date().getFullYear()) + 'MX' : '—';
+}
 
 /* ── Envío de documentos por correo ─────────────────────────────────────────
    El navegador nunca manda rutas de archivo: sólo el tipo de elemento y su id.
@@ -2338,19 +2480,29 @@ async function confirmarEnvio() {
 /** Botón compacto de envío, para reutilizar en cada tarjeta. */
 function btnEnviar(tipo, id, titulo, detalle) {
   return `<button class="btn-doc" style="background:#eef7ee;color:#1b7a3d"
-            onclick="abrirEnvio([{tipo:'${tipo}',id:${id}}],'${escQ(titulo)}','${escQ(detalle||'')}')"
+            onclick="abrirEnvio([{tipo:'${tipo}',id:${idN(id)}}],leeTxt(${guardaTxt(titulo)}),leeTxt(${guardaTxt(detalle||'')}))"
             title="Enviar por correo">✉ Enviar</button>`;
 }
 
 // ── Logout ─────────────────────────────────────────────────────────────────
-function cerrarSesion() { localStorage.removeItem('avba_session'); location.href = 'login.html'; }
+/* «Salir» avisa primero al servidor para que el token deje de valer: borrar
+   localStorage no bastaba, quien lo hubiera copiado seguía entrando hasta que
+   caducara. avbaLogoutServidor (js/movil.js) nunca falla y tarda a lo más
+   1.5 s. En la vista de administrador «Salir» es «Cerrar vista»: cierra sólo
+   la sesión de la vista y vuelve a admin.html (ver irAlLogin). */
+async function cerrarSesion() {
+  if (window.__AVBA_VISTA__ && window.cerrarVistaAdmin) return window.cerrarVistaAdmin();
+  if (window.avbaLogoutServidor) await window.avbaLogoutServidor();
+  localStorage.removeItem('avba_session');
+  location.href = 'login.html';
+}
 
 // ── Badge ──────────────────────────────────────────────────────────────────
 // PHP devuelve: vigente(bool) y dias(int) para maquinaria; cumple/no_cumple para accesorios
 function badgeVigencia(vigente, dias) {
   if (dias === null || dias === undefined) return '<span class="badge">Sin fecha</span>';
   if (!vigente) return '<span class="badge b-vencido">⚠ VENCIDA</span>';
-  if (dias <= 30) return `<span class="badge b-vence">Por vencer (${dias}d)</span>`;
+  if (dias <= 30) return `<span class="badge b-vence">Por vencer (${idN(dias)}d)</span>`;
   return `<span class="badge b-vigente">Vigente</span>`;
 }
 
@@ -2365,7 +2517,7 @@ function vigenciaBar(dias, vencimiento, vigente) {
       <span class="vig-dias" style="color:${color}">${vigente ? dias + ' días restantes' : '⚠ VENCIDA'}</span>
     </div>
     <div class="vig-track"><div class="vig-fill" style="width:${pct}%;background:${color}"></div></div>
-    <div style="font-size:11px;color:var(--texto-hint);margin-top:3px;text-align:right">Vence: ${vencimiento}</div>
+    <div style="font-size:11px;color:var(--texto-hint);margin-top:3px;text-align:right">Vence: ${escH(vencimiento)}</div>
   </div>`;
 }
 
@@ -2381,12 +2533,14 @@ function renderMaquinaria(data) {
   _maqEquipos = {};
   (data || []).forEach(e => { _maqEquipos[e.id] = e; });
   const cont = document.getElementById('maq-cont');
+  // El contador de arriba se pone antes de salir por lista vacía: sin datos
+  // debe decir 0, no quedarse en «—» como si no hubiera cargado.
+  document.getElementById('s-eq').textContent = (data || []).length;
   if (!data || !data.length) {
     cont.innerHTML = '<div class="empty"><div class="empty-t">Sin maquinaria registrada</div><div class="empty-s">No hay equipos certificados asociados a esta cuenta.</div></div>';
     cont.style.display = 'block';
     return;
   }
-  document.getElementById('s-eq').textContent = data.length;
   let html = '<div class="cards-grid">';
   data.forEach(eq => {
     // Un equipo no conforme no tiene vigencia: decir "vence en 300 días"
@@ -2395,7 +2549,7 @@ function renderMaquinaria(data) {
     const vigBadge = noConf
       ? '<span class="badge b-nocumple">✖ NO CONFORME</span>'
       : badgeVigencia(eq.vigente, eq.dias);
-    const folio = eq.folio ? 'AB.' + eq.folio + '-' + new Date().getFullYear() + 'MX' : '—';
+    const folio = folioAB(eq.folio, eq.fecha);
     // No ofrece certificado: ofrece el dictamen que explica por qué no lo
     // tiene. Confundir uno con otro sería grave.
     const certBtn  = noConf ? ''
@@ -2403,7 +2557,7 @@ function renderMaquinaria(data) {
     const dictBtn  = noConf
       ? (eq.link_nc ? `<a class="btn-doc btn-nc" href="${escH(eq.link_nc)}" target="_blank">⚠ Dictamen de no conformidad</a>` : '')
       : (eq.link_dict ? `<a class="btn-doc btn-dict" href="${escH(eq.link_dict)}" target="_blank">📋 Dictamen</a>` : `<span class="btn-doc btn-dict dis">📋 Dictamen</span>`);
-    const qrBtn    = eq.qr_url    ? `<button class="btn-doc btn-qr" onclick="verQR('${escQ(folio)}','${escQ(eq.qr_url)}')">🔗 QR</button>` : `<span class="btn-doc btn-qr dis">🔗 QR</span>`;
+    const qrBtn    = eq.qr_url    ? `<button class="btn-doc btn-qr" onclick="verQR(leeTxt(${guardaTxt(folio)}),leeTxt(${guardaTxt(eq.qr_url)}))">🔗 QR</button>` : `<span class="btn-doc btn-qr dis">🔗 QR</span>`;
     // Las recomendaciones llegan con la documentación: si el equipo está en
     // la lista, su documentación ya se publicó.
     const recBtn = recomBoton('equipo', eq);
@@ -2411,16 +2565,16 @@ function renderMaquinaria(data) {
       <div class="card-top">
         <div class="card-icon">${noConf ? '⚠️' : '🔧'}</div>
         <div style="flex:1">
-          <div class="card-folio">${folio}</div>
-          <div class="card-nombre">${eq.maquinaria || '—'}</div>
-          <div class="card-serie">${eq.serie ? 'S/N: ' + eq.serie : ''}</div>
+          <div class="card-folio">${escH(folio)}</div>
+          <div class="card-nombre">${escH(eq.maquinaria || '—')}</div>
+          <div class="card-serie">${eq.serie ? 'S/N: ' + escH(eq.serie) : ''}</div>
         </div>
         ${vigBadge}
       </div>
       <div class="card-body">
-        <div class="info-row"><span class="info-key">Marca / Modelo</span><span class="info-val">${eq.marca || '—'}${eq.modelo ? ' / ' + eq.modelo : ''}</span></div>
-        <div class="info-row"><span class="info-key">No. Equipo</span><span class="info-val">${eq.id_equipo || '—'}</span></div>
-        <div class="info-row"><span class="info-key">Fecha inspección</span><span class="info-val">${eq.fecha || '—'}</span></div>
+        <div class="info-row"><span class="info-key">Marca / Modelo</span><span class="info-val">${escH(eq.marca || '—')}${eq.modelo ? ' / ' + escH(eq.modelo) : ''}</span></div>
+        <div class="info-row"><span class="info-key">No. Equipo</span><span class="info-val">${escH(eq.id_equipo || '—')}</span></div>
+        <div class="info-row"><span class="info-key">Fecha inspección</span><span class="info-val">${escH(eq.fecha || '—')}</span></div>
         ${noConf ? `<div class="nc-aviso"><div class="ico">⚠️</div><p>
             <strong>Este equipo no cumplió la inspección.</strong> No cuenta con certificado y
             no debe operarse hasta corregir los hallazgos. El dictamen detalla cuáles son y qué
@@ -2456,32 +2610,32 @@ function renderArneses(data) {
   const colorRes = r => r === 'APTO' ? 'var(--verde)' : (r === 'NO APTO' ? '#ef4444' : '#f59e0b');
   let html = '<div class="acc-grid">';
   data.forEach(ses => {
-    const folio = ses.folio ? 'AB.' + ses.folio + '-' + new Date().getFullYear() + 'MX' : '—';
+    const folio = folioAB(ses.folio, ses.fecha);
     const dictBtn = ses.dictamen_url
       ? `<a class="btn-doc btn-rep" href="${escH(ses.dictamen_url)}" target="_blank">📄 Dictamen</a>`
       : `<span class="btn-doc btn-rep dis">📄 Dictamen</span>`;
     const qrBtn = ses.qr_url
-      ? `<button class="btn-doc btn-qr" onclick="verQR('${escQ(folio)}','${escQ(ses.qr_url)}')">🔗 QR</button>`
+      ? `<button class="btn-doc btn-qr" onclick="verQR(leeTxt(${guardaTxt(folio)}),leeTxt(${guardaTxt(ses.qr_url)}))">🔗 QR</button>`
       : `<span class="btn-doc btn-qr dis">🔗 QR</span>`;
     const piezas = (ses.piezas || []).map(pz => `
       <div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--borde)">
         <div style="flex:1;min-width:0">
-          <div style="font-size:12px;font-weight:600;color:var(--texto);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escQ(pz.tipo || 'Equipo')}</div>
-          <div style="font-size:11px;color:var(--texto-hint)">${escQ([pz.marca, pz.serie].filter(Boolean).join(' · ') || 'Sin serie')}${pz.retiro ? ' · Retiro ' + escQ(pz.retiro) : ''}</div>
+          <div style="font-size:12px;font-weight:600;color:var(--texto);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escH(pz.tipo || 'Equipo')}</div>
+          <div style="font-size:11px;color:var(--texto-hint)">${escH([pz.marca, pz.serie].filter(Boolean).join(' · ') || 'Sin serie')}${pz.retiro ? ' · Retiro ' + escH(pz.retiro) : ''}</div>
         </div>
-        <span style="font-size:10px;font-weight:700;color:${colorRes(pz.resultado)}">${escQ(pz.resultado || '')}</span>
+        <span style="font-size:10px;font-weight:700;color:${colorRes(pz.resultado)}">${escH(pz.resultado || '')}</span>
         ${pz.cert_url ? `<a class="btn-doc btn-cert" style="padding:3px 8px;font-size:10px" href="${escH(pz.cert_url)}" target="_blank">📄</a>` : ''}
         ${pz.cert_url ? `<button class="btn-doc" style="padding:3px 8px;font-size:10px;background:#eef7ee;color:#1b7a3d"
-            onclick="abrirEnvio([{tipo:'arnes_pieza',id:${pz.id}}],'Enviar certificado','${escQ((pz.tipo||'Equipo') + (pz.serie ? ' · S/N ' + pz.serie : ''))}')"
+            onclick="abrirEnvio([{tipo:'arnes_pieza',id:${idN(pz.id)}}],'Enviar certificado',leeTxt(${guardaTxt((pz.tipo||'Equipo') + (pz.serie ? ' · S/N ' + pz.serie : ''))}))"
             title="Enviar por correo">✉</button>` : ''}
       </div>`).join('');
     html += `<div class="acc-card">
-      <div class="acc-folio">${folio}</div>
-      <div class="acc-fecha">${escQ(ses.fecha || '—')}</div>
-      <div style="font-size:12px;color:var(--texto-sub);margin-bottom:10px">${ses.total || 0} equipo${ses.total!==1?'s':''} inspeccionado${ses.total!==1?'s':''}</div>
+      <div class="acc-folio">${escH(folio)}</div>
+      <div class="acc-fecha">${escH(ses.fecha || '—')}</div>
+      <div style="font-size:12px;color:var(--texto-sub);margin-bottom:10px">${idN(ses.total)} equipo${ses.total!==1?'s':''} inspeccionado${ses.total!==1?'s':''}</div>
       <div class="acc-badges" style="margin-bottom:10px">
-        ${ses.aptos    ? `<span class="badge b-cumple">✔ ${ses.aptos} APTO${ses.aptos!==1?'S':''}</span>` : ''}
-        ${ses.no_aptos ? `<span class="badge b-nocumple">✖ ${ses.no_aptos} NO APTO${ses.no_aptos!==1?'S':''}</span>` : ''}
+        ${ses.aptos    ? `<span class="badge b-cumple">✔ ${idN(ses.aptos)} APTO${ses.aptos!==1?'S':''}</span>` : ''}
+        ${ses.no_aptos ? `<span class="badge b-nocumple">✖ ${idN(ses.no_aptos)} NO APTO${ses.no_aptos!==1?'S':''}</span>` : ''}
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${dictBtn}${qrBtn}${
         btnEnviar('arnes', ses.id, 'Enviar la inspección completa',
@@ -2501,31 +2655,31 @@ function renderAccesorios(data) {
   const cont = document.getElementById('acc-cont');
   _accSesiones = {};
   (data || []).forEach(s => { _accSesiones[s.id] = s; });
+  document.getElementById('s-acc').textContent = (data || []).length;
   if (!data || !data.length) {
     cont.innerHTML = '<div class="empty"><div class="empty-t">Sin accesorios registrados</div><div class="empty-s">No hay sesiones de accesorios emitidas.</div></div>';
     return;
   }
-  document.getElementById('s-acc').textContent = data.length;
   let html = '<div class="acc-grid">';
   data.forEach(ses => {
-    const folio = ses.folio ? 'AB.' + ses.folio + '-' + new Date().getFullYear() + 'MX' : '—';
-    const certBtn    = ses.cert_url           ? `<a class="btn-doc btn-cert" href="${ses.cert_url}"           target="_blank">📄 Certificado</a>`         : `<span class="btn-doc btn-cert dis">📄 Certificado</span>`;
-    const repBtn     = ses.informe_url        ? `<a class="btn-doc btn-rep"  href="${ses.informe_url}"        target="_blank">📊 Reporte</a>`              : `<span class="btn-doc btn-rep dis">📊 Reporte</span>`;
-    const cumpleBtn  = ses.informe_cumple_url ? `<a class="btn-doc btn-rep"  href="${ses.informe_cumple_url}" target="_blank">✔ Reporte CUMPLE</a>`        : '';
-    const qrBtn      = ses.qr_url             ? `<button class="btn-doc btn-qr" onclick="verQR('${escQ(folio)}','${escQ(ses.qr_url)}')">🔗 QR</button>`   : `<span class="btn-doc btn-qr dis">🔗 QR</span>`;
+    const folio = folioAB(ses.folio, ses.fecha);
+    const certBtn    = ses.cert_url           ? `<a class="btn-doc btn-cert" href="${escH(ses.cert_url)}"           target="_blank">📄 Certificado</a>`         : `<span class="btn-doc btn-cert dis">📄 Certificado</span>`;
+    const repBtn     = ses.informe_url        ? `<a class="btn-doc btn-rep"  href="${escH(ses.informe_url)}"        target="_blank">📊 Reporte</a>`              : `<span class="btn-doc btn-rep dis">📊 Reporte</span>`;
+    const cumpleBtn  = ses.informe_cumple_url ? `<a class="btn-doc btn-rep"  href="${escH(ses.informe_cumple_url)}" target="_blank">✔ Reporte CUMPLE</a>`        : '';
+    const qrBtn      = ses.qr_url             ? `<button class="btn-doc btn-qr" onclick="verQR(leeTxt(${guardaTxt(folio)}),leeTxt(${guardaTxt(ses.qr_url)}))">🔗 QR</button>`   : `<span class="btn-doc btn-qr dis">🔗 QR</span>`;
     // Una inspección puede traer veinte piezas: listarlas aquí dentro no se
     // leía. El botón abre la galería, con una tarjeta por certificado.
     const conCert = (ses.piezas || []).filter(p => p.cert_url);
     const piezas  = !conCert.length ? '' : `
-      <button class="cacc-abrir" onclick="abrirCertsAcc(${ses.id})">
+      <button class="cacc-abrir" onclick="abrirCertsAcc(${idN(ses.id)})">
         📄 Ver los ${conCert.length} certificados por accesorio</button>`;
     html += `<div class="acc-card">
-      <div class="acc-folio">${folio}</div>
-      <div class="acc-fecha">${ses.fecha || '—'}</div>
-      <div style="font-size:12px;color:var(--texto-sub);margin-bottom:10px">${ses.total || 0} accesorio${ses.total!==1?'s':''} inspeccionados</div>
+      <div class="acc-folio">${escH(folio)}</div>
+      <div class="acc-fecha">${escH(ses.fecha || '—')}</div>
+      <div style="font-size:12px;color:var(--texto-sub);margin-bottom:10px">${idN(ses.total)} accesorio${ses.total!==1?'s':''} inspeccionados</div>
       <div class="acc-badges" style="margin-bottom:12px">
-        ${ses.cumple    ? `<span class="badge b-cumple">✔ ${ses.cumple} CUMPLE</span>`       : ''}
-        ${ses.no_cumple ? `<span class="badge b-nocumple">✖ ${ses.no_cumple} NO CUMPLE</span>` : ''}
+        ${ses.cumple    ? `<span class="badge b-cumple">✔ ${idN(ses.cumple)} CUMPLE</span>`       : ''}
+        ${ses.no_cumple ? `<span class="badge b-nocumple">✖ ${idN(ses.no_cumple)} NO CUMPLE</span>` : ''}
         ${!ses.cumple && !ses.no_cumple ? '<span class="badge">Sin resultados</span>' : ''}
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">${certBtn}${repBtn}${cumpleBtn}${qrBtn}${
@@ -2589,7 +2743,7 @@ function recomBoton(origen, reg) {
   _recomCache[origen][reg.id] = reg;
   if (!recs.length) return '';
   const abiertas = recs.filter(r => r.estado !== 'CERRADA').length;
-  return `<button class="rec-abrir${abiertas ? '' : ' ok'}" onclick="abrirRecom('${origen}',${reg.id})">
+  return `<button class="rec-abrir${abiertas ? '' : ' ok'}" onclick="abrirRecom('${origen}',${idN(reg.id)})">
       💬 Recomendaciones del inspector (${recs.length})${
         abiertas ? ` · ${abiertas} sin cerrar` : ' · al día'}</button>`;
 }
@@ -2605,19 +2759,23 @@ function pintarRecom() {
     const cerrada = r.estado === 'CERRADA';
     return `<div class="rec-item ${escH(r.prioridad)}">
       <div class="rec-hdr">
-        <span class="rec-pri ${escH(r.prioridad)}">${RECOM_ROTULO_CLI[r.prioridad] || ''}</span>
+        <span class="rec-pri ${escH(r.prioridad)}">${escH(RECOM_ROTULO_CLI[r.prioridad] || '')}</span>
         <span class="rec-estado" style="color:${col}">● ${et}</span>
       </div>
       <div class="rec-texto">${escH(r.texto)}</div>
       <div class="rec-meta">Visita del ${escH(r.fecha || '—')}</div>
       ${recomHilo(r)}
-      ${cerrada ? '' : `
+      ${cerrada ? '' : _esSub
+        // El servidor sólo acepta la respuesta de la cuenta principal (y hoy la
+        // rechaza con 401, que cierra la sesión): al sub-usuario no se le ofrece.
+        ? `<div class="rec-meta">Sólo la cuenta principal puede responder esta recomendación.</div>`
+        : `
         <div class="rec-acc">
-          <button class="rec-btn pri" onclick="recomForm(${r.id},'atendida')">✓ Ya la atendí · adjuntar evidencia</button>
+          <button class="rec-btn pri" onclick="recomForm(${idN(r.id)},'atendida')">✓ Ya la atendí · adjuntar evidencia</button>
           ${r.estado === 'APROBADA'
-            ? `<button class="rec-btn sec" onclick="recomForm(${r.id},'enterado')">Enterado</button>` : ''}
+            ? `<button class="rec-btn sec" onclick="recomForm(${idN(r.id)},'enterado')">Enterado</button>` : ''}
         </div>
-        <div id="rec-form-${r.id}"></div>`}
+        <div id="rec-form-${idN(r.id)}"></div>`}
     </div>`;
   }).join('');
 
@@ -2642,6 +2800,7 @@ function recomHilo(r) {
 
 /** El formulario de respuesta se abre bajo la recomendación, no en otra ventana. */
 function recomForm(id, tipo) {
+  id = idN(id); tipo = tipo === 'atendida' ? 'atendida' : 'enterado';   // van dentro de onclick
   const box = document.getElementById('rec-form-' + id);
   if (!box) return;
   if (box.innerHTML) { box.innerHTML = ''; return; }
@@ -2843,12 +3002,12 @@ function renderBuscarAccCliente(data) {
   let html = `<div style="font-size:12px;color:#78909c;margin-bottom:10px">${data.length} accesorio${data.length!==1?'s':''} encontrado${data.length!==1?'s':''}</div>`;
   html += '<div class="acc-grid">';
   data.forEach(a => {
-    const folio    = a.control ? 'AB.'+a.control+'-'+new Date().getFullYear()+'MX' : '—';
+    const folio    = folioAB(a.control, a.fecha);
     const estadoBadge = a.estado === 'CUMPLE'
       ? `<span class="badge b-cumple">✔ CUMPLE</span>`
       : a.estado === 'NO CUMPLE'
         ? `<span class="badge b-nocumple">✖ NO CUMPLE</span>`
-        : `<span class="badge">${escQ(a.estado||'—')}</span>`;
+        : `<span class="badge">${escH(a.estado||'—')}</span>`;
     // El de la pieza y el del lote son dos documentos distintos: cuando existen
     // los dos se nombran para que el cliente sepa cuál está descargando.
     const hayPieza  = !!a.cert_pieza_url;
@@ -2856,7 +3015,7 @@ function renderBuscarAccCliente(data) {
     const certBtn   = a.cert_url           ? `<a class="btn-doc btn-cert" href="${escH(a.cert_url)}"           target="_blank">📄 ${hayPieza ? 'Cert. del lote' : 'Certificado'}</a>` : '';
     const repBtn    = a.informe_url        ? `<a class="btn-doc btn-rep"  href="${escH(a.informe_url)}"        target="_blank">📊 Reporte</a>`       : '';
     const cumpleBtn = a.informe_cumple_url ? `<a class="btn-doc btn-rep"  href="${escH(a.informe_cumple_url)}" target="_blank">✔ CUMPLE</a>`         : '';
-    const qrBtn     = a.sesion_qr          ? `<button class="btn-doc btn-qr" onclick="verQR('${escQ(folio)}','${escQ(a.sesion_qr)}')">🔗 QR</button>` : '';
+    const qrBtn     = a.sesion_qr          ? `<button class="btn-doc btn-qr" onclick="verQR(leeTxt(${guardaTxt(folio)}),leeTxt(${guardaTxt(a.sesion_qr)}))">🔗 QR</button>` : '';
     const detalles  = [a.tipo_nombre, a.marca, a.modelo].filter(Boolean).join(' · ');
     html += `<div class="acc-card">
       <div class="acc-folio" style="font-size:12px">${escH(folio)}</div>
@@ -2878,30 +3037,30 @@ function renderBuscarAccCliente(data) {
 //              qr_url, url_certificado, url_diploma, url_dc3
 function renderPersonal(data) {
   const cont = document.getElementById('per-cont');
+  document.getElementById('s-per').textContent = (data || []).length;
   if (!data || !data.length) {
     cont.innerHTML = '<div class="empty"><div class="empty-t">Sin personal registrado</div><div class="empty-s">No hay participantes certificados asociados.</div></div>';
     return;
   }
-  document.getElementById('s-per').textContent = data.length;
   let html = '<div class="cards-grid">';
   data.forEach(p => {
-    const folio = p.folio ? 'AB.' + p.folio + '-' + new Date().getFullYear() + 'MX' : '—';
-    const certBtn = p.url_certificado ? `<a class="btn-doc btn-cert" href="${p.url_certificado}" target="_blank">📄 Certificado</a>` : `<span class="btn-doc btn-cert dis">📄 Certificado</span>`;
-    const dipBtn  = p.url_diploma     ? `<a class="btn-doc btn-dict" href="${p.url_diploma}"     target="_blank">🎓 Diploma</a>`     : `<span class="btn-doc btn-dict dis">🎓 Diploma</span>`;
-    const dc3Btn  = p.url_dc3         ? `<a class="btn-doc btn-rep"  href="${p.url_dc3}"         target="_blank">📋 DC-3</a>`        : `<span class="btn-doc btn-rep dis">📋 DC-3</span>`;
-    const qrBtn   = p.qr_url          ? `<button class="btn-doc btn-qr" onclick="verQR('${escQ(folio)}','${escQ(p.qr_url)}')">🔗 QR</button>` : `<span class="btn-doc btn-qr dis">🔗 QR</span>`;
+    const folio = folioAB(p.folio, p.fecha_curso);
+    const certBtn = p.url_certificado ? `<a class="btn-doc btn-cert" href="${escH(p.url_certificado)}" target="_blank">📄 Certificado</a>` : `<span class="btn-doc btn-cert dis">📄 Certificado</span>`;
+    const dipBtn  = p.url_diploma     ? `<a class="btn-doc btn-dict" href="${escH(p.url_diploma)}"     target="_blank">🎓 Diploma</a>`     : `<span class="btn-doc btn-dict dis">🎓 Diploma</span>`;
+    const dc3Btn  = p.url_dc3         ? `<a class="btn-doc btn-rep"  href="${escH(p.url_dc3)}"         target="_blank">📋 DC-3</a>`        : `<span class="btn-doc btn-rep dis">📋 DC-3</span>`;
+    const qrBtn   = p.qr_url          ? `<button class="btn-doc btn-qr" onclick="verQR(leeTxt(${guardaTxt(folio)}),leeTxt(${guardaTxt(p.qr_url)}))">🔗 QR</button>` : `<span class="btn-doc btn-qr dis">🔗 QR</span>`;
     html += `<div class="card">
       <div class="card-top">
         <div class="card-icon" style="background:var(--ambar-light)">👷</div>
         <div style="flex:1">
-          <div class="card-folio">${folio}</div>
-          <div class="card-nombre">${p.nombre || '—'}</div>
-          <div class="card-serie">${p.empresa || ''}</div>
+          <div class="card-folio">${escH(folio)}</div>
+          <div class="card-nombre">${escH(p.nombre || '—')}</div>
+          <div class="card-serie">${escH(p.empresa || '')}</div>
         </div>
       </div>
       <div class="card-body">
-        <div class="info-row"><span class="info-key">Curso</span><span class="info-val">${p.curso || '—'}</span></div>
-        <div class="info-row"><span class="info-key">Fecha</span><span class="info-val">${p.fecha_curso || '—'}</span></div>
+        <div class="info-row"><span class="info-key">Curso</span><span class="info-val">${escH(p.curso || '—')}</span></div>
+        <div class="info-row"><span class="info-key">Fecha</span><span class="info-val">${escH(p.fecha_curso || '—')}</span></div>
       </div>
       <div class="card-footer">${certBtn}${dipBtn}${dc3Btn}${qrBtn}${
         (p.url_certificado || p.url_diploma || p.url_dc3)
@@ -2918,29 +3077,29 @@ function renderPersonal(data) {
 // PHP retorna: folio, componente, identificacion, fecha, resultado, reporte_url
 function renderPND(data) {
   const cont = document.getElementById('pnd-cont');
+  document.getElementById('s-pnd').textContent = (data || []).length;
   if (!data || !data.length) {
     cont.innerHTML = '<div class="empty"><div class="empty-t">Sin reportes PND</div><div class="empty-s">No hay inspecciones de líquidos penetrantes aprobadas.</div></div>';
     return;
   }
-  document.getElementById('s-pnd').textContent = data.length;
   let html = '<div class="acc-grid">';
   data.forEach(r => {
-    const folio = r.folio ? 'AB.' + r.folio + '-' + new Date().getFullYear() + 'MX' : '—';
+    const folio = folioAB(r.folio, r.fecha);
     const esConf = r.resultado === 'CONFORME';
     const resBadge = r.resultado
-      ? `<span class="badge" style="background:${esConf?'var(--verde-light,#dcfce7)':'#fee2e2'};color:${esConf?'#15803d':'#b91c1c'}">${r.resultado}</span>`
+      ? `<span class="badge" style="background:${esConf?'var(--verde-light,#dcfce7)':'#fee2e2'};color:${esConf?'#15803d':'#b91c1c'}">${escH(r.resultado)}</span>`
       : '';
     const repBtn = r.reporte_url
-      ? `<a class="btn-doc btn-cert" href="${r.reporte_url}" target="_blank">📄 Reporte PT</a>`
+      ? `<a class="btn-doc btn-cert" href="${escH(r.reporte_url)}" target="_blank">📄 Reporte PT</a>`
       : `<span class="btn-doc btn-cert dis">📄 Reporte PT</span>`;
     html += `<div class="acc-card">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px">
-        <div class="acc-folio">${folio}</div>
+        <div class="acc-folio">${escH(folio)}</div>
         ${resBadge}
       </div>
-      <div class="acc-fecha">${r.fecha || '—'}</div>
-      <div style="font-size:12px;color:var(--texto-sub);margin-bottom:10px">${r.componente || '—'}</div>
-      ${r.identificacion ? `<div style="font-size:11px;color:var(--texto-hint);margin-bottom:10px">ID: ${r.identificacion}</div>` : ''}
+      <div class="acc-fecha">${escH(r.fecha || '—')}</div>
+      <div style="font-size:12px;color:var(--texto-sub);margin-bottom:10px">${escH(r.componente || '—')}</div>
+      ${r.identificacion ? `<div style="font-size:11px;color:var(--texto-hint);margin-bottom:10px">ID: ${escH(r.identificacion)}</div>` : ''}
       <div style="display:flex;gap:6px;flex-wrap:wrap">${repBtn}${
         r.reporte_url ? btnEnviar('pnd', r.id, 'Enviar reporte PND', `${folio} — ${r.componente || ''}`) : ''}</div>
       ${recomBoton('pnd', r)}
@@ -2989,7 +3148,7 @@ function estadoBadge(estado) {
     'Fuera de servicio':{cls:'esb-fuera',         ico:'⛔'},
   };
   const s = map[estado] || {cls:'esb-activo', ico:'●'};
-  return `<span class="eq-sbadge ${s.cls}">${s.ico} ${estado || 'Activo'}</span>`;
+  return `<span class="eq-sbadge ${s.cls}">${s.ico} ${escH(estado || 'Activo')}</span>`;
 }
 
 function renderAlertas(data, contId) {
@@ -3096,7 +3255,7 @@ async function cargarRH() {
       fetch(API + '?action=RH_SALUD').then(r => r.json()),
       fetch(API + '?action=RH_POLITICAS').then(r => r.json()),
     ]);
-    if (!rs || rs.status !== 'success') { cont.innerHTML = `<div class="empty"><div class="empty-t">${escQ((rs&&rs.message)||'Error')}</div></div>`; return; }
+    if (!rs || rs.status !== 'success') { cont.innerHTML = `<div class="empty"><div class="empty-t">${escH((rs&&rs.message)||'Error')}</div></div>`; return; }
     _rhData = rs; _rhPol = (rp && rp.politicas) ? rp.politicas : null;
     document.getElementById('rh-ventana').textContent = 'Ventana de faltas: ' + (rs.ventana || '');
     renderRHResumen(rs.resumen || {});
@@ -3136,12 +3295,12 @@ function renderRHLista(emps) {
     if (e.actas)     chips.push(`<span style="font-size:11px;color:#7c2d12">${e.actas} acta${e.actas!=1?'s':''}</span>`);
     return `<div style="display:flex;align-items:center;gap:10px;padding:11px 4px;border-bottom:1px solid var(--borde)">
       <div style="flex:1;min-width:0">
-        <div style="font-size:13px;font-weight:700;color:var(--texto)">${escQ(e.nombre)} ${_rhBadge(e.estado_lab)}</div>
-        <div style="font-size:11px;color:var(--texto-hint)">${escQ(sub||'—')}</div>
-        <div style="font-size:11px;color:var(--texto-sub);margin-top:2px">${e.motivos && e.motivos.length ? escQ(e.motivos.join(' · ')) : 'Sin incidencias'}</div>
+        <div style="font-size:13px;font-weight:700;color:var(--texto)">${escH(e.nombre)} ${_rhBadge(e.estado_lab)}</div>
+        <div style="font-size:11px;color:var(--texto-hint)">${escH(sub||'—')}</div>
+        <div style="font-size:11px;color:var(--texto-sub);margin-top:2px">${e.motivos && e.motivos.length ? escH(e.motivos.join(' · ')) : 'Sin incidencias'}</div>
         ${chips.length ? `<div style="display:flex;gap:10px;margin-top:3px">${chips.join('')}</div>` : ''}
       </div>
-      ${_puedeEditar ? `<button class="btn-prim" style="font-size:11px;padding:6px 11px;white-space:nowrap" onclick="abrirIncidencia(${e.id})">＋ Incidencia</button>` : ''}
+      ${_puedeEditar ? `<button class="btn-prim" style="font-size:11px;padding:6px 11px;white-space:nowrap" onclick="abrirIncidencia(${idN(e.id)})">＋ Incidencia</button>` : ''}
     </div>`;
   }).join('');
 }
@@ -3183,7 +3342,7 @@ async function guardarPoliticas() {
 function abrirIncidencia(empId) {
   const sel = document.getElementById('inc-empleado');
   const emps = (_rhData && _rhData.empleados) ? _rhData.empleados : [];
-  sel.innerHTML = emps.map(e => `<option value="${e.id}">${escQ(e.nombre)}</option>`).join('');
+  sel.innerHTML = emps.map(e => `<option value="${idN(e.id)}">${escH(e.nombre)}</option>`).join('');
   if (empId) sel.value = empId;
   document.getElementById('inc-tipo').value = 'falta';
   document.getElementById('inc-fecha').value = hoyLocal();
@@ -3210,10 +3369,10 @@ async function cargarIncidenciasEmp() {
     const TL = { falta:'Falta', retardo:'Retardo', acta:'Acta administrativa', permiso:'Permiso', incapacidad:'Incapacidad', vacaciones:'Vacaciones' };
     cont.innerHTML = items.map(i => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--borde)">
       <div style="flex:1;min-width:0">
-        <div style="font-size:12px;font-weight:600;color:var(--texto)">${TL[i.tipo]||i.tipo}${i.tipo==='falta'?(i.justificada?' (justificada)':' (injustificada)'):''}</div>
-        <div style="font-size:11px;color:var(--texto-hint)">${i.fecha}${i.notas?' — '+escQ(i.notas):''}</div>
+        <div style="font-size:12px;font-weight:600;color:var(--texto)">${escH(TL[i.tipo]||i.tipo)}${i.tipo==='falta'?(i.justificada?' (justificada)':' (injustificada)'):''}</div>
+        <div style="font-size:11px;color:var(--texto-hint)">${escH(i.fecha)}${i.notas?' — '+escH(i.notas):''}</div>
       </div>
-      ${_puedeEditar ? `<button onclick="eliminarIncidencia(${i.id})" style="padding:3px 7px;border:1px solid #ef4444;background:#fdecea;color:#ef4444;border-radius:6px;font-size:11px;cursor:pointer">🗑</button>` : ''}
+      ${_puedeEditar ? `<button onclick="eliminarIncidencia(${idN(i.id)})" style="padding:3px 7px;border:1px solid #ef4444;background:#fdecea;color:#ef4444;border-radius:6px;font-size:11px;cursor:pointer">🗑</button>` : ''}
     </div>`).join('');
   } catch(_) { cont.innerHTML = '<div style="font-size:12px;color:#ef4444">Error de red.</div>'; }
 }
@@ -3264,11 +3423,11 @@ function renderMantAlertas(d, contId) {
       partes.push(r <= 0 ? `vencido por ${Math.abs(r)} días` : `faltan ${r} días`);
     }
     const badge = a.estado === 'vencido' ? 'Vencido' : 'Por vencer';
-    return `<div class="eq-upc-item" style="cursor:pointer" onclick="verDetalleEq(${a.equipo_id})">
+    return `<div class="eq-upc-item" style="cursor:pointer" onclick="verDetalleEq(${idN(a.equipo_id)})">
       <div class="eq-upc-days" style="background:${bg};color:${col};min-width:64px">${badge}</div>
       <div class="eq-upc-info">
-        <div class="eq-upc-name">🛠 ${escQ(a.equipo)}</div>
-        <div class="eq-upc-eq">${escQ(partes.join(' · '))} · ${Number(a.horas_actuales).toLocaleString('es-MX')} h actuales</div>
+        <div class="eq-upc-name">🛠 ${escH(a.equipo)}</div>
+        <div class="eq-upc-eq">${escH(partes.join(' · '))} · ${Number(a.horas_actuales).toLocaleString('es-MX')} h actuales</div>
       </div>
       <div class="eq-upc-tag">Mant.</div>
     </div>`;
@@ -3323,12 +3482,12 @@ function renderStatusDist(items, contId, label) {
     const key = e.estado || e.departamento || '';
     const color = EQ_COLORS[key] || DEP_COLORS[i % DEP_COLORS.length];
     const lbl = e.total / total > 0.12 ? key.split(' ')[0] : '';
-    return `<div class="eq-st-seg" style="flex:${e.total};background:${color}" title="${key}: ${e.total}">${lbl}</div>`;
+    return `<div class="eq-st-seg" style="flex:${idN(e.total)};background:${color}" title="${escH(key)}: ${idN(e.total)}">${escH(lbl)}</div>`;
   }).join('');
   const legend = items.map((e, i) => {
     const key = e.estado || e.departamento || '';
     const color = EQ_COLORS[key] || DEP_COLORS[i % DEP_COLORS.length];
-    return `<div class="eq-stl-item"><div class="eq-stl-dot" style="background:${color}"></div><span class="eq-stl-n">${e.total}</span><span class="eq-stl-lbl">${key}</span></div>`;
+    return `<div class="eq-stl-item"><div class="eq-stl-dot" style="background:${color}"></div><span class="eq-stl-n">${idN(e.total)}</span><span class="eq-stl-lbl">${escH(key)}</span></div>`;
   }).join('');
   cont.innerHTML = `<div class="eq-stacked-card">
     <div class="eq-stacked-ttl">${label} — ${total} total</div>
@@ -3355,8 +3514,8 @@ function renderProximasVencer(d, contId, nameKey) {
     return `<div class="eq-upc-item">
       <div class="eq-upc-days ${cls}">${dl}</div>
       <div class="eq-upc-info">
-        <div class="eq-upc-name">${ico} ${escQ(item.nombre)}</div>
-        <div class="eq-upc-eq">${escQ(item.who)} · Vence ${item.fecha}</div>
+        <div class="eq-upc-name">${ico} ${escH(item.nombre)}</div>
+        <div class="eq-upc-eq">${escH(item.who)} · Vence ${escH(item.fecha)}</div>
       </div>
       <div class="eq-upc-tag">${item.tipo === 'cert' ? 'Cert.' : 'Doc.'}</div>
     </div>`;
@@ -3374,11 +3533,11 @@ function renderProximasVencer(d, contId, nameKey) {
 }
 
 function renderChartCerts(certs) {
-  const ctx = document.getElementById('chart-certs');
+  const ctx = _chartCanvas('chart-certs');
   if (!ctx) return;
   const total = certs.vigentes + certs.por_vencer + certs.vencidas + certs.sin_fecha;
-  if (!total) { ctx.parentElement.innerHTML = '<p style="text-align:center;color:var(--texto-hint);padding:40px 0;font-size:12px">Sin certificaciones registradas</p>'; return; }
-  if (_chartCerts) _chartCerts.destroy();
+  if (!total) { _chartMsg('chart-certs', 'Sin certificaciones registradas'); _chartCerts = null; return; }
+  if (_chartCerts) { try { _chartCerts.destroy(); } catch(_){} }
   _chartCerts = new Chart(ctx, {
     type: 'doughnut',
     data: {
@@ -3394,10 +3553,10 @@ function renderChartCerts(certs) {
 }
 
 function renderChartHoras(horas) {
-  const ctx = document.getElementById('chart-horas');
+  const ctx = _chartCanvas('chart-horas');
   if (!ctx) return;
-  if (!horas.length) { ctx.parentElement.innerHTML = '<p style="text-align:center;color:var(--texto-hint);padding:40px 0;font-size:12px">Sin registros de horómetro</p>'; return; }
-  if (_chartHoras) _chartHoras.destroy();
+  if (!horas.length) { _chartMsg('chart-horas', 'Sin registros de horómetro'); _chartHoras = null; return; }
+  if (_chartHoras) { try { _chartHoras.destroy(); } catch(_){} }
   _chartHoras = new Chart(ctx, {
     type: 'bar',
     data: {
@@ -3419,10 +3578,10 @@ function renderChartHoras(horas) {
 }
 
 function renderChartTipos(tipos) {
-  const ctx = document.getElementById('chart-tipos');
+  const ctx = _chartCanvas('chart-tipos');
   if (!ctx) return;
-  if (!tipos || !tipos.length) { ctx.parentElement.innerHTML = '<p style="text-align:center;color:var(--texto-hint);padding:40px 0;font-size:12px">Sin equipos</p>'; return; }
-  if (_chartTipos) _chartTipos.destroy();
+  if (!tipos || !tipos.length) { _chartMsg('chart-tipos', 'Sin equipos'); _chartTipos = null; return; }
+  if (_chartTipos) { try { _chartTipos.destroy(); } catch(_){} }
   const PAL = ['#1d4ed8','#0284c7','#059669','#ea580c','#b45309','#dc2626','#7c3aed','#0f766e','#854d0e'];
   _chartTipos = new Chart(ctx, {
     type: 'doughnut',
@@ -3435,14 +3594,36 @@ function renderChartTipos(tipos) {
   });
 }
 
-// Muestra un mensaje limpio en lugar de un canvas vacío.
+// Muestra un mensaje limpio en lugar de un canvas vacío. El canvas se queda
+// en su lugar, sólo oculto: antes se cambiaba todo el contenedor por el
+// mensaje, el canvas desaparecía y, al agregar datos, el tablero ya no tenía
+// dónde dibujar («Sin …» seguía hasta recargar la página).
 function _chartMsg(canvasId, msg) {
   const c = document.getElementById(canvasId);
-  if (c && c.parentElement) c.parentElement.innerHTML =
-    `<p style="text-align:center;color:var(--texto-hint);padding:40px 0;font-size:12px">${msg}</p>`;
+  if (!c || !c.parentElement) return;
+  try { const viejo = (typeof Chart !== 'undefined' && Chart.getChart) ? Chart.getChart(c) : null; if (viejo) viejo.destroy(); } catch(_) {}
+  c.style.display = 'none';
+  let p = c.parentElement.querySelector('.eq-chart-msg');
+  if (!p) {
+    p = document.createElement('p');
+    p.className = 'eq-chart-msg';
+    p.style.cssText = 'text-align:center;color:var(--texto-hint);padding:40px 0;font-size:12px;margin:0';
+    c.parentElement.appendChild(p);
+  }
+  p.textContent = msg;
+  p.style.display = '';
+}
+// El canvas listo para dibujar: visible y sin el mensaje de «Sin datos».
+function _chartCanvas(canvasId) {
+  const c = document.getElementById(canvasId);
+  if (!c) return null;
+  c.style.display = '';
+  const p = c.parentElement && c.parentElement.querySelector('.eq-chart-msg');
+  if (p) p.style.display = 'none';
+  return c;
 }
 function renderChartGenerico(canvasId, items, labelKey, colorBase, chartRef) {
-  const ctx = document.getElementById(canvasId);
+  const ctx = _chartCanvas(canvasId);
   if (!ctx) return null;
   if (typeof Chart === 'undefined') { _chartMsg(canvasId, 'Gráfica no disponible'); return null; }
   if (!items || !items.length) { _chartMsg(canvasId, 'Sin datos'); return null; }
@@ -3467,7 +3648,7 @@ async function cargarListaEq() {
   try {
     const r = await fetch(API + '?action=GET_MIS_EQUIPOS');
     const d = await r.json();
-    if (d.status !== 'success') { cont.innerHTML = `<p style="color:var(--rojo);text-align:center;padding:20px">${d.message}</p>`; return; }
+    if (d.status !== 'success') { cont.innerHTML = `<p style="color:var(--rojo);text-align:center;padding:20px">${escH(d.message)}</p>`; return; }
     _eqAll = d.equipos || [];
     aplicarFiltrosEq();
   } catch(e) {
@@ -3525,23 +3706,23 @@ function renderListaEq(equipos) {
     const certColor = certBad ? 'var(--rojo)' : certWarn ? 'var(--ambar)' : 'var(--verde)';
     const esAvba   = !!eq.certificado_avba;
     html += `<div class="eq-cn"${esAvba ? ' style="border:2px solid #185FA5;box-shadow:0 2px 14px rgba(24,95,165,.18)"' : ''}>
-      ${esAvba ? '<div style="background:#185FA5;color:#fff;font-size:10.5px;font-weight:700;letter-spacing:.4px;padding:4px 12px;display:flex;align-items:center;gap:5px">🛡 CERTIFICADO POR AVBA' + (eq.control ? ' · ' + escQ(eq.control) : '') + '</div>' : ''}
+      ${esAvba ? '<div style="background:#185FA5;color:#fff;font-size:10.5px;font-weight:700;letter-spacing:.4px;padding:4px 12px;display:flex;align-items:center;gap:5px">🛡 CERTIFICADO POR AVBA' + (eq.control ? ' · ' + escH(eq.control) : '') + '</div>' : ''}
       <div class="eq-ch ${ti.cls}">
         ${eq.foto_url
           ? `<img class="eq-ch-img" src="${escH(eq.foto_url)}" alt="" loading="lazy">`
           : `<div class="eq-ch-ico">${ti.ico}</div>`}
         <div style="flex:1;min-width:0">
-          <div class="eq-ch-name">${escQ(eq.nombre)}</div>
-          <div class="eq-ch-type">${eq.tipo ? escQ(eq.tipo) : ti.label}${eq.anio ? ' · ' + eq.anio : ''}</div>
+          <div class="eq-ch-name">${escH(eq.nombre)}</div>
+          <div class="eq-ch-type">${eq.tipo ? escH(eq.tipo) : ti.label}${eq.anio ? ' · ' + escH(eq.anio) : ''}</div>
         </div>
         <div style="flex-shrink:0">${estadoBadge(eq.estado)}</div>
       </div>
       <div class="eq-cb">
         <div class="eq-chips">
-          ${eq.marca     ? `<span class="eq-chip">${escQ(eq.marca)}</span>` : ''}
-          ${eq.modelo    ? `<span class="eq-chip">${escQ(eq.modelo)}</span>` : ''}
-          ${eq.capacidad ? `<span class="eq-chip">⚖ ${escQ(eq.capacidad)}</span>` : ''}
-          ${eq.serie     ? `<span class="eq-chip">S/N ${escQ(eq.serie)}</span>` : ''}
+          ${eq.marca     ? `<span class="eq-chip">${escH(eq.marca)}</span>` : ''}
+          ${eq.modelo    ? `<span class="eq-chip">${escH(eq.modelo)}</span>` : ''}
+          ${eq.capacidad ? `<span class="eq-chip">⚖ ${escH(eq.capacidad)}</span>` : ''}
+          ${eq.serie     ? `<span class="eq-chip">S/N ${escH(eq.serie)}</span>` : ''}
         </div>
         <div class="eq-metrics">
           <div class="eq-met"><div class="eq-met-n" style="color:var(--azul)">${eq.total_docs}</div><div class="eq-met-l">Docs</div></div>
@@ -3552,12 +3733,12 @@ function renderListaEq(equipos) {
       </div>
       <div style="display:flex;gap:6px;padding:10px 14px 14px;flex-wrap:wrap">
         ${esAvba && eq.origen === 'avba'
-          ? `<button class="btn-prim" style="flex:1;min-width:130px;font-size:12px;padding:8px 10px" onclick="abrirEquipoAvba(${eq.id})">＋ Agregar info →</button>
+          ? `<button class="btn-prim" style="flex:1;min-width:130px;font-size:12px;padding:8px 10px" onclick="abrirEquipoAvba(${idN(eq.id)})">＋ Agregar info →</button>
              ${eq.certificado_url ? `<a class="btn-sec" style="font-size:12px;padding:8px 10px;text-decoration:none" href="${escH(eq.certificado_url)}" target="_blank">📄</a>` : ''}
              ${eq.dictamen_url ? `<a class="btn-sec" style="font-size:12px;padding:8px 10px;text-decoration:none" href="${escH(eq.dictamen_url)}" target="_blank">📋</a>` : ''}`
-          : `<button class="btn-prim" style="flex:1;font-size:12px;padding:8px 10px" onclick="verDetalleEq(${eq.id})">Ver detalle →</button>
-        ${_puedeEditar && !esAvba ? `<button class="btn-sec" style="font-size:12px;padding:8px 10px" onclick="abrirModalEq(${JSON.stringify(eq).replace(/"/g,'&quot;')})">✏</button>
-        <button class="btn-del" onclick="eliminarEquipo(${eq.id},'${escQ(eq.nombre)}')">🗑</button>` : ''}`}
+          : `<button class="btn-prim" style="flex:1;font-size:12px;padding:8px 10px" onclick="verDetalleEq(${idN(eq.id)})">Ver detalle →</button>
+        ${_puedeEditar && !esAvba ? `<button class="btn-sec" style="font-size:12px;padding:8px 10px" onclick="abrirModalEq(_porId(_eqAll.filter(e => e.origen !== 'avba'), ${idN(eq.id)}))">✏</button>
+        <button class="btn-del" onclick="eliminarEquipo(${idN(eq.id)},leeTxt(${guardaTxt(eq.nombre)}))">🗑</button>` : ''}`}
       </div>
     </div>`;
   });
@@ -3625,18 +3806,18 @@ function renderDetInfo(eq) {
         ? `<img class="eq-det-bimg" src="${escH(eq.foto_url)}" alt="" loading="lazy">`
         : `<div class="eq-det-bico">${ti.ico}</div>`}
       <div>
-        <div class="eq-det-bname">${escQ(eq.nombre)}</div>
+        <div class="eq-det-bname">${escH(eq.nombre)}</div>
         <div class="eq-det-bsub">${estadoBadge(eq.estado)}</div>
       </div>
     </div>
     <div class="eq-det-specs">
-      ${specs.map(([k,v]) => `<div><div class="eq-ds-l">${k}</div><div class="eq-ds-v">${escQ(v)}</div></div>`).join('')}
+      ${specs.map(([k,v]) => `<div><div class="eq-ds-l">${k}</div><div class="eq-ds-v">${escH(v)}</div></div>`).join('')}
     </div>
-    ${eq.notas ? `<div style="margin:0 0 12px;padding:10px 14px;background:var(--gris-bg);border-radius:10px;font-size:12px;color:var(--texto-sub);font-style:italic">${escQ(eq.notas)}</div>` : ''}
+    ${eq.notas ? `<div style="margin:0 0 12px;padding:10px 14px;background:var(--gris-bg);border-radius:10px;font-size:12px;color:var(--texto-sub);font-style:italic">${escH(eq.notas)}</div>` : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
-      <button class="btn-sec" onclick="abrirImprimir('equipo', ${eq.id}, '${escQ(eq.nombre).replace(/'/g,"")}')">🖨 Imprimir expediente</button>
+      <button class="btn-sec" onclick="abrirImprimir('equipo', ${idN(eq.id)}, leeTxt(${guardaTxt(eq.nombre)}))">🖨 Imprimir expediente</button>
       <button class="btn-sec" style="background:#eef7ee;border-color:#1b7a3d;color:#1b7a3d"
-              onclick="abrirEnvio([{tipo:'expediente_equipo',id:${eq.id}}],'Enviar expediente completo','${escQ(eq.nombre).replace(/'/g,"")} — documentos, certificaciones y lo emitido por AVBA')">✉ Enviar expediente</button>
+              onclick="abrirEnvio([{tipo:'expediente_equipo',id:${idN(eq.id)}}],'Enviar expediente completo',leeTxt(${guardaTxt((eq.nombre || '') + ' — documentos, certificaciones y lo emitido por AVBA')}))">✉ Enviar expediente</button>
     </div>
   `;
 }
@@ -3648,7 +3829,7 @@ function renderSubDocs(docs, equipoId) {
   const cont = document.getElementById('eq-sub-docs');
   let html = `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
     <div style="font-size:13px;font-weight:700;color:var(--texto)">Documentos <span style="color:var(--texto-hint)">(${docs.length})</span></div>
-    ${_puedeEditar ? `<button class="btn-prim" onclick="abrirModalDoc(${equipoId})">+ Subir</button>` : ''}
+    ${_puedeEditar ? `<button class="btn-prim" onclick="abrirModalDoc(${idN(equipoId)})">+ Subir</button>` : ''}
   </div>`;
   if (!docs.length) {
     html += '<div class="empty"><div class="empty-t">Sin documentos</div><div class="empty-s">Sube bitácoras, seguros, facturas, pólizas, tablas de carga y más.</div></div>';
@@ -3667,14 +3848,14 @@ function renderSubDocs(docs, equipoId) {
       html += `<div class="doc-card">
         <div class="doc-ico ${icoCls}">${ico}</div>
         <div style="flex:1;min-width:0">
-          <div class="doc-name">${escQ(d.nombre)}</div>
-          <div class="doc-meta">${lbl}${d.fecha_subida ? ' · ' + d.fecha_subida : ''}${d.notas ? '<br>'+escQ(d.notas) : ''}</div>
+          <div class="doc-name">${escH(d.nombre)}</div>
+          <div class="doc-meta">${escH(lbl)}${d.fecha_subida ? ' · ' + escH(d.fecha_subida) : ''}${d.notas ? '<br>'+escH(d.notas) : ''}</div>
           ${vigHtml}
           <div class="doc-acts">
-            ${d.archivo_url ? `<a href="${d.archivo_url}" target="_blank" class="btn-sm btn-sm-cert" style="font-size:10px">📥 Ver</a>` : ''}
+            ${d.archivo_url ? `<a href="${escH(d.archivo_url)}" target="_blank"${attrDescarga(d.archivo_url)} class="btn-sm btn-sm-cert" style="font-size:10px">📥 Ver</a>` : ''}
             ${d.archivo_url ? `<button class="btn-sm" style="font-size:10px;background:#eef7ee;color:#1b7a3d"
-              onclick="abrirEnvio([{tipo:'doc_equipo',id:${d.id}}],'Enviar documento','${escQ(d.nombre)}')">✉ Enviar</button>` : ''}
-            ${_puedeEditar ? `<button class="btn-del" onclick="eliminarDoc(${d.id})" style="padding:3px 8px;font-size:10px">🗑</button>` : ''}
+              onclick="abrirEnvio([{tipo:'doc_equipo',id:${idN(d.id)}}],'Enviar documento',leeTxt(${guardaTxt(d.nombre)}))">✉ Enviar</button>` : ''}
+            ${_puedeEditar ? `<button class="btn-del" onclick="eliminarDoc(${idN(d.id)})" style="padding:3px 8px;font-size:10px">🗑</button>` : ''}
           </div>
         </div>
       </div>`;
@@ -3694,7 +3875,7 @@ function renderSubHoras(horas, equipoId) {
   // Check: ¿la grúa cuenta con dos motores? (habilita un segundo horómetro)
   if (_puedeEditar) {
     html += `<label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--texto);margin-bottom:14px;cursor:pointer;padding:9px 12px;background:var(--gris-bg);border-radius:9px">
-      <input type="checkbox" ${dos?'checked':''} onchange="toggleDosMotores(${equipoId}, this.checked)" style="width:auto;margin:0">
+      <input type="checkbox" ${dos?'checked':''} onchange="toggleDosMotores(${idN(equipoId)}, this.checked)" style="width:auto;margin:0">
       🔧 Esta grúa cuenta con <strong>dos motores</strong> (habilita un segundo horómetro)
     </label>`;
   }
@@ -3713,7 +3894,7 @@ function _horoBloque(titulo, horas, equipoId, motor, single) {
   const maxH = horas.length ? Math.max(...horas.map(h => h.horas)) : 0;
   let html = `<div style="display:flex;align-items:center;justify-content:space-between;margin:${single?'0 0 12px':'18px 0 12px'}">
     <div style="font-size:13px;font-weight:700;color:var(--texto)">${titulo}</div>
-    ${_puedeEditar ? `<button class="btn-prim" onclick="abrirModalHora(${equipoId}, ${motor})">+ Registrar</button>` : ''}
+    ${_puedeEditar ? `<button class="btn-prim" onclick="abrirModalHora(${idN(equipoId)}, ${idN(motor)})">+ Registrar</button>` : ''}
   </div>`;
   if (!horas.length) {
     html += '<div class="empty"><div class="empty-t">Sin registros</div><div class="empty-s">Registra las horas de trabajo del equipo.</div></div>';
@@ -3733,9 +3914,9 @@ function _horoBloque(titulo, horas, equipoId, motor, single) {
         <div class="horo-dot"></div>
         <div style="flex:1">
           <div class="horo-hrs">${h.horas.toLocaleString('es-MX')} hrs</div>
-          <div class="horo-meta">${h.fecha}${h.notas ? ' — ' + escQ(h.notas) : ''}</div>
+          <div class="horo-meta">${escH(h.fecha)}${h.notas ? ' — ' + escH(h.notas) : ''}</div>
         </div>
-        ${_puedeEditar ? `<button class="btn-del" onclick="eliminarHora(${h.id})" style="padding:4px 8px;font-size:11px">🗑</button>` : ''}
+        ${_puedeEditar ? `<button class="btn-del" onclick="eliminarHora(${idN(h.id)})" style="padding:4px 8px;font-size:11px">🗑</button>` : ''}
       </div>`;
     });
   }
@@ -3775,15 +3956,15 @@ async function abrirImprimir(tipo, id, nombre) {
     docs.forEach(doc => {
       if (doc.grupo !== grupoActual) {
         grupoActual = doc.grupo;
-        html += `<div style="font-size:11px;font-weight:700;color:var(--texto-hint);text-transform:uppercase;letter-spacing:.05em;padding:8px 6px 4px">${escQ(grupoActual)}</div>`;
+        html += `<div style="font-size:11px;font-weight:700;color:var(--texto-hint);text-transform:uppercase;letter-spacing:.05em;padding:8px 6px 4px">${escH(grupoActual)}</div>`;
       }
       const ico = doc.formato === 'pdf' ? '📄' : (doc.formato === 'imagen' ? '🖼️' : '📎');
       html += `<label style="display:flex;align-items:center;gap:9px;padding:8px 6px;border-radius:8px;cursor:pointer">
         <input type="checkbox" class="imp-chk" value="${escH(doc.clave)}" checked style="width:auto;margin:0">
         <span style="font-size:15px">${ico}</span>
         <span style="flex:1;min-width:0">
-          <span style="display:block;font-size:13px;color:var(--texto)">${escQ(doc.nombre)}</span>
-          ${doc.detalle ? `<span style="display:block;font-size:11px;color:var(--texto-hint)">${escQ(doc.detalle)}</span>` : ''}
+          <span style="display:block;font-size:13px;color:var(--texto)">${escH(doc.nombre)}</span>
+          ${doc.detalle ? `<span style="display:block;font-size:11px;color:var(--texto-hint)">${escH(doc.detalle)}</span>` : ''}
         </span>
       </label>`;
     });
@@ -3801,27 +3982,38 @@ async function generarImpresion() {
   if (!sel.length) { toastEq('Selecciona al menos un documento.'); return; }
   const btn = document.getElementById('imp-btn');
   btn.disabled = true; btn.textContent = 'Generando…';
-  try {
-    const r = await fetch(API, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'IMPRIMIR_EXPEDIENTE', payload: { tipo: _impTipo, id: _impId, documentos: sel } })
-    });
-    const d = await r.json();
-    if (d.status === 'success') {
-      cerrarImprimir();
-      toastEq(`PDF listo (${d.paginas} página${d.paginas!==1?'s':''}).`);
-      if (d.omitidos && d.omitidos.length) {
-        alert('Estos documentos están protegidos y no se pudieron combinar; imprímelos por separado:\n\n• ' + d.omitidos.join('\n• '));
-      }
-      // Se abre por descargar.php: sirve el PDF desde PHP, porque el servidor
-      // no entrega los archivos recién creados bajo uploads/.
-      const _s = JSON.parse(localStorage.getItem('avba_session') || '{}');
-      window.open('descargar.php?tipo=expediente&f=' + encodeURIComponent(d.archivo) +
-                  '&token=' + encodeURIComponent(_s.token || ''), '_blank');
-    } else {
-      toastEq(d.message || 'No se pudo generar el PDF.');
+  // La pestaña del PDF se abre EN EL CLIC y no después de esperar al
+  // servidor: abierta tras el await, el navegador (sobre todo en celular) la
+  // bloqueaba y el PDF ya generado nunca se veía. avbaAbrirDescarga
+  // (js/movil.js) le pone la dirección cuando el PDF está listo —por
+  // descargar.php, que lo sirve desde PHP, con un ticket de descarga en vez
+  // del token de la sesión— y la cierra si la generación falla.
+  let datos = null;
+  const url = fetch(API, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'IMPRIMIR_EXPEDIENTE', payload: { tipo: _impTipo, id: _impId, documentos: sel } })
+  }).then(r => r.json()).then(d => {
+    if (d.status !== 'success') {
+      const e = new Error(d.message || 'No se pudo generar el PDF.'); e.avba = true; throw e;
     }
-  } catch(_) { toastEq('Error de red.'); }
+    datos = d;
+    // El enlace lo arma el servidor (ClienteImpresion): descargar.php con
+    // ticket, porque uploads/impresiones está cerrada al acceso directo. Sólo
+    // se acepta si es de descargar.php; si no viene (servidor anterior), el
+    // de siempre por el nombre del archivo. Nunca una ruta de uploads/.
+    const u = String(d.url || '');
+    return /(^|\/)descargar\.php$/i.test(u.split(/[?#]/)[0]) ? u
+      : 'descargar.php?tipo=expediente&f=' + encodeURIComponent(d.archivo);
+  });
+  try {
+    if (window.avbaAbrirDescarga) await window.avbaAbrirDescarga(url);
+    else window.open(await url, '_blank');
+    cerrarImprimir();
+    toastEq(`PDF listo (${idN(datos.paginas)} página${datos.paginas!==1?'s':''}).`);
+    if (datos.omitidos && datos.omitidos.length) {
+      alert('Estos documentos están protegidos y no se pudieron combinar; imprímelos por separado:\n\n• ' + datos.omitidos.join('\n• '));
+    }
+  } catch(e) { toastEq(e && e.avba ? e.message : 'Error de red.'); }
   finally { btn.disabled = false; btn.textContent = 'Generar PDF'; }
 }
 
@@ -3831,7 +4023,7 @@ function _planMantCard(equipoId, plan) {
     return `<div style="border:1.5px dashed var(--borde);border-radius:12px;padding:14px;margin-bottom:14px;text-align:center">
       <div style="font-size:13px;font-weight:700;color:var(--texto);margin-bottom:2px">🛠 Plan de mantenimiento</div>
       <div style="font-size:12px;color:var(--texto-hint);margin-bottom:${_puedeEditar?'10px':'0'}">Programa el servicio por horas de uso y/o por fecha.</div>
-      ${_puedeEditar ? `<button class="btn-prim" onclick="abrirModalPlanMant(${equipoId})">Configurar plan</button>` : ''}
+      ${_puedeEditar ? `<button class="btn-prim" onclick="abrirModalPlanMant(${idN(equipoId)})">Configurar plan</button>` : ''}
     </div>`;
   }
   const col = plan.estado === 'vencido' ? '#ef4444' : (plan.estado === 'por_vencer' ? '#f59e0b' : '#22c55e');
@@ -3849,7 +4041,7 @@ function _planMantCard(equipoId, plan) {
     const r = plan.dias_restantes;
     detalle += `<div style="display:flex;justify-content:space-between;font-size:12px;margin-top:4px">
       <span style="color:var(--texto-hint)">Por fecha (cada ${plan.intervalo_dias} días)</span>
-      <span style="font-weight:600;color:var(--texto)">Próx: ${plan.proxima_fecha} · ${r<=0?('vencido por '+Math.abs(r)+' días'):('faltan '+r+' días')}</span>
+      <span style="font-weight:600;color:var(--texto)">Próx: ${escH(plan.proxima_fecha)} · ${r<=0?('vencido por '+Math.abs(r)+' días'):('faltan '+r+' días')}</span>
     </div>`;
   }
   return `<div style="border:1px solid ${col};background:${bg};border-radius:12px;padding:13px 15px;margin-bottom:14px">
@@ -3859,9 +4051,9 @@ function _planMantCard(equipoId, plan) {
     </div>
     ${detalle}
     ${_puedeEditar ? `<div style="display:flex;gap:6px;margin-top:11px;flex-wrap:wrap">
-      <button class="btn-prim" style="font-size:12px;padding:7px 12px" onclick="marcarServicioMant(${equipoId})">✔ Registrar servicio</button>
-      <button class="btn-sec" style="font-size:12px;padding:7px 12px" onclick='abrirModalPlanMant(${equipoId}, ${JSON.stringify(plan)})'>Editar</button>
-      <button class="btn-sec" style="font-size:12px;padding:7px 12px" onclick="eliminarPlanMant(${equipoId})">Quitar</button>
+      <button class="btn-prim" style="font-size:12px;padding:7px 12px" onclick="marcarServicioMant(${idN(equipoId)})">✔ Registrar servicio</button>
+      <button class="btn-sec" style="font-size:12px;padding:7px 12px" onclick="abrirModalPlanMant(${idN(equipoId)}, (_eqDetActual || {}).plan_mant || null)">Editar</button>
+      <button class="btn-sec" style="font-size:12px;padding:7px 12px" onclick="eliminarPlanMant(${idN(equipoId)})">Quitar</button>
     </div>` : ''}
   </div>`;
 }
@@ -3925,7 +4117,7 @@ function renderSubCerts(certs, equipoId) {
   const cont = document.getElementById('eq-sub-certs');
   let html = `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
     <div style="font-size:13px;font-weight:700;color:var(--texto)">Certificaciones <span style="color:var(--texto-hint)">(${certs.length})</span></div>
-    ${_puedeEditar ? `<button class="btn-prim" onclick="abrirModalCert(${equipoId}, null)">+ Agregar</button>` : ''}
+    ${_puedeEditar ? `<button class="btn-prim" onclick="abrirModalCert(${idN(equipoId)}, null)">+ Agregar</button>` : ''}
   </div>`;
   if (!certs.length) {
     html += '<div class="empty"><div class="empty-t">Sin certificaciones</div><div class="empty-s">Registra las certificaciones vigentes del equipo.</div></div>';
@@ -3944,23 +4136,23 @@ function renderSubCerts(certs, equipoId) {
       html += `<div class="cert-card ${cls}">
         <div class="cert-head">
           <div>
-            <div class="cert-title">${escQ(c.tipo_cert)}</div>
-            ${c.folio ? `<div class="cert-folio">Folio: ${escQ(c.folio)}</div>` : ''}
+            <div class="cert-title">${escH(c.tipo_cert)}</div>
+            ${c.folio ? `<div class="cert-folio">Folio: ${escH(c.folio)}</div>` : ''}
           </div>
           <div style="font-size:11px;font-weight:700;color:${barColor};white-space:nowrap;text-align:right">${vigLabel}</div>
         </div>
         ${c.fecha_emision || c.fecha_vigencia ? `<div class="cert-dates">
-          ${c.fecha_emision  ? `<div class="cert-dt"><strong>${c.fecha_emision}</strong>Emisión</div>`    : ''}
-          ${c.fecha_vigencia ? `<div class="cert-dt"><strong>${c.fecha_vigencia}</strong>Vencimiento</div>` : ''}
+          ${c.fecha_emision  ? `<div class="cert-dt"><strong>${escH(c.fecha_emision)}</strong>Emisión</div>`    : ''}
+          ${c.fecha_vigencia ? `<div class="cert-dt"><strong>${escH(c.fecha_vigencia)}</strong>Vencimiento</div>` : ''}
         </div>` : ''}
         ${c.fecha_vigencia ? `<div class="cert-bar-track"><div class="cert-bar-fill" style="width:${pct}%;background:${barColor}"></div></div>` : ''}
-        ${c.notas ? `<div style="font-size:11px;color:var(--texto-sub);margin-top:8px;font-style:italic">${escQ(c.notas)}</div>` : ''}
+        ${c.notas ? `<div style="font-size:11px;color:var(--texto-sub);margin-top:8px;font-style:italic">${escH(c.notas)}</div>` : ''}
         <div class="cert-acts">
-          ${c.archivo_url ? `<a href="${c.archivo_url}" target="_blank" class="btn-sm btn-sm-cert" style="font-size:10px">📥 Certificado</a>` : ''}
+          ${c.archivo_url ? `<a href="${escH(c.archivo_url)}" target="_blank"${attrDescarga(c.archivo_url)} class="btn-sm btn-sm-cert" style="font-size:10px">📥 Certificado</a>` : ''}
           ${c.archivo_url ? `<button class="btn-sm" style="font-size:10px;background:#eef7ee;color:#1b7a3d"
-            onclick="abrirEnvio([{tipo:'cert_equipo',id:${c.id}}],'Enviar certificado','${escQ(c.tipo_cert || '')}')">✉ Enviar</button>` : ''}
-          ${_puedeEditar ? `<button class="btn-sec" style="font-size:10px" onclick="abrirModalCert(${equipoId}, ${JSON.stringify(c).replace(/"/g,'&quot;')})">✏ Editar</button>
-          <button class="btn-del" onclick="eliminarCert(${c.id})" style="font-size:10px">🗑</button>` : ''}
+            onclick="abrirEnvio([{tipo:'cert_equipo',id:${idN(c.id)}}],'Enviar certificado',leeTxt(${guardaTxt(c.tipo_cert || '')}))">✉ Enviar</button>` : ''}
+          ${_puedeEditar ? `<button class="btn-sec" style="font-size:10px" onclick="abrirModalCert(${idN(equipoId)}, _porId((_eqDetActual || {}).certificaciones, ${idN(c.id)}))">✏ Editar</button>
+          <button class="btn-del" onclick="eliminarCert(${idN(c.id)})" style="font-size:10px">🗑</button>` : ''}
         </div>
       </div>`;
     });
@@ -4280,7 +4472,7 @@ function perEstadoBadge(estado) {
     'Licencia': {cls:'psb-licencia', ico:'⏸'},
   };
   const s = map[estado] || {cls:'psb-activo', ico:'●'};
-  return `<span class="eq-sbadge ${s.cls}">${s.ico} ${estado || 'Activo'}</span>`;
+  return `<span class="eq-sbadge ${s.cls}">${s.ico} ${escH(estado || 'Activo')}</span>`;
 }
 
 function toastPer(msg, dur) {
@@ -4320,13 +4512,13 @@ async function cargarDashboardPer() {
   const certs = d.certs || {};
   const _set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
   _set('per-s-total', d.total_personal ?? 0);
-  _set('per-s-activos', d.activos ?? '—');
-  _set('per-s-bajas', d.bajas ?? '—');
+  _set('per-s-activos', d.activos ?? 0);
+  _set('per-s-bajas', d.bajas ?? 0);
   _set('per-s-vig', certs.vigentes ?? 0);
   _set('per-s-vcr', certs.por_vencer ?? 0);
   _set('per-s-vcd', certs.vencidas ?? 0);
-  _set('per-s-sin-fecha', certs.sin_fecha ?? '—');
-  _set('per-s-docs-vcr', (d.docs_por_vencer || []).length || '—');
+  _set('per-s-sin-fecha', certs.sin_fecha ?? 0);
+  _set('per-s-docs-vcr', (d.docs_por_vencer || []).length);
 
   // Cada bloque aislado: un fallo no deja en blanco a los demás.
   try { renderAlertas(d, 'per-alertas-certs'); } catch(_){}
@@ -4342,11 +4534,11 @@ async function cargarDashboardPer() {
 
   // Barras horizontales por departamento
   (function() {
-    const ctx = document.getElementById('chart-depts');
+    const ctx = _chartCanvas('chart-depts');
     if (!ctx) return;
     if (typeof Chart === 'undefined') { _chartMsg('chart-depts', 'Gráfica no disponible'); return; }
     const items = d.por_departamento || [];
-    if (!items.length) { _chartMsg('chart-depts', 'Sin datos'); return; }
+    if (!items.length) { _chartMsg('chart-depts', 'Sin datos'); _chartDepts = null; return; }
     try {
       if (_chartDepts) { try { _chartDepts.destroy(); } catch(_){} }
       const PAL = ['#7c3aed','#db2777','#059669','#ea580c','#0284c7','#b45309','#dc2626','#0f766e'];
@@ -4371,7 +4563,7 @@ async function cargarListaPer() {
   try {
     const r = await fetch(API + '?action=GET_MI_PERSONAL');
     const d = await r.json();
-    if (d.status !== 'success') { cont.innerHTML = `<p style="color:var(--rojo);text-align:center;padding:20px">${d.message}</p>`; return; }
+    if (d.status !== 'success') { cont.innerHTML = `<p style="color:var(--rojo);text-align:center;padding:20px">${escH(d.message)}</p>`; return; }
     _perAll = d.personal || [];
     aplicarFiltrosPer();
   } catch(e) {
@@ -4425,16 +4617,16 @@ function renderListaPer(personas) {
       <div class="eq-ch ${ti.cls}">
         <div class="eq-ch-ico">${ti.ico}</div>
         <div style="flex:1;min-width:0">
-          <div class="eq-ch-name">${escQ(p.nombre)}</div>
-          <div class="eq-ch-type">${p.puesto ? escQ(p.puesto) : ti.label}${p.departamento ? ' · ' + escQ(p.departamento) : ''}</div>
+          <div class="eq-ch-name">${escH(p.nombre)}</div>
+          <div class="eq-ch-type">${p.puesto ? escH(p.puesto) : ti.label}${p.departamento ? ' · ' + escH(p.departamento) : ''}</div>
         </div>
         <div style="flex-shrink:0">${perEstadoBadge(p.estado)}</div>
       </div>
       <div class="eq-cb">
         <div class="eq-chips">
-          ${p.numero_empleado ? `<span class="eq-chip">🆔 ${escQ(p.numero_empleado)}</span>` : ''}
-          ${p.departamento    ? `<span class="eq-chip">${escQ(p.departamento)}</span>` : ''}
-          ${p.fecha_ingreso   ? `<span class="eq-chip">📅 ${escQ(p.fecha_ingreso)}</span>` : ''}
+          ${p.numero_empleado ? `<span class="eq-chip">🆔 ${escH(p.numero_empleado)}</span>` : ''}
+          ${p.departamento    ? `<span class="eq-chip">${escH(p.departamento)}</span>` : ''}
+          ${p.fecha_ingreso   ? `<span class="eq-chip">📅 ${escH(p.fecha_ingreso)}</span>` : ''}
         </div>
         <div class="eq-metrics">
           <div class="eq-met"><div class="eq-met-n" style="color:var(--azul)">${p.total_docs}</div><div class="eq-met-l">Docs</div></div>
@@ -4444,9 +4636,9 @@ function renderListaPer(personas) {
         <div class="eq-next ${nextCls}">${nextTxt}</div>
       </div>
       <div style="display:flex;gap:6px;padding:10px 14px 14px">
-        <button class="btn-prim" style="flex:1;font-size:12px;padding:8px 10px" onclick="verDetallePerso(${p.id})">Ver detalle →</button>
-        ${_puedeEditar ? `<button class="btn-sec" style="font-size:12px;padding:8px 10px" onclick="abrirModalPers(${JSON.stringify(p).replace(/"/g,'&quot;')})">✏</button>
-        <button class="btn-del" onclick="eliminarPers(${p.id},'${escQ(p.nombre)}')">🗑</button>` : ''}
+        <button class="btn-prim" style="flex:1;font-size:12px;padding:8px 10px" onclick="verDetallePerso(${idN(p.id)})">Ver detalle →</button>
+        ${_puedeEditar ? `<button class="btn-sec" style="font-size:12px;padding:8px 10px" onclick="abrirModalPers(_porId(_perAll, ${idN(p.id)}))">✏</button>
+        <button class="btn-del" onclick="eliminarPers(${idN(p.id)},leeTxt(${guardaTxt(p.nombre)}))">🗑</button>` : ''}
       </div>
     </div>`;
   });
@@ -4497,18 +4689,18 @@ function renderDetInfoPer(per) {
     <div class="eq-det-banner ${ti.cls}">
       <div class="eq-det-bico">${ti.ico}</div>
       <div>
-        <div class="eq-det-bname">${escQ(per.nombre)}</div>
+        <div class="eq-det-bname">${escH(per.nombre)}</div>
         <div class="eq-det-bsub">${perEstadoBadge(per.estado)}</div>
       </div>
     </div>
     <div class="eq-det-specs">
-      ${specs.map(([k,v]) => `<div><div class="eq-ds-l">${k}</div><div class="eq-ds-v">${escQ(v)}</div></div>`).join('')}
+      ${specs.map(([k,v]) => `<div><div class="eq-ds-l">${k}</div><div class="eq-ds-v">${escH(v)}</div></div>`).join('')}
     </div>
-    ${per.notas ? `<div style="margin:0 0 12px;padding:10px 14px;background:var(--gris-bg);border-radius:10px;font-size:12px;color:var(--texto-sub);font-style:italic">${escQ(per.notas)}</div>` : ''}
+    ${per.notas ? `<div style="margin:0 0 12px;padding:10px 14px;background:var(--gris-bg);border-radius:10px;font-size:12px;color:var(--texto-sub);font-style:italic">${escH(per.notas)}</div>` : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
-      <button class="btn-sec" onclick="abrirImprimir('personal', ${per.id}, '${escQ(per.nombre).replace(/'/g,"")}')">🖨 Imprimir expediente</button>
+      <button class="btn-sec" onclick="abrirImprimir('personal', ${idN(per.id)}, leeTxt(${guardaTxt(per.nombre)}))">🖨 Imprimir expediente</button>
       <button class="btn-sec" style="background:#eef7ee;border-color:#1b7a3d;color:#1b7a3d"
-              onclick="abrirEnvio([{tipo:'expediente_personal',id:${per.id}}],'Enviar expediente completo','${escQ(per.nombre).replace(/'/g,"")} — documentos y certificaciones')">✉ Enviar expediente</button>
+              onclick="abrirEnvio([{tipo:'expediente_personal',id:${idN(per.id)}}],'Enviar expediente completo',leeTxt(${guardaTxt((per.nombre || '') + ' — documentos y certificaciones')}))">✉ Enviar expediente</button>
     </div>
   `;
 }
@@ -4517,7 +4709,7 @@ function renderSubCertsPer(certs, perId) {
   const cont = document.getElementById('per-sub-certs');
   let html = `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
     <div style="font-size:13px;font-weight:700;color:var(--texto)">Certificaciones <span style="color:var(--texto-hint)">(${certs.length})</span></div>
-    ${_puedeEditar ? `<button class="btn-prim" onclick="abrirModalCertPers(${perId}, null)">+ Agregar</button>` : ''}
+    ${_puedeEditar ? `<button class="btn-prim" onclick="abrirModalCertPers(${idN(perId)}, null)">+ Agregar</button>` : ''}
   </div>`;
   if (!certs.length) {
     html += '<div class="empty"><div class="empty-t">Sin certificaciones</div><div class="empty-s">Registra cursos, habilitaciones y certificaciones del empleado.</div></div>';
@@ -4532,24 +4724,24 @@ function renderSubCertsPer(certs, perId) {
       html += `<div class="cert-card ${cls}">
         <div class="cert-head">
           <div>
-            <div class="cert-title">${escQ(c.tipo_cert)}</div>
-            ${c.folio ? `<div class="cert-folio">Folio: ${escQ(c.folio)}</div>` : ''}
-            ${c.entidad ? `<div class="cert-folio">Entidad: ${escQ(c.entidad)}</div>` : ''}
+            <div class="cert-title">${escH(c.tipo_cert)}</div>
+            ${c.folio ? `<div class="cert-folio">Folio: ${escH(c.folio)}</div>` : ''}
+            ${c.entidad ? `<div class="cert-folio">Entidad: ${escH(c.entidad)}</div>` : ''}
           </div>
           <div style="font-size:11px;font-weight:700;color:${barColor};white-space:nowrap;text-align:right">${vigLabel}</div>
         </div>
         ${c.fecha_emision || c.fecha_vigencia ? `<div class="cert-dates">
-          ${c.fecha_emision  ? `<div class="cert-dt"><strong>${c.fecha_emision}</strong>Emisión</div>`    : ''}
-          ${c.fecha_vigencia ? `<div class="cert-dt"><strong>${c.fecha_vigencia}</strong>Vencimiento</div>` : ''}
+          ${c.fecha_emision  ? `<div class="cert-dt"><strong>${escH(c.fecha_emision)}</strong>Emisión</div>`    : ''}
+          ${c.fecha_vigencia ? `<div class="cert-dt"><strong>${escH(c.fecha_vigencia)}</strong>Vencimiento</div>` : ''}
         </div>` : ''}
         ${c.fecha_vigencia ? `<div class="cert-bar-track"><div class="cert-bar-fill" style="width:${pct}%;background:${barColor}"></div></div>` : ''}
-        ${c.notas ? `<div style="font-size:11px;color:var(--texto-sub);margin-top:8px;font-style:italic">${escQ(c.notas)}</div>` : ''}
+        ${c.notas ? `<div style="font-size:11px;color:var(--texto-sub);margin-top:8px;font-style:italic">${escH(c.notas)}</div>` : ''}
         <div class="cert-acts">
-          ${c.archivo_url ? `<a href="${c.archivo_url}" target="_blank" class="btn-sm btn-sm-cert" style="font-size:10px">📥 Ver</a>` : ''}
+          ${c.archivo_url ? `<a href="${escH(c.archivo_url)}" target="_blank"${attrDescarga(c.archivo_url)} class="btn-sm btn-sm-cert" style="font-size:10px">📥 Ver</a>` : ''}
           ${c.archivo_url ? `<button class="btn-sm" style="font-size:10px;background:#eef7ee;color:#1b7a3d"
-            onclick="abrirEnvio([{tipo:'cert_personal',id:${c.id}}],'Enviar certificado','${escQ(c.tipo_cert || '')}')">✉ Enviar</button>` : ''}
-          ${_puedeEditar ? `<button class="btn-sec" style="font-size:10px" onclick="abrirModalCertPers(${perId}, ${JSON.stringify(c).replace(/"/g,'&quot;')})">✏ Editar</button>
-          <button class="btn-del" onclick="eliminarCertPers(${c.id})" style="font-size:10px">🗑</button>` : ''}
+            onclick="abrirEnvio([{tipo:'cert_personal',id:${idN(c.id)}}],'Enviar certificado',leeTxt(${guardaTxt(c.tipo_cert || '')}))">✉ Enviar</button>` : ''}
+          ${_puedeEditar ? `<button class="btn-sec" style="font-size:10px" onclick="abrirModalCertPers(${idN(perId)}, _porId((_perDetActual || {}).certificaciones, ${idN(c.id)}))">✏ Editar</button>
+          <button class="btn-del" onclick="eliminarCertPers(${idN(c.id)})" style="font-size:10px">🗑</button>` : ''}
         </div>
       </div>`;
     });
@@ -4597,7 +4789,7 @@ function _renderDocsPer(docs, perId, cont) {
         <option value="vencido"${filterVig==='vencido'?' selected':''}>Vencido</option>
         <option value="sin_fecha"${filterVig==='sin_fecha'?' selected':''}>Sin fecha</option>
       </select>
-      ${_puedeEditar ? `<button class="btn-prim" onclick="abrirModalDocPers(${perId})">+ Subir</button>` : ''}
+      ${_puedeEditar ? `<button class="btn-prim" onclick="abrirModalDocPers(${idN(perId)})">+ Subir</button>` : ''}
     </div>
   </div>`;
   if (!filtered.length) {
@@ -4617,15 +4809,15 @@ function _renderDocsPer(docs, perId, cont) {
       html += `<div class="doc-card">
         <div class="doc-ico ${icoCls}">${ico}</div>
         <div style="flex:1;min-width:0">
-          <div class="doc-name">${escQ(d.nombre)}</div>
-          <div class="doc-meta">${lbl}${d.fecha_subida ? ' · ' + d.fecha_subida : ''}${d.notas ? '<br>'+escQ(d.notas) : ''}</div>
+          <div class="doc-name">${escH(d.nombre)}</div>
+          <div class="doc-meta">${escH(lbl)}${d.fecha_subida ? ' · ' + escH(d.fecha_subida) : ''}${d.notas ? '<br>'+escH(d.notas) : ''}</div>
           ${vigHtml}
           <div class="doc-acts">
-            ${d.archivo_url ? `<a href="${d.archivo_url}" target="_blank" class="btn-sm btn-sm-cert" style="font-size:10px">📥 Ver</a>` : ''}
+            ${d.archivo_url ? `<a href="${escH(d.archivo_url)}" target="_blank"${attrDescarga(d.archivo_url)} class="btn-sm btn-sm-cert" style="font-size:10px">📥 Ver</a>` : ''}
             ${d.archivo_url ? `<button class="btn-sm" style="font-size:10px;background:#eef7ee;color:#1b7a3d"
-              onclick="abrirEnvio([{tipo:'doc_personal',id:${d.id}}],'Enviar documento','${escQ(d.nombre)}')">✉ Enviar</button>` : ''}
-            ${_puedeEditar ? `<button class="btn-sm" style="font-size:10px;border-color:var(--azul);color:var(--azul);background:var(--azul-light)" onclick="abrirModalEditDocPers(${JSON.stringify(d).replace(/"/g,'&quot;')})">✏ Editar</button>
-            <button class="btn-del" onclick="eliminarDocPers(${d.id})" style="padding:3px 8px;font-size:10px">🗑</button>` : ''}
+              onclick="abrirEnvio([{tipo:'doc_personal',id:${idN(d.id)}}],'Enviar documento',leeTxt(${guardaTxt(d.nombre)}))">✉ Enviar</button>` : ''}
+            ${_puedeEditar ? `<button class="btn-sm" style="font-size:10px;border-color:var(--azul);color:var(--azul);background:var(--azul-light)" onclick="abrirModalEditDocPers(_porId((_perDetActual || {}).documentos, ${idN(d.id)}))">✏ Editar</button>
+            <button class="btn-del" onclick="eliminarDocPers(${idN(d.id)})" style="padding:3px 8px;font-size:10px">🗑</button>` : ''}
           </div>
         </div>
       </div>`;
@@ -4728,7 +4920,7 @@ async function cargarProveedores() {
   try {
     const r = await fetch(API + '?action=LISTAR_PROVEEDORES');
     const d = await r.json();
-    if (d.status !== 'success') { cont.innerHTML = `<p style="color:var(--rojo);text-align:center;padding:20px">${d.message || 'Error al cargar.'}</p>`; return; }
+    if (d.status !== 'success') { cont.innerHTML = `<p style="color:var(--rojo);text-align:center;padding:20px">${escH(d.message || 'Error al cargar.')}</p>`; return; }
     _provData = d.proveedores || [];
     _provCargado = true;
     renderProveedores();
@@ -4764,26 +4956,26 @@ function renderProveedores() {
       <div class="eq-ch pd-administracion">
         <div class="eq-ch-ico">🏭</div>
         <div style="flex:1;min-width:0">
-          <div class="eq-ch-name">${escQ(p.nombre)}</div>
-          <div class="eq-ch-type">${p.giro ? escQ(p.giro) : 'Proveedor'}</div>
+          <div class="eq-ch-name">${escH(p.nombre)}</div>
+          <div class="eq-ch-type">${p.giro ? escH(p.giro) : 'Proveedor'}</div>
         </div>
         <div style="flex-shrink:0">${badge}</div>
       </div>
       <div class="eq-cb">
         <div class="eq-chips">
-          ${p.rfc        ? `<span class="eq-chip">🧾 ${escQ(p.rfc)}</span>` : ''}
-          ${ubic         ? `<span class="eq-chip">📍 ${escQ(ubic)}</span>` : ''}
+          ${p.rfc        ? `<span class="eq-chip">🧾 ${escH(p.rfc)}</span>` : ''}
+          ${ubic         ? `<span class="eq-chip">📍 ${escH(ubic)}</span>` : ''}
         </div>
-        ${p.contacto ? `<div class="info-row"><span class="info-key">Contacto</span><span class="info-val">${escQ(p.contacto)}</span></div>` : ''}
-        ${p.telefono ? `<div class="info-row"><span class="info-key">Teléfono</span><span class="info-val"><a href="tel:${escQ(p.telefono)}" style="color:var(--azul);text-decoration:none">${escQ(p.telefono)}</a></span></div>` : ''}
-        ${p.correo   ? `<div class="info-row"><span class="info-key">Correo</span><span class="info-val"><a href="mailto:${escQ(p.correo)}" style="color:var(--azul);text-decoration:none">${escQ(p.correo)}</a></span></div>` : ''}
-        ${p.sitio_web? `<div class="info-row"><span class="info-key">Sitio</span><span class="info-val"><a href="${/^https?:\/\//.test(p.sitio_web)?escQ(p.sitio_web):'https://'+escQ(p.sitio_web)}" target="_blank" rel="noopener" style="color:var(--azul);text-decoration:none">${escQ(p.sitio_web)}</a></span></div>` : ''}
-        ${p.direccion? `<div class="info-row"><span class="info-key">Dirección</span><span class="info-val" style="max-width:60%">${escQ(p.direccion)}</span></div>` : ''}
-        ${p.notas    ? `<div style="margin-top:8px;font-size:12px;color:var(--texto-sub);background:var(--gris-bg);padding:8px 10px;border-radius:8px">${escQ(p.notas)}</div>` : ''}
+        ${p.contacto ? `<div class="info-row"><span class="info-key">Contacto</span><span class="info-val">${escH(p.contacto)}</span></div>` : ''}
+        ${p.telefono ? `<div class="info-row"><span class="info-key">Teléfono</span><span class="info-val"><a href="tel:${escH(p.telefono)}" style="color:var(--azul);text-decoration:none">${escH(p.telefono)}</a></span></div>` : ''}
+        ${p.correo   ? `<div class="info-row"><span class="info-key">Correo</span><span class="info-val"><a href="mailto:${escH(p.correo)}" style="color:var(--azul);text-decoration:none">${escH(p.correo)}</a></span></div>` : ''}
+        ${p.sitio_web? `<div class="info-row"><span class="info-key">Sitio</span><span class="info-val"><a href="${/^https?:\/\//.test(p.sitio_web)?escH(p.sitio_web):'https://'+escH(p.sitio_web)}" target="_blank" rel="noopener" style="color:var(--azul);text-decoration:none">${escH(p.sitio_web)}</a></span></div>` : ''}
+        ${p.direccion? `<div class="info-row"><span class="info-key">Dirección</span><span class="info-val" style="max-width:60%">${escH(p.direccion)}</span></div>` : ''}
+        ${p.notas    ? `<div style="margin-top:8px;font-size:12px;color:var(--texto-sub);background:var(--gris-bg);padding:8px 10px;border-radius:8px">${escH(p.notas)}</div>` : ''}
       </div>
       ${_puedeEditar ? `<div style="display:flex;gap:6px;padding:10px 14px 14px">
-        <button class="btn-sec" style="flex:1;font-size:12px;padding:8px 10px" onclick='abrirModalProv(${JSON.stringify(p).replace(/'/g,"&#39;")})'>✏ Editar</button>
-        <button class="btn-del" onclick="eliminarProv(${p.id},'${escQ(p.nombre)}')">🗑</button>
+        <button class="btn-sec" style="flex:1;font-size:12px;padding:8px 10px" onclick="abrirModalProv(_porId(_provData, ${idN(p.id)}))">✏ Editar</button>
+        <button class="btn-del" onclick="eliminarProv(${idN(p.id)},leeTxt(${guardaTxt(p.nombre)}))">🗑</button>
       </div>` : ''}
     </div>`;
   });
@@ -4865,7 +5057,7 @@ async function cargarMateriales() {
   try {
     const r = await fetch(API + '?action=LISTAR_MATERIALES');
     const d = await r.json();
-    if (d.status !== 'success') { cont.innerHTML = `<p style="color:var(--rojo);text-align:center;padding:20px">${d.message || 'Error al cargar.'}</p>`; return; }
+    if (d.status !== 'success') { cont.innerHTML = `<p style="color:var(--rojo);text-align:center;padding:20px">${escH(d.message || 'Error al cargar.')}</p>`; return; }
     _matData = d.materiales || [];
     _matCargado = true;
     renderMateriales();
@@ -4897,13 +5089,13 @@ function renderMateriales() {
   lista.forEach(m => {
     const inact = !(+m.activo);
     html += `<tr style="border-bottom:1px solid #f0f2f7${inact ? ';opacity:.5' : ''}">
-      <td style="padding:8px 10px;font-weight:600;color:#0d2244">${escQ(m.nombre)}${inact ? ' <span class="badge b-vencido" style="font-size:9px">Inactivo</span>' : ''}</td>
-      <td style="padding:8px 10px;font-family:monospace;color:#556">${m.num_parte ? escQ(m.num_parte) : '—'}</td>
-      <td style="padding:8px 10px">${m.unidad ? escQ(m.unidad) : '—'}</td>
-      <td style="padding:8px 10px">${m.categoria ? `<span class="eq-chip">${escQ(m.categoria)}</span>` : '—'}</td>
+      <td style="padding:8px 10px;font-weight:600;color:#0d2244">${escH(m.nombre)}${inact ? ' <span class="badge b-vencido" style="font-size:9px">Inactivo</span>' : ''}</td>
+      <td style="padding:8px 10px;font-family:monospace;color:#556">${m.num_parte ? escH(m.num_parte) : '—'}</td>
+      <td style="padding:8px 10px">${m.unidad ? escH(m.unidad) : '—'}</td>
+      <td style="padding:8px 10px">${m.categoria ? `<span class="eq-chip">${escH(m.categoria)}</span>` : '—'}</td>
       <td style="padding:8px 10px;text-align:right;white-space:nowrap">
-        ${_puedeEditar ? `<button class="btn-sec" style="font-size:12px;padding:6px 9px" onclick='abrirModalMat(${JSON.stringify(m).replace(/'/g,"&#39;")})'>✏</button>
-        <button class="btn-del" style="padding:6px 9px" onclick="eliminarMat(${m.id},'${escQ(m.nombre)}')">🗑</button>` : ''}
+        ${_puedeEditar ? `<button class="btn-sec" style="font-size:12px;padding:6px 9px" onclick="abrirModalMat(_porId(_matData, ${idN(m.id)}))">✏</button>
+        <button class="btn-del" style="padding:6px 9px" onclick="eliminarMat(${idN(m.id)},leeTxt(${guardaTxt(m.nombre)}))">🗑</button>` : ''}
       </td>
     </tr>`;
   });
@@ -5072,7 +5264,7 @@ async function cargarEquiposSelect() {
 function equiposOptions() {
   return _equiposSel.map(e => {
     const tag = e.certificado_avba ? '🛡 ' : '';
-    return `<option value="${e.origen}:${e.id}">${tag}${escH(e.nombre)}${e.serie ? ' · S/N ' + escH(e.serie) : ''}</option>`;
+    return `<option value="${e.origen === 'avba' ? 'avba' : 'cliente'}:${idN(e.id)}">${tag}${escH(e.nombre)}${e.serie ? ' · S/N ' + escH(e.serie) : ''}</option>`;
   }).join('');
 }
 async function cargarMaterialesSelect() {
@@ -5095,7 +5287,7 @@ async function cargarSolicitudes() {
   try {
     const r = await fetch(API + '?action=LISTAR_SOLICITUDES');
     const d = await r.json();
-    if (d.status !== 'success') { cont.innerHTML = `<p style="color:var(--rojo);text-align:center;padding:20px">${d.message||'Error.'}</p>`; return; }
+    if (d.status !== 'success') { cont.innerHTML = `<p style="color:var(--rojo);text-align:center;padding:20px">${escH(d.message||'Error.')}</p>`; return; }
     _solCargado = true;
     renderSolicitudes(d.solicitudes || []);
   } catch(_) { cont.innerHTML = '<p style="color:var(--rojo);text-align:center;padding:20px">Error de red.</p>'; }
@@ -5104,7 +5296,7 @@ async function cargarSolicitudes() {
 function solEstadoBadge(e) {
   const map = { abierta:['#fef3c7','#92400e','Abierta'], parcial:['#dbeafe','#1e40af','Parcial'], enviada:['#dcfce7','#166534','Enviada'] };
   const [bg,c,t] = map[e] || ['#f3f4f6','#555',e];
-  return `<span class="badge" style="background:${bg};color:${c}">${t}</span>`;
+  return `<span class="badge" style="background:${bg};color:${c}">${escH(t)}</span>`;
 }
 
 function renderSolicitudes(lista) {
@@ -5117,8 +5309,8 @@ function renderSolicitudes(lista) {
       <div style="font-size:11px;color:#9aa;margin-top:4px">👤 ${escH(s.mecanico_nombre||'—')} · 🧰 ${s.n_items} ítems · ✉ ${s.n_envios} envíos${s.fecha_requerida?' · requerido '+escH(s.fecha_requerida):''}</div>
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
-      ${_esPrincipal ? `<button class="btn-prim" style="font-size:12px;padding:8px 10px" onclick="procesarSol(${s.id})">Procesar / Enviar</button>
-      <button class="btn-del" onclick="eliminarSol(${s.id},'${escQ(s.folio)}')">🗑</button>` : `<button class="btn-sec" style="font-size:12px;padding:8px 10px" onclick="procesarSol(${s.id})">Ver</button>`}
+      ${_esPrincipal ? `<button class="btn-prim" style="font-size:12px;padding:8px 10px" onclick="procesarSol(${idN(s.id)})">Procesar / Enviar</button>
+      <button class="btn-del" onclick="eliminarSol(${idN(s.id)},leeTxt(${guardaTxt(s.folio)}))">🗑</button>` : `<button class="btn-sec" style="font-size:12px;padding:8px 10px" onclick="procesarSol(${idN(s.id)})">Ver</button>`}
     </div>
   </div>`).join('');
 }
@@ -5138,8 +5330,7 @@ function cerrarModalSol() { document.getElementById('modal-sol').classList.remov
 
 function solAddItem() {
   const div = document.createElement('div');
-  div.className = 'sol-item-row';
-  div.style = 'display:grid;grid-template-columns:1fr 70px 80px 90px 28px;gap:6px;margin-bottom:6px;align-items:center';
+  div.className = 'sol-item-row';   // la cuadrícula está en el CSS (se acomoda en teléfono)
   div.innerHTML = `
     <input class="finput si-desc" list="dl-materiales" placeholder="Material / descripción" oninput="solAutofill(this)">
     <input class="finput si-cant" type="number" min="0" step="0.01" value="1" placeholder="Cant.">
@@ -5197,10 +5388,17 @@ async function procesarSol(id) {
   const body = document.getElementById('solp-body');
   body.innerHTML = '<div class="loading"><span class="spin"></span></div>';
   try {
-    if (!_solProvCache.length) { const rp = await fetch(API + '?action=LISTAR_PROVEEDORES'); const dp = await rp.json(); if (dp.status==='success') _solProvCache = dp.proveedores||[]; }
+    // Los proveedores se piden cada vez: si se guardaba la primera lista, un
+    // proveedor dado de alta (o editado) después no aparecía en el selector
+    // hasta recargar la página. Si la consulta falla se usa la última lista.
+    try {
+      const rp = await fetch(API + '?action=LISTAR_PROVEEDORES');
+      const dp = await rp.json();
+      if (dp.status === 'success') _solProvCache = dp.proveedores || [];
+    } catch(_) {}
     const r = await fetch(API + '?action=DETALLE_SOLICITUD&id=' + id);
     const d = await r.json();
-    if (d.status !== 'success') { body.innerHTML = `<p style="color:var(--rojo)">${d.message}</p>`; return; }
+    if (d.status !== 'success') { body.innerHTML = `<p style="color:var(--rojo)">${escH(d.message)}</p>`; return; }
     renderSolProc(d.solicitud);
   } catch(_) { body.innerHTML = '<p style="color:var(--rojo)">Error de red.</p>'; }
 }
@@ -5208,7 +5406,14 @@ function cerrarModalSolProc() { document.getElementById('modal-sol-proc').classL
 
 function renderSolProc(sol) {
   document.getElementById('solp-folio').textContent = sol.folio;
-  const provOpts = _solProvCache.map(p => `<option value="${p.id}">${escH(p.nombre)}</option>`).join('');
+  // El selector de cada ítem llega con el proveedor que ya tiene asignado.
+  // Antes todos salían en «— elegir —»: al reabrir la solicitud parecía que
+  // nada estaba asignado y «Generar envíos» avisaba de ítems sin proveedor
+  // que sí lo tenían.
+  const provIds = new Set(_solProvCache.map(p => String(p.id)));
+  const provAsignado = it => (it.proveedor_id && provIds.has(String(it.proveedor_id))) ? String(it.proveedor_id) : '';
+  const provOpts = sel => _solProvCache.map(p =>
+    `<option value="${idN(p.id)}"${String(p.id) === sel ? ' selected' : ''}>${escH(p.nombre)}</option>`).join('');
   let html = `<div style="font-size:12.5px;color:#445;margin-bottom:10px">${escH(sol.equipo_nombre||'')} ${solEstadoBadge(sol.estado)}</div>`;
   html += '<table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:left;color:#667;border-bottom:2px solid var(--borde)"><th style="padding:6px">Material</th><th style="padding:6px">Cant.</th><th style="padding:6px">Proveedor</th></tr></thead><tbody>';
   sol.items.forEach(it => {
@@ -5218,7 +5423,7 @@ function renderSolProc(sol) {
       <td style="padding:6px">${(+it.cantidad)} ${escH(it.unidad||'')}</td>
       <td style="padding:6px">${enviado
         ? `<span class="badge b-vigente">✓ ${escH(it.proveedor_nombre||'enviado')}</span>`
-        : (_esPrincipal ? `<select class="finput sp-item" data-item="${it.id}" style="padding:6px"><option value="">— elegir —</option>${provOpts}</select>` : escH(it.proveedor_nombre||'—'))}</td>
+        : (_esPrincipal ? `<select class="finput sp-item" data-item="${idN(it.id)}" data-prev="${provAsignado(it)}" style="padding:6px"><option value="">— elegir —</option>${provOpts(provAsignado(it))}</select>` : escH(it.proveedor_nombre||'—'))}</td>
     </tr>`;
   });
   html += '</tbody></table>';
@@ -5231,7 +5436,7 @@ function renderSolProc(sol) {
     });
   }
   if (_esPrincipal) {
-    const sinAsignar = sol.items.filter(it => !it.envio_id && !it.proveedor_nombre).length;
+    const sinAsignar = sol.items.filter(it => !it.envio_id && !provAsignado(it)).length;
     html += `<div class="fact"><button class="btn-sec" onclick="guardarAsignacionSol()">Guardar asignación</button>
       <button class="btn-prim" id="btn-generar-envios" onclick="generarEnvios()">✉ Generar envíos y enviar</button></div>`;
     if (sinAsignar) html += `<div style="font-size:11.5px;color:var(--ambar,#92610a);margin-top:6px">⚠ ${sinAsignar} ítem(s) sin proveedor asignado — se omitirán del envío.</div>`;
@@ -5245,8 +5450,13 @@ function renderSolProc(sol) {
  * hace su propio repintado al terminar todo el flujo (ahorra una consulta).
  */
 async function guardarAsignacionSol(silencioso) {
+  // Se mandan sólo los ítems que cambiaron respecto a lo que ya tenían; uno
+  // que se regresa a «— elegir —» va como null y queda sin proveedor. (Si la
+  // lista de proveedores no cargó, nada cambia y no se borra lo asignado.)
   const asign = {};
-  document.querySelectorAll('#solp-body .sp-item').forEach(s => { if (s.value) asign[s.dataset.item] = +s.value; });
+  document.querySelectorAll('#solp-body .sp-item').forEach(s => {
+    if (s.value !== (s.dataset.prev || '')) asign[s.dataset.item] = s.value ? +s.value : null;
+  });
   try {
     const r = await fetch(API, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({action:'ASIGNAR_PROVEEDORES_SOL', payload:{id:_solProcId, asignaciones:asign}}) });
     const d = await r.json();
@@ -5300,7 +5510,7 @@ async function cargarMantenimientos() {
   try {
     const r = await fetch(API + '?action=LISTAR_MANTENIMIENTOS');
     const d = await r.json();
-    if (d.status !== 'success') { cont.innerHTML = `<p style="color:var(--rojo);text-align:center;padding:20px">${d.message||'Error.'}</p>`; return; }
+    if (d.status !== 'success') { cont.innerHTML = `<p style="color:var(--rojo);text-align:center;padding:20px">${escH(d.message||'Error.')}</p>`; return; }
     _mantCargado = true; renderMantenimientos(d.mantenimientos || []);
   } catch(_) { cont.innerHTML = '<p style="color:var(--rojo);text-align:center;padding:20px">Error de red.</p>'; }
 }
@@ -5315,7 +5525,7 @@ function renderMantenimientos(lista) {
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
       ${m.pdf_url?`<a href="${escH(m.pdf_url)}" target="_blank" class="btn-prim" style="font-size:12px;padding:8px 10px;text-decoration:none">📄 PDF</a>`:''}
-      ${_esPrincipal?`<button class="btn-del" onclick="eliminarMant2(${m.id},'${escQ(m.folio)}')">🗑</button>`:''}
+      ${_esPrincipal?`<button class="btn-del" onclick="eliminarMant2(${idN(m.id)},leeTxt(${guardaTxt(m.folio)}))">🗑</button>`:''}
     </div>
   </div>`).join('');
 }
@@ -5360,7 +5570,7 @@ async function mantCargarSols() {
     const r = await fetch(API + '?action=LISTAR_SOLICITUDES'); const d = await r.json();
     const eqVal = document.getElementById('mant-equipo').value;
     const lista = (d.solicitudes||[]).filter(s => `${s.equipo_origen}:${s.equipo_ref_id}` === eqVal);
-    sel.innerHTML = lista.length ? lista.map(s => `<option value="${s.id}">${escH(s.folio)} (${s.n_items} ítems)</option>`).join('') : '<option disabled>Sin solicitudes para este equipo</option>';
+    sel.innerHTML = lista.length ? lista.map(s => `<option value="${idN(s.id)}">${escH(s.folio)} (${idN(s.n_items)} ítems)</option>`).join('') : '<option disabled>Sin solicitudes para este equipo</option>';
   } catch(_) { sel.innerHTML = '<option disabled>Error</option>'; }
 }
 function cerrarModalMant() { document.getElementById('modal-mant').classList.remove('open'); }
@@ -5646,16 +5856,16 @@ function renderAlertasDocsPer(alertas, diasAnticip) {
     <div style="font-size:22px;line-height:1">⏰</div>
     <div style="flex:1;min-width:0">
       <div style="font-weight:700;font-size:14px;color:#92400e;margin-bottom:4px">
-        Alertas de documentos — próximos ${diasAnticip} días
+        Alertas de documentos — próximos ${idN(diasAnticip)} días
       </div>`;
   if (vencidos.length) {
     html += `<div style="color:#991b1b;font-size:13px;margin-bottom:3px">⚠ ${vencidos.length} documento${vencidos.length!==1?'s':''} vencido${vencidos.length!==1?'s':''}`;
     if (vencidos.length <= 5) {
       html += `:<ul style="margin:4px 0 0 16px;padding:0;list-style:disc">`;
-      html += vencidos.map(a => `<li><strong>${escQ(a.empleado)}</strong> — ${escQ(a.nombre)}</li>`).join('');
+      html += vencidos.map(a => `<li><strong>${escH(a.empleado)}</strong> — ${escH(a.nombre)}</li>`).join('');
       html += '</ul>';
     } else {
-      html += `: ` + vencidos.slice(0,5).map(a => `<strong>${escQ(a.empleado)}</strong> — ${escQ(a.nombre)}`).join(', ');
+      html += `: ` + vencidos.slice(0,5).map(a => `<strong>${escH(a.empleado)}</strong> — ${escH(a.nombre)}`).join(', ');
       html += ` y ${vencidos.length-5} más`;
     }
     html += '</div>';
@@ -5664,10 +5874,10 @@ function renderAlertasDocsPer(alertas, diasAnticip) {
     html += `<div style="color:#92400e;font-size:13px;margin-bottom:3px">⏳ ${proximos.length} documento${proximos.length!==1?'s':''} por vencer`;
     if (proximos.length <= 5) {
       html += `:<ul style="margin:4px 0 0 16px;padding:0;list-style:disc">`;
-      html += proximos.map(a => `<li><strong>${escQ(a.empleado)}</strong> — ${escQ(a.nombre)} (${+a.dias_restantes === 0 ? 'hoy' : `${a.dias_restantes} día${+a.dias_restantes!==1?'s':''}`})</li>`).join('');
+      html += proximos.map(a => `<li><strong>${escH(a.empleado)}</strong> — ${escH(a.nombre)} (${+a.dias_restantes === 0 ? 'hoy' : `${idN(a.dias_restantes)} día${+a.dias_restantes!==1?'s':''}`})</li>`).join('');
       html += '</ul>';
     } else {
-      html += `: ` + proximos.slice(0,5).map(a => `<strong>${escQ(a.empleado)}</strong> — ${escQ(a.nombre)} (${+a.dias_restantes === 0 ? 'hoy' : `${a.dias_restantes} día${+a.dias_restantes!==1?'s':''}`})`).join(', ');
+      html += `: ` + proximos.slice(0,5).map(a => `<strong>${escH(a.empleado)}</strong> — ${escH(a.nombre)} (${+a.dias_restantes === 0 ? 'hoy' : `${idN(a.dias_restantes)} día${+a.dias_restantes!==1?'s':''}`})`).join(', ');
       html += ` y ${proximos.length-5} más`;
     }
     html += '</div>';
@@ -5699,9 +5909,12 @@ async function cargarPrefsNotif() {
 
 async function guardarPrefsNotif() {
   const browserChecked = document.getElementById('notif-browser').checked;
-  // Request browser notification permission if checked
-  if (browserChecked && Notification && Notification.permission === 'default') {
-    await Notification.requestPermission();
+  // Pide permiso de notificaciones del navegador si se marcó. Notification no
+  // existe en el WebView de la app ni en Safari de iPhone fuera de la app
+  // instalada: usarla sin comprobar lanzaba un error y no se guardaba nada (ni
+  // los días de anticipación). Si el permiso falla, se guarda igual.
+  if (browserChecked && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+    try { await Notification.requestPermission(); } catch(_) {}
   }
   const payload = {
     action: 'GUARDAR_PREFS_NOTIF',
@@ -5742,13 +5955,31 @@ async function cargarDatos() {
     renderPersonal(json.personal     || []);
     renderPND(json.pnd               || []);
   } catch(e) {
-    ['maq-cont','acc-cont','per-cont','pnd-cont'].forEach(id => {
+    // El aviso va en todas las pestañas (Arneses incluida, que se quedaba con
+    // el «cargando» para siempre) y con un botón para reintentar. maq-cont
+    // empieza oculto: hay que mostrarlo o el error no se ve.
+    const msg = (e && e.message && e.message !== 'Failed to fetch') ? e.message : 'Sin conexión con el servidor.';
+    ['maq-cont','arn-cont','acc-cont','per-cont','pnd-cont'].forEach(id => {
       const el = document.getElementById(id);
-      if (el) el.innerHTML = `<p style="color:var(--rojo);text-align:center;padding:20px">Error al cargar: ${e.message}</p>`;
+      if (!el) return;
+      el.innerHTML = `<p style="color:var(--rojo);text-align:center;padding:20px">Error al cargar: ${escH(msg)}
+        <br><button type="button" class="btn-sec" style="margin-top:10px" onclick="reintentarCargaDatos()">Reintentar</button></p>`;
+      el.style.display = 'block';
     });
     const load = document.getElementById('maq-load');
     if (load) load.style.display = 'none';
   }
+}
+function reintentarCargaDatos() {
+  const load = document.getElementById('maq-load');
+  if (load) load.style.display = '';
+  const maq = document.getElementById('maq-cont');
+  if (maq) maq.style.display = 'none';
+  ['arn-cont','acc-cont','per-cont','pnd-cont'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = '<div class="loading"><span class="spin"></span></div>';
+  });
+  cargarDatos();
 }
 
 cargarDatos();
@@ -5771,8 +6002,9 @@ let _asigCat = { equipo: [], personal: [], certificacion: [] };
 let _asigSel = { equipo: new Set(), personal: new Set(), certificacion: new Set() };
 let _asigTipo = 'equipo';
 
-// JSON seguro para incrustar dentro de un atributo onclick con comillas simples
-function jAttr(o) { return JSON.stringify(o).replace(/&/g,'&amp;').replace(/'/g,'&#39;'); }
+// Los sub-usuarios que se están mostrando: «Editar» los busca aquí por id
+// (antes viajaban como JSON dentro del onclick).
+let _subData = [];
 
 async function cargarSubusuarios() {
   const cont = document.getElementById('sub-lista');
@@ -5787,6 +6019,7 @@ async function cargarSubusuarios() {
 
 function renderSubusuarios(lista) {
   const cont = document.getElementById('sub-lista');
+  _subData = lista || [];
   if (!lista.length) {
     cont.innerHTML = '<div class="empty"><div class="empty-t">Sin sub-usuarios</div><div class="empty-s">Crea uno para dar acceso limitado a tu información.</div></div>';
     return;
@@ -5811,9 +6044,9 @@ function renderSubusuarios(lista) {
         </div>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <button class="btn-sec" onclick='abrirAsignar(${s.id}, ${jAttr(s.nombre)})'>Asignar acceso</button>
-        <button class="btn-sec" onclick='editarSub(${jAttr(s)})'>Editar</button>
-        <button class="btn-sec" style="color:var(--rojo,#b91c1c)" onclick='eliminarSub(${s.id}, ${jAttr(s.nombre)})'>Eliminar</button>
+        <button class="btn-sec" onclick="abrirAsignar(${idN(s.id)}, leeTxt(${guardaTxt(s.nombre)}))">Asignar acceso</button>
+        <button class="btn-sec" onclick="editarSub(_porId(_subData, ${idN(s.id)}))">Editar</button>
+        <button class="btn-sec" style="color:var(--rojo,#b91c1c)" onclick="eliminarSub(${idN(s.id)}, leeTxt(${guardaTxt(s.nombre)}))">Eliminar</button>
       </div>
     </div>`;
   }).join('');
@@ -5862,6 +6095,12 @@ async function guardarSub() {
   const permiso_rh = document.getElementById('sub-rh').checked ? 1 : 0;
   if (!nombre)  { toastEq('El nombre es requerido.'); return; }
   if (!id && (!usuario || !password)) { toastEq('Usuario y contraseña son obligatorios.'); return; }
+  // Misma regla que el servidor (mínimo 6, sin contar espacios de las orillas):
+  // se avisa aquí antes de mandar nada.
+  if (password.trim() !== '' && password.trim().length < 6) {
+    toastEq(id ? 'La nueva contraseña debe tener al menos 6 caracteres.' : 'La contraseña debe tener al menos 6 caracteres.');
+    return;
+  }
 
   const action  = id ? 'EDITAR_SUBUSUARIO' : 'CREAR_SUBUSUARIO';
   const payload = id
@@ -5928,7 +6167,7 @@ function renderAsigLista() {
   } else {
     cont.innerHTML = items.map(it => `
       <label class="asig-item">
-        <input type="checkbox" value="${it.id}" ${sel.has(it.id) ? 'checked' : ''} onchange="asigToggle(${it.id}, this.checked)">
+        <input type="checkbox" value="${idN(it.id)}" ${sel.has(it.id) ? 'checked' : ''} onchange="asigToggle(${idN(it.id)}, this.checked)">
         <span style="flex:1;min-width:0">${escH(it.label)}${it.sub ? ` <span class="asig-sub">${escH(it.sub)}</span>` : ''}</span>
       </label>`).join('');
   }

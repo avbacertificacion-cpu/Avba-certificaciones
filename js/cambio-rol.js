@@ -58,6 +58,13 @@
     window.location.href = DESTINO[d.rol] || 'login.html';
   }
 
+  // El rol llega del servidor o de la sesión guardada: va al HTML escapado.
+  function esc(t) {
+    return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
   function pintar(actual, roles) {
     const otros = roles.filter(function (r) { return r !== actual && DESTINO[r]; });
     if (!otros.length) return;
@@ -67,14 +74,14 @@
     caja.innerHTML =
       '<button type="button" id="avba-rol-btn" aria-haspopup="true" aria-expanded="false">' +
         '<span class="avba-rol-punto"></span>' +
-        '<span class="avba-rol-txt">' + (ETIQUETA[actual] || actual) + '</span>' +
+        '<span class="avba-rol-txt">' + esc(ETIQUETA[actual] || actual) + '</span>' +
         '<span class="avba-rol-flecha">▾</span>' +
       '</button>' +
       '<div id="avba-rol-menu" role="menu">' +
         '<div class="avba-rol-tit">Cambiar de módulo</div>' +
         otros.map(function (r) {
-          return '<button type="button" class="avba-rol-op" data-rol="' + r + '" role="menuitem">' +
-                 (ETIQUETA[r] || r) + '</button>';
+          return '<button type="button" class="avba-rol-op" data-rol="' + esc(r) + '" role="menuitem">' +
+                 esc(ETIQUETA[r] || r) + '</button>';
         }).join('') +
         '<div class="avba-rol-pie">Queda registrado con qué módulo trabajas.</div>' +
       '</div>';

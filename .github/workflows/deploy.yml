@@ -10,8 +10,13 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # Las acciones de terceros que reciben las credenciales SSH van fijadas por
+      # el SHA completo del commit, con la etiqueta en el comentario: una
+      # etiqueta se puede mover a otro código y el siguiente despliegue lo
+      # correría con la contraseña del servidor; un SHA no cambia. Para
+      # actualizar una acción, cambiar el SHA y el comentario juntos.
       - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1.0.3
+        uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262 # v1.0.3
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}

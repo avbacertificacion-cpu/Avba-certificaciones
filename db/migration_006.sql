@@ -34,7 +34,9 @@ CREATE TABLE IF NOT EXISTS accesorios_izaje (
   capacidad       VARCHAR(200) NULL,
   medidas         VARCHAR(200) NULL,
   estado          ENUM('CUMPLE','NO CUMPLE') NOT NULL DEFAULT 'CUMPLE',
-  orden           TINYINT      NOT NULL DEFAULT 1,
+  -- INT y no TINYINT: con TINYINT la pieza 128 de una sesión ya no cabía.
+  -- En las bases existentes lo amplía Accesorios::ampliarOrden() una sola vez.
+  orden           INT          NOT NULL DEFAULT 1,
   fecha_registro  TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (sesion_id) REFERENCES accesorios_sesiones(id) ON DELETE CASCADE,
   FOREIGN KEY (tipo_id)   REFERENCES accesorios_tipos(id)    ON DELETE SET NULL

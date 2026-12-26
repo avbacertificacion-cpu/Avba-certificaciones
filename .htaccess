@@ -17,8 +17,13 @@ RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
     Header always set X-Frame-Options "SAMEORIGIN"
     # Evita sniffing de MIME type
     Header always set X-Content-Type-Options "nosniff"
-    # Fuerza HTTPS por 1 año (activar solo cuando el sitio use HTTPS en producción)
-    # Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    # HSTS: el navegador que ya entró por HTTPS no vuelve a intentar http://
+    # durante un año, así que nadie en la red puede interceptar la primera
+    # petición de las visitas siguientes. Sólo en respuestas HTTPS (env=HTTPS
+    # lo pone el servidor en las conexiones cifradas); por http:// no se manda,
+    # y aquí no se redirige a HTTPS. Sin includeSubDomains: no se sabe si todos
+    # los subdominios de avba.com.mx tienen certificado.
+    Header always set Strict-Transport-Security "max-age=31536000" env=HTTPS
     # Controla la información de referrer
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
     # Política de permisos: la cámara sólo para el propio sitio (la usan el
@@ -36,7 +41,12 @@ RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
     # script inyectado en una página podría cargar código desde ellos y la
     # política lo permitiría. Cerrarlo a 'self' es la mitad del trabajo de
     # traer las librerías a local.
-    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'self'"
+    #
+    # base-uri y form-action no heredan de default-src: sin ellas, un <base>
+    # inyectado desviaba todas las rutas relativas de la página a otro sitio,
+    # y un <form> inyectado podía mandar lo capturado afuera. 'self' y no
+    # 'none' en base-uri: api/preview_plantilla.php pone <base href="../">.
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'self'; base-uri 'self'; form-action 'self'"
     # Los PDFs no necesitan CSP (no son documentos ejecutables) y Chrome bloquea su visor
     # interno si object-src 'none' está presente en la respuesta del PDF
     <FilesMatch "\.pdf$">
@@ -66,6 +76,18 @@ Options -Indexes
 
 # ── Proteger archivos sensibles en la raíz ────────────────
 <FilesMatch "^(composer\.(json|lock)|\.env.*|\.gitignore|\.git.*)$">
+    Order Allow,Deny
+    Deny from all
+</FilesMatch>
+
+# ── Plantillas de certificado: sólo las lee el servidor ───
+# certificado_preview.html, certificado_accesorios_preview.html,
+# certificado_arneses_preview.html y certificado_personal_preview.html traen
+# incrustadas la firma del director general y el sello. Las leen del disco los
+# generadores de PDF (Certificaciones, Accesorios, Arneses, Personal) y la vista
+# previa con sesión (api/preview_plantilla.php); ninguna pantalla las abre por
+# URL. Servidas directo, cualquiera podía copiar la firma.
+<FilesMatch "^certificado_[a-z_]*preview\.html$">
     Order Allow,Deny
     Deny from all
 </FilesMatch>

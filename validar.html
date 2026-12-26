@@ -37,6 +37,7 @@
     body.bg-vigente  { background: #071a10; }
     body.bg-vencido  { background: #1a0707; }
     body.bg-noenc    { background: #0d0d18; }
+    body.bg-revision { background: #1a1307; }
     body.bg-neutro   { background: var(--fondo); }
 
     /* ── BRAND ── */
@@ -413,6 +414,35 @@
     .res-noenc .res-icon svg { color: var(--gris); }
     .res-noenc .res-title { color: var(--gris); }
 
+    /* Sin certificado emitido todavía: ni vigente ni rechazado. Ámbar, para que
+       no se confunda con el verde de vigente ni con el rojo de no apto. */
+    .res-revision {
+      background: linear-gradient(160deg, #1d1505, #2e220b);
+      border: 1px solid rgba(239,159,39,0.3);
+    }
+    .res-revision .res-icon { background: rgba(239,159,39,0.18); }
+    .res-revision .res-icon svg { color: #EF9F27; }
+    .res-revision .res-title { color: #EF9F27; }
+
+    /* Por qué el registro no ampara nada hoy, con las palabras del servidor. */
+    .aviso-estado {
+      margin-bottom: 10px; padding: 10px 12px; border-radius: 9px;
+      font-size: 13px; font-weight: 600; line-height: 1.5;
+    }
+    .res-vencido .aviso-estado  { background: rgba(230,70,70,0.14); border: 1px solid rgba(230,70,70,0.3); color: #ffb3b3; }
+    .res-revision .aviso-estado { background: rgba(239,159,39,0.12); border: 1px solid rgba(239,159,39,0.3); color: #ffd699; }
+    /* Piezas de la inspección que no ampara el documento. */
+    .aviso-piezas {
+      margin: 8px 0; padding: 9px 11px; border-radius: 8px;
+      background: #fff8e1; color: #92400e; font-size: 13px;
+    }
+    .res-val.res-mal { color: #ff8080; }
+    .btn-contacto {
+      display: inline-block; margin-top: 14px; padding: 8px 20px; border-radius: 20px;
+      border: 1px solid rgba(255,255,255,0.15); color: rgba(255,255,255,0.6);
+      font-size: 12px; text-decoration: none;
+    }
+
     /* ── FOOTER ── */
     .page-footer {
       margin-top: 24px;
@@ -490,7 +520,7 @@
       maxlength="30"
       autocomplete="off"
       onkeydown="if(event.key==='Enter') validar()"
-      oninput="limpiarError(); limpiarScanOk()">
+      oninput="limpiarError(); limpiarScanOk(); limpiarResultado()">
   </div>
 
   <!-- CAPTCHA -->
@@ -769,8 +799,10 @@ function extraerCodigo(valor) {
   const v = valor.trim();
 
   // Formato número de certificado: AB.XXXXX-YYYYY-2026MX (o variantes)
-  // Extrae la parte entre el primer "." y el último "-YEAR"
-  const matchCert = v.match(/^[A-Z]+\.(\d{5}-\d{5})-\d{4}[A-Z]+$/i);
+  // Extrae la parte entre el primer "." y el último "-YEAR". El dictamen de no
+  // conformidad lleva el mismo folio con "-NC" (AB.XXXXX-YYYYY-NC-2026MX): se
+  // acepta igual, y la validación dice que ese equipo no es conforme.
+  const matchCert = v.match(/^[A-Z]+\.(\d{5}-\d{5})(?:-NC)?-\d{4}[A-Z]+$/i);
   if (matchCert) return matchCert[1]; // devuelve "XXXXX-YYYYY" = folio de col K
 
   // URL completa del QR con parámetro id o qr
@@ -814,8 +846,12 @@ async function validar() {
 
   // Validar captcha
   if (!validarCaptcha()) {
-    mostrarError("La respuesta de seguridad es incorrecta. Intenta de nuevo.");
+    // El desafío nuevo va antes del mensaje: nuevoCaptcha() limpia el error, y
+    // así el mensaje se borraba en el acto y no se veía por qué no pasó nada.
+    // No se marca el campo del código: el error está en la suma, no en él.
     nuevoCaptcha();
+    document.getElementById("error-msg").textContent =
+      "La respuesta de seguridad es incorrecta. Intenta de nuevo.";
     document.getElementById("cap-inp").focus();
     return;
   }
@@ -824,6 +860,12 @@ async function validar() {
   consultasUsadas++;
   guardarEstado();
   renderDots();
+
+  // La consulta sale: desde aquí el veredicto anterior ya no vale. Pase lo que
+  // pase (servidor caído, límite de consultas, sin red), no se queda en
+  // pantalla mientras se espera ni junto al mensaje de error. Escribir otro
+  // código o escanear otra placa ya lo había quitado (limpiarResultado).
+  limpiarResultado();
 
   // UI loading
   const btn = document.getElementById("btn-validar");
@@ -835,10 +877,27 @@ async function validar() {
     const texto = await res.text();
     const data  = JSON.parse(texto);
 
+    // El servidor no validó: demasiadas consultas desde esta conexión, o un
+    // error suyo. No es "NO ENCONTRADO" —pintarlo así haría pasar por falso un
+    // documento auténtico— ni gasta una de las consultas. El veredicto de antes
+    // ya se quitó al salir la consulta; se quita también el aviso verde de
+    // "código capturado": sólo el mensaje, y el código en el campo para reintentar.
+    if (data.status === 'error' || res.status === 429) {
+      consultasUsadas = Math.max(0, consultasUsadas - 1);
+      guardarEstado();
+      renderDots();
+      limpiarScanOk();
+      nuevoCaptcha(); // antes del mensaje: nuevoCaptcha() limpia el error
+      document.getElementById("error-msg").textContent =
+        data.message || "No se pudo validar en este momento. Intenta de nuevo en un momento.";
+      return;
+    }
+
     mostrarResultado(data);
     nuevoCaptcha();
 
   } catch(e) {
+    limpiarResultado(); // ni un veredicto a medias si falló al pintarlo
     mostrarError("Error de conexión. Intenta de nuevo.");
     consultasUsadas = Math.max(0, consultasUsadas - 1);
     guardarEstado();
@@ -890,7 +949,7 @@ function mostrarResultado(data) {
           </a>
         </div>
       </div>`;
-    setTimeout(resetBg, 20000);
+    programarReset(20000);
     return;
   }
 
@@ -899,9 +958,11 @@ function mostrarResultado(data) {
   // con AVBA, que es quien lo puede resolver.
   if (data.conflicto) {
     document.body.classList.add("bg-noenc");
+    // 'equipos': la misma placa en dos equipos distintos (series distintas).
     const donde = {equipo:'un equipo', personal:'una persona', arnes:'un arnés',
-                   accesorio:'un accesorio'};
-    const lista = (data.coincide_en||[]).map(m=>donde[m]||m).join(' y ');
+                   accesorio:'un accesorio', equipos:'más de un equipo'};
+    const lista = (Array.isArray(data.coincide_en) ? data.coincide_en : [])
+      .map(m => esc(propia(donde, m) || m)).join(' y ');
     div.innerHTML = `
       <div class="resultado res-noenc">
         <div class="res-header">
@@ -924,16 +985,16 @@ function mostrarResultado(data) {
           </a>
         </div>
       </div>`;
-    setTimeout(resetBg, 20000);
+    programarReset(20000);
     return;
   }
 
-  const d      = data.datos;
+  const d      = data.datos || {};
   const modulo = data.modulo || 'equipo';
 
   let vigPct = 0, vigColor = "#00c87a", vigLabel = "", vigHTML = "";
-  if (data.dias !== undefined && data.dias !== null) {
-    const dias = data.dias;
+  const dias = Number(data.dias);
+  if (data.dias !== undefined && data.dias !== null && Number.isFinite(dias)) {
     vigPct  = Math.max(0, Math.min(100, Math.round((dias / 365) * 100)));
     if (!data.vigente) {
       vigColor = "#e64646"; vigLabel = "Vencido"; vigPct = 100;
@@ -952,8 +1013,8 @@ function mostrarResultado(data) {
           <div class="vig-fill" style="width:${data.vigente ? (100-vigPct) : 100}%;background:${vigColor}"></div>
         </div>
         <div class="vig-fechas">
-          <span>${d.fecha||""}</span>
-          <span>${d.vencimiento||""}</span>
+          <span>${esc(d.fecha||"")}</span>
+          <span>${esc(d.vencimiento||"")}</span>
         </div>
       </div>`;
   }
@@ -970,12 +1031,22 @@ function mostrarResultado(data) {
       ].join('');
     }
     if (modulo === 'arnes') {
-      const items = Array.isArray(d.items) ? d.items : [];
-      // Inspección completa: se listan todas las piezas
-      if (items.length) {
+      // Inspección completa (QR o folio de la sesión): se listan todas las
+      // piezas, y la que hoy no está amparada —no apta, fuera de vida útil o
+      // vencida— se señala en rojo en vez de quedar mezclada con las que valen.
+      if (Array.isArray(d.items)) {
+        const items = d.items;
+        const noVig = Number(d.no_vigentes) || 0;
+        const ETIQUETA = { NO_APTO: 'NO APTO · retirar de servicio',
+                           RETIRO_VENCIDO: 'Fuera de vida útil · retirar de servicio',
+                           VENCIDO: 'Vencido' };
         const comun = [
           d.cliente ? filaHTML("Cliente", d.cliente) : "",
-          filaHTML("Total de equipos", d.total || items.length),
+          // Sin piezas capturadas (dictamen subido a mano) no hay lista que mostrar.
+          items.length ? filaHTML("Total de equipos", d.total || items.length) : "",
+          (data.vigente && noVig > 0)
+            ? `<div class="aviso-piezas">En esta inspección ${noVig} equipo${noVig===1?' no está apto o vigente y no está amparado':'s no están aptos o vigentes y no están amparados'}; se señala${noVig===1?'':'n'} abajo.</div>`
+            : "",
           d.norma ? filaHTML("Norma", d.norma) : "",
           filaHTML("Inspeccionado el", d.fecha||"—"),
           d.vencimiento ? filaHTML("Válido hasta", d.vencimiento) : "",
@@ -986,10 +1057,11 @@ function mostrarResultado(data) {
             ${filaHTML("Tipo", it.tipo||"—")}
             ${it.marca ? filaHTML("Marca / Modelo", it.marca) : ""}
             ${it.serie ? filaHTML("No. de serie", it.serie) : ""}
-            ${it.retiro ? filaHTML("Retiro obligatorio", it.retiro) : ""}
-            ${filaHTML("Resultado", it.resultado||"—")}
+            ${it.retiro ? filaHTML("Retiro obligatorio", it.retiro, it.situacion==='RETIRO_VENCIDO' ? 'res-mal' : '') : ""}
+            ${filaHTML("Resultado", it.resultado||"—", it.situacion==='NO_APTO' ? 'res-mal' : '')}
+            ${propia(ETIQUETA, it.situacion) ? filaHTML("Estado", ETIQUETA[it.situacion], 'res-mal') : ""}
           </div>`).join('');
-        return comun + `<div class="acc-lista">${lista}</div>`;
+        return comun + (items.length ? `<div class="acc-lista">${lista}</div>` : "");
       }
       // Pieza individual
       return [
@@ -999,29 +1071,30 @@ function mostrarResultado(data) {
         d.serie    ? filaHTML("No. de serie",   d.serie)   : "",
         d.talla    ? filaHTML("Talla",          d.talla)   : "",
         d.norma    ? filaHTML("Norma",          d.norma)   : "",
-        d.resultado? filaHTML("Resultado",      d.resultado): "",
+        d.resultado? filaHTML("Resultado",      d.resultado, data.situacion==='NO_APTO' ? 'res-mal' : ''): "",
         d.cliente  ? filaHTML("Cliente",        d.cliente) : "",
         d.fabricacion ? filaHTML("Fabricación", d.fabricacion) : "",
-        d.retiro   ? filaHTML("Retiro obligatorio", d.retiro) : "",
+        d.retiro   ? filaHTML("Retiro obligatorio", d.retiro, data.situacion==='RETIRO_VENCIDO' ? 'res-mal' : '') : "",
         filaHTML("Inspeccionado el", d.fecha||"—"),
         d.vencimiento ? filaHTML("Válido hasta", d.vencimiento) : "",
         d.observaciones ? filaHTML("Observaciones", d.observaciones) : "",
       ].join('');
     }
     if (modulo === 'accesorio') {
-      const items = Array.isArray(d.items) ? d.items : [];
-      // Si hay lista de accesorios, mostrarlos TODOS
-      if (items.length) {
+      // Inspección completa (QR o folio de la sesión): la lista trae sólo las
+      // piezas que ampara el certificado. Puede venir vacía: todas rechazadas,
+      // o una sesión emitida con su certificado subido a mano.
+      if (Array.isArray(d.items)) {
+        const items   = d.items;
+        const noAptos = Number(d.no_aptos) || 0;
         const comun = [
           d.cliente ? filaHTML("Cliente", d.cliente) : "",
           d.equipo_kit ? filaHTML("Accesorios del equipo", d.equipo_kit) : "",
-          filaHTML("Accesorios amparados", d.total || items.length),
+          items.length ? filaHTML("Accesorios amparados", d.total || items.length) : "",
           // Las que no pasaron se dicen, no se callan: omitirlas haría creer
           // que esas piezas nunca se inspeccionaron.
-          (d.no_aptos > 0)
-            ? `<div style="margin:8px 0;padding:9px 11px;border-radius:8px;background:#fff8e1;color:#92400e;font-size:13px">
-                 En esta inspección ${d.no_aptos} accesorio${d.no_aptos===1?'':'s'} no resultó apto y
-                 ${d.no_aptos===1?'no está amparado':'no están amparados'} por este certificado.</div>`
+          (noAptos > 0)
+            ? `<div class="aviso-piezas">En esta inspección ${noAptos} accesorio${noAptos===1?' no resultó apto':'s no resultaron aptos'}${items.length ? ' y ' + (noAptos===1?'no está amparado':'no están amparados') + ' por este certificado' : ''}.</div>`
             : "",
           filaHTML("Inspeccionado el", d.fecha||"—"),
           d.vencimiento ? filaHTML("Válido hasta", d.vencimiento) : "",
@@ -1037,9 +1110,9 @@ function mostrarResultado(data) {
             ${it.medidas ? filaHTML("Medidas", it.medidas) : ""}
             ${it.estado ? filaHTML("Estado", it.estado) : ""}
           </div>`).join('');
-        return comun + `<div class="acc-lista">${lista}</div>`;
+        return comun + (items.length ? `<div class="acc-lista">${lista}</div>` : "");
       }
-      // Fallback: un solo accesorio (escaneo del QR individual)
+      // Un solo accesorio (escaneo del QR individual)
       return [
         filaHTML("Tipo de accesorio", d.tipo||"—"),
         d.id_accesorio ? filaHTML("ID Accesorio",   d.id_accesorio) : "",
@@ -1047,26 +1120,76 @@ function mostrarResultado(data) {
         d.serie     ? filaHTML("No. de serie",  d.serie)    : "",
         d.capacidad ? filaHTML("Capacidad",     d.capacidad): "",
         d.medidas   ? filaHTML("Medidas",       d.medidas)  : "",
-        d.estado    ? filaHTML("Estado",        d.estado)   : "",
+        d.estado    ? filaHTML("Estado",        d.estado, data.situacion==='NO_APTO' ? 'res-mal' : '') : "",
         d.cliente   ? filaHTML("Cliente",       d.cliente)  : "",
         d.total     ? filaHTML("Total accesorios", d.total) : "",
         filaHTML("Inspeccionado el", d.fecha||"—"),
         d.vencimiento ? filaHTML("Válido hasta", d.vencimiento) : "",
       ].join('');
     }
-    // equipo (default)
+    // equipo (default). Sin certificado emitido no hay "certificado el" ni
+    // "válido hasta" que mostrar: sólo la fecha de la inspección.
+    const emitido = !data.situacion;
     return [
       filaHTML("Tipo de equipo", d.maquinaria||"—"),
       filaHTML("Marca / Modelo", [d.marca,d.modelo].filter(Boolean).join(' ')||"—"),
       filaHTML("No. de serie",   d.serie||"—"),
       d.capacidad   ? filaHTML("Capacidad",    d.capacidad)   : "",
-      filaHTML("Certificado el", d.fecha||"—"),
-      filaHTML("Válido hasta",   d.vencimiento||"—"),
+      filaHTML(emitido ? "Certificado el" : "Inspeccionado el", d.fecha||"—"),
+      emitido ? filaHTML("Válido hasta",   d.vencimiento||"—") : "",
     ].join('');
   }
 
-  const subTitulo = { equipo:'Maquinaria', accesorio:'Accesorio de Izaje', personal:'Personal / Capacitación' };
-  const badge = `<div style="font-size:10px;font-weight:700;letter-spacing:.08em;opacity:.55;text-transform:uppercase;margin-bottom:6px">${subTitulo[modulo]||''}</div>`;
+  // Sin certificado emitido no hay nada que afirmar sobre el contenido: se dice
+  // qué registro es, para poder cotejarlo, y nada más.
+  function filasBasicas() {
+    const tipo = d.maquinaria || d.tipo || "";
+    return [
+      d.nombre  ? filaHTML("Participante", d.nombre) : "",
+      d.curp    ? filaHTML("CURP", d.curp) : "",
+      d.curso   ? filaHTML("Curso", d.curso) : "",
+      tipo      ? filaHTML("Tipo", tipo) : "",
+      d.id_accesorio ? filaHTML("ID Accesorio", d.id_accesorio) : "",
+      d.id_arnes ? filaHTML("ID / Etiqueta", d.id_arnes) : "",
+      (d.marca||d.modelo) ? filaHTML("Marca / Modelo", [d.marca,d.modelo].filter(Boolean).join(' ')) : "",
+      d.serie   ? filaHTML("No. de serie", d.serie) : "",
+      d.cliente ? filaHTML("Cliente", d.cliente) : "",
+      d.equipo_kit ? filaHTML("Accesorios del equipo", d.equipo_kit) : "",
+      d.fecha   ? filaHTML(modulo === 'personal' ? "Fecha del curso" : "Inspeccionado el", d.fecha) : "",
+    ].join('');
+  }
+
+  const subTitulo = { equipo:'Maquinaria', accesorio:'Accesorio de Izaje', arnes:'Equipo contra caídas',
+                      personal:'Personal / Capacitación' };
+  const badge = `<div style="font-size:10px;font-weight:700;letter-spacing:.08em;opacity:.55;text-transform:uppercase;margin-bottom:6px">${esc(propia(subTitulo, modulo))}</div>`;
+
+  // Existe pero hoy no ampara nada: no conforme, no apto, fuera de vida útil
+  // o sin certificado emitido. El servidor dice cuál es el caso
+  // ('situacion') y por qué ('aviso'); aquí sólo se decide cómo se ve. Nunca
+  // en verde: en obra se decide con el color.
+  const sit = data.vigente ? null : propia(SITUACIONES, data.situacion);
+  if (sit) {
+    document.body.classList.add(sit.fondo);
+    const basicas = (data.situacion === 'SIN_EMITIR');
+    div.innerHTML = `
+      <div class="resultado ${sit.clase}">
+        <div class="res-header">
+          <div class="res-icon">${sit.icono}</div>
+          ${badge}
+          <div class="res-title">${sit.titulo}</div>
+          <div class="res-sub">${sit.sub}</div>
+        </div>
+        <div class="res-body">
+          ${data.aviso ? `<div class="aviso-estado">${esc(data.aviso)}</div>` : ""}
+          ${basicas ? filasBasicas() : filasModulo()}
+          <div style="text-align:center">
+            <a class="btn-contacto" href="https://avba.com.mx">Contactar a AVBA</a>
+          </div>
+        </div>
+      </div>`;
+    programarReset(30000);
+    return;
+  }
 
   if (data.vigente) {
     document.body.classList.add("bg-vigente");
@@ -1089,7 +1212,7 @@ function mostrarResultado(data) {
           </div>
         </div>
       </div>`;
-    setTimeout(resetBg, 30000);
+    programarReset(30000);
 
   } else {
     document.body.classList.add("bg-vencido");
@@ -1108,12 +1231,44 @@ function mostrarResultado(data) {
           ${vigHTML}
         </div>
       </div>`;
-    setTimeout(resetBg, 30000);
+    programarReset(30000);
   }
 }
 
-function filaHTML(key, val) {
-  return `<div class="res-row"><span class="res-key">${key}</span><span class="res-val">${val}</span></div>`;
+/* ═══════════════════════════════════════
+   ESCAPE Y FILAS
+   Todo lo que llega del servidor se escapa antes de entrar al HTML. Esta
+   página es pública y se abre desde cualquier enlace, y nombres, marcas y
+   observaciones los capturan personas: un "<img onerror=…>" guardado en un
+   nombre se ejecutaba aquí, en el mismo dominio donde el personal tiene su
+   sesión abierta.
+═══════════════════════════════════════ */
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+/** Valor propio de un objeto de esta página, nunca uno heredado ("constructor"…). */
+function propia(obj, clave) {
+  return Object.prototype.hasOwnProperty.call(obj, clave) ? obj[clave] : '';
+}
+
+/* Cómo se ve cada caso en que el registro existe pero no ampara nada hoy. */
+const ICONO_ALERTA = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2l9 16H3L12 2z"/><path d="M12 10v4M12 16v.5"/></svg>`;
+const ICONO_REVISION = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
+const SITUACIONES = {
+  NO_CONFORME:    { clase: 'res-vencido',  fondo: 'bg-vencido',  icono: ICONO_ALERTA,
+                    titulo: 'NO CONFORME',        sub: 'Sin certificado vigente' },
+  NO_APTO:        { clase: 'res-vencido',  fondo: 'bg-vencido',  icono: ICONO_ALERTA,
+                    titulo: 'NO APTO',            sub: 'Retirar de servicio' },
+  RETIRO_VENCIDO: { clase: 'res-vencido',  fondo: 'bg-vencido',  icono: ICONO_ALERTA,
+                    titulo: 'FUERA DE VIDA ÚTIL', sub: 'Retirar de servicio' },
+  SIN_EMITIR:     { clase: 'res-revision', fondo: 'bg-revision', icono: ICONO_REVISION,
+                    titulo: 'SIN CERTIFICADO',    sub: 'La inspección aún no ha sido aprobada por AVBA' },
+};
+
+function filaHTML(key, val, claseVal) {
+  return `<div class="res-row"><span class="res-key">${esc(key)}</span><span class="res-val${claseVal ? ' ' + claseVal : ''}">${esc(val)}</span></div>`;
 }
 
 /* ═══════════════════════════════════════
@@ -1147,8 +1302,11 @@ function mostrarAd() {
   if (!box || !img) return;
   img.src = a.imagen;
   img.alt = a.titulo || "Publicidad AVBA";
-  if (a.enlace) {
-    lnk.href = a.enlace;
+  // Sólo enlaces web: un "javascript:" guardado en un anuncio se ejecutaría
+  // aquí al tocar el banner, en una página que abre cualquiera.
+  const enlace = String(a.enlace || "");
+  if (/^https?:\/\//i.test(enlace)) {
+    lnk.href = enlace;
     lnk.style.pointerEvents = "";
     lnk.style.cursor = "pointer";
   } else {
@@ -1165,11 +1323,37 @@ function siguienteAd() {
 }
 
 function resetBg() {
+  timerReset = null;
   document.body.className = "bg-neutro";
   document.getElementById("resultado").innerHTML = "";
   document.getElementById("qr-input").value = "";
   document.getElementById("qr-input").focus();
   limpiarScanOk();
+}
+
+/* ═══════════════════════════════════════
+   EL RESULTADO VA CON SU CÓDIGO
+   Lo que está en pantalla corresponde al código del campo, o no hay nada.
+   Un veredicto que se quedaba mientras se validaba otro código —el verde de
+   la placa anterior debajo del número de la nueva, cuando el servidor no
+   contestaba o pedía esperar— es justo lo que un validador no puede hacer: en
+   obra se decide con el color, y se escanean varias placas seguidas.
+═══════════════════════════════════════ */
+let timerReset = null;
+
+/** Borra el resultado dentro de `ms`; un temporizador anterior ya no cuenta
+ *  (si no, el de la placa de antes borraba antes de tiempo el de la nueva). */
+function programarReset(ms) {
+  clearTimeout(timerReset);
+  timerReset = setTimeout(resetBg, ms);
+}
+
+/** Quita el veredicto en pantalla sin tocar el campo ni el aviso de escaneo. */
+function limpiarResultado() {
+  clearTimeout(timerReset);
+  timerReset = null;
+  document.getElementById("resultado").innerHTML = "";
+  document.body.className = "bg-neutro";
 }
 
 /* ═══════════════════════════════════════
@@ -1229,6 +1413,9 @@ async function abrirCamara() {
         await detenerCamara();
         const codigo = extraerCodigo(qrCode);
         document.getElementById("qr-input").value = codigo;
+        // Placa nueva: el veredicto de la anterior se va, para que el aviso verde
+        // de "código capturado" no quede junto al verde de otra placa.
+        limpiarResultado();
         limpiarError();
         // Mostrar confirmación de escaneo
         const scanOk = document.getElementById("scan-ok");

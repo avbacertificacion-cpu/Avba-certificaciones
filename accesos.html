@@ -155,6 +155,7 @@
   .btn.sec{background:var(--blanco);color:var(--azul);border:1.5px solid var(--azul)}
   .btn.verde{background:var(--verde);color:#fff}
   .ancho{width:100%}
+  .sep{margin-top:8px}
   h2{font-size:15px;font-weight:800;color:var(--azul-dark);margin-bottom:8px}
   .nota{font-size:12.5px;color:var(--texto-sub);line-height:1.5;margin-top:10px;background:#f7f9fc;border-radius:10px;padding:10px 12px}
   .nota.mal{color:var(--rojo);background:var(--rojo-light)}
@@ -460,8 +461,13 @@
     document.addEventListener('click', function (ev) {
       var a = ev.target.closest && ev.target.closest('a[href*="descargar.php"]');
       if (!a || !LECTOR.abrir) return;
-      ev.preventDefault();
-      LECTOR.abrir({ url: new URL(a.getAttribute('href'), location.href).href }).catch(function () { location.href = a.href; });
+      ev.preventDefault(); ev.stopPropagation();
+      var href = new URL(a.getAttribute('href'), location.href).href;
+      // El visor de fuera de la app no tiene la sesión: la URL lleva el ticket
+      urlConCredencial(href).then(function (u) {
+        u = new URL(u, location.href).href;
+        return LECTOR.abrir({ url: u }).catch(function () { location.href = u; });
+      });
     }, true);
   }
 
@@ -481,8 +487,12 @@
       ev.preventDefault();
       var pend = (typeof cola !== 'undefined' ? cola : []).filter(function (x) { return !x.error; }).length;
       if (!confirm(pend ? 'Hay ' + pend + ' registro(s) por enviar: se enviarán cuando vuelvas a entrar en este equipo. ¿Salir?' : '¿Cerrar sesión?')) return;
-      try { localStorage.removeItem('avba_session'); } catch (e) {}
-      location.replace('login.html');
+      // Antes de borrarla, se cierra en el servidor (si no, el token seguía
+      // valiendo); avbaLogoutServidor tarda a lo más 1.5 s y nunca falla.
+      Promise.resolve(window.avbaLogoutServidor && window.avbaLogoutServidor()).catch(function () {}).then(function () {
+        try { localStorage.removeItem('avba_session'); } catch (e) {}
+        location.replace('login.html');
+      });
     });
   }
 
@@ -491,8 +501,17 @@
   function guardar(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function dos(n) { return (n < 10 ? '0' : '') + n; }
-  function hoyLocal() { var d = new Date(); return d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate()); }
-  function ahoraLocal() { var d = new Date(); return hoyLocal() + ' ' + dos(d.getHours()) + ':' + dos(d.getMinutes()) + ':' + dos(d.getSeconds()); }
+  /* Hora de la PLANTA (UTC−6 fija, la misma zona del servidor: api/index.php),
+     no la de la zona configurada en el teléfono: uno en hora de Sonora o de
+     Quintana Roo marcaba otro día u otro turno. Si el reloj del teléfono está
+     mal, el servidor lo corrige con creado_ms / enviado_ms (ver formulario). */
+  var ZONA_PLANTA_MIN = -360;
+  function ahoraLocal() {
+    var d = new Date(Date.now() + ZONA_PLANTA_MIN * 60000);
+    return d.getUTCFullYear() + '-' + dos(d.getUTCMonth() + 1) + '-' + dos(d.getUTCDate()) + ' ' +
+           dos(d.getUTCHours()) + ':' + dos(d.getUTCMinutes()) + ':' + dos(d.getUTCSeconds());
+  }
+  function hoyLocal() { return ahoraLocal().slice(0, 10); }
   function nuevoUid() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
     return 'a' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 8);
@@ -557,10 +576,12 @@
     clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, deshacer ? 6000 : 3200);
   }
   function api(accion, datos, metodo) {
-    var h = { Authorization: 'Bearer ' + token() }, init;
+    var h = { Authorization: 'Bearer ' + token(), 'X-Token': token() }, init;
     datos = Object.assign({ dispositivo: EQUIPO.id, dispositivo_desc: EQUIPO.desc }, datos || {});
     if (metodo === 'GET') {
-      var q = new URLSearchParams(datos || {}); q.set('action', accion); q.set('token', token());
+      // El token va sólo en las cabeceras: en la URL quedaba en el historial y
+      // en los registros del servidor.
+      var q = new URLSearchParams(datos || {}); q.set('action', accion);
       return fetch(API + '?' + q.toString(), { headers: h }).then(respuesta);
     }
     h['Content-Type'] = 'application/json';
@@ -572,7 +593,68 @@
     return r.json();
   }
   function sesionVencida() { $('banda-sesion').hidden = false; }
-  function urlFoto(id, mini) { return 'descargar.php?tipo=acceso_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(token()); }
+  /* Fotos y PDF de descargar.php con un ticket de descarga (js/movil.js) en
+     lugar del token de la sesión, que en la URL quedaba en el historial y en
+     los registros del servidor. El ticket dura horas; se pide al abrir y se
+     renueva con cada recarga de la lista. La caseta (ACCESOS) también lo
+     recibe: api/index.php la deja pedir TICKET_DESCARGA.
+     El token en la URL queda sólo de respaldo cuando el ticket falló por algo
+     que no es la sesión: error del servidor o sin respuesta
+     (avbaMotivoSinTicket 'servidor' / 'red'), o js/movil.js no cargó. Ahí el
+     token sí vale y descargar.php lo sigue aceptando, así la foto se ve. Si
+     el servidor contestó que la sesión venció (401), el token tampoco sirve:
+     no se pone —sólo quedaría en el historial— y se avisa que hay que entrar. */
+  var ticketFotos = '', ticketDe = '';
+  function renovarTicket() {
+    if (!window.avbaTicketDescarga) return Promise.resolve(false);
+    return window.avbaTicketDescarga().then(function (t) {
+      var cambio = !!t && t !== ticketFotos;
+      if (t) { ticketFotos = t; ticketDe = token(); }
+      else {
+        if (ticketDe !== token()) ticketFotos = '';      // era de otra sesión: ya no sirve
+        if (window.avbaMotivoSinTicket && window.avbaMotivoSinTicket() === 'sesion') sesionVencida();
+      }
+      return cambio;
+    }, function () { return false; });
+  }
+  function respaldoConToken() {
+    if (!window.avbaTicketDescarga) return true;                 // js/movil.js no cargó
+    var m = window.avbaMotivoSinTicket ? window.avbaMotivoSinTicket() : 'servidor';
+    return m === 'servidor' || m === 'red';
+  }
+  // js/movil.js se carga al final de la página: el primer ticket se pide en
+  // cuanto está, y la primera lista espera por él (a lo más 8 s, movil.js).
+  var ticketInicial = new Promise(function (listo) {
+    function pedir() { renovarTicket().then(function () { listo(); }); }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', pedir); else setTimeout(pedir, 0);
+  });
+  function ticketParaPintar() { return window.avbaTicketDescarga ? renovarTicket() : ticketInicial; }
+  function urlFoto(id, mini) {
+    var u = 'descargar.php?tipo=acceso_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '');
+    if (ticketFotos) return u + '&ticket=' + encodeURIComponent(ticketFotos);
+    return respaldoConToken() && token() ? u + '&token=' + encodeURIComponent(token()) : u;
+  }
+  /* Enlace a un documento de descargar.php: el href no lleva credenciales; al
+     tocarlo se le pone el ticket (avbaAbrirDescarga) y se abre. */
+  function enlaceDescarga(url, clase, texto) {
+    return '<a class="' + esc(clase) + '" data-descarga="1" target="_blank" rel="noopener" href="' + esc(url) + '">' + esc(texto) + '</a>';
+  }
+  /* avbaUrlDescarga aplica la misma regla que urlFoto: ticket y, sólo si falló
+     por algo que no es la sesión, el token. Sin js/movil.js no hay con qué
+     pedir el ticket (tampoco es un fallo de sesión): el token, como antes,
+     para que el PDF abra. */
+  function urlConCredencial(u) {
+    if (window.avbaUrlDescarga) return window.avbaUrlDescarga(u);
+    return Promise.resolve(u + (u.indexOf('?') >= 0 ? '&' : '?') + 'token=' + encodeURIComponent(token()));
+  }
+  document.addEventListener('click', function (ev) {
+    var a = ev.target.closest && ev.target.closest('a[data-descarga]');
+    if (!a || ev.defaultPrevented) return;
+    ev.preventDefault();
+    var u = a.getAttribute('href');
+    if (window.avbaAbrirDescarga) { window.avbaAbrirDescarga(u); return; }
+    urlConCredencial(u).then(function (x) { window.open(x, '_blank', 'noopener'); });
+  });
 
   /* ══ Cola en el equipo ═══════════════════════════════════════════════
      Guardar es instantáneo: el registro (con su foto) queda en el equipo y se
@@ -632,27 +714,51 @@
   function formulario(it) {
     var fd = new FormData();
     ['uid', 'tipo', 'capturado', 'lugar', 'nota'].forEach(function (k) { fd.append(k, it[k] || ''); });
+    // El instante de la captura (no depende de la zona del teléfono) y el reloj
+    // del teléfono al enviar: con ellos el servidor revisa la hora contra la
+    // suya (ControlAccesos::horaDeCaptura). enviado_ms se toma en cada envío.
+    if (it.creado) { fd.append('creado_ms', String(it.creado)); fd.append('enviado_ms', String(Date.now())); }
     if (it.codigo) { fd.append('codigo', it.codigo); fd.append('persona', it.persona || ''); fd.append('origen', it.origen || 'tarjeta'); }
     fd.append('dispositivo', EQUIPO.id); fd.append('dispositivo_desc', EQUIPO.desc);
     if (it.datos) fd.append('foto', new Blob([it.datos], { type: it.mime || 'image/jpeg' }), it.uid + '.jpg');
     fd.append('action', 'ACCESO_REGISTRAR'); fd.append('token', token());
     return fd;
   }
+  /* Lo más que se espera un envío. Con señal muy mala una subida podía tardar
+     más que la tolerancia del reloj en el servidor (10 min,
+     ControlAccesos::TOLERANCIA_RELOJ): el servidor creía que el reloj del
+     equipo iba atrasado, corría la hora del registro lo que tardó la subida y
+     avisaba de un reloj mal. Pasado este tiempo el envío se corta y se
+     reintenta después con un enviado_ms nuevo; si el servidor alcanzó a
+     guardarlo, el reenvío no lo duplica (mismo uid). */
+  var LIMITE_ENVIO_MS = 4 * 60000;
   /* Envía uno. Devuelve 'ok' | 'red' (reintentar después) | 'sesion' | 'rechazo' */
   function enviarUno(it) {
     enviando = it.uid; pintarLista();
-    return fetch(API, { method: 'POST', headers: { Authorization: 'Bearer ' + token() }, body: formulario(it) })
+    var init = { method: 'POST', headers: { Authorization: 'Bearer ' + token() }, body: formulario(it) };
+    var corte = null, tCorte = null;
+    if (window.AbortController) {
+      corte = new AbortController(); init.signal = corte.signal;
+      tCorte = setTimeout(function () { corte.abort(); }, LIMITE_ENVIO_MS);
+    }
+    var fin = function (r) { clearTimeout(tCorte); return r; };
+    return fetch(API, init)
       .then(function (r) {
         if (r.status === 401) return 'sesion';
         if (r.status >= 500) return 'red';
         return r.json().then(function (j) {
-          if (j.status === 'success') { enviados[it.uid] = j.id; return 'ok'; }
+          if (j.status === 'success') {
+            enviados[it.uid] = j.id;
+            if (j.aviso_hora) toast(j.aviso_hora, true);                   // reloj del equipo mal: se corrigió en el servidor
+            return 'ok';
+          }
           // Falta de punto o equipo ocupado: no es culpa del registro. Se queda
           // pendiente y sale solo cuando Administración lo resuelva.
           if (/^(OTRO_EQUIPO|SIN_PUNTO|SIN_EQUIPO)$/.test(j.codigo || '')) { bloquear(j.message); return 'bloqueo'; }
           it.error = j.message || 'El servidor no lo aceptó.'; return 'rechazo';
         }, function () { return 'red'; });
-      }, function () { return 'red'; });
+      }, function () { return 'red'; })      // sin red, o se cortó por tardar demasiado
+      .then(fin);
   }
   function enviarCola() {
     if (enviando || sinCola || bloqueado) return;   // bloqueado: se reanuda al quitarse el aviso
@@ -1030,7 +1136,8 @@
     var q = consulta(), mio = ++pedido;
     var previos = reset ? [] : datos.registros;
     if (!reset && previos.length) { var u = previos[previos.length - 1]; q.antes_cap = u.capturado; q.antes_id = u.id; }
-    return api('LISTAR_ACCESOS', q, 'GET').then(function (r) {
+    return Promise.all([api('LISTAR_ACCESOS', q, 'GET'), ticketParaPintar()]).then(function (res) {
+      var r = res[0];
       if (mio !== pedido || q.turnos !== turnosVista().join(',')) return;   // llegó tarde: ya se pidió otra cosa
       if (r && /^(OTRO_EQUIPO|SIN_PUNTO|SIN_EQUIPO)$/.test(r.codigo || '')) {     // el aviso va arriba, una sola vez
         bloquear(r.message); datos = { registros: [], totales: {}, mas: false }; errLista = ''; pintarLista(); return;
@@ -1139,7 +1246,8 @@
     }
     if ((t = ev.target.closest('img[data-id]'))) {
       var x = (datos.registros || []).filter(function (r) { return String(r.id) === t.dataset.id; })[0] || {};
-      $('foto-grande').src = urlFoto(t.dataset.id, false);
+      var idFoto = t.dataset.id;
+      ticketParaPintar().then(function () { $('foto-grande').src = urlFoto(idFoto, false); });
       $('foto-pie').textContent = (x.tipo === 'entrada' ? 'ENTRADA ' : 'SALIDA ') + String(x.num || '').padStart(3, '0') + ' · ' + (x.hora || '') + ' · ' + (x.lugar || '');
       $('v-foto').hidden = false;
     }
@@ -1303,7 +1411,8 @@
   $('per-movs').addEventListener('click', function (ev) {
     var t = ev.target.closest('img[data-foto]');
     if (!t) return;
-    $('foto-grande').src = urlFoto(t.dataset.foto, false);
+    var idFoto = t.dataset.foto;
+    ticketParaPintar().then(function () { $('foto-grande').src = urlFoto(idFoto, false); });
     $('foto-pie').textContent = ($('per-id').textContent ? 'ID ' + $('per-id').textContent + ' · ' : '') + t.dataset.pie;
     $('v-foto').hidden = false;
   });
@@ -1338,7 +1447,6 @@
     $('pdf-datos-res').innerHTML = '';
     api('ACCESOS_PDF_DATOS', q).then(function (r) {
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo generar el PDF.');
-      var url = r.url + '&token=' + encodeURIComponent(token());
       var avisos = [];
       if (r.sin_salida) avisos.push(numero(r.sin_salida) + ' sin salida');
       if (r.sin_entrada) avisos.push(numero(r.sin_entrada) + ' sin entrada');
@@ -1346,7 +1454,7 @@
       $('pdf-datos-res').innerHTML = '<div class="nota ok">' + numero(r.personas) + ' persona' + (r.personas === 1 ? '' : 's') + ' · ' +
         numero(r.entradas) + ' entrada' + (r.entradas === 1 ? '' : 's') + ' · ' + numero(r.salidas) + ' salida' + (r.salidas === 1 ? '' : 's') +
         (avisos.length ? '<br>' + esc(avisos.join(' · ')) : '') + '</div>' +
-        '<a class="btn verde ancho" style="margin-top:8px" target="_blank" rel="noopener" href="' + esc(url) + '">Abrir el PDF</a>';
+        enlaceDescarga(r.url, 'btn verde ancho sep', 'Abrir el PDF');
     }).catch(function (e) {
       $('pdf-datos-res').innerHTML = '<div class="nota mal">' + esc(e.message || 'No se pudo generar el PDF.') + '</div>';
     }).then(function () { pintarBotonPdf(); });
@@ -1389,7 +1497,7 @@
         (r.partes > 1 ? '<b>Parte ' + r.parte + ' de ' + r.partes + '</b> · ' : '') + numero(r.entradas) + ' entradas y ' + numero(r.salidas) + ' salidas · ' +
         r.paginas + ' página' + (r.paginas === 1 ? '' : 's') + ' · ' + mb.toFixed(1) + ' MB' +
         (r.partes > 1 ? '<br>El turno tiene ' + numero(r.total) + ' fotos: van en ' + r.partes + ' partes. Claude analiza cada parte por separado, así que no puede cruzar una entrada de una parte con la salida de otra.' : '') +
-        '</div><a class="btn verde ancho" style="margin-top:8px" target="_blank" rel="noopener" href="' + esc(r.url + '&token=' + encodeURIComponent(token())) + '">Abrir PDF' + (r.partes > 1 ? ' (parte ' + r.parte + ')' : '') + '</a>';
+        '</div>' + enlaceDescarga(r.url, 'btn verde ancho sep', 'Abrir PDF' + (r.partes > 1 ? ' (parte ' + r.parte + ')' : ''));
       armarPrompt();
     }).catch(function (e) {
       $('pdf-res').innerHTML = '<div class="nota mal">' + esc(e.message) + '</div>';
@@ -1400,7 +1508,7 @@
     var h = '';
     for (var n = 1; n <= partes.total; n++) {
       var r = partes.hechas[n];
-      h += r ? '<a class="btn verde" target="_blank" rel="noopener" href="' + esc(r.url + '&token=' + encodeURIComponent(token())) + '">Abrir parte ' + n + '</a>'
+      h += r ? enlaceDescarga(r.url, 'btn verde', 'Abrir parte ' + n)
              : '<button class="btn sec" type="button" data-parte="' + n + '">Generar parte ' + n + '</button>';
     }
     $('partes').innerHTML = h;

@@ -88,6 +88,7 @@ class ControlAccesos {
                nombre         VARCHAR(150) NOT NULL DEFAULT '',
                codigo         VARCHAR(32)  NOT NULL DEFAULT '',
                origen         VARCHAR(12)  NOT NULL DEFAULT 'foto',
+               hora_equipo    VARCHAR(19)  NULL,
                UNIQUE KEY uk_uid (uid),
                KEY idx_fecha (fecha),
                KEY idx_turno (turno_fecha, turno),
@@ -121,6 +122,13 @@ class ControlAccesos {
             try { $pdo->exec("ALTER TABLE accesos_registros ADD COLUMN codigo VARCHAR(32) NOT NULL DEFAULT ''"); } catch (\Throwable $e2) {}
             try { $pdo->exec("ALTER TABLE accesos_registros ADD COLUMN origen VARCHAR(12) NOT NULL DEFAULT 'foto'"); } catch (\Throwable $e2) {}
             try { $pdo->exec("CREATE INDEX idx_codigo ON accesos_registros (codigo)"); } catch (\Throwable $e2) {}
+        }
+        // La hora que mandó el teléfono cuando no se usó tal cual (reloj mal o
+        // desfasado): queda como rastro del registro. Ver horaDeCaptura().
+        try {
+            $pdo->query("SELECT hora_equipo FROM accesos_registros LIMIT 1");
+        } catch (\Throwable $e) {
+            try { $pdo->exec("ALTER TABLE accesos_registros ADD COLUMN hora_equipo VARCHAR(19) NULL"); } catch (\Throwable $e2) {}
         }
         $hecho[$k] = true;
     }
@@ -326,6 +334,55 @@ class ControlAccesos {
         return [date('Y-m-d', strtotime($d . ' 12:00:00 -1 day')), 'N'];
     }
 
+    /* ── Hora del registro ──────────────────────────────────────────────────
+       Es la del teléfono al tomar la foto o leer la tarjeta: el registro puede
+       llegar mucho después, sin señal. Pero con esa hora se asignan el día y
+       el turno, y el reloj del teléfono puede estar mal (se reinició sin red,
+       alguien le cambió la hora) o en otra zona: antes se aceptaba cualquier
+       fecha bien escrita y el registro caía en otro día u otro turno, fuera de
+       la lista de hoy y de «En planta». Ahora:
+         · la pantalla manda creado_ms (el instante de la captura en ms desde
+           1970, que no depende de la zona del teléfono) y enviado_ms (su reloj
+           al enviarlo). Si el reloj del teléfono difiere del servidor más de
+           TOLERANCIA_RELOJ, esa diferencia se descuenta;
+         · si aun así la hora queda más de TOLERANCIA_RELOJ en el futuro, o es
+           más vieja que DIAS_MAX_COLA, se usa la hora de llegada.
+       En ambos casos el registro queda marcado (hora_equipo: lo que marcaba el
+       teléfono) y la respuesta avisa para que se corrija el reloj. Pantallas
+       viejas (sin creado_ms): su «capturado» se toma como hora de la planta,
+       con los mismos topes. */
+    public const TOLERANCIA_RELOJ = 600;    // 10 minutos
+    public const DIAS_MAX_COLA    = 15;     // lo más que un registro espera en la cola del teléfono
+
+    /** @return array{0:string,1:?string,2:string} [hora a guardar, lo que marcaba el teléfono si no se usó tal cual, '' | 'corregida' | 'llegada'] */
+    public static function horaDeCaptura(array $p, ?int $ahora = null): array {
+        $ahora = $ahora ?? time();
+        $ts = null; $ajuste = ''; $desfase = 0;
+        $ms  = (string)($p['creado_ms'] ?? '');
+        $env = (string)($p['enviado_ms'] ?? '');
+        $cap = (string)($p['capturado'] ?? '');
+        if (preg_match('/^\d{12,14}$/', $ms)) {
+            $ts = intdiv((int)$ms, 1000);
+            if (preg_match('/^\d{12,14}$/', $env)) {
+                $d      = $ahora - intdiv((int)$env, 1000);   // error del reloj del teléfono (más lo que tardó en llegar)
+                $espera = (int)$env - (int)$ms;               // lo que esperó en el teléfono, medido con su propio reloj
+                if (abs($d) > self::TOLERANCIA_RELOJ && $espera >= 0 && $espera <= self::DIAS_MAX_COLA * 86400000) {
+                    $desfase = $d; $ajuste = 'corregida';
+                }
+            }
+        } elseif (preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $cap) && ($t = strtotime($cap)) !== false) {
+            $ts = $t;
+        } elseif ($cap === '') {
+            return [date('Y-m-d H:i:s', $ahora), null, ''];              // sin hora: la de llegada, como siempre
+        }
+        $delEquipo = $ts !== null ? date('Y-m-d H:i:s', $ts) : mb_substr($cap, 0, 19);
+        $ts = $ts !== null ? $ts + $desfase : null;
+        if ($ts === null || $ts > $ahora + self::TOLERANCIA_RELOJ || $ts < $ahora - self::DIAS_MAX_COLA * 86400) {
+            $ts = $ahora; $ajuste = 'llegada';
+        }
+        return [date('Y-m-d H:i:s', $ts), $ajuste !== '' ? $delEquipo : null, $ajuste];
+    }
+
     /** '2026-11-24-D' → ['2026-11-24', 'D'], o null si no es una clave de turno */
     private static function claveTurno($v): ?array {
         return preg_match('/^(\d{4}-\d{2}-\d{2})-([DN])$/', (string)$v, $m) ? [$m[1], $m[2]] : null;
@@ -395,9 +452,9 @@ class ControlAccesos {
             }
         }
 
-        // La hora es la del dispositivo al tomar la foto o leer la tarjeta (puede llegar después, sin señal)
-        $cap = (string)($p['capturado'] ?? '');
-        if (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $cap) || strtotime($cap) === false) $cap = date('Y-m-d H:i:s');
+        // La hora es la del dispositivo al tomar la foto o leer la tarjeta (puede
+        // llegar después, sin señal), revisada contra el reloj del servidor.
+        [$cap, $horaEquipo, $ajusteHora] = self::horaDeCaptura($p);
         $fecha = substr($cap, 0, 10);
 
         $sub = ''; $foto = ''; $mini = '';
@@ -449,9 +506,22 @@ class ControlAccesos {
             if ($idYa = $ya->fetchColumn()) return ['status' => 'success', 'id' => (int)$idYa, 'duplicado' => true];
             throw $e;
         }
-        return ['status' => 'success', 'id' => (int)$this->pdo->lastInsertId(), 'turno' => "$turnoFecha-$turno",
+        $id = (int)$this->pdo->lastInsertId();
+        $res = ['status' => 'success', 'id' => $id, 'turno' => "$turnoFecha-$turno",
                 'message' => ($tipo === 'entrada' ? 'Entrada' : 'Salida') . ' registrada a las ' . substr($cap, 11, 5) . '.'
                              . ($persona !== '' ? ' ' . $persona . '.' : '')];
+        if ($ajusteHora !== '') {
+            // Rastro: lo que marcaba el teléfono (si la columna no se pudo crear, sólo se avisa)
+            try { $this->pdo->prepare("UPDATE accesos_registros SET hora_equipo = ? WHERE id = ?")->execute([$horaEquipo, $id]); }
+            catch (\Throwable $e) { error_log('[ControlAccesos] hora_equipo: ' . $e->getMessage()); }
+            $res['hora_ajustada'] = $ajusteHora;
+            $res['hora_equipo'] = $horaEquipo;
+            $res['aviso_hora'] = 'El reloj de este equipo marcaba ' . ($horaEquipo !== '' ? substr($horaEquipo, 0, 16) : 'una hora no válida')
+                . ($ajusteHora === 'corregida' ? ': la hora se corrigió con la del servidor (' . substr($cap, 11, 5) . ').'
+                                               : ': se usó la hora en que llegó al servidor (' . substr($cap, 11, 5) . ').')
+                . ' Revisa la fecha y la hora del equipo.';
+        }
+        return $res;
     }
 
     /* ── Control del día ────────────────────────────────────────────────── */

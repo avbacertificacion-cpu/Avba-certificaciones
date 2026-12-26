@@ -75,7 +75,12 @@ if ($fpdi) {
         $pdf->Output('F', $dir . $nom);            // FPDI: (destino, nombre)
         if (is_file($dir . $nom) && filesize($dir . $nom) > 100) {
             ok("PDF de prueba escrito (" . filesize($dir . $nom) . " bytes)");
-            $urlPrueba = rtrim(SITE_URL, '/') . '/' . UPLOAD_URL . 'impresiones/' . $nom;
+            // UPLOAD_URL es absoluta en el servidor ('http://…/uploads/') y
+            // relativa en local ('uploads/'): SITE_URL sólo va delante de la
+            // relativa. Antes salía 'http://dominio/http://dominio/uploads/…' y
+            // la prueba de abajo daba 404 aunque el archivo estuviera.
+            $baseUp = preg_match('#^https?://#i', UPLOAD_URL) ? UPLOAD_URL : rtrim(SITE_URL, '/') . '/' . ltrim(UPLOAD_URL, '/');
+            $urlPrueba = rtrim($baseUp, '/') . '/impresiones/' . $nom;
             info("URL: $urlPrueba");
         } else {
             mal("Output() no dejó el archivo en disco");
@@ -111,9 +116,14 @@ if ($urlPrueba && function_exists('curl_init')) {
     $body = curl_exec($ch);
     $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
-    if ($code === 200 && strncmp((string)$body, '%PDF', 4) === 0) {
-        ok("El servidor SÍ entrega el PDF (HTTP 200)");
-        echo "\n   ✅ Abre esta URL en tu navegador; debe descargarse el PDF:\n   $urlPrueba\n";
+    // impresiones/ está cerrada al acceso directo a propósito (uploads/.htaccess):
+    // los expedientes llevan identificaciones y el portal los entrega por
+    // descargar.php con ticket. Aquí lo correcto es un 403; un 200 quiere decir
+    // que la regla no llegó al servidor.
+    if ($code === 403) {
+        ok("impresiones/ no se entrega directo (HTTP 403), como debe ser: el portal entrega el expediente por descargar.php con ticket");
+    } elseif ($code === 200 && strncmp((string)$body, '%PDF', 4) === 0) {
+        mal("impresiones/ se entrega directo (HTTP 200): falta en el servidor la regla de uploads/.htaccess que la cierra");
     } else {
         mal("El servidor NO entrega el archivo (HTTP $code)");
         info("El archivo existe en disco pero Apache lo bloquea o no lo encuentra.");

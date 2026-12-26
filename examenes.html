@@ -58,6 +58,10 @@
   .rsp .ref { color:var(--hint); font-size:11.5px; margin-top:5px; }
   .cerrar { float:right; background:none; border:none; font-size:20px;
             cursor:pointer; color:var(--hint); }
+  .warn { background:#fff4e0; color:#a35c00; }
+  .error-carga { text-align:center; padding:30px 20px; color:var(--rojo); font-size:13.5px;
+                 background:#fff; border:1px solid var(--borde); border-radius:10px; }
+  .error-carga .btn { margin-top:10px; }
 </style>
 <link rel="stylesheet" href="css/movil.css">
 </head>
@@ -66,7 +70,7 @@
 <div class="barra">
   <img src="assets/logos/avba.png" alt="AVBA" onerror="this.style.display='none'">
   <div class="t">Resultados de evaluaciones</div>
-  <a href="admin.html">← Volver</a>
+  <a href="admin.html" id="lnk-volver">← Volver</a>
 </div>
 
 <div class="wrap">
@@ -93,6 +97,13 @@ if (!_s.token || !['ADMIN','CALIDAD','CERTIFICACIONES'].includes(_s.rol)) {
   localStorage.removeItem('avba_session');
   location.href = 'login.html';
 }
+/* «Volver» regresa al panel del rol con el que se entró. Antes iba siempre a
+   admin.html, que a Calidad y a Certificaciones las sacaba de su sesión. */
+(function () {
+  const panel = { ADMIN: 'admin.html', CALIDAD: 'calidad.html', CERTIFICACIONES: 'certificaciones.html' }[_s.rol];
+  const a = document.getElementById('lnk-volver');
+  if (a && panel) a.href = panel;
+})();
 /* 2026-12-02 13:05:09 → 02/12/2026 13:05 */
 function fechaHoraMx(f) {
   const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}:\d{2})/.exec(String(f || ''));
@@ -107,33 +118,70 @@ async function api(action, params = {}) {
     headers: { 'X-Token': _s.token, 'Authorization': 'Bearer ' + _s.token }
   });
   if (r.status === 401) { localStorage.removeItem('avba_session'); location.href = 'login.html'; return {}; }
-  return r.json();
+  // Si el servidor contesta con un error que no es JSON, se dice eso, no
+  // «sin conexión»: la conexión sí funcionó.
+  try { return await r.json(); }
+  catch (e) { return { status: 'error', message: 'el servidor respondió con un error (HTTP ' + r.status + ').' }; }
 }
 
 let _t = null;
 function debounce() { clearTimeout(_t); _t = setTimeout(cargar, 350); }
 
+/* Duración del intento en minutos y segundos: 2534 → "42:14". */
+function duracion(seg) {
+  const n = Number(seg);
+  if (!isFinite(n) || n <= 0) return '';
+  return `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
+}
+
+/* Cada búsqueda lleva un número: si la respuesta de una búsqueda vieja llega
+   después que la de una nueva, se descarta en vez de pisarla. */
+let _consulta = 0;
+
 async function cargar() {
-  const d = await api('EXAMEN_RESULTADOS', {
-    q: document.getElementById('f-q').value,
-    resultado: document.getElementById('f-res').value,
-  });
-  const r = d.resultados || [];
+  const n = ++_consulta;
+  const stats = document.getElementById('stats');
+  const tabla = document.getElementById('tabla');
+  // Mientras llega la respuesta se dice que está cargando. Antes la pantalla
+  // se quedaba en blanco y, si la consulta fallaba, mostraba ceros y
+  // «Todavía no hay evaluaciones», como si de verdad no hubiera ninguna.
+  stats.innerHTML = '';
+  tabla.innerHTML = '<div class="vacio">Cargando evaluaciones…</div>';
+
+  let d;
+  try {
+    d = await api('EXAMEN_RESULTADOS', {
+      q: document.getElementById('f-q').value,
+      resultado: document.getElementById('f-res').value,
+    });
+  } catch (e) { d = null; }
+  if (n !== _consulta) return;
+
+  if (!d || d.status !== 'success' || !Array.isArray(d.resultados)) {
+    const msg = d && d.message ? d.message : 'No hay conexión con el servidor.';
+    tabla.innerHTML = `<div class="error-carga">No se pudieron cargar las evaluaciones: ${esc(msg)}<br>
+      <button class="btn tactil" onclick="cargar()">Reintentar</button></div>`;
+    return;
+  }
+  const r = d.resultados;
 
   const apr = r.filter(x => Number(x.aprobado)).length;
-  document.getElementById('stats').innerHTML = `
+  const pend = r.filter(x => Number(x.alta_pendiente)).length;
+  stats.innerHTML = `
     <div class="stat"><div class="n">${r.length}</div><div class="l">Evaluaciones presentadas</div></div>
     <div class="stat"><div class="n" style="color:var(--verde)">${apr}</div><div class="l">Aprobadas</div></div>
-    <div class="stat"><div class="n" style="color:var(--rojo)">${r.length - apr}</div><div class="l">No aprobadas</div></div>`;
+    <div class="stat"><div class="n" style="color:var(--rojo)">${r.length - apr}</div><div class="l">No aprobadas</div></div>
+    ${pend ? `<div class="stat"><div class="n" style="color:#a35c00">${pend}</div><div class="l">Aprobadas que no llegaron a Calidad</div></div>` : ''}`;
 
   if (!r.length) {
-    document.getElementById('tabla').innerHTML =
-      `<div class="vacio">Todavía no hay evaluaciones presentadas.</div>`;
+    tabla.innerHTML = (document.getElementById('f-q').value || document.getElementById('f-res').value)
+      ? `<div class="vacio">Ninguna evaluación coincide con la búsqueda.</div>`
+      : `<div class="vacio">Todavía no hay evaluaciones presentadas.</div>`;
     return;
   }
   // data-avba-tabla: en teléfono cada evaluación es una tarjeta (css/movil.css);
   // como tabla de seis columnas, la página se salía de la pantalla.
-  document.getElementById('tabla').innerHTML = `
+  tabla.innerHTML = `
     <table data-avba-tabla="tarjetas"><thead><tr>
       <th>Candidato</th><th>Empresa</th><th>Evaluación</th>
       <th style="text-align:center">Calificación</th><th>Fecha</th><th></th>
@@ -147,28 +195,40 @@ async function cargar() {
         <td style="font-size:12.5px">${esc(x.examen)}</td>
         <td style="text-align:center">
           <div class="calif" style="color:${Number(x.aprobado) ? 'var(--verde)' : 'var(--rojo)'}">
-            ${Number(x.calificacion).toFixed(0)}</div>
-          <div style="font-size:11px;color:var(--hint)">${x.aciertos}/${x.total_preguntas}</div>
+            ${(Number(x.calificacion) || 0).toFixed(0)}</div>
+          <div style="font-size:11px;color:var(--hint)">${Number(x.aciertos) || 0}/${Number(x.total_preguntas) || 0}</div>
           <span class="pill ${Number(x.aprobado) ? 'ok' : 'no'}">
             ${Number(x.aprobado) ? 'Aprobado' : 'No aprobado'}</span>
+          ${Number(x.alta_pendiente) ? `<div style="margin-top:4px"><span class="pill warn"
+              title="${Number(x.alta_manual)
+                ? 'Aprobó antes de la actualización, cuando el alta en Calidad fallaba, y no se da de alta sola. Revisa en Personal si ya se capturó a mano; si no, captúralo.'
+                : 'Aprobó, pero no se pudo dar de alta en la cola de Calidad. Se reintenta al abrir esta pantalla (si vuelve a fallar, otra vez pasada una hora); si sigue así, revisa que la evaluación o la sesión tengan un solo curso.'}">${Number(x.alta_manual) ? 'No llegó a Calidad: revisar a mano' : 'No llegó a Calidad'}</span></div>` : ''}
+          ${Number(x.fuera_tiempo) ? `<div style="margin-top:4px"><span class="pill warn">Fuera de tiempo</span></div>` : ''}
         </td>
-        <td style="font-size:12px;color:var(--sub)">${esc(fechaHoraMx(x.terminado_at))}</td>
-        <td><button class="btn tactil" onclick="detalle(${x.id})">Ver</button></td>
+        <td style="font-size:12px;color:var(--sub)">${esc(fechaHoraMx(x.terminado_at))}
+            ${duracion(x.segundos) ? `<div style="font-size:11px;color:var(--hint)">Duración ${esc(duracion(x.segundos))}</div>` : ''}</td>
+        <td><button class="btn tactil" onclick="detalle(${Number(x.id) || 0})">Ver</button></td>
       </tr>`).join('')}</tbody></table>`;
 }
 
 async function detalle(id) {
-  const d = await api('EXAMEN_DETALLE', { id });
-  if (d.status !== 'success') { alert(d.message || 'No se pudo abrir.'); return; }
+  let d;
+  try { d = await api('EXAMEN_DETALLE', { id }); }
+  catch (e) { alert('No hay conexión con el servidor. Intenta de nuevo.'); return; }
+  if (!d || d.status !== 'success') { alert((d && d.message) || 'No se pudo abrir.'); return; }
   const i = d.intento;
+  const dur = duracion(i.segundos);
   document.getElementById('modal').innerHTML = `
     <button class="cerrar" onclick="cerrar()">✕</button>
     <h2>${esc(i.nombre_completo)}</h2>
     <div style="font-size:12.5px;color:var(--sub);margin-bottom:12px">
-      ${esc(i.examen)} · ${i.aciertos} de ${i.total_preguntas} correctas ·
+      ${esc(i.examen)} · ${Number(i.aciertos) || 0} de ${Number(i.total_preguntas) || 0} correctas ·
       <strong style="color:${Number(i.aprobado) ? 'var(--verde)' : 'var(--rojo)'}">
-        ${Number(i.calificacion).toFixed(0)} — ${Number(i.aprobado) ? 'Aprobado' : 'No aprobado'}</strong>
-      (mínima ${Number(i.calificacion_minima).toFixed(0)})
+        ${(Number(i.calificacion) || 0).toFixed(0)} — ${Number(i.aprobado) ? 'Aprobado' : 'No aprobado'}</strong>
+      (mínima ${(Number(i.calificacion_minima) || 0).toFixed(0)})
+      ${dur ? ` · duración ${esc(dur)}` : ''}
+      ${Number(i.fuera_tiempo) ? ` · <span class="pill warn">Entregado fuera de tiempo</span>` : ''}
+      ${Number(i.aprobado) && !Number(i.participante_id) ? ` · <span class="pill warn">No llegó a Calidad</span>` : ''}
     </div>
     ${(i.respuestas || []).map((r, n) => `
       <div class="rsp ${Number(r.correcta) ? 'b' : 'm'}">

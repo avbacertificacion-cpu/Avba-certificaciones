@@ -73,6 +73,42 @@ class PagosServicios {
         }
     }
 
+    /**
+     * ¿Hay columna dia_ancla? Si falta, se crea aquí. Sin ella se usa el día de
+     * la fecha guardada.
+     *
+     * Es el día del mes en que vence el servicio (1-31), y hace falta guardarlo
+     * aparte: un servicio que vence los 31 muestra el 28 de febrero, y de esa
+     * fecha ya no se puede saber que en marzo vuelve al 31. No va en migrate():
+     * index.php construye esta clase en CADA petición de la API, y un ALTER
+     * ahí correría en todas; aquí sólo corre al guardar o pagar un servicio, y
+     * una vez que la columna existe ni siquiera se intenta.
+     */
+    private function conAncla(): bool {
+        if (columnaExiste($this->pdo, 'servicios_pagos', 'dia_ancla')) return true;
+        try {
+            $this->pdo->exec("ALTER TABLE servicios_pagos ADD COLUMN IF NOT EXISTS dia_ancla TINYINT NULL");
+        } catch (\PDOException $e) {
+            error_log('[PagosServicios] dia_ancla: ' . $e->getMessage());
+        }
+        return columnaExiste($this->pdo, 'servicios_pagos', 'dia_ancla');
+    }
+
+    /**
+     * El vencimiento que sigue: $meses después, en el día ancla.
+     *
+     * DateTime::modify('+1 month') desborda: el 31 de enero más un mes da el 3
+     * de marzo, febrero no se avisa y ese día corrido se queda para todos los
+     * meses siguientes. Aquí se cuenta desde el día 1 del mes destino y se pone
+     * el día ancla recortado al último día de ese mes: un servicio que vence
+     * los 31 vence el 28 (o 29) de febrero y vuelve al 31 en marzo.
+     */
+    private function siguienteVencimiento(string $fecha, int $meses, int $diaAncla): string {
+        $destino = (new DateTimeImmutable($fecha))->modify('first day of this month')->modify("+{$meses} month");
+        $dia = max(1, min($diaAncla, (int)$destino->format('t')));
+        return $destino->setDate((int)$destino->format('Y'), (int)$destino->format('n'), $dia)->format('Y-m-d');
+    }
+
     private function urlAbs(string $rel): string {
         if ($rel === '') return '';
         if (preg_match('#^https?://#i', $rel)) return $rel;
@@ -149,25 +185,42 @@ class PagosServicios {
         $monto        = ($montoRaw === '' || $montoRaw === null) ? null : round((float)$montoRaw, 2);
         $recDias      = max(0, min(60, (int)($payload['recordatorio_dias'] ?? 5)));
 
+        // El día ancla es el de la fecha que se captura.
+        $ancla    = (int)substr($fechaV, 8, 2);
+        $conAncla = $this->conAncla();
+
         try {
             if ($id > 0) {
+                // Al editar, sólo cambia si cambió la fecha: un servicio que
+                // vence los 31 y hoy muestra el 28 de febrero no debe quedarse
+                // en 28 para siempre porque se le corrigió una nota.
+                if ($conAncla) {
+                    $q = $this->pdo->prepare("SELECT fecha_vencimiento, dia_ancla FROM servicios_pagos WHERE id = ?");
+                    $q->execute([$id]);
+                    $antes = $q->fetch(PDO::FETCH_ASSOC);
+                    if ($antes && (string)$antes['fecha_vencimiento'] === $fechaV && (int)$antes['dia_ancla'] > 0) {
+                        $ancla = (int)$antes['dia_ancla'];
+                    }
+                }
                 $this->pdo->prepare(
                     "UPDATE servicios_pagos SET
                         concepto=?, categoria=?, proveedor=?, referencia=?, monto=?,
-                        periodicidad=?, fecha_vencimiento=?, recordatorio_dias=?, notas=?
+                        periodicidad=?, fecha_vencimiento=?, recordatorio_dias=?, notas=?"
+                    . ($conAncla ? ", dia_ancla=?" : "") . "
                      WHERE id=?"
-                )->execute([$concepto, $categoria, $proveedor, $referencia, $monto,
-                            $periodicidad, $fechaV, $recDias, $notas, $id]);
+                )->execute(array_merge([$concepto, $categoria, $proveedor, $referencia, $monto,
+                            $periodicidad, $fechaV, $recDias, $notas], $conAncla ? [$ancla] : [], [$id]));
                 return ['status' => 'success', 'message' => 'Servicio actualizado.', 'id' => $id];
             }
 
             $this->pdo->prepare(
                 "INSERT INTO servicios_pagos
                     (concepto, categoria, proveedor, referencia, monto,
-                     periodicidad, fecha_vencimiento, recordatorio_dias, notas)
-                 VALUES (?,?,?,?,?,?,?,?,?)"
-            )->execute([$concepto, $categoria, $proveedor, $referencia, $monto,
-                        $periodicidad, $fechaV, $recDias, $notas]);
+                     periodicidad, fecha_vencimiento, recordatorio_dias, notas"
+                . ($conAncla ? ", dia_ancla" : "") . ")
+                 VALUES (?,?,?,?,?,?,?,?,?" . ($conAncla ? ",?" : "") . ")"
+            )->execute(array_merge([$concepto, $categoria, $proveedor, $referencia, $monto,
+                        $periodicidad, $fechaV, $recDias, $notas], $conAncla ? [$ancla] : []));
             return ['status' => 'success', 'message' => 'Servicio agregado.', 'id' => (int)$this->pdo->lastInsertId()];
         } catch (\PDOException $e) {
             error_log('[PagosServicios] guardar: ' . $e->getMessage());
@@ -193,25 +246,44 @@ class PagosServicios {
             return ['status' => 'success', 'message' => 'Registrado como pagado.'];
         }
 
-        // Adelantar la fecha de vencimiento sumando el periodo hasta que quede a futuro
+        // Un pago cubre UN periodo: se avanza uno solo, en el día ancla. Antes
+        // se brincaba de golpe hasta dejar la fecha a futuro, y los periodos
+        // atrasados que nunca se registraron desaparecían sin que nadie se
+        // enterara. Si la fecha sigue en el pasado, el servicio se queda
+        // vencido y se dice cuántos periodos faltan por registrar.
+        $ancla = (int)($s['dia_ancla'] ?? 0);
+        if ($ancla < 1 || $ancla > 31) $ancla = (int)substr((string)$s['fecha_vencimiento'], 8, 2);
         try {
-            $venc = new DateTime($s['fecha_vencimiento']);
-            $hoy  = new DateTime('today');
-            do {
-                $venc->modify("+{$meses} month");
-            } while ($venc <= $hoy);
-            $nueva = $venc->format('Y-m-d');
+            $nueva = $this->siguienteVencimiento((string)$s['fecha_vencimiento'], $meses, $ancla);
         } catch (\Exception $e) {
-            $nueva = date('Y-m-d', strtotime($s['fecha_vencimiento'] . " +{$meses} month"));
+            return ['status' => 'error',
+                'message' => 'La fecha de vencimiento guardada no es válida. Corrígela con «Editar».'];
         }
 
+        $hoy = date('Y-m-d');
+        $faltan = 0;
+        for ($f = $nueva; $f < $hoy && $faltan < 240; $f = $this->siguienteVencimiento($f, $meses, $ancla)) {
+            $faltan++;
+        }
+
+        // Los servicios dados de alta antes de existir dia_ancla lo toman ahora,
+        // del día de la fecha que tenían: si no, después de vencer un 28 de
+        // febrero ya no se sabría que su día era el 31.
+        $conAncla = $this->conAncla();
         $this->pdo->prepare(
             "UPDATE servicios_pagos
-             SET ultimo_pago=CURDATE(), fecha_vencimiento=?, estatus='pendiente'
+             SET ultimo_pago=CURDATE(), fecha_vencimiento=?, estatus='pendiente'"
+            . ($conAncla ? ", dia_ancla=COALESCE(dia_ancla, ?)" : "") . "
              WHERE id=?"
-        )->execute([$nueva, $id]);
+        )->execute($conAncla ? [$nueva, $ancla, $id] : [$nueva, $id]);
 
-        return ['status' => 'success', 'message' => 'Pago registrado. Próximo vencimiento: ' . $nueva, 'fecha_vencimiento' => $nueva];
+        $aviso = $faltan > 0
+            ? 'Sigue vencido: desde el ' . $nueva . ' hay ' . $faltan . ($faltan === 1 ? ' periodo' : ' periodos')
+              . ' sin registrar hasta hoy. Si ya se pagaron, regístralos uno por uno o corrige la fecha con «Editar».'
+            : '';
+        return ['status' => 'success',
+                'message' => 'Pago registrado. Próximo vencimiento: ' . $nueva . ($aviso !== '' ? '. ' . $aviso : ''),
+                'fecha_vencimiento' => $nueva, 'aviso' => $aviso];
     }
 
     public function eliminar(int $id): array {
@@ -253,7 +325,9 @@ class PagosServicios {
 
         $dir = __DIR__ . '/../uploads/servicios/';
         if (!is_dir($dir)) @mkdir($dir, 0755, true);
-        $fname   = 'serv_' . $servicioId . '_' . date('YmdHis') . '_' . bin2hex(random_bytes(3)) . '.' . $ext;
+        // Recibos y contratos traen números de cuenta y domicilios: el nombre
+        // no debe poder adivinarse a partir del id y la hora.
+        $fname   = 'serv_' . $servicioId . '_' . date('YmdHis') . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
         $destino = $dir . $fname;
         if (!move_uploaded_file($file['tmp_name'], $destino)) {
             return ['status' => 'error', 'message' => 'No se pudo guardar el documento.'];

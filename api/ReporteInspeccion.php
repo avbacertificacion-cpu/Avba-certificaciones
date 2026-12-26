@@ -115,24 +115,94 @@ class ReporteInspeccion {
             }
 
             $control  = preg_replace('/[^a-zA-Z0-9\-_]/', '_', $equipo['control'] ?? $equipoId);
-            $archivo  = "Reporte_AVBA_{$control}.pdf";
+            /* uploads/ se sirve tal cual: con el nombre «Reporte_AVBA_<folio>.pdf»
+               cualquiera que conociera un folio (sale impreso y en la validación
+               pública) bajaba el reporte, con la firma del inspector. Ahora lleva
+               una parte al azar; al regenerarlo se reusa la del mismo registro,
+               para no dejar copias. Todos leen equipos.reporte_url, nadie arma
+               el nombre a partir del folio. */
+            $previo   = basename((string)parse_url((string)($equipo['reporte_url'] ?? ''), PHP_URL_PATH));
+            $archivo  = preg_match('/^Reporte_AVBA_' . preg_quote($control, '/') . '_[0-9a-f]{16}\.pdf$/', $previo)
+                ? $previo
+                : "Reporte_AVBA_{$control}_" . bin2hex(random_bytes(8)) . '.pdf';
             $rutaPDF  = $carpeta . $archivo;
             $urlPDF   = rtrim(UPLOAD_URL, '/') . '/reportes/' . $archivo;
 
             $bytes = $dompdf->output();
             if (!$bytes) return ['status' => 'error', 'message' => 'DOMPDF no generó contenido.'];
             if (file_put_contents($rutaPDF, $bytes) === false) {
-                return ['status' => 'error', 'message' => "No se pudo escribir el archivo: {$rutaPDF}"];
+                error_log("[ReporteInspeccion] no se pudo escribir {$rutaPDF}");
+                return ['status' => 'error', 'message' => 'No se pudo guardar el reporte PDF en el servidor.'];
             }
 
             // Guardar URL en equipos
             $pdo->prepare("UPDATE equipos SET reporte_url = ? WHERE id = ?")
                 ->execute([$urlPDF, $equipoId]);
 
+            // Si Calidad cambió el folio, la copia anterior (con su parte al azar,
+            // sólo de este registro) ya no la usa nadie.
+            if ($previo !== $archivo && preg_match('/^Reporte_AVBA_[A-Za-z0-9_-]+_[0-9a-f]{16}\.pdf$/', $previo)
+                && is_file($carpeta . $previo)) {
+                @unlink($carpeta . $previo);
+            }
+
+            // La copia de nombre adivinable que dejó la versión anterior
+            // («Reporte_AVBA_<folio>.pdf», la del folio actual o la del nombre
+            // que tenía guardado este registro) ya quedó sustituida por la
+            // nueva: se borra para que deje de bajarse sabiendo el folio.
+            self::borrarReportesAdivinables($pdo, $carpeta, ["Reporte_AVBA_{$control}.pdf", $previo]);
+
             return ['status' => 'success', 'url' => $urlPDF];
 
         } catch (Exception $e) {
             return ['status' => 'error', 'message' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * Borra los reportes con el nombre de antes del cambio a nombres al azar:
+     * exactamente «Reporte_AVBA_<folio>.pdf» (sin los 16 hexadecimales), sólo
+     * en uploads/reportes y sólo si ningún equipo lo tiene todavía en
+     * reporte_url en ninguna división: comparten uploads/ y otra puede tener
+     * el mismo folio apuntando a ese archivo hasta que regenere el suyo. Si no
+     * se puede revisar alguna base, no se borra (queda como estaba).
+     */
+    private static function borrarReportesAdivinables(PDO $pdo, string $carpeta, array $nombres): void {
+        $nombres = array_filter(array_unique($nombres), fn($n) =>
+            preg_match('/^Reporte_AVBA_[A-Za-z0-9_-]+\.pdf$/', $n) && !preg_match('/_[0-9a-f]{16}\.pdf$/', $n)
+            && is_file($carpeta . $n));
+        if (!$nombres) return;
+
+        // Todas las bases configuradas, no sólo las que contestan
+        // (Divisiones::conexiones() omite en silencio la que no abre).
+        $bases = [$pdo];
+        if (class_exists('Divisiones')) {
+            try {
+                foreach (array_keys(Divisiones::bases()) as $division) {
+                    $c = Divisiones::conexion($division);
+                    if (!$c) return;                       // no responde: no se sabe si lo usa
+                    if ($c !== $pdo) $bases[] = $c;
+                }
+            } catch (\Throwable $e) { return; }
+        } elseif (defined('DB_DIVISIONES') && DB_DIVISIONES) {
+            return;                                        // hay divisiones y no hay cómo revisarlas
+        }
+        foreach ($nombres as $nombre) {
+            foreach ($bases as $c) {
+                try {
+                    // El nombre del archivo de la URL guardada, en cualquiera de
+                    // sus formas (relativa, absoluta, con «?v=» al final).
+                    $st = $c->prepare("SELECT 1 FROM equipos
+                                        WHERE SUBSTRING_INDEX(SUBSTRING_INDEX(reporte_url, '?', 1), '/', -1) = ? LIMIT 1");
+                    $st->execute([$nombre]);
+                    if ($st->fetchColumn()) continue 2;   // alguien lo sigue usando
+                } catch (\Throwable $e) {
+                    continue 2;                            // sin poder revisar, se deja
+                }
+            }
+            if (@unlink($carpeta . $nombre)) {
+                error_log("[ReporteInspeccion] borrado el reporte de nombre adivinable {$nombre}");
+            }
         }
     }
 
@@ -267,7 +337,8 @@ class ReporteInspeccion {
         $idEquipo   = htmlspecialchars($eq['id_equipo']        ?? '');
         $fecha      = htmlspecialchars($eq['fecha_fmt']        ?? '');
         $capacidad  = htmlspecialchars($eq['capacidad']        ?? '');
-        $control    = htmlspecialchars(formatoFolio($eq['control'] ?? ''));
+        // Año del folio = año de la inspección (ver formatoFolio), no el de hoy.
+        $control    = htmlspecialchars(formatoFolio((string)($eq['control'] ?? ''), $eq['fecha_inspeccion'] ?? null));
         $numeroStr  = htmlspecialchars($numeroInsp ?? '');
 
         // ── Grilla de fotos (3x3, solo celdas con foto) ──────────

@@ -1554,19 +1554,146 @@ function diagnostico(array $cfg): void
 //  Página para obtener la URL (pide la contraseña del correo)
 // =====================================================================
 
-function archivoIntentos(): string
+// Límite de intentos del formulario. Antes era una sola lista para todo el mundo,
+// leída y escrita sin bloqueo: con peticiones en paralelo se probaban muchas más
+// de 5 contraseñas, y 5 fallos de cualquiera dejaban fuera al dueño 15 minutos.
+// Ahora se cuenta por IP (una IPv6 por su /64), todo dentro de un mismo flock, y
+// cada intento se aparta ANTES de comparar la contraseña, así que en paralelo
+// tampoco pasan más de 5. El tope global sólo salta con un ataque desde muchas
+// direcciones; cierra el formulario, no el conector (la URL con ?k= sigue
+// funcionando), ni al navegador donde el dueño ya entró antes (cookie de
+// dispositivo conocido, abajo), y se puede evitar poniendo MCP_CLAVE en
+// config/config.php. No se quita: la contraseña es la del buzón, y sin tope
+// global cada /64 de IPv6 (baratísimas) daría 5 intentos más.
+const INTENTOS_POR_IP = 5;
+const INTENTOS_GLOBALES = 50;
+const INTENTOS_VENTANA = 900;
+
+// «Dispositivo conocido» (lo que recomienda OWASP contra el bloqueo del dueño:
+// device cookies). Al entrar con la contraseña correcta, el navegador recibe una
+// cookie firmada con la clave del conector: nadie la puede fabricar sin
+// conocerla, y deja de valer sola si cambia la contraseña. Quien la trae sigue
+// pudiendo usar el formulario aunque el tope global esté lleno; sus intentos se
+// cuentan aparte, por dispositivo, con el mismo límite de 5 cada 15 minutos. A
+// un atacante sin la cookie no le cambia nada: sigue topado por IP y en total.
+const DISPOSITIVO_COOKIE = 'mcp_dispositivo';
+const DISPOSITIVO_DIAS = 180;
+
+function firmaDispositivo(array $cfg, string $datos): string
 {
-    return __DIR__ . '/.intentos.json';
+    return hash_hmac('sha256', $datos, 'dispositivo|' . $cfg['clave_secreta'] . '|' . __DIR__);
 }
 
-function intentosFallidos(): array
+/** Clave de intentos del dispositivo conocido ('d:…'), o null si no trae una cookie válida. */
+function dispositivoConocido(array $cfg): ?string
 {
-    $f = archivoIntentos();
-    $d = is_file($f) ? (json_decode((string) @file_get_contents($f), true) ?: []) : [];
-    $ahora = time();
-    return array_values(array_filter($d, function ($t) use ($ahora) {
-        return $t > $ahora - 900;
-    }));
+    $v = $_COOKIE[DISPOSITIVO_COOKIE] ?? '';
+    if (!is_string($v) || !preg_match('/^([a-f0-9]{32})\.(\d{10})\.([a-f0-9]{64})$/', $v, $m)) {
+        return null;
+    }
+    if ((int) $m[2] < time() || !hash_equals(firmaDispositivo($cfg, $m[1] . '.' . $m[2]), $m[3])) {
+        return null;
+    }
+    return 'd:' . $m[1];
+}
+
+/** Deja este navegador como dispositivo conocido (después de la contraseña correcta). */
+function recordarDispositivo(array $cfg): void
+{
+    try {
+        $id = bin2hex(random_bytes(16));
+    } catch (\Throwable $e) {
+        return;   // sin azar no se emite; el formulario sigue igual
+    }
+    $vence = time() + DISPOSITIVO_DIAS * 86400;
+    $https = (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
+        || (string) ($_SERVER['SERVER_PORT'] ?? '') === '443';
+    $ruta = rtrim(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/mcp/index.php'))), '/') . '/';
+    setcookie(DISPOSITIVO_COOKIE, $id . '.' . $vence . '.' . firmaDispositivo($cfg, $id . '.' . $vence), [
+        'expires' => $vence,
+        'path' => $ruta,
+        'secure' => $https,
+        'httponly' => true,
+        'samesite' => 'Strict',
+    ]);
+}
+
+/** La IP de la petición, como hash (el archivo no guarda direcciones). */
+function claveIntentos(array $cfg): string
+{
+    $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+    $bin = $ip !== '' ? @inet_pton($ip) : false;
+    if (is_string($bin) && strlen($bin) === 16) {
+        $ip = bin2hex(substr($bin, 0, 8)) . '/64';
+    }
+    return substr(hash_hmac('sha256', $ip, 'intentos|' . $cfg['clave_secreta'] . '|' . __DIR__), 0, 32);
+}
+
+/**
+ * Abre el archivo de intentos (mcp/.intentos.json, que mcp/.htaccess no sirve;
+ * si la carpeta no se puede escribir, uno en el temporal del servidor).
+ *
+ * @return resource|null
+ */
+function abrirIntentos()
+{
+    $opciones = [
+        __DIR__ . '/.intentos.json',
+        rtrim(sys_get_temp_dir(), '/\\') . '/mcp_intentos_' . substr(hash('sha256', __DIR__), 0, 16) . '.json',
+    ];
+    foreach ($opciones as $f) {
+        $h = @fopen($f, 'c+');
+        if ($h !== false) {
+            return $h;
+        }
+    }
+    return null;
+}
+
+/**
+ * Lee, cambia y vuelve a guardar los intentos bajo un mismo flock. $cambio recibe
+ * el mapa {ip: [horas de los intentos]} ya sin los vencidos. Devuelve lo que
+ * regrese $cambio, o null si no se pudo usar el archivo.
+ */
+function conIntentos(callable $cambio)
+{
+    $h = abrirIntentos();
+    if ($h === null) {
+        error_log('mcp: no se puede escribir el archivo de intentos (ni en mcp/ ni en el temporal)');
+        return null;
+    }
+    try {
+        if (!flock($h, LOCK_EX)) {
+            return null;
+        }
+        $d = json_decode((string) stream_get_contents($h), true);
+        $limite = time() - INTENTOS_VENTANA;
+        $mapa = [];
+        // (El formato anterior era una lista simple de horas: se descarta.)
+        foreach (is_array($d) ? $d : [] as $ip => $horas) {
+            if (!is_string($ip) || !is_array($horas)) {
+                continue;
+            }
+            $vivas = array_values(array_filter($horas, function ($t) use ($limite) {
+                return is_int($t) && $t > $limite;
+            }));
+            if ($vivas) {
+                $mapa[$ip] = $vivas;
+            }
+        }
+        $r = $cambio($mapa);
+        ftruncate($h, 0);
+        rewind($h);
+        fwrite($h, (string) json_encode($mapa));
+        fflush($h);
+        return $r;
+    } catch (\Throwable $e) {
+        error_log('mcp: archivo de intentos: ' . $e->getMessage());
+        return null;
+    } finally {
+        flock($h, LOCK_UN);
+        fclose($h);
+    }
 }
 
 function paginaAcceso(array $cfg, string $mensaje = ''): void
@@ -1626,19 +1753,62 @@ $quiereHtml = stripos($_SERVER['HTTP_ACCEPT'] ?? '', 'text/html') !== false;
 
 // Formulario: la contraseña correcta muestra la página de diagnóstico con la URL.
 if (!$claveOk && $metodo === 'POST' && strpos($tipo, 'application/x-www-form-urlencoded') === 0) {
-    if (count(intentosFallidos()) >= 5) {
+    // Con la cookie de dispositivo conocido se cuenta por dispositivo y el tope
+    // global no aplica (ver dispositivoConocido); sin ella, por IP.
+    $disp = dispositivoConocido($CFG);
+    $ipIntento = $disp ?? claveIntentos($CFG);
+    // Se aparta el intento antes de comparar: el número de intento, 0 si ya se
+    // acabaron los de esta IP (o dispositivo), -1 si se llenó el tope global.
+    $numIntento = conIntentos(function (array &$mapa) use ($ipIntento, $disp) {
+        $propios = $mapa[$ipIntento] ?? [];
+        if (count($propios) >= INTENTOS_POR_IP) {
+            return 0;
+        }
+        if ($disp === null) {
+            // El total sólo suma intentos sin cookie: los del dueño no lo llenan.
+            $total = 0;
+            foreach ($mapa as $k => $horas) {
+                if (strpos((string) $k, 'd:') !== 0) {
+                    $total += count($horas);
+                }
+            }
+            if ($total >= INTENTOS_GLOBALES) {
+                return -1;
+            }
+        }
+        $propios[] = time();
+        $mapa[$ipIntento] = $propios;
+        return count($propios);
+    });
+    if ($numIntento === null) {
+        // Sin dónde contar no se compara: sería un formulario sin límite.
+        paginaAcceso($CFG, 'No se puede comprobar la contraseña en este momento. Intenta más tarde.');
+        exit;
+    }
+    if ($numIntento === 0) {
         paginaAcceso($CFG, 'Demasiados intentos. Espera 15 minutos.');
+        exit;
+    }
+    if ($numIntento === -1) {
+        // Antes decía lo mismo que el límite por IP y el dueño, que no había
+        // fallado nada, no entendía por qué.
+        paginaAcceso($CFG, 'El formulario está en pausa por muchos intentos fallidos desde otras conexiones. Espera 15 minutos; la URL del conector que ya tengas sigue funcionando.');
         exit;
     }
     $dada = (string) ($_POST['contrasena_correo'] ?? '');
     if ($CFG['contrasena'] !== '' && hash_equals((string) $CFG['contrasena'], $dada)) {
+        // El dueño entró: sus intentos ya no cuentan, y este navegador queda
+        // como dispositivo conocido para la próxima vez.
+        conIntentos(function (array &$mapa) use ($ipIntento) {
+            unset($mapa[$ipIntento]);
+            return true;
+        });
+        recordarDispositivo($CFG);
         header('Location: ' . strtok($_SERVER['REQUEST_URI'] ?? '', '?') . '?k=' . rawurlencode($CFG['clave_secreta']), true, 303);
         exit;
     }
-    $f = intentosFallidos();
-    $f[] = time();
-    @file_put_contents(archivoIntentos(), json_encode($f), LOCK_EX);
-    sleep(2);
+    // Cada fallo seguido espera un poco más (fuera del flock: no detiene a los demás).
+    sleep(min(1 + (int) $numIntento, 6));
     paginaAcceso($CFG, 'Contraseña incorrecta.');
     exit;
 }

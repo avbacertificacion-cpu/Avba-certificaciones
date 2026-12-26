@@ -35,6 +35,7 @@ class FpdiProtected extends \setasign\Fpdi\Fpdi
     private string $pdfEncKey   = '';   // 16 bytes (128-bit)
     private string $pdfFileId   = '';   // 16 bytes
     private int    $encryptObjN = 0;
+    private int    $objActual   = 0;    // objeto que se está escribiendo (ver _newobj)
 
     /** Standard 32-byte PDF password padding (PDF spec Appendix C) */
     private const PAD =
@@ -58,6 +59,15 @@ class FpdiProtected extends \setasign\Fpdi\Fpdi
         string $userPass    = '',
         string $ownerPass   = ''
     ): void {
+        // Sin RC4 (OpenSSL 3 sin el proveedor «legacy») openssl_encrypt devolvía
+        // false, que acababa como cadena vacía: el PDF salía con /O vacío, los
+        // flujos vacíos y las páginas en blanco, sin ningún error. Ahora se
+        // avisa antes de tocar nada; protegerPdf() (helpers.php) atrapa la
+        // excepción y entrega el PDF original: sin proteger, pero completo.
+        if (!self::rc4Disponible()) {
+            throw new \RuntimeException('RC4 no disponible en este servidor: el PDF se entrega sin proteger.');
+        }
+
         // Build permissions bitmask.
         // Start from -3904 (0xFFFFF0C0): reserved bits set, no permission bits set.
         $p = -3904;
@@ -147,15 +157,58 @@ class FpdiProtected extends \setasign\Fpdi\Fpdi
         return substr(md5($b, true), 0, min(strlen($this->pdfEncKey) + 5, 16));
     }
 
+    /**
+     * ¿Este servidor cifra con RC4? Se revisa una vez por petición: la lista de
+     * cifrados de OpenSSL y una prueba real (en OpenSSL 3 el nombre puede
+     * aparecer y aun así fallar si falta el proveedor «legacy»). Si no, queda
+     * anotado en el log del servidor, porque protegerPdf() calla el error.
+     */
+    public static function rc4Disponible(): bool
+    {
+        static $ok = null;
+        if ($ok === null) {
+            $ok = false;
+            if (function_exists('openssl_encrypt') && function_exists('openssl_get_cipher_methods')
+                && in_array('rc4', array_map('strtolower', openssl_get_cipher_methods()), true)) {
+                $prueba = @openssl_encrypt(str_repeat('A', 32), 'RC4', str_repeat("\x01", 16), OPENSSL_RAW_DATA);
+                $ok = is_string($prueba) && strlen($prueba) === 32;
+            }
+            if (!$ok) {
+                error_log('[FpdiProtected] OpenSSL sin RC4 (proveedor legacy): los PDF se entregan sin proteger.');
+            }
+        }
+        return $ok;
+    }
+
     /** RC4 stream cipher via OpenSSL */
     private function pdfRc4(string $key, string $data): string
     {
-        return openssl_encrypt($data, 'RC4', $key, OPENSSL_RAW_DATA);
+        $r = openssl_encrypt($data, 'RC4', $key, OPENSSL_RAW_DATA);
+        // RC4 no cambia el largo. Cualquier otra cosa (false incluido) dejaría
+        // el PDF en blanco: mejor fallar y que se entregue el original.
+        if (!is_string($r) || strlen($r) !== strlen($data)) {
+            throw new \RuntimeException('Falló el cifrado RC4 del PDF.');
+        }
+        return $r;
     }
 
     // ─────────────────────────────────────────────────────────────────────────
     // FPDF overrides — encrypt FPDF-generated strings and streams
     // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Recuerda el número del objeto que empieza: la llave RC4 de sus cadenas y
+     * flujos sale de ese número. Antes se usaba $this->n, pero FPDF sólo lo
+     * avanza con los objetos nuevos; FPDI escribe los importados con su número
+     * ya asignado (_newobj($n)) y además aumenta $this->n a media escritura al
+     * descubrir referencias. Con la llave de otro objeto el lector descifraba
+     * basura («Unknown compression method») aun con RC4 disponible.
+     */
+    protected function _newobj($n = null)
+    {
+        parent::_newobj($n);
+        $this->objActual = ($n === null) ? $this->n : (int)$n;
+    }
 
     /** Encrypt metadata/info strings written by FPDF */
     protected function _textstring($s)
@@ -166,7 +219,7 @@ class FpdiProtected extends \setasign\Fpdi\Fpdi
         if (!$this->_isascii($s)) {
             $s = $this->_UTF8toUTF16($s);
         }
-        $enc = $this->pdfRc4($this->pdfObjectKey($this->n), $s);
+        $enc = $this->pdfRc4($this->pdfObjectKey($this->objActual), $s);
         return '(' . $this->_escape($enc) . ')';
     }
 
@@ -177,7 +230,7 @@ class FpdiProtected extends \setasign\Fpdi\Fpdi
             parent::_putstream($data);
             return;
         }
-        $enc = $this->pdfRc4($this->pdfObjectKey($this->n), $data);
+        $enc = $this->pdfRc4($this->pdfObjectKey($this->objActual), $data);
         $this->_put('stream');
         $this->_put($enc);
         $this->_put('endstream');
@@ -197,13 +250,18 @@ class FpdiProtected extends \setasign\Fpdi\Fpdi
         if ($value instanceof PdfString) {
             // Unescape → encrypt → re-escape
             $raw = PdfString::unescape($value->value);
-            $enc = $this->pdfRc4($this->pdfObjectKey($this->n), $raw);
+            $enc = $this->pdfRc4($this->pdfObjectKey($this->objActual), $raw);
             $this->_put('(' . PdfString::escape($enc) . ')', false);
 
         } elseif ($value instanceof PdfHexString) {
-            // Decode hex → encrypt → re-encode as hex string
-            $raw = hex2bin($value->value);
-            $enc = $this->pdfRc4($this->pdfObjectKey($this->n), $raw);
+            // Decode hex → encrypt → re-encode as hex string. La cadena puede
+            // traer espacios o un número impar de dígitos (el último vale 0,
+            // PDF 7.3.4.3): sin normalizarla, hex2bin() devolvía false y la
+            // cadena se escribía vacía.
+            $hex = preg_replace('/[^0-9A-Fa-f]/', '', (string)$value->value);
+            if (strlen($hex) % 2) $hex .= '0';
+            $raw = (string)hex2bin($hex);
+            $enc = $this->pdfRc4($this->pdfObjectKey($this->objActual), $raw);
             $this->_put('<' . bin2hex($enc) . '>', false);
 
         } elseif ($value instanceof PdfStream) {
@@ -211,7 +269,7 @@ class FpdiProtected extends \setasign\Fpdi\Fpdi
             $this->writePdfType($value->value);
             // Encrypt the raw stream content (after any compression filters)
             $stream = $value->getStream();
-            $enc    = $this->pdfRc4($this->pdfObjectKey($this->n), $stream);
+            $enc    = $this->pdfRc4($this->pdfObjectKey($this->objActual), $stream);
             $this->_put('stream');
             $this->_put($enc);
             $this->_put('endstream');

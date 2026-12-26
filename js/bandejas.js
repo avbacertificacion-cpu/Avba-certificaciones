@@ -42,6 +42,10 @@
     }`;
   document.head.appendChild(css);
 
+  // Hoy las etiquetas son fijas, pero el módulo se reusa: se escapan igual,
+  // para que una etiqueta con datos (p. ej. un nombre) no se lea como HTML.
+  const esc = s => String(s ?? '').replace(/[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const leer = k => { try { return localStorage.getItem('bandeja:' + k); } catch (e) { return null; } };
   const guardar = (k, v) => { try { localStorage.setItem('bandeja:' + k, v); } catch (e) {} };
 
@@ -76,8 +80,8 @@
         c.innerHTML = op.tabs.map(t => {
           const n = arr.filter(x => t.match(x)).length;
           return `<button type="button" role="tab" class="bandeja-btn${t.key === activa ? ' activa' : ''}"
-                    data-key="${t.key}"${t.tono ? ` data-tono="${t.tono}"` : ''} aria-selected="${t.key === activa}">
-                    <span class="bandeja-largo">${t.label}</span><span class="bandeja-corto">${t.corto || t.label}</span>
+                    data-key="${esc(t.key)}"${t.tono ? ` data-tono="${esc(t.tono)}"` : ''} aria-selected="${t.key === activa}">
+                    <span class="bandeja-largo">${esc(t.label)}</span><span class="bandeja-corto">${esc(t.corto || t.label)}</span>
                     <span class="bandeja-n">${n}</span></button>`;
         }).join('');
         c.querySelectorAll('.bandeja-btn').forEach(b => b.addEventListener('click', () => {

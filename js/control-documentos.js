@@ -28,8 +28,9 @@
   let cargando  = null;
   const cajas   = [];          // fichas abiertas, para refrescarlas tras un envío
 
+  // Escapa texto y atributos (comilla doble y simple).
   const esc = s => String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
   async function pedir(action, payload) {
     const r = await fetch(API, { method: 'POST', body: JSON.stringify({ action, payload: payload || {} }) });
@@ -115,6 +116,8 @@
     if (abierto) {
       const grupos = {};
       alertas.forEach(a => { (grupos[a.modulo] = grupos[a.modulo] || []).push(a); });
+      // En el onclick sólo van la clave del módulo (de la lista fija MODULO,
+      // no del servidor) y el id convertido a número.
       lista = '<div class="ctl-lista">' + Object.keys(MODULO).filter(m => grupos[m]).map(m =>
         `<div class="ctl-grupo">${MODULO[m]} · ${grupos[m].length}</div>` +
         grupos[m].map(a => `
@@ -123,7 +126,7 @@
               <div class="ctl-item-t">${esc(a.titulo)}</div>
               <ul>${a.renglones.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
             </div>
-            <button class="ctl-bt" type="button" onclick="CtlDocs.abrir('${a.modulo}',${a.registro_id})">Abrir</button>
+            <button class="ctl-bt" type="button" onclick="CtlDocs.abrir('${m}',${Number(a.registro_id) || 0})">Abrir</button>
           </div>`).join('')
       ).join('') + '</div>';
     }

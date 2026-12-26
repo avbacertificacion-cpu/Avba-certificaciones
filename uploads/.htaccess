@@ -1,15 +1,16 @@
 # uploads/ — Solo archivos estáticos; nunca ejecutar código
 Options -Indexes -ExecCGI
 
-# Bloquear ejecución de PHP y otros lenguajes de servidor
-<FilesMatch "\.(php\d*|php\.bak|phtml|phar|pl|py|cgi|sh|asp|aspx|htm|html|shtml)$">
+# Bloquear ejecución de PHP y otros lenguajes de servidor. (?i): Apache asocia
+# los manejadores sin distinguir mayúsculas, así que «x.PHP» también cuenta.
+<FilesMatch "(?i)\.(php\d*|php\.bak|phtml|phar|pl|py|cgi|sh|asp|aspx|htm|html|shtml)$">
     Order Allow,Deny
     Deny from all
 </FilesMatch>
 
 # Forzar descarga de tipos potencialmente peligrosos (SVG con scripts, etc.)
 <IfModule mod_headers.c>
-    <FilesMatch "\.(svg|svgz|xml)$">
+    <FilesMatch "(?i)\.(svg|svgz|xml)$">
         Header set Content-Disposition "attachment"
         Header set X-Content-Type-Options "nosniff"
     </FilesMatch>
@@ -20,16 +21,53 @@ Options -Indexes -ExecCGI
 # (por folio) cada vez que se edita algo (p. ej. la fecha desde Calidad):
 # sin no-cache, el navegador puede seguir sirviendo la versión anterior.
 <IfModule mod_headers.c>
-    <FilesMatch "\.pdf$">
+    <FilesMatch "(?i)\.pdf$">
         Header always unset Content-Security-Policy
         Header set Cache-Control "no-cache, must-revalidate"
     </FilesMatch>
 </IfModule>
 
-# Solo permitir imágenes, PDF y documentos Office (Word/Excel)
+# Solo permitir imágenes, PDF y documentos Office (Word/Excel).
+# [NC]: un archivo subido con su nombre original («INE.JPG») recibía 403.
+#
+# El XML del CFDI, sólo en facturas/: archivarFactura (Presupuestos.php) lo
+# guarda ahí y presupuestos.html lo enlaza, pero la lista no incluía .xml y la
+# descarga daba 403. En el resto de uploads/ un .xml sigue prohibido. Se
+# descarga como adjunto y sin adivinar el tipo (bloque de arriba), así que el
+# navegador nunca lo interpreta como página.
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    # Firmas autógrafas (firmas/: las de cada cuenta, Auth::subirFirma, y el
+    # archivo fijo del Director Técnico titular): nunca directo, igual que
+    # uploads/accesos/. Los PDF las leen del disco (usuarios.firma_imagen) y
+    # admin.html pide la miniatura por descargar.php con ticket. Servidas
+    # directo, cualquiera con la URL —o con el nombre fijo del titular, que
+    # está en el repositorio— se llevaba la rúbrica. Se cierra desde aquí y no
+    # con un .htaccess dentro de firmas/ para que siga cerrada aunque la
+    # carpeta se vuelva a crear en el servidor. Va antes de la lista de tipos,
+    # que termina en [L] y dejaría pasar el .jpg. firmas_procesadas/ no entra:
+    # «firmas» tiene que ir seguida de «/» o del final. «/*»: igual que la regla
+    # de abajo, una diagonal de más al inicio («uploads//firmas/…») tampoco
+    # la brinca, aunque el servidor no junte las diagonales (MergeSlashes Off).
+    RewriteRule ^/*firmas(/|$) - [NC,F,L]
+    # Documentos de identidad y de RH: identificaciones de los participantes
+    # (participantes/documentos), expediente del personal de AVBA
+    # (avba/personal), documentos de los trabajadores de cada cliente
+    # (personal_cliente/docs), sus copias al pedir una certificación
+    # (solicitudes/) y los expedientes que arma el portal (impresiones/). Igual
+    # que firmas/: nunca directo. Las pantallas los reciben como
+    # descargar.php?tipo=archivo&f=…&ticket=… (urlArchivoProtegido), que revisa
+    # la sesión y quién puede ver cada carpeta (puedeVerArchivoProtegido); los
+    # PDF y los correos los leen del disco. Servidos directo, cualquiera con la
+    # URL —o con el nombre de un expediente, que se arma con la empresa, el
+    # trabajador y la fecha— se llevaba una INE. «/*» y «/+»: una diagonal de
+    # más no brinca la regla. Cada carpeta tiene que ir seguida de «/» o del
+    # final («impresiones2/» no entra), y las vecinas que siguen públicas
+    # (personal/docs, avba/material, personal_cliente/certs) no están en la lista.
+    RewriteRule ^/*(participantes/+documentos|avba/+personal|personal_cliente/+docs|solicitudes|impresiones)(/|$) - [NC,F,L]
     RewriteCond %{REQUEST_FILENAME} -f
-    RewriteRule \.(jpg|jpeg|png|webp|pdf|docx|doc|xlsx|xls|gif)$ - [L]
+    RewriteRule \.(jpg|jpeg|png|webp|pdf|docx|doc|xlsx|xls|gif)$ - [NC,L]
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^facturas/[^/]+\.xml$ - [NC,L]
     RewriteRule .* - [F,L]
 </IfModule>

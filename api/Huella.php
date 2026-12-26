@@ -90,6 +90,8 @@ class Huella {
         'hora_inspeccion' => 'Hora de inspección', 'control' => 'Folio', 'qr_codigo' => 'QR',
         'inspector' => 'Inspector', 'prueba_carga' => 'Prueba de carga', 'horquillas' => 'Horquillas',
         'evidencia_url' => 'Fotos de evidencia',
+        // Fotos que Calidad agregó sin que cambiara la liga (Calidad::subirEvidencia).
+        'evidencia_fotos' => 'Fotos de evidencia',
     ];
 
     /** Sólo para pruebas: fuentes de datos sustitutas por módulo. */
@@ -105,6 +107,16 @@ class Huella {
         $k = spl_object_id($pdo);
         if (!empty(self::$tablaLista[$k])) return;
         try {
+            // Se anota lo emitido desde el código que genera y envía, que puede
+            // tener una transacción abierta. Ahí no se crea la tabla —todo DDL
+            // confirmaría esa transacción a medias—: sólo se comprueba que
+            // exista. Si no existe, la anotación falla sin estorbar (emitido y
+            // enviado nunca interrumpen a quien llama).
+            if ($pdo->inTransaction()) {
+                $pdo->query("SELECT 1 FROM documentos_huella LIMIT 0");
+                self::$tablaLista[$k] = true;
+                return;
+            }
             $pdo->exec("CREATE TABLE IF NOT EXISTS documentos_huella (
                 id          INT AUTO_INCREMENT PRIMARY KEY,
                 modulo      VARCHAR(20)  NOT NULL,
@@ -228,6 +240,7 @@ class Huella {
             $actual = self::actual($pdo, $modulo, $registroId);
             if ($actual === null) return null;
             $gen = json_decode((string)$fila['gen_resumen'], true) ?: [];
+            if ($modulo === 'equipo') [$gen] = self::conciliarFotos($pdo, $registroId, $gen, $actual, (string)$fila['gen_at']);
             return !self::diferencias(self::proyectar($gen, $spec), self::proyectar($actual, $spec));
         } catch (\Throwable $e) {
             return null;
@@ -330,7 +343,7 @@ class Huella {
                     'Inspector'           => self::txt($e['inspector'] ?? ''),
                     'Prueba de carga'     => self::opaco($e['prueba_carga'] ?? ''),
                     'Horquillas'          => self::opaco($e['horquillas'] ?? ''),
-                    'Fotos de evidencia'  => self::opaco($e['evidencia_url'] ?? ''),
+                    'Fotos de evidencia'  => self::fotosEvidencia($e['evidencia_url'] ?? ''),
                 ],
                 'listas' => ['Checklist' => $lista],
             ];
@@ -676,6 +689,12 @@ class Huella {
                 $cambios = [];
                 if ($pa !== null && $f['gen_huella'] !== $hActual) {
                     $gen = $necesita ? (json_decode((string)($f['gen_resumen'] ?? ''), true) ?: null) : null;
+                    // Anotado antes de que la huella llevara las fotos: se pone
+                    // al día (y se guarda) si nadie agregó fotos después.
+                    if ($gen && $modulo === 'equipo') {
+                        [$gen, $ajustado] = self::conciliarFotos($pdo, $id, $gen, $actual, (string)$f['gen_at']);
+                        if ($ajustado) self::sanarResumen($pdo, (int)$f['id'], 'gen_resumen', $gen);
+                    }
                     $cambios = $gen ? self::diferencias(self::proyectar($gen, $spec), $pa) : [];
                     // Sólo cambió la forma (mayúsculas, formato de la dirección) o
                     // la huella es de una versión anterior: se pone al día para no
@@ -697,6 +716,10 @@ class Huella {
                 $cambios = [];
                 if ($pa !== null && $f['env_huella'] !== $hActual) {
                     $env = $necesita ? (json_decode((string)($f['env_resumen'] ?? ''), true) ?: null) : null;
+                    if ($env && $modulo === 'equipo') {
+                        [$env, $ajustado] = self::conciliarFotos($pdo, $id, $env, $actual, (string)$f['env_at']);
+                        if ($ajustado) self::sanarResumen($pdo, (int)$f['id'], 'env_resumen', $env);
+                    }
                     $cambios = $env ? self::diferencias(self::proyectar($env, $spec), $pa) : [];
                     if ($env && !$cambios && $hActual !== null) self::sanar($pdo, (int)$f['id'], 'env_huella', $hActual);
                 }
@@ -784,6 +807,13 @@ class Huella {
                 $c = self::CAMPOS_HISTORIAL_EQUIPO[$h['campo']] ?? $h['campo'];
                 $va = (string)($h['valor_anterior'] ?? '');
                 $vb = (string)($h['valor_nuevo'] ?? '');
+                if ($h['campo'] === 'evidencia_fotos') {
+                    // El valor dice cuántas: «3 foto(s) de Calidad en …».
+                    $n = preg_match('/^(\d+)\s+foto/u', $vb, $m) ? (int)$m[1] : 0;
+                    $out[] = $c . ': se agregaron ' . ($n ? $n . ' foto(s)' : 'fotos')
+                           . ' (' . self::fechaHora($h['fecha_hora']) . ($h['usuario'] ? ', ' . $h['usuario'] : '') . ')';
+                    continue;
+                }
                 if (in_array($h['campo'], ['prueba_carga', 'horquillas', 'evidencia_url'], true)) {
                     $va = $va !== '' ? '#' : ''; $vb = $vb !== '' ? '#' : '';
                     if ($va === $vb) $va = '#a';
@@ -1100,6 +1130,105 @@ class Huella {
         return '#' . substr(sha1($v), 0, 12);
     }
 
+    /**
+     * Las «Fotos de evidencia» de un equipo, como dato opaco: '#<liga>' y, si
+     * la liga es una carpeta de evidencia de este servidor, '#<liga>/<fotos>'.
+     *
+     * Con la liga sola no bastaba: cuando Calidad agrega fotos a una carpeta
+     * que ya está en el servidor la liga no cambia (Calidad::subirEvidencia),
+     * así que el dictamen emitido o enviado no se marcaba desactualizado
+     * aunque al regenerarlo salieran otras fotos. <fotos> resume nombre y
+     * tamaño de las que el dictamen puede imprimir (las primeras 12 en su
+     * mismo orden, Certificaciones::inyectarFotosDictamen). El tamaño y no la
+     * fecha del archivo: una copia o un respaldo restaurado cambian la fecha
+     * sin cambiar la foto, y marcarían todo como desactualizado.
+     */
+    private static function fotosEvidencia($url): string {
+        $liga = self::opaco($url);
+        if ($liga === '') return '';
+        $dir = self::carpetaEvidencia((string)$url);
+        return $dir === null ? $liga : $liga . '/' . self::listaFotos($dir);
+    }
+
+    /**
+     * La carpeta de evidencia de una liga, leída del disco, o null si la liga
+     * no es una carpeta de evidencia de este servidor. Las mismas dos formas
+     * que aceptan Calidad y LISTAR_EVIDENCIAS —la del inspector
+     * (uploads/<aaaa-mm-dd_…>/) y la de Calidad (uploads/evidencias/<folio>/)—,
+     * con la liga guardada como UPLOAD_URL, 'uploads/…', '/uploads/…' o con
+     * otro dominio, y siempre dentro de UPLOAD_DIR. Nunca por HTTP.
+     */
+    private static function carpetaEvidencia(string $url): ?string {
+        $url  = trim($url);
+        $pref = defined('UPLOAD_URL') ? rtrim((string)UPLOAD_URL, '/') . '/' : '';
+        if ($pref !== '/' && $pref !== '' && str_starts_with($url, $pref)) {
+            $rel = substr($url, strlen($pref));
+        } else {
+            $ruta = rawurldecode((string)(parse_url($url, PHP_URL_PATH) ?? ''));
+            $rel  = preg_match('#(?:^|/)uploads/(.+)$#', $ruta, $m) ? $m[1] : '';
+        }
+        $rel = trim($rel, '/');
+        if (!preg_match('#^(\d{4}-\d{2}-\d{2}_[A-Za-z0-9_-]+|evidencias/[A-Za-z0-9_-]+)$#', $rel)) return null;
+        $base = realpath(rtrim(defined('UPLOAD_DIR') ? (string)UPLOAD_DIR : dirname(__DIR__) . '/uploads/', '/\\'));
+        $abs  = $base ? realpath($base . '/' . $rel) : false;
+        if (!$abs || !is_dir($abs) || !str_starts_with($abs, $base . DIRECTORY_SEPARATOR)) return null;
+        return $abs;
+    }
+
+    /** Resumen corto (nombre y tamaño) de las fotos que el dictamen puede imprimir. */
+    private static function listaFotos(string $dir): string {
+        $nombres = [];
+        foreach (@scandir($dir) ?: [] as $n) {
+            // Las mismas extensiones que busca el dictamen, sin ocultos.
+            if ($n === '' || $n[0] === '.' || !preg_match('/\.(jpg|jpeg|png|webp|JPG|JPEG|PNG|WEBP)$/', $n)) continue;
+            $nombres[] = $n;
+        }
+        sort($nombres, SORT_NATURAL | SORT_FLAG_CASE);
+        $partes = [];
+        foreach (array_slice($nombres, 0, 12) as $n) {
+            $p = $dir . '/' . $n;
+            if (is_file($p)) $partes[] = $n . ':' . (int)@filesize($p);
+        }
+        return substr(sha1(implode("\n", $partes)), 0, 12);
+    }
+
+    /**
+     * Lo anotado antes de que «Fotos de evidencia» llevara la lista de fotos
+     * trae sólo la liga ('#<liga>'); lo de hoy, si la carpeta está en el
+     * servidor, también las fotos ('#<liga>/<fotos>'). Comparados tal cual,
+     * todo dictamen emitido antes de este cambio saldría desactualizado al
+     * día siguiente de publicarlo, sin que nadie hubiera tocado sus fotos.
+     *
+     * Si la liga es la misma y el historial no registra fotos agregadas
+     * después de $desde (Calidad anota 'evidencia_fotos' cuando agrega fotos
+     * sin cambiar la liga), se toma la lista de hoy como la que tenía —el mismo
+     * criterio de la línea base— y desde ahí cualquier cambio en la carpeta se
+     * nota. Si sí hubo fotos después, se deja como estaba y el aviso dice
+     * «Fotos de evidencia: cambió».
+     *
+     * Devuelve [resumen guardado (ajustado o no), si se ajustó].
+     */
+    private static function conciliarFotos(PDO $pdo, int $equipoId, array $guardado, ?array $actual, string $desde): array {
+        $antes = (string)($guardado['campos']['Fotos de evidencia'] ?? '');
+        $hoy   = (string)($actual['campos']['Fotos de evidencia'] ?? '');
+        if ($antes === '' || str_contains($antes, '/') || !str_contains($hoy, '/')
+            || explode('/', $hoy, 2)[0] !== $antes) {
+            return [$guardado, false];
+        }
+        try {
+            $st = $pdo->prepare(
+                "SELECT 1 FROM historial_general
+                 WHERE equipo_id = ? AND campo = 'evidencia_fotos' AND fecha_hora > ? LIMIT 1"
+            );
+            $st->execute([$equipoId, $desde]);
+            if ($st->fetchColumn()) return [$guardado, false];
+        } catch (\Throwable $e) {
+            return [$guardado, false];
+        }
+        $guardado['campos']['Fotos de evidencia'] = $hoy;
+        return [$guardado, true];
+    }
+
     private static function ordenar($v) {
         if (!is_array($v)) return $v;
         if (array_keys($v) !== range(0, count($v) - 1)) ksort($v, SORT_STRING);
@@ -1142,6 +1271,13 @@ class Huella {
     private static function sanar(PDO $pdo, int $id, string $col, string $hash): void {
         if (!in_array($col, ['gen_huella', 'env_huella'], true)) return;
         try { $pdo->prepare("UPDATE documentos_huella SET $col = ? WHERE id = ?")->execute([$hash, $id]); }
+        catch (\Throwable $e) { /* se intentará la próxima vez */ }
+    }
+
+    /** Guarda un resumen puesto al día por conciliarFotos (sólo cambia ese dato). */
+    private static function sanarResumen(PDO $pdo, int $id, string $col, array $resumen): void {
+        if (!in_array($col, ['gen_resumen', 'env_resumen'], true)) return;
+        try { $pdo->prepare("UPDATE documentos_huella SET $col = ? WHERE id = ?")->execute([self::json($resumen), $id]); }
         catch (\Throwable $e) { /* se intentará la próxima vez */ }
     }
 
