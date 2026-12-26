@@ -77,9 +77,21 @@
     try { limpia = decodeURIComponent(limpia); } catch (e) {}
     return !ARCHIVOS[limpia];
   }
+  /* La dirección del servidor sin esquema ('//host/…', como deja las ligas
+     normalizarUrlsRespuesta en api/helpers.php) o en http:// (la UPLOAD_URL
+     del servidor): en iOS el origen de la app es capacitor://localhost, así
+     que '//host/…' se resolvía a capacitor://host/… y no cargaba, y la
+     seguridad de iOS (ATS) bloquea http://. Las dos se pasan a la dirección
+     del servidor (https). En Android ya funcionaban; así quedan iguales. */
+  var SERVIDOR_SIN_ESQUEMA = SERVIDOR.replace(/^[a-z][a-z0-9+.-]*:/i, '');      // '//gestion.avba.com.mx/'
+  var SERVIDOR_HTTP = /^https:/i.test(SERVIDOR) ? 'http:' + SERVIDOR_SIN_ESQUEMA : '';
   function aServidor(url) {
     if (typeof url !== 'string' || !url) return null;
     if (url.indexOf(SERVIDOR) === 0) return url;
+    if (url.indexOf(SERVIDOR_SIN_ESQUEMA) === 0) return SERVIDOR + url.slice(SERVIDOR_SIN_ESQUEMA.length);
+    if (SERVIDOR_HTTP && url.slice(0, SERVIDOR_HTTP.length).toLowerCase() === SERVIDOR_HTTP.toLowerCase()) {
+      return SERVIDOR + url.slice(SERVIDOR_HTTP.length);
+    }
     var origen = location.origin && location.origin !== 'null' ? location.origin + '/' : '';
     if (origen && url.indexOf(origen) === 0) url = url.slice(origen.length);
     if (/^[a-z][a-z0-9+.-]*:/i.test(url) || url.indexOf('//') === 0) return null;   // otro sitio o data:
@@ -430,7 +442,11 @@
   function procesarSalida() {
     if (procesando || !enLinea) return Promise.resolve();
     procesando = true;
-    var enviados = 0, rechazados = 0;
+    // yaEstaban: altas que el servidor no creó porque la persona ya estaba
+    // registrada (GUARDAR_PARTICIPANTE contesta success con ya_existia). No
+    // son «enviados»: se avisa aparte con el mensaje del servidor, que trae
+    // el folio y, si la coincidencia fue sólo por nombre, pide la CURP.
+    var enviados = 0, rechazados = 0, yaEstaban = [], porNombre = false;
     return tx('salida', 'readonly', function (s) { return s.getAll(); }).then(function (items) {
       items = (items || []).sort(function (a, b) { return a.n - b.n; });
       var cadena = Promise.resolve(true);
@@ -470,7 +486,14 @@
                   it.copias.forEach(function (p, i) { if (data.copias[i] && data.copias[i].id !== undefined) nuevos.push({ local: p, real: data.copias[i].id }); });
                 }
                 nuevos.forEach(function (m) { MAPA[m.local] = m.real; });
-                enviados++;
+                // El mapeo provisional→real se hace igual: lo que dependa de
+                // este registro debe apuntar a la persona que ya existía.
+                if (data.ya_existia) {
+                  yaEstaban.push(String(data.message || ((NOMBRES[it.accion] || 'Registro') + ': ya estaba registrado; no se creó otro.')));
+                  if (data.por_nombre) porNombre = true;
+                } else {
+                  enviados++;
+                }
                 return Promise.all(nuevos.map(function (m) { return tx('mapa', 'readwrite', function (s) { return s.put(m); }); }))
                   .then(function () { return tx('salida', 'readwrite', function (s) { return s.delete(it.n); }); })
                   .then(function () { return true; });
@@ -486,9 +509,25 @@
     }).catch(function () {}).then(function () {
       procesando = false;
       return cargarEstado().then(function () {
+        // Los avisos salen uno tras otro (el toast dura 4.2 s): primero lo
+        // enviado, luego lo que ya estaba registrado y al final los rechazos.
+        var espera = 0;
         if (enviados) {
           aviso(enviados + (enviados === 1 ? ' registro enviado' : ' registros enviados') + ' al servidor.', 'ok');
+          espera = 2500;
+        }
+        if (enviados || yaEstaban.length) {
           oyentes.forEach(function (f) { try { f(true, 'enviados'); } catch (e) {} });
+        }
+        if (yaEstaban.length) {
+          var msgYa = yaEstaban.length === 1 ? yaEstaban[0]
+            : yaEstaban.length + ' personas guardadas en el teléfono ya estaban registradas en su curso: no se crearon otros registros.'
+              + (porNombre ? ' Si alguna es otra persona con el mismo nombre, captúrala de nuevo con su CURP.' : '');
+          // En rojo si hay que revisar (coincidencia sólo por nombre: puede
+          // ser otra persona que no quedó registrada); si no, en verde.
+          var dura = msgYa.length > 120 ? 8000 : 4200;
+          setTimeout(function () { aviso(msgYa, porNombre ? 'err' : 'ok', dura); }, espera);
+          espera += dura + 300;
         }
         // Un rechazo del servidor no se arregla solo: se avisa en el momento
         // (antes sólo cambiaba el contador de la esquina y pasaba de largo).
@@ -497,7 +536,7 @@
             aviso((rechazados === 1 ? 'El servidor rechazó 1 registro guardado en el teléfono'
                                     : 'El servidor rechazó ' + rechazados + ' registros guardados en el teléfono')
                   + ': toca «⚠ con error» para ver el motivo.', 'err');
-          }, enviados ? 2500 : 0);
+          }, espera);
         }
       });
     });
@@ -758,13 +797,14 @@
       : '⇅ ' + n + (n === 1 ? ' registro por enviar' : ' registros por enviar');
   }
   var tToast = null;
-  function aviso(txt, tipo) {
+  // ms: cuánto se queda a la vista (4.2 s por omisión; más para textos largos).
+  function aviso(txt, tipo, ms) {
     prepararNodos();
     if (!nodos.toast) return;
     nodos.toast.textContent = txt;
     nodos.toast.style.background = tipo === 'err' ? '#a32d2d' : '#1e6b34';
     nodos.toast.style.display = 'block';
-    clearTimeout(tToast); tToast = setTimeout(function () { nodos.toast.style.display = 'none'; }, 4200);
+    clearTimeout(tToast); tToast = setTimeout(function () { nodos.toast.style.display = 'none'; }, ms || 4200);
   }
   var avisadoSesion = false;
   function avisoSesion() {
