@@ -92,10 +92,10 @@ try {
   r = await entrada('30555', 'salida'); ok(r.status === 'success' && !r.denegado, 'su salida sí se registra');
   r = await get('PERSONA_EN_LINEA', 'tok-punto1', { id: ID[LUCIA] });
   ok(/NO APTO · FALTA SU EXAMEN/.test(r.crudo.normalize('NFC')) || /NO APTO/.test(r.crudo), 'la consulta en línea de la tableta también lo sabe');
-  // Personal de AVBA con su QR propio: no depende de la hoja
-  sql(`INSERT INTO personal (clave, codigo, nombre, empresa, cargo, creado, actualizado, actualizado_por) VALUES ('70001', '70001', 'INES PAOLA MURO CANO', 'AVBA', 'PARAMEDICO', NOW(), NOW(), 'PRUEBA')`);
+  // A quien está en «Personal y permisos» sin haber salido de esta base no lo decide ella (el control documental, cuidado 51)
+  sql(`INSERT INTO personal (clave, codigo, nombre, empresa, cargo, creado, actualizado, actualizado_por) VALUES ('40001', '40001', 'INES PAOLA MURO CANO', 'OTRA DEMO', '', NOW(), NOW(), 'PRUEBA')`);
   await subir(excel(base));
-  r = await entrada('70001'); ok(r.status === 'success' && !r.denegado, 'el personal de AVBA con su QR propio (70001) entra aunque no venga en la hoja');
+  r = await entrada('40001'); ok(r.status === 'success' && !r.denegado, 'a quien se agregó por otro lado, la hoja no le quita la entrada');
 
   // ══ 3) Cada quien conserva su QR ══
   const cambiada = [montajes([['RAMIRO ESTEVAN VILLARREAL DUARTE', 'AREAS VERDES', 'SI'], [BRUNO, 'COCINA', 'SI']]), ['TORTILLERIA LA MUESTRA', 'pedidos@tortilleria-demo.com', [[ELSA, 'COCINA', 'SI']]]];

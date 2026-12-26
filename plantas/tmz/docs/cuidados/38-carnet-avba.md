@@ -1,5 +1,7 @@
 # Cuidado 38 · El carnet del personal de AVBA para enmicar
 
+> **En TMZ** el personal de AVBA de la nómina es el de «Personal por empresa», con su mismo QR: ver el [cuidado 60](60-nomina-un-solo-qr.md). Por eso aquí no hay carnet verde.
+
 **El carnet del personal de AVBA para enmicar, desde la plataforma** (pedido del usuario, con el PDF de los carnets de ingreso de los
 contratistas: «Este es el diseño que manejamos para los QRs. Necesito que me lo mejores para el personal de AVBA y que se pueda generar
 desde la propia plataforma»; `carnet-avba.html`, `Asistencia::carnets`).

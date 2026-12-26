@@ -139,7 +139,7 @@ correr sigue php/requisitos_lectura   "php $T/php/requisitos_lectura.php tmz && 
 # PARIDAD caseta ↔ servidor de los requisitos (sin base de datos): estadoRequisitos/estadoCurso de accesos.html y estadoCurso de
 # supervisor.html contra Requisitos::estado/curso, en CDU y en ATC
 correr sigue php/requisitos_paridad   "node $T/pantalla/requisitos_paridad_test.mjs tmz"
-# La planta TMZ (Quantum Tamazunchale): la tercera copia, lo de CDU con sus propios números (carnet TMZ-0001, IDs 30001, QR de AVBA 70001, VIS-0100)
+# La planta TMZ (Quantum Tamazunchale): la tercera copia, lo de CDU con sus propios números (carnet TMZ-0001, IDs 30001, VIS-0100)
 correr sigue pantalla/tmz_planta      "con_botones con_plantas node $T/pantalla/tmz_planta_test.js"
 correr sigue api/documento_oficial    "con_documento con_plantas node $T/pantalla/api_documento_oficial_test.mjs"
 correr sigue pantalla/documento_oficial "con_documento con_correccion con_botones con_plantas node $T/pantalla/documento_oficial_pantalla_test.js"
@@ -183,6 +183,9 @@ correr sigue api/base_empresas        "con_plantas node $T/pantalla/api_base_emp
 correr sigue pantalla/base_empresas   "con_plantas node $T/pantalla/base_empresas_pantalla_test.js"
 # La hoja de Google y la plataforma, cada una con lo de la otra (el script de base-empresas.html sobre una hoja simulada)
 correr sigue api/base_hoja            "con_plantas node $T/pantalla/api_base_hoja_test.mjs"
+# La nómina (cuidado 60): el personal de AVBA con el mismo QR de «Personal por empresa»; la caseta cuenta sus días y con ellos se le paga
+correr sigue api/nomina_un_qr         "con_plantas node $T/pantalla/api_nomina_un_qr_test.mjs"
+correr sigue pantalla/nomina_un_qr    "con_plantas node $T/pantalla/nomina_un_qr_pantalla_test.js"
 # Una planta recién instalada, sin tablas: cada acción de la API, en las tres plantas
 correr sigue api/planta_vacia         "PLANTAS=tmz con_plantas node $T/pantalla/api_planta_vacia_test.mjs TMZ"
 

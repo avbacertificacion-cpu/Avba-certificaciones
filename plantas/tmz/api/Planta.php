@@ -209,6 +209,11 @@ final class Planta {
         return ['automaticos' => is_array($i) && !empty($i['automaticos']), 'desde' => $desde,
                 'fijos' => is_array($i) && !empty($i['fijos']), 'propios' => $propios];
     }
+    /**
+     * (TMZ, cuidado 60) ¿El personal de AVBA de la nómina es el de «Personal por empresa», con el MISMO QR que ya tiene? (regla avbaDeLaBase.) Un solo
+     * QR por persona: con dos, en CDU siguieron pasando con el de antes y la nómina no les contó sus días.
+     */
+    public static function avbaDeLaBase(): bool { return (self::datos()['avbaDeLaBase'] ?? false) === true && (self::datos()['basePorEmpresa'] ?? false) === true; }
     /** ¿Ese ID (la clave, sin ceros) es del QR propio del personal de AVBA (ids.propios: CDU)? Siempre false sin la regla (ATC). */
     public static function idPropio(string $clave): bool {
         $p = self::ids()['propios'];

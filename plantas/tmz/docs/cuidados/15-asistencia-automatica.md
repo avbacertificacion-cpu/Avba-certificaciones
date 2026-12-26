@@ -1,5 +1,7 @@
 # Cuidado 15 · Asistencia automática: lo que registra la caseta es la asistencia
 
+> **En TMZ** el personal de AVBA de la nómina es el de «Personal por empresa», con su mismo QR: ver el [cuidado 60](60-nomina-un-solo-qr.md). Sus lecturas cuentan desde siempre, no desde el lunes.
+
 **Asistencia automática: lo que registra la caseta es la asistencia de quien tiene su credencial ligada** (pedido del
 cliente: no pasar lista a mano; `Asistencia.php`).
 

@@ -602,6 +602,23 @@ final class BaseEmpresas {
             return ['status' => 'success', 'id' => $clave, 'message' => "Se agregó $nombre con el QR " . Planta::textoCarnet($P[$clave]['codigo']) . '.'];
         });
     }
+    /* ── El personal de AVBA de la nómina (cuidado 60): es el de su empresa en esta base ── */
+
+    /** Quiénes son de AVBA en la base: [clave => nombre], los que siguen en ella */
+    public function deAvba(): array {
+        $E = $this->todas('base_empresas'); $r = [];
+        foreach ($this->todas('base_personas') as $c => $f) if ($f['vigente'] && Asistencia::esEmpresaPropia((string)($E[$f['empresa']]['nombre'] ?? ''))) $r[(string)$c] = (string)$f['nombre'];
+        return $r;
+    }
+    /** Agrega a la empresa AVBA a quien Nómina da de alta: apto SÍ y con su QR. ['id' => clave] o ['status' => 'error', …] */
+    public function agregarAvba(string $nombre, array $usr): array {
+        $em = ''; $n = -1; $cuantos = array_count_values(array_column(array_filter($this->todas('base_personas'), fn($f) => $f['vigente']), 'empresa'));
+        foreach ($this->todas('base_empresas') as $c => $e) if ($e['vigente'] && Asistencia::esEmpresaPropia((string)$e['nombre']) && ($cuantos[$c] ?? 0) > $n) { $em = (string)$c; $n = $cuantos[$c] ?? 0; }
+        if ($em === '') return self::error('Falta la empresa de AVBA en «Personal por empresa»: agrégala ahí primero.');
+        // (Nómina también da de alta: aquí sólo se agrega a alguien de AVBA; lo demás de la base lo cambian Administración y la planta)
+        return $this->guardarPersona(['nombre' => $nombre, 'empresa' => $em, 'apto' => 'SI', 'aunque' => 1], ['rol' => 'ADMIN'] + $usr);
+    }
+
     /** BASE_PERSONA_APTO {ids: [...], apto: SI | NO | vacío, nota}: revisar a una o a varias */
     public function revisar(array $p, array $usr): array {
         $ids = array_filter(array_map(fn($x) => ControlAccesos::claveId(is_scalar($x) ? (string)$x : ''), array_slice((array)($p['ids'] ?? []), 0, 2000)));

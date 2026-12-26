@@ -1,5 +1,7 @@
 # Cuidado 31 · El QR propio del personal de AVBA
 
+> **En TMZ** el personal de AVBA de la nómina es el de «Personal por empresa», con su mismo QR: ver el [cuidado 60](60-nomina-un-solo-qr.md). Lo de este documento (un QR aparte) no pasa aquí.
+
 **El QR propio del personal de AVBA (CDU): se da de alta en la asistencia y no depende de la base del cliente** (pedido del usuario:
 «Necesito que en CDU exista personal AVBA, es decir, que se pueda dar de alta al personal únicamente de AVBA. Se le asigne un QR
 automáticamente y funcione para ingresos y egresos, que sea independiente a lo de la base, porque de hecho ya no vamos a utilizar el QR

@@ -14,8 +14,8 @@ Pedidos del usuario (23/12/2026):
 **¿APTO?** SÍ: entra. NO: rojo «ACCESO NEGADO» con el motivo. Vacío o algo que no se entiende: rojo, «la planta todavía no la revisa» (nadie entra por
 omisión). A quien se quita: rojo, «ya no está en la base». Quien nunca ha estado: rojo, «no está en la base» (con la base vacía no se niega a nadie). La
 caseta usa lo que ya sabía hacer con «ACCESO DENEGADO» (cuidado 46: `q.dn` trae el motivo; `q.ap` = 1 es que es apto): la entrada no se registra, el
-intento queda en las incidencias, la salida sí se registra, y sirve sin internet. No dependen de esta base el personal de AVBA con su QR propio (31),
-las credenciales temporales (17) ni las personas del control documental (51).
+intento queda en las incidencias, la salida sí se registra, y sirve sin internet. No dependen de esta base
+las credenciales temporales (17) ni las personas del control documental (51). El personal de AVBA sí (cuidado 60: ya no tiene un QR aparte).
 
 **En la plataforma** («Personal por empresa»: Administración AVBA y el administrador de la planta) se agregan empresas —con su correo, obligatorio— y
 personas, se marca a cada quien apta o no apta con un toque (queda quién y cuándo), se corrige, se pasa de empresa o se quita. Vale en la caseta al

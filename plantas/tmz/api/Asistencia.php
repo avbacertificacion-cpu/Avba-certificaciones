@@ -995,7 +995,8 @@ final class Asistencia {
                                  + ($propios ? ['qr_propio' => $qrP[(int)$c['id']] ?? ''] : []), $filas);
         self::ordenar($r);
         // (CDU) quién ya mandó sus datos con el enlace del registro y se le aprobaron (api/RegistroAvba.php)
-        if ($propios) { $cr = $this->conRegistro(); foreach ($r as &$x) $x['con_registro'] = isset($cr[$x['id']]); unset($x); }
+        $unQr = Planta::avbaDeLaBase();                   // (TMZ, cuidado 60) un solo QR: el de «Personal por empresa»
+        if ($propios || $unQr) { $cr = $this->conRegistro(); foreach ($r as &$x) $x['con_registro'] = isset($cr[$x['id']]); unset($x); }
         $sin = count(array_filter($r, fn($c) => $c['activo'] && !$c['credenciales'] && ($c['qr_propio'] ?? '') === ''));
         $revisar = count(array_filter($r, fn($c) => $c['activo'] && $c['credencial_mal'] !== ''));
         // Cuántos de los activos se agregaron solos de la base del cliente (el personal de AVBA: traerDeLaBase)
@@ -1009,7 +1010,8 @@ final class Asistencia {
              + ($propios ? ['propios' => true, 'propios_desde' => (int)(Planta::ids()['propios']['desde'] ?? 90001), 'sin_qr_propio' => count(array_filter($r, fn($c) => $c['activo'] && $c['qr_propio'] === '')),
                             'apagados' => self::apagadosInfo($this->pdo), 'carnets_cliente' => count(array_filter($r, fn($c) => $c['activo'] && $c['qr_propio'] !== '' && $c['credenciales'])),
                             // los puestos de la planta (regla puestosAvba): el campo «Puesto» de la ficha los sugiere
-                            'puestos' => Planta::puestosAvba()] : []);
+                            'puestos' => Planta::puestosAvba()] : [])
+             + ($unQr ? ['un_solo_qr' => true, 'puestos' => Planta::puestosAvba()] : []);
     }
 
     /* ── La credencial de acceso de cada colaborador ─────────────────────────
@@ -1194,7 +1196,14 @@ final class Asistencia {
         $desde = self::desdeDeLiga(null);
         $quien = (string)($usr['nombre'] ?? $usr['usuario'] ?? '');
         $sinLigar = [];                                // quedó en la base con su ID, pero su liga no se pudo guardar (se dice)
-        $hechas = $per->agregarConIdsNuevos(array_map(fn($x) => ['nombre' => $x['nombre'], 'empresa' => $empresa, 'cargo' => $x['puesto']], $nuevas), $quien,
+        if (Planta::avbaDeLaBase()) {                  // (TMZ, cuidado 60) entran también a «Personal por empresa»: un solo QR y una sola lista
+            $hechas = ['codigos' => []];
+            foreach ($nuevas as $i => $x) {
+                $h = $this->qrDeLaBase((int)$x['id'], $x['nombre'], $usr);
+                if (empty($h['codigo'])) { $hechas['error'] = 'No se pudo con ' . $x['nombre'] . ': ' . ($h['error'] ?? 'inténtalo de nuevo') . '.'; break; }
+                $hechas['codigos'][$i] = $h['codigo'];
+            }
+        } else $hechas = $per->agregarConIdsNuevos(array_map(fn($x) => ['nombre' => $x['nombre'], 'empresa' => $empresa, 'cargo' => $x['puesto']], $nuevas), $quien,
             function (int $i, string $clave) use ($nuevas, $desde, $empresa, $usr, &$sinLigar) {
                 $this->baseDeCredenciales();
                 $this->base[$clave] = ['clave' => $clave, 'id' => Personal::idMostrado($clave), 'nombre' => mb_substr(textoEstandar($nuevas[$i]['nombre']), 0, 150), 'empresa' => $empresa];
@@ -1235,8 +1244,33 @@ final class Asistencia {
     /** El QR propio de cada colaborador (los vigentes): [colaborador_id => clave]. */
     private function qrPropios(?array $soloColaboradores = null): array {
         $r = [];
-        foreach ($this->ligas($soloColaboradores, true) as $l) if (Planta::idPropio((string)$l['clave'])) $r[(int)$l['colaborador_id']] = (string)$l['clave'];
+        $unQr = Planta::avbaDeLaBase();                   // (TMZ, cuidado 60) el suyo es el que tiene ligado, el de la base por empresa
+        foreach ($this->ligas($soloColaboradores, true) as $l) if ($unQr ? !isset($r[(int)$l['colaborador_id']]) : Planta::idPropio((string)$l['clave'])) $r[(int)$l['colaborador_id']] = (string)$l['clave'];
         return $r;
+    }
+    /**
+     * (TMZ, cuidado 60) El QR de un colaborador es el que ya tiene en «Personal por empresa» (la empresa AVBA): se busca por su nombre y se
+     * liga; si no está, se agrega ahí, apto, y se liga el que reciba. Nunca se le da un segundo QR. ['codigo', 'nuevo'?] o ['error' => …].
+     */
+    private const QR_DE_SIEMPRE = '2020-01-01 00:00:00';     // el QR de alguien nunca pasa a otra persona: sus lecturas de antes de abrir la nómina también son sus días
+    private function qrDeLaBase(int $cid, string $nombre, array $usr): array {
+        $ya = $this->qrPropios([$cid])[$cid] ?? '';
+        if ($ya !== '') return ['codigo' => Personal::idMostrado($ya), 'ya' => true];
+        $base = new BaseEmpresas($this->pdo);
+        $de = array_map('strval', $this->pdo->query("SELECT clave FROM asis_credenciales WHERE vigente = 1")->fetchAll(PDO::FETCH_COLUMN));
+        $suyas = array_values(array_filter(array_map('strval', array_keys(array_filter($base->deAvba(), fn($n) => self::nombreIgual($n, $nombre)))), fn($c) => !in_array($c, $de, true)));
+        if (count($suyas) > 1) return ['error' => 'en «Personal por empresa» hay dos personas de AVBA con ese nombre: elige la suya en «Ligar credenciales»'];
+        $clave = $suyas[0] ?? ''; $nuevo = $clave === '';
+        if ($nuevo) {
+            $h = $base->agregarAvba($nombre, $usr);
+            if (($h['status'] ?? '') !== 'success') return ['error' => (string)($h['message'] ?? 'no se pudo agregar a «Personal por empresa»')];
+            $clave = (string)$h['id'];
+        }
+        $this->base = null;
+        // La primera vez cuenta todo lo que ya pasó con él; si se le dio de baja y regresa, desde esta semana (lo de en medio no se le paga)
+        $st = $this->pdo->prepare("SELECT COUNT(*) FROM asis_credenciales WHERE colaborador_id = ?"); $st->execute([$cid]);
+        if (!$this->ligar($cid, $clave, (int)$st->fetchColumn() ? self::desdeDeLiga(null) : self::QR_DE_SIEMPRE, $nuevo ? 'nueva' : 'igual', $usr)) return ['error' => 'su QR ' . Personal::idMostrado($clave) . ' se acaba de ligar a otra persona: vuelve a intentarlo'];
+        return ['codigo' => Personal::idMostrado($clave)] + ($nuevo ? ['nuevo' => true] : []);
     }
     /**
      * Le da su QR propio a un colaborador activo (si no lo tiene ya): entra a la base con su nombre, la empresa de AVBA y su puesto,
@@ -1450,7 +1484,7 @@ final class Asistencia {
      * ['id', 'nombre', 'qr' (como se muestra), 'aviso'?] o ['error' => …].
      */
     public function aprobarRegistro(int $cid, string $nombre, int $plantaId, string $puesto, string $qrReservado, bool $cambiarNombre, array $usr, ?bool $foraneo = null, ?string $turno = null): array {
-        if (!self::conPropios()) return ['error' => 'En esta planta no hay QR propio del personal de AVBA.'];
+        if (!self::conPropios() && !Planta::avbaDeLaBase()) return ['error' => 'En esta planta no hay QR propio del personal de AVBA.'];
         $this->qrPreferido = $qrReservado;
         try {
             if ($cid) {
@@ -1475,7 +1509,7 @@ final class Asistencia {
                 $qr = $c['qr'];
                 $aviso = '';
                 if ($qr === '') {
-                    $h = $this->darQrPropio($cid, $c['nombre'], $c['puesto'], $usr);
+                    $h = Planta::avbaDeLaBase() ? $this->qrDeLaBase($cid, $c['nombre'], $usr) : $this->darQrPropio($cid, $c['nombre'], $c['puesto'], $usr);
                     if (empty($h['codigo'])) return ['error' => 'No se pudo poner su QR de AVBA: ' . ($h['error'] ?? 'inténtalo de nuevo.')];
                     $qr = (string)$h['codigo'];
                 }
@@ -1748,7 +1782,7 @@ final class Asistencia {
                     if (!$x['marcar'] || !$x['igual'] || $x['de_otro'] !== '' || isset($yaLigadas[$clave]) || trim((string)$x['empresa']) !== $r['empresa']) continue;
                     $alta = substr((string)($altas[(int)$f['id']] ?? $hoy), 0, 10);
                     $desde = self::inicioDeSemana(self::fechaValida($alta) && $alta <= $hoy ? $alta : $hoy);
-                    if ($this->ligar((int)$f['id'], $clave, $desde . ' 00:00:00', 'auto', ['usuario' => self::USUARIO_AUTO])) { $hechas++; $yaLigadas[$clave] = 0; }
+                    if ($this->ligar((int)$f['id'], $clave, Planta::avbaDeLaBase() ? self::QR_DE_SIEMPRE : $desde . ' 00:00:00', 'auto', ['usuario' => self::USUARIO_AUTO])) { $hechas++; $yaLigadas[$clave] = 0; }
                 }
             }
             if ($guardarFirma) $this->pdo->prepare("INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES ('asis_liga_auto', ?, NOW())
@@ -1802,21 +1836,23 @@ final class Asistencia {
             $hechas = array_flip(array_map('strval', $this->pdo->query("SELECT clave FROM asis_desde_base")->fetchAll(PDO::FETCH_COLUMN)));
             $conHistoria = array_flip(array_map('strval', $this->pdo->query("SELECT DISTINCT clave FROM asis_credenciales")->fetchAll(PDO::FETCH_COLUMN)));
             $grupos = [];                                            // el mismo nombre → sus credenciales
+            // (TMZ, cuidado 60) los de «Personal por empresa» que siguen en ella; el «cargo» de ahí es su área, no su puesto
+            $unQr = Planta::avbaDeLaBase(); $deEmpresa = $unQr ? (new BaseEmpresas($this->pdo))->deAvba() : [];
             foreach ($this->pdo->query("SELECT clave, nombre, empresa, cargo FROM personal WHERE empresa <> ''")->fetchAll(PDO::FETCH_ASSOC) as $f) {
                 $clave = (string)$f['clave'];
                 $nombre = trim((string)preg_replace('/\s+/u', ' ', (string)$f['nombre']));
                 if ($nombre === '' || !ctype_digit($clave) || !self::esEmpresaPropia((string)$f['empresa'])) continue;
-                if (isset($hechas[$clave]) || isset($conHistoria[$clave])) continue;
+                if (isset($hechas[$clave]) || isset($conHistoria[$clave]) || ($unQr && !isset($deEmpresa[$clave]))) continue;
                 $k = self::claveDeRotacion($nombre);
                 if ($k === '') continue;
-                $grupos[$k][] = ['clave' => $clave, 'nombre' => $nombre, 'cargo' => trim((string)$f['cargo'])];
+                $grupos[$k][] = ['clave' => $clave, 'nombre' => $nombre, 'cargo' => $unQr ? '' : trim((string)$f['cargo'])];
             }
             if (!$grupos) return 0;
             $colabs = array_column($this->pdo->query("SELECT id, nombre FROM asis_colaboradores")->fetchAll(PDO::FETCH_ASSOC), 'nombre', 'id');
             $planta = 0;
             $agregados = 0;
             $ahora = self::ahoraTexto();
-            $desde = self::inicioDeSemana(self::hoy()) . ' 00:00:00';
+            $desde = $unQr ? self::QR_DE_SIEMPRE : self::inicioDeSemana(self::hoy()) . ' 00:00:00';
             $ins = $this->pdo->prepare("INSERT INTO asis_colaboradores (numero, nombre, planta_id, puesto, activo, creado, actualizado) VALUES (NULL, ?, ?, ?, 1, ?, ?)");
             $anota = $this->pdo->prepare("INSERT IGNORE INTO asis_desde_base (clave, colaborador_id, creado) VALUES (?, ?, ?)");
             foreach ($grupos as $g) {
@@ -1988,7 +2024,7 @@ final class Asistencia {
     /** Desde qué día cuenta una liga: el que se eligió (nunca futuro) o, si no se dijo, el inicio de la semana en curso. */
     private static function desdeDeLiga($v): string {
         $hoy = self::hoy();
-        return (self::fechaValida($v) && (string)$v <= $hoy ? (string)$v : self::inicioDeSemana($hoy)) . ' 00:00:00';
+        return (self::fechaValida($v) && (string)$v <= $hoy ? (string)$v : (Planta::avbaDeLaBase() ? self::inicioDeNomina($hoy) : self::inicioDeSemana($hoy))) . ' 00:00:00';
     }
 
     /** Lo que hay que decir de las ligas que se acaban de hacer (ligar). */
@@ -2250,10 +2286,16 @@ final class Asistencia {
                 $this->pdo->commit();
                 // (CDU) al darlo de alta recibe su QR propio, automáticamente
                 $qr = $propios ? $this->darQrPropio($id, $nombre, $puesto, $usr) : [];
+                // (TMZ, cuidado 60) su QR es el de «Personal por empresa»; si no estaba, entra ahí
+                if (Planta::avbaDeLaBase()) {
+                    $qr = $this->qrDeLaBase($id, $nombre, $usr);
+                    $txtQr = empty($qr['codigo']) ? ' No se le puso su QR: ' . ($qr['error'] ?? '') . '.'
+                           : (!empty($qr['nuevo']) ? ' Su QR es el ' . $qr['codigo'] . ' y ya puede entrar: imprímelo o mándalo desde «Personal por empresa».' : ' Su QR es el ' . $qr['codigo'] . ', el que ya tiene: su asistencia se marca sola.');
+                } else
                 $txtQr = !$propios ? '' : (!empty($qr['codigo']) ? ' Su QR de AVBA es el ' . $qr['codigo'] . ': imprímelo y ya sirve en la caseta.'
                                                                  : ' No se pudo poner su QR de AVBA (' . ($qr['error'] ?? '') . '): toca «Darle su QR».');
                 return ['status' => 'success', 'id' => $id, 'message' => "{$nombre} agregado a {$pl['nombre']}." . $txtQr . $sinLigar . ($this->avisosDeLiga ? ' ' . implode(' ', $this->avisosDeLiga) : ''),
-                        'credencial_pendiente' => implode(', ', $pendientes)] + ($propios ? ['qr_propio' => (string)($qr['codigo'] ?? '')] : []);
+                        'credencial_pendiente' => implode(', ', $pendientes)] + ($propios || Planta::avbaDeLaBase() ? ['qr_propio' => (string)($qr['codigo'] ?? '')] : []);
             }
             // De quien sigue de baja no se mueve «actualizado»: es la fecha de su baja (la semana y las marcas sin señal la usan)
             $act = !(int)$c['activo'] && !$activo ? (string)$c['actualizado'] : $ahora;
@@ -2284,6 +2326,10 @@ final class Asistencia {
         if ($propios && $activo && ($this->qrPropios([$id])[$id] ?? '') === '') {
             $qr = $this->darQrPropio($id, $nombre, $puesto, $usr);
             $txtQr = !empty($qr['codigo']) ? ' Su QR de AVBA es el ' . $qr['codigo'] . '.' : ' No se pudo poner su QR de AVBA (' . ($qr['error'] ?? '') . ').';
+        }
+        if (Planta::avbaDeLaBase() && $activo && !(int)$c['activo']) {      // (TMZ, cuidado 60) regresa con su mismo QR
+            $qr = $this->qrDeLaBase($id, $nombre, $usr);
+            $txtQr = !empty($qr['codigo']) ? ' Su QR es el ' . $qr['codigo'] . '.' : ' No se le puso su QR: ' . ($qr['error'] ?? '') . '.';
         }
         // Si cambió su nombre y ya no es el de su credencial, esa liga deja de contar desde ahora (se anota la hora). Ya guardado: fuera de la transacción.
         if ($activo && (string)$c['nombre'] !== $nombre) {

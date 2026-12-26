@@ -131,7 +131,7 @@
   .tabla tr.planta td{background:#eef4fb;color:var(--azul-dark);font-weight:800;text-align:left}
   .tabla tfoot td{font-weight:800;background:#f6f8fb}
   .tabla .num{font-variant-numeric:tabular-nums}
-  .resumen{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-top:12px}
+  .resumen{display:grid;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));gap:8px;margin-top:12px}
   .resumen div{background:#f6f8fb;border-radius:10px;padding:10px;font-size:12.5px;color:var(--sub);font-weight:700}
   .resumen b{display:block;font-size:22px;color:var(--texto)}
   /* Listas de administración */
@@ -559,8 +559,8 @@
       <div class="card">
         <h2>🔗 Enlace del registro del personal de AVBA</h2>
         <p>Mándalo al personal de AVBA: con él cada quien llena <b>sus datos</b> (nombre completo, tipo de sangre, altura, peso, la foto de su identificación oficial
-          y su CLABE interbancaria con el titular de la cuenta) y, si no tiene, <b>recibe el número de su QR de AVBA</b>. Su QR <b>no sirve en la caseta hasta que tú
-          revises sus datos y los apruebes</b> aquí abajo.</p>
+          y su CLABE interbancaria con el titular de la cuenta)<span id="rg-qr-tx"> y, si no tiene, <b>recibe el número de su QR de AVBA</b>. Su QR <b>no sirve en la caseta hasta que tú
+          revises sus datos y los apruebes</b> aquí abajo.</span></p>
         <div id="rg-enlace"><p class="nota">Cargando…</p></div>
       </div>
       <div class="card">
@@ -1057,7 +1057,7 @@
   }
 
   /* ══ Pestañas de administración ══ */
-  var VISTA = 'lista';
+  var VISTA = 'lista', UN_QR_REG = false;
   function verVista(v) {
     if (!ADMINISTRA) v = 'lista';
     var recordar = true;
@@ -1495,6 +1495,7 @@
   // La planta que pone sus IDs (CDU): a quien no tiene credencial se le da una («Darles credencial»); la que lee QR: se imprimen
   var IDS_AUTO = false, PLANTA_QR = false;
   // (CDU, ids.propios) el QR propio del personal de AVBA: cada quien lo recibe al darlo de alta; los carnets del cliente se apagan aquí
+  var UN_QR = false;                               // (TMZ, cuidado 60) un solo QR por persona: el de «Personal por empresa»
   var PROPIOS = false, PROPIOS_DESDE = 90001, SIN_QR = 0, APAGADOS = null, CARNETS_CLIENTE = 0;
   function cargarColaboradores() {
     return Promise.all([traerPlantas(), api('ASIS_COLABORADORES', null, 'GET')]).then(function (x) {
@@ -1503,7 +1504,7 @@
       reglaTurnos(r);
       COLABS = r.colaboradores; SIN_CRED = r.sin_credencial || 0; BASE_CRED = r.base_credenciales || 0; POR_REV = r.por_revisar || 0; DE_LA_BASE = r.de_la_base || 0;
       AVISO_PLANTA = r.aviso_planta || ''; IDS_AUTO = !!r.ids_automaticos; PLANTA_QR = !!r.qr;
-      PROPIOS = !!r.propios; SIN_QR = r.sin_qr_propio || 0;
+      UN_QR = !!r.un_solo_qr; PROPIOS = !!r.propios; SIN_QR = r.sin_qr_propio || 0;
       // el primer número del QR propio de esta planta (ids.propios: CDU 90001, TMZ 70001)
       PROPIOS_DESDE = r.propios_desde || 90001; [].forEach.call(document.querySelectorAll('.qr-desde'), function (x) { x.textContent = PROPIOS_DESDE; }); APAGADOS = r.apagados || null; CARNETS_CLIENTE = r.carnets_cliente || 0;
       // (CDU) los puestos de la planta (regla puestosAvba): sugerencias del campo «Puesto» de la ficha
@@ -1549,17 +1550,20 @@
     pintarPropios();
     // El personal de AVBA sale solo de la base del cliente (la que se carga en Personal y permisos): quién y cómo quitarlo
     $('c-base').hidden = PROPIOS || (!DE_LA_BASE && !AVISO_PLANTA);     // (CDU: ya no se agrega solo de la base del cliente)
-    $('c-base').innerHTML = (DE_LA_BASE ? '<b>' + DE_LA_BASE + (DE_LA_BASE === 1 ? ' colaborador se agregó solo' : ' colaboradores se agregaron solos') + '</b> de la base del cliente: el personal ' +
+    if (UN_QR) $('c-base').innerHTML = (DE_LA_BASE ? '<b>' + DE_LA_BASE + (DE_LA_BASE === 1 ? ' colaborador se agregó solo' : ' colaboradores se agregaron solos') + '</b> desde «Personal por empresa»: la gente de AVBA, con el mismo QR que ya usa en la caseta. ' +
+      'Quien se agregue ahí después aparece aquí, y a quien des de alta aquí se le agrega allá. Si alguien no es de esta nómina, dale de baja aquí: sigue pudiendo entrar y no se vuelve a agregar.' : '') +
+      (AVISO_PLANTA ? '<span style="display:block;color:var(--ambar);font-weight:700">⚠ ' + esc(AVISO_PLANTA) + '</span>' : '');
+    else $('c-base').innerHTML = (DE_LA_BASE ? '<b>' + DE_LA_BASE + (DE_LA_BASE === 1 ? ' colaborador se agregó solo' : ' colaboradores se agregaron solos') + '</b> de la base del cliente: el personal ' +
       'con empresa AVBA, cada uno con su credencial de acceso. Quien entre después a esa base con empresa AVBA se agrega solo. Si alguien no debe estar, dale de baja: no se vuelve a agregar.' : '') +
       (AVISO_PLANTA ? '<span style="display:block;color:var(--ambar);font-weight:700' + (DE_LA_BASE ? ';margin-top:6px' : '') + '">⚠ ' + esc(AVISO_PLANTA) + '</span>' : '');
-    $('c-lista').innerHTML = !COLABS.length ? '<p class="nota">Todavía no hay colaboradores. El personal de AVBA se agrega solo en cuanto la base del cliente (Personal y permisos) lo tiene con su empresa (AVBA); también puedes agregarlos con «+ Agregar colaborador».</p>'
+    $('c-lista').innerHTML = !COLABS.length ? '<p class="nota">Todavía no hay colaboradores. El personal de AVBA se agrega solo en cuanto ' + (UN_QR ? '«Personal por empresa»' : 'la base del cliente (Personal y permisos)') + ' lo tiene con su empresa (AVBA); también puedes agregarlos con «+ Agregar colaborador».</p>'
       : !v.length ? '<p class="nota">Nadie coincide.</p>' : v.map(function (c) {
       var cred = (c.credenciales || []).length;
       // (CDU) su QR de AVBA primero; el carnet del cliente, aparte (sirve mientras no se apaguen)
       var etqCred = PROPIOS
         ? (c.qr_propio ? ' · <span class="etq auto" data-qr-propio>QR AVBA ' + esc(c.qr_propio) + '</span>' : c.activo ? ' · <span class="etq gris">Sin QR de AVBA</span>' : '') +
           (cred ? ' · <span class="etq gris">Carnet del cliente ' + esc(c.credenciales.join(', ')) + (APAGADOS && c.qr_propio ? ' (apagado)' : '') + '</span>' : '')
-        : (cred ? ' · <span class="etq auto">Credencial ' + esc(c.credenciales.join(', ')) + '</span>' : c.activo ? ' · <span class="etq gris">Sin credencial</span>' : '');
+        : (cred ? ' · <span class="etq auto">' + (UN_QR ? 'QR ' : 'Credencial ') + esc(c.credenciales.join(', ')) + '</span>' : c.activo ? ' · <span class="etq gris">Sin ' + (UN_QR ? 'QR' : 'credencial') + '</span>' : '');
       var acc = PROPIOS
         ? (c.activo && c.qr_propio ? '<a class="btn sec chico" data-carnet href="carnet-avba.html?ids=' + encodeURIComponent(+c.qr_propio) + '">🪪 Su carnet</a>' +
                                      (PLANTA_QR ? '<a class="btn sec chico" data-imprimir href="qr.html?ids=' + encodeURIComponent(+c.qr_propio) + '">Imprimir su QR</a>' : '')
@@ -1626,7 +1630,7 @@
     $('fc-qr').hidden = !PROPIOS;
     $('fc-qr').innerHTML = !PROPIOS ? '' : c && c.qr_propio ? '<b>Su QR de AVBA: ' + esc(c.qr_propio) + '</b> (se le puso al darlo de alta: es suyo y no se cambia).'
                                     : c && !c.activo ? 'Al reactivarlo vuelve con su QR de AVBA.' : '<b>Al guardar recibe su QR de AVBA</b> automáticamente (del ' + PROPIOS_DESDE + ' en adelante).';
-    $('fc-l-cred').textContent = PROPIOS ? 'Carnet del cliente (opcional)' : 'Número de su credencial de acceso';
+    $('fc-l-cred').textContent = PROPIOS ? 'Carnet del cliente (opcional)' : UN_QR ? 'Número de su QR (si lo dejas vacío, el que ya tiene)' : 'Número de su credencial de acceso';
     // (CDU) los datos que mandó con el enlace del registro (sangre, identificación, cuenta): sólo al pedirlos
     $('fc-reg').hidden = !(c && c.con_registro); $('fc-reg-datos').innerHTML = '';
     $('fc-desde').value = inicioSemana(hoy()); $('fc-desde').max = hoy();
@@ -2364,7 +2368,7 @@
       var cab = '<div class="t"><b>' + esc(x.nombre) + '</b><span class="nota" style="margin:0">Llegó el ' + esc(fechaHora(x.recibido)) + '</span></div>';
       if (x.estado === 'A') return '<div class="reg" data-id="' + x.id + '">' + cab + '<div class="d">✔ Aprobado el ' + esc(fechaHora(x.revisado)) + (x.revisado_por ? ' por ' + esc(x.revisado_por) : '') +
         (x.colaborador ? ' · colaborador <b>' + esc(x.colaborador.nombre) + '</b>' + (x.colaborador.planta ? ' (' + esc(x.colaborador.planta) + ')' : '') : '') +
-        (x.qr_final ? ' · <span class="etq auto">QR AVBA ' + esc(x.qr_final) + '</span> <a class="link" href="qr.html?ids=' + encodeURIComponent(+x.qr_final) + '">Imprimir su QR</a> · <a class="link" href="carnet-avba.html?ids=' + encodeURIComponent(+x.qr_final) + '">Imprimir su carnet</a>' : '') +
+        (x.qr_final ? ' · <span class="etq auto">QR ' + (UN_QR_REG ? '' : 'AVBA ') + esc(x.qr_final) + '</span> <a class="link" href="qr.html?ids=' + encodeURIComponent(+x.qr_final) + '">Imprimir su QR</a>' + (UN_QR_REG ? '' : ' · <a class="link" href="carnet-avba.html?ids=' + encodeURIComponent(+x.qr_final) + '">Imprimir su carnet</a>') : '') +
         '</div><div class="reg-datos">' + htmlRegDatos(x) + '</div></div>';
       if (x.estado === 'R') return '<div class="reg" data-id="' + x.id + '">' + cab + '<div class="d">✖ No se aprobó el ' + esc(fechaHora(x.revisado)) + (x.revisado_por ? ' (' + esc(x.revisado_por) + ')' : '') +
         '<br><b>Motivo:</b> ' + esc(x.motivo) + '</div></div>';
@@ -2380,7 +2384,7 @@
           (k.cambia_cuenta ? '<br><span class="av">⚠ Cambia su cuenta: ···· ' + esc(k.clabe_antes_fin) + ' → ···· ' + esc(x.clabe_fin) + '</span>' : '') +
           (k.igual ? '' : '<br><label style="margin:4px 0 0"><input type="checkbox" data-nombre="' + x.id + '-' + k.id + '"> Ponerle el nombre del registro («' + esc(x.nombre) + '»)</label>') + '</span></label>';
       }).join('');
-      var alta = '<label><input type="radio" name="rq-' + x.id + '" value="0"' + (elegido ? '' : ' checked') + '><span><b>Es nuevo</b>: darlo de alta en Colaboradores' + (x.qr ? ' con el QR ' + esc(x.qr) : ' con su QR de AVBA') + '</span></label>' +
+      var alta = '<label><input type="radio" name="rq-' + x.id + '" value="0"' + (elegido ? '' : ' checked') + '><span><b>Es nuevo</b>: darlo de alta en Colaboradores' + (x.qr ? ' con el QR ' + esc(x.qr) : UN_QR_REG ? ' y en «Personal por empresa», con su QR' : ' con su QR de AVBA') + '</span></label>' +
         '<div class="alta"><select data-planta aria-label="Planta donde trabaja">' + activas.map(function (p) { return '<option value="' + p.id + '"' + (sugerida && p.id === sugerida.id ? ' selected' : '') + '>' + esc(p.nombre) + '</option>'; }).join('') + '</select>' +
         (puestos.length ? '' : '<input data-puesto maxlength="100" placeholder="Puesto (opcional)" autocapitalize="characters">') + '</div>';
       return '<div class="reg" data-id="' + x.id + '">' + cab + '<div class="reg-datos">' + htmlRegDatos(x) + '</div>' +
@@ -2495,7 +2499,7 @@
       var cn = caja.querySelector('input[data-nombre="' + id + '-' + cid + '"]');
       if (cn && cn.checked) datos.cambiar_nombre = 1;
       if (!confirm('¿Aprobar el registro de ' + x.nombre + ' como ' + (k ? k.nombre : 'ese colaborador') + '?' + (datos.puesto ? '\n\nPuesto: ' + datos.puesto : '') + txtTurno + (datos.foraneo ? ' · Foráneo' : ' · Local') + (k && k.cambia_cuenta ? '\n\n⚠ Le cambia su cuenta bancaria.' : '') +
-                   (k && k.qr ? '\n\nConserva su QR ' + k.qr + '.' : '\n\nRecibe su QR de AVBA y ya sirve en la caseta.'))) return;
+                   (k && k.qr ? '\n\nConserva su QR ' + k.qr + '.' : UN_QR_REG ? '\n\nSe agrega a «Personal por empresa» con su QR.' : '\n\nRecibe su QR de AVBA y ya sirve en la caseta.'))) return;
     } else {
       datos.planta_id = +(caja.querySelector('select[data-planta]') || {}).value || 0;
       if (!lista) datos.puesto = (caja.querySelector('input[data-puesto]') || {}).value || '';
@@ -3010,7 +3014,8 @@
     if (!ADMINISTRA) return Promise.resolve();
     return api('REG_LISTAR', { estado: 'P' }, 'GET').then(function (r) {
       if (!r || r.status !== 'success') return;
-      $('tab-registros').hidden = false;
+      $('tab-registros').hidden = false; UN_QR_REG = !!r.un_solo_qr;
+      if (UN_QR_REG) $('rg-qr-tx').innerHTML = '. Al aprobarlos aquí abajo quedan como sus <b>datos de pago</b>. Su QR de la caseta es el que ya tiene.';
       $('tab-registros').textContent = 'Registros' + (r.cuenta && r.cuenta.P ? ' (' + r.cuenta.P + ')' : '');
       if (VISTA_INICIAL === 'registros' && VISTA !== 'registros') verVista('registros');
     }).catch(function () {});
@@ -3019,7 +3024,7 @@
   pintarSenal(); pintarPlantas();
   // Quien administra empieza en «Llegadas por turno» (o en la última pestaña que usó). Lo general (plantas, semana,
   // qué cuentas puede crear) se pide siempre al abrir: el pase de lista lo pide solo
-  var VISTA_INICIAL = ADMINISTRA ? (leer(CLAVE_VISTA, 'turnos') || 'turnos') : 'lista';
+  var VISTA_INICIAL = ADMINISTRA ? (location.hash === '#pagos' ? 'pagos' : leer(CLAVE_VISTA, 'turnos') || 'turnos') : 'lista';     // (el menú: «Pagos de nómina»)
   if (VISTA_INICIAL !== 'lista') cargarInicio();
   verVista(VISTA_INICIAL);
   probarRegistros();

@@ -25,7 +25,7 @@
 -->
 <style>
   body{background:#eef2f7}
-  header.cab{padding-bottom:18px}
+  header.cab{padding-bottom:30px}
   main{max-width:620px}
   .card h2{display:flex;align-items:center;gap:8px}
   .card h2 .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--azul);color:#fff;font-size:14px;flex:none}
@@ -64,7 +64,7 @@
 <header class="cab">
   <img src="assets/logos/avba.png" alt="AVBA">
   <h1>Registro del personal de AVBA</h1>
-  <p><span data-planta="siempre"></span> · Tus datos para tu QR de acceso y tu pago</p>
+  <p><span data-planta="siempre"></span> · <span id="cab-tx">Tus datos para tu QR de acceso y tu pago</span></p>
 </header>
 <main>
   <div class="card" id="cargando"><p>Cargando…</p></div>
@@ -92,7 +92,7 @@
 
   <form id="f" hidden autocomplete="off" novalidate>
     <div class="card">
-      <p style="margin:0">Llena tus datos <b>una sola vez</b>. Con ellos Nómina de AVBA te da de alta y tu <b>QR de AVBA</b> sirve para tus entradas y salidas en la caseta.
+      <p style="margin:0">Llena tus datos <b>una sola vez</b>. <span id="intro-tx">Con ellos Nómina de AVBA te da de alta y tu <b>QR de AVBA</b> sirve para tus entradas y salidas en la caseta.</span>
         Tarda unos 3 minutos; ten a la mano tu identificación oficial y tu CLABE interbancaria.</p>
     </div>
 
@@ -101,7 +101,7 @@
       <div class="campo"><label for="nombre">Nombre completo</label>
         <input id="nombre" maxlength="150" autocapitalize="characters" autocomplete="name" placeholder="Nombre(s) y apellidos">
         <small>Como viene en tu identificación oficial.</small></div>
-      <div class="campo" style="margin-bottom:6px"><label>¿Ya tienes tu QR de AVBA?</label></div>
+      <div class="campo" id="preg-qr" style="margin-bottom:6px"><label>¿Ya tienes tu QR de AVBA?</label></div>
       <div class="opciones anchas" id="tiene-qr" role="group" aria-label="¿Ya tienes tu QR de AVBA?">
         <button type="button" data-v="no" aria-pressed="false">No tengo</button>
         <button type="button" data-v="si" aria-pressed="false">Sí, ya tengo</button>
@@ -158,7 +158,7 @@
     <div class="aviso mal" id="err" hidden role="alert"></div>
     <button class="btn grande" type="submit" id="b-enviar">GUARDAR MIS DATOS</button>
     <div class="avance" id="avance" hidden><div></div></div>
-    <p class="nota" style="text-align:center;margin:12px 0 30px">Tus datos viajan cifrados. En este teléfono sólo queda tu nombre y tu número de QR, para que veas si ya se aprobó.</p>
+    <p class="nota" style="text-align:center;margin:12px 0 30px">Tus datos viajan cifrados. En este teléfono sólo queda tu nombre<span id="queda-tx"> y tu número de QR</span>, para que veas si ya se aprobó.</p>
   </form>
 </main>
 <div class="toast" id="toast" hidden role="status"></div>
@@ -172,6 +172,7 @@
   var IDENT = { INE: 'INE', PASAPORTE: 'Pasaporte', LICENCIA: 'Licencia de conducir', OTRA: 'Otra' };
   var CON_REVERSO = { INE: 1, LICENCIA: 1 };
   var BANCOS = {};                         // los manda el servidor (REG_FORM)
+  var UN_QR = false;                       // (TMZ, cuidado 60) su QR es el que ya usa en la caseta: aquí no se pregunta ni se da otro
   var QR_DESDE = 90001;                    // el primer número del QR de AVBA de esta planta (REG_FORM: CDU 90001, TMZ 70001)
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function leer(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
@@ -209,7 +210,7 @@
   }
   function textoEstado(e) {
     if (!e) return '<span class="estado P">Sin noticias</span>';
-    if (e.estado === 'A') return '<span class="estado A">✔ Aprobado: tu QR ya sirve en la caseta</span>';
+    if (e.estado === 'A') return '<span class="estado A">✔ Aprobado' + (UN_QR ? ': Nómina ya tiene tus datos' : ': tu QR ya sirve en la caseta') + '</span>';
     if (e.estado === 'R') return '<span class="estado R">✖ No se aprobó</span>' + (e.motivo ? '<div class="nota" style="margin-top:6px"><b>Motivo:</b> ' + esc(e.motivo) + '</div>' : '');
     return '<span class="estado P">⏳ En revisión: Nómina revisa tus datos</span>';
   }
@@ -218,7 +219,7 @@
     if (!ENVIOS.length) return;
     $('envios').innerHTML = ENVIOS.slice().reverse().map(function (x, i) {
       var e = estados ? estados[ENVIOS.length - 1 - i] : null, qr = e ? e.qr : x.qr;
-      return '<div class="envio"><b>' + esc(x.nombre) + '</b><div class="nota">Enviado el ' + esc(fechaHora(x.fecha)) + (qr ? ' · QR de AVBA <b>' + esc(qr) + '</b>' : '') + '</div>' +
+      return '<div class="envio"><b>' + esc(x.nombre) + '</b><div class="nota">Enviado el ' + esc(fechaHora(x.fecha)) + (qr ? ' · ' + (UN_QR ? 'Tu QR ' : 'QR de AVBA ') + '<b>' + esc(qr) + '</b>' : '') + '</div>' +
         (estados ? textoEstado(e) : '<span class="estado P">…</span>') +
         (e && e.qr_d && e.estado !== 'R' ? '<div class="qr-card">' + qrSvg(e.qr_d, 'QR ' + e.qr) + '<div class="num">QR AVBA ' + esc(e.qr) + '</div><div class="nom">' + esc(x.nombre) + '</div>' +
           (e.estado === 'P' ? '<div class="nota" style="margin-top:6px">Todavía no sirve en la caseta: falta que Nómina apruebe tus datos.</div>' : '') +
@@ -244,7 +245,7 @@
   /* ── El formulario ── */
   var F = null;                                  // {uid, token, sangre, ident, tieneQr, frente: Blob, reverso: Blob}
   function nuevoFormulario() {
-    F = { uid: 'reg-' + azar(20), token: azar(40), sangre: '', ident: '', tieneQr: '', frente: null, reverso: null };
+    F = { uid: 'reg-' + azar(20), token: azar(40), sangre: '', ident: '', tieneQr: UN_QR ? 'no' : '', frente: null, reverso: null };
     $('f').reset();
     pulsados('sangre', ''); pulsados('ident', ''); pulsados('tiene-qr', '');
     $('campo-qr').hidden = true; $('nota-qr-no').hidden = true; $('campo-otra').hidden = true; $('fotos').hidden = true;
@@ -441,6 +442,12 @@
     }
     BANCOS = r.bancos || {};
     QR_DESDE = r.qr_desde || 90001; $('qr-pedido').placeholder = 'Ej. ' + QR_DESDE;
+    if ((UN_QR = !!r.un_solo_qr)) {
+      $('cab-tx').textContent = 'Tus datos para tu pago';
+      $('intro-tx').innerHTML = 'Con ellos Nómina de AVBA te paga. Tu QR de la caseta es el que ya tienes: no cambia.';
+      $('preg-qr').hidden = $('tiene-qr').hidden = $('queda-tx').hidden = true;
+      pintarEnvios(ESTADOS);
+    }
     nuevoFormulario();
     // Si ya mandó su registro desde este teléfono, lo primero que ve es cómo va
     $('f').hidden = !!ENVIOS.length;

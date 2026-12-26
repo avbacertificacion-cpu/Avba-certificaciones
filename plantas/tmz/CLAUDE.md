@@ -28,14 +28,15 @@ y lo único que une a las plantas (las cuentas de quien ve varias) están en [`.
 - **El control documental de contratistas** (cuidado 51): cada empresa registra a su personal y sube sus documentos, AVBA los revisa (con ayuda de
   Gemini) y la caseta no deja entrar a quien le falte uno. La base del personal sale de ahí.
 - Nació el 21/12/2026 con todo lo de CDU (la ruta crítica, la ficha de la persona, el supervisor, el auxiliar, los carnets…) **más los descansos
-  programados** (39), con **sus propios números** (cuidado 50): carnet «TMZ-0001», IDs del sistema desde el **30001**, QR propio de AVBA desde el
-  **70001** y credenciales temporales «VIS-0100». Una credencial de otra planta aquí no se acepta.
+  programados** (39), con **sus propios números** (cuidado 50): carnet «TMZ-0001», IDs del sistema desde el **30001** y
+  credenciales temporales «VIS-0100». Una credencial de otra planta aquí no se acepta.
+- **La nómina usa el mismo QR de «Personal por empresa»** (cuidado 60): el personal de AVBA no tiene otro QR aparte, como en CDU.
 
 ## Cómo leer estos documentos
 
 El detalle de cada tema está en `docs/`: léelo antes de cambiar algo. Se escribieron cuando las tres plantas compartían el código. **Casi todo lo que dice
 «sólo en CDU» también pasa aquí** (TMZ nació con las reglas de CDU: lo que manda es `api/plantas/tmz.json`), con los números de TMZ: donde dice
-«AVBA-0001» es «TMZ-0001»; 10001 es 30001; 90001 es 70001; «CDU-0100» es «VIS-0100»; `ca_cdu_` es `ca_tmz_`. «Sólo en ATC», aquí NO pasa (salvo los
+«AVBA-0001» es «TMZ-0001»; 10001 es 30001; el QR propio de AVBA (90001) aquí no existe (cuidado 60); «CDU-0100» es «VIS-0100»; `ca_cdu_` es `ca_tmz_`. «Sólo en ATC», aquí NO pasa (salvo los
 descansos). Un cuidado que se mencione y no esté en esta lista es de otra planta (`plantas/atc/docs/cuidados`, `plantas/cdu/docs/cuidados`). Una prueba
 que se mencione y no esté en `tests/referencia` es de otra planta o de la conexión (`conexion/pruebas`). Al cambiar algo, actualiza aquí su documento.
 
@@ -101,6 +102,7 @@ que se mencione y no esté en `tests/referencia` es de otra planta o de la conex
 - [57](docs/cuidados/57-caseta-autoriza.md) La caseta autoriza o niega la entrada de una persona
 - [58](docs/cuidados/58-planta-que-es-caseta.md) El administrador de la planta que también es la caseta (la casilla de Cuentas)
 - [59](docs/cuidados/59-resultado-sin-tocar.md) El resultado de cada lectura: verde o rojo, sin fotografías, sin botones y con la pausa del mismo QR
+- [60](docs/cuidados/60-nomina-un-solo-qr.md) La nómina de El Clérigo: el personal de AVBA con el mismo QR de «Personal por empresa»
 
 ### Archivos
 

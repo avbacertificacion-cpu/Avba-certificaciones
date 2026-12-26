@@ -1,8 +1,8 @@
 {
-  "_nota": "Reglas propias de la planta TMZ (Quantum Tamazunchale; pedido del usuario, 21/12/2026: «Necesito que prepares todo para una nueva planta, quantum tamazunchale, todo lo que ya tenemos»): la copia del sistema en public_html/controlaccesos-tmz (gestion.avba.com.mx/controlaccesos-tmz/), con su propia base de datos y sus cuentas. Es la misma configuración de CDU (lee el QR del carnet, la ficha de cada persona, la base local, la consulta en línea, la ruta crítica, el supervisor, el auxiliar, los carnets, el QR propio del personal de AVBA, los turnos…; cada regla está explicada en api/plantas/cdu.json) más los descansos programados de ATC (tarjeta.descansos: la de api/accesos-tarjeta.json, true). Lo que cambia, para que una credencial de otra planta nunca se tome por la de otra persona: el carnet de ingreso es «TMZ-0001» (tarjeta.qr.carnet y qr.patron: el QR «AVBA-0001» de CDU aquí no se acepta), los IDs que pone el sistema empiezan en el 30001 (ids.desde; en CDU, 10001), el QR propio del personal de AVBA en el 70001 (ids.propios; en CDU, 90001) y las credenciales temporales son «VIS-0100» (tarjeta.temporal: no pueden empezar con TMZ, como el carnet).",
+  "_nota": "Reglas propias de la planta TMZ (Quantum Tamazunchale; pedido del usuario, 21/12/2026: «Necesito que prepares todo para una nueva planta, quantum tamazunchale, todo lo que ya tenemos»): la copia del sistema en public_html/controlaccesos-tmz (gestion.avba.com.mx/controlaccesos-tmz/), con su propia base de datos y sus cuentas. Es la misma configuración de CDU (lee el QR del carnet, la ficha de cada persona, la base local, la consulta en línea, la ruta crítica, el supervisor, el auxiliar, los carnets, el QR propio del personal de AVBA, los turnos…; cada regla está explicada en api/plantas/cdu.json) más los descansos programados de ATC (tarjeta.descansos: la de api/accesos-tarjeta.json, true). Lo que cambia, para que una credencial de otra planta nunca se tome por la de otra persona: el carnet de ingreso es «TMZ-0001» (tarjeta.qr.carnet y qr.patron: el QR «AVBA-0001» de CDU aquí no se acepta), los IDs que pone el sistema empiezan en el 30001 (ids.desde; en CDU, 10001) y las credenciales temporales son «VIS-0100» (tarjeta.temporal: no pueden empezar con TMZ, como el carnet).",
   "nombre": "TMZ",
   "lector": "qr",
-  "plantaDelPersonal": "TMZ",
+  "plantaDelPersonal": "EL CLÉRIGO",
   "perfiles": [
     "SUPERVISOR",
     "AUXILIAR",
@@ -40,11 +40,10 @@
     "_nota": "Como en CDU (ver api/plantas/cdu.json): el ID es el número del carnet de ingreso («TMZ-0001» es el ID 00001); a quien viene sin carnet el sistema le pone el siguiente desde el 30001; un ID nunca cambia de persona (fijos). Los rangos son otros que los de CDU: así el QR de un ID del sistema o del personal de AVBA de CDU leído aquí sale «no está en la base», nunca otra persona.",
     "automaticos": true,
     "desde": 30001,
-    "fijos": true,
-    "propios": {
-      "desde": 70001
-    }
+    "fijos": true
   },
+  "_avbaDeLaBase": "El personal de AVBA de la nómina es el de «Personal por empresa» (su empresa, AVBA), con el MISMO QR que ya tiene (cuidado 60; pedido del usuario, 26/12/2026: «prepara todo para el módulo del pago de nómina de clérigo»): Control de asistencia lo agrega solo, sus entradas por la caseta son sus días y a quien se da de alta en Nómina se le agrega también a esa lista. Un solo QR por persona: en CDU, con dos (el del cliente y el propio de AVBA), los supervisores siguieron pasando con el de antes y la nómina no les contó sus días. Por eso aquí ya no hay QR propio aparte (ids.propios, 70001).",
+  "avbaDeLaBase": true,
   "tarjeta": {
     "qr": {
       "patron": "^\\s*(?:ID[\\s:.#-]*)?(?:TMZ[\\s:.#-]*)?([0-9]{1,9})\\s*$",

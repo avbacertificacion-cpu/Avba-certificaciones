@@ -1,5 +1,7 @@
 # Cuidado 36 · Los pagos de nómina
 
+> **En TMZ** el personal de AVBA de la nómina es el de «Personal por empresa», con su mismo QR: ver el [cuidado 60](60-nomina-un-solo-qr.md).
+
 **Los pagos de nómina: el total de cada persona, sus datos de pago y el comprobante** (pedido del usuario: «necesito un apartado de
 pagos de nómina en donde me muestre la cantidad total que debo pagar por persona, así como los datos de pago que subió cada uno.
 Adicional, adjuntar el comprobante de pago»; sus respuestas: el sueldo es **por día laborado** —las faltas no se pagan—, se anota

@@ -17,3 +17,5 @@ revisó y qué pasó). `asegurar` agrega las columnas a unas tablas de antes.
 - **La plataforma**: `BASE_EMPRESA_GUARDAR`, `BASE_EMPRESA_QUITAR` (sin gente), `BASE_PERSONA_GUARDAR` (`YA_ESTA`: el mismo nombre en otra empresa),
   `BASE_PERSONA_APTO` (una o varias), `BASE_PERSONA_QUITAR`; `POR_CONFIRMAR` y `sugerido`, lo que está por corregir; `BASE_EMPRESAS` (la lista, y `hoja.faltan`: cuántos cambios faltan por escribir en la hoja) y
   `BASE_EMPRESAS_CARGAR` (el Excel a mano). `gente` y `anotarEnvio` los usa `Correo::enviarQrEmpresa`; `clavesFuera`, `carnets.html`.
+
+**El personal de AVBA de la nómina** (cuidado 60): `deAvba` (los que siguen en la empresa AVBA, por su clave) y `agregarAvba` (agrega a quien Nómina da de alta: apto SÍ y con su QR).

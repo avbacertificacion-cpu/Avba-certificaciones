@@ -53,7 +53,7 @@ final class RegistroAvba {
     public function __construct(PDO $pdo) { $this->pdo = $pdo; }
 
     /** ¿Esta planta tiene el registro? (la del QR propio del personal de AVBA: CDU) */
-    public static function disponible(): bool { return Asistencia::conPropios(); }
+    public static function disponible(): bool { return Asistencia::conPropios() || Planta::avbaDeLaBase(); }
     public static function noDisponible(): array {
         return ['status' => 'error', 'message' => 'En la planta ' . Planta::nombre() . ' no está el registro del personal de AVBA.'];
     }
@@ -141,7 +141,7 @@ final class RegistroAvba {
     /** REG_FORM (con el enlace): que sirve y lo que la página enseña */
     public function form(): array {
         return ['status' => 'success', 'planta' => Planta::nombre(), 'sangre' => self::SANGRE, 'identificaciones' => self::IDENT, 'bancos' => self::BANCOS,
-                'qr_desde' => Planta::ids()['propios']['desde'] ?? 0];
+                'qr_desde' => Planta::ids()['propios']['desde'] ?? 0] + (Planta::avbaDeLaBase() ? ['un_solo_qr' => true] : []);      // (TMZ, cuidado 60) no se pregunta por su QR: es el que ya tiene
     }
 
     /* ── Mandar un registro (con el enlace) ────────────────────────────────────── */
@@ -169,7 +169,7 @@ final class RegistroAvba {
         $nombre = self::nombre($p['nombre'] ?? '');
         if ($nombre === '') return self::error('Escribe tu nombre completo, como viene en tu identificación (nombre y apellidos).');
         $qrPedido = '';
-        $pedido = preg_replace('/\s+/', '', (string)($p['qr_pedido'] ?? ''));
+        $pedido = Planta::avbaDeLaBase() ? '' : preg_replace('/\s+/', '', (string)($p['qr_pedido'] ?? ''));
         if ($pedido !== '') {
             $pedido = ltrim(preg_replace('/^AVBA-?/i', '', $pedido), '0');
             if (!ctype_digit($pedido) || !Planta::idPropio($pedido)) return self::error('Ese no es un número de QR de AVBA (empieza con ' . substr((string)(Planta::ids()['propios']['desde'] ?? 9), 0, 1) . ' y tiene 5 números). Si no lo sabes, elige «No tengo».');
@@ -214,7 +214,7 @@ final class RegistroAvba {
         }
         // Quien no tiene QR de AVBA: su número, reservado (no sirve en la caseta hasta que se apruebe)
         $qr = '';
-        if ($qrPedido === '') {
+        if ($qrPedido === '' && !Planta::avbaDeLaBase()) {
             $res = (new Personal($this->pdo))->reservarPropio();
             if (empty($res['clave'])) { $this->borrarArchivos([$f, $r]); return self::error($res['error'] ?? 'No se pudo apartar tu QR: inténtalo otra vez.', 500); }
             $qr = (string)$res['clave'];
@@ -240,8 +240,9 @@ final class RegistroAvba {
     /** La respuesta de un registro recibido */
     private function recibido(array $f, bool $duplicado): array {
         $e = $this->estadoDe($f);
-        $msg = $f['qr'] !== '' ? 'Listo, ' . $this->primerNombre((string)$f['nombre']) . ': tus datos se enviaron. Tu QR de AVBA es el ' . Personal::idMostrado((string)$f['qr']) . '. Funcionará en la caseta cuando Nómina revise tus datos y los apruebe.'
-                               : 'Listo, ' . $this->primerNombre((string)$f['nombre']) . ': tus datos se enviaron. Nómina los revisa y los liga a tu QR de AVBA.';
+        $msg = Planta::avbaDeLaBase() ? 'Listo, ' . $this->primerNombre((string)$f['nombre']) . ': tus datos se enviaron. Nómina los revisa y con ellos te paga. Tu QR de la caseta es el que ya tienes.'
+             : ($f['qr'] !== '' ? 'Listo, ' . $this->primerNombre((string)$f['nombre']) . ': tus datos se enviaron. Tu QR de AVBA es el ' . Personal::idMostrado((string)$f['qr']) . '. Funcionará en la caseta cuando Nómina revise tus datos y los apruebe.'
+                               : 'Listo, ' . $this->primerNombre((string)$f['nombre']) . ': tus datos se enviaron. Nómina los revisa y los liga a tu QR de AVBA.');
         return ['status' => 'success', 'id' => (int)$f['id'], 'duplicado' => $duplicado, 'message' => $msg] + $e;
     }
 
@@ -286,7 +287,7 @@ final class RegistroAvba {
         $asis = new Asistencia($this->pdo);
         $filas = array_map(fn($f) => $this->fila($f, $asis, $estado === 'P'), $st->fetchAll(PDO::FETCH_ASSOC));
         return ['status' => 'success', 'estado' => $estado, 'cuenta' => $cuenta, 'registros' => $filas,
-                'planta_personal' => Asistencia::plantaDelPersonalNombre(), 'enlace' => self::ajuste($this->pdo, 'reg_enlace') !== '',
+                'un_solo_qr' => Planta::avbaDeLaBase(), 'planta_personal' => Asistencia::plantaDelPersonalNombre(), 'enlace' => self::ajuste($this->pdo, 'reg_enlace') !== '',
                 'puestos' => Planta::puestosAvba(),      // (CDU) la lista desplegable del puesto al aprobar (regla puestosAvba)
                 // (cuidado 37) de esa lista, los que trabajan en turno de día o de noche: al elegirlos se elige también su turno
                 'puestos_turno' => array_values(array_filter(Planta::puestosAvba(), fn($x) => Asistencia::tieneTurno($x)))];
@@ -375,7 +376,7 @@ final class RegistroAvba {
                 'message' => 'Aprobado: ' . $h['nombre'] . ($cid ? ' (ya era colaborador)' : ' quedó en Colaboradores') . (!empty($h['puesto']) ? ' como ' . ($lista ? $puesto : $h['puesto']) : '') .
                              ($turno ? ', turno de ' . mb_strtolower(Asistencia::TURNOS[$turno]) : '') .
                              ($foraneo === null ? '' : ($foraneo ? ' (foráneo)' : ' (local)')) .
-                             ($qr !== '' ? ', con su QR de AVBA ' . $qr . ': ya sirve en la caseta.' : '.')
+                             ($qr !== '' ? (Planta::avbaDeLaBase() ? '. Su QR es el ' . $qr . '.' : ', con su QR de AVBA ' . $qr . ': ya sirve en la caseta.') : '.')
                              . (!empty($h['aviso']) ? ' ' . $h['aviso'] : '')];
     }
 

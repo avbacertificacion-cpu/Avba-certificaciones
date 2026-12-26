@@ -1,8 +1,8 @@
 // La planta TMZ (Quantum Tamazunchale), en su carpeta controlaccesos-tmz con su base de datos y sus cuentas (plantas.sh). Pedido del
 // usuario: «Necesito que prepares todo para una nueva planta, quantum tamazunchale, todo lo que ya tenemos». Lee el QR del carnet, con la
 // ficha de cada persona, la base local, la consulta en línea y los descansos programados, y tiene sus propios números para que una
-// credencial de otra planta nunca se tome por la de una persona de aquí: el carnet «TMZ-0001», los IDs del sistema desde el 30001, el QR
-// propio del personal de AVBA desde el 70001 y las credenciales temporales «VIS-0100». La cámara se simula: getUserMedia entrega un lienzo
+// credencial de otra planta nunca se tome por la de una persona de aquí: el carnet «TMZ-0001», los IDs del sistema desde el 30001 (también el
+// personal de AVBA: un solo QR por persona, cuidado 60) y las credenciales temporales «VIS-0100». La cámara se simula: getUserMedia entrega un lienzo
 // con el QR que «enseña» la persona.
 // (Lo que pasa de una planta a otra: conexion/pruebas/pantalla/app_tmz_pantalla_test.js.) Personas, IDs y credenciales inventados.
 const { chromium } = require('playwright');
@@ -90,15 +90,14 @@ async function equipo(b, s, op = {}) {
     const textos = (r.etiquetas || []).map(e => e.texto).join(',');
     ok(r.status === 'success' && textos === 'TMZ-0007,30001', 'las etiquetas QR de TMZ dicen «TMZ-0007» y «30001» (' + textos + ')');
 
-    // ── 4) El QR propio del personal de AVBA de TMZ empieza en el 70001 ──
-    await post(TMZ, 'ASIS_PLANTA_GUARDAR', 'tok-admin', { nombre: 'TMZ' });
+    // ── 4) El personal de AVBA de la nómina entra a «Personal por empresa» y su QR es el de ahí: ya no hay un 70001 aparte (cuidado 60) ──
+    r = await post(TMZ, 'ASIS_PLANTA_GUARDAR', 'tok-admin', { nombre: 'TMZ' });
     const PL = (await get(TMZ, 'ASIS_PLANTAS', 'tok-admin')).plantas[0].id;
+    await post(TMZ, 'BASE_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'AVBA', correos: 'avba@prueba-demo.com' });
     r = await post(TMZ, 'ASIS_COLABORADOR_GUARDAR', 'tok-admin', { nombre: 'GERARDO IVAN SOLIS MEZA', puesto: 'CONTROL DE ACCESO', planta_id: PL });
-    ok(r.status === 'success' && r.qr_propio === '70001', 'el primer colaborador de TMZ recibe su QR de AVBA 70001 (' + (r.message || '') + ')');
+    ok(r.status === 'success' && /^300\d\d$/.test(r.qr_propio || ''), 'el colaborador nuevo recibe un solo QR, el de «Personal por empresa» (' + (r.message || '') + ')');
     r = await get(TMZ, 'ASIS_COLABORADORES', 'tok-admin');
-    ok(r.propios === true && r.propios_desde === 70001, 'Colaboradores sabe que en TMZ el QR de AVBA empieza en el 70001');
-    r = await post(TMZ, 'CARNETS_AVBA', 'tok-admin', { cuantos: 1 });
-    ok(r.status === 'success' && r.qr_desde === 70001, 'el carnet del personal de AVBA también');
+    ok(r.un_solo_qr === true && r.propios === undefined, 'Colaboradores sabe que en TMZ cada persona tiene un solo QR');
 
     // ── 5) Los descansos programados ──
     const manana = masDias(hoyMx(), 1);
