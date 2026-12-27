@@ -3,384 +3,645 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Control Administrativo — AVBA</title>
+<title>Control administrativo — AVBA</title>
+<link rel="stylesheet" href="css/avba-ui.css">
 <style>
-:root{--azul:#185FA5;--azul-dark:#0C447C;--azul-light:#E6F1FB;--verde:#3B6D11;--verde-light:#EAF3DE;--ambar:#854F0B;--ambar-light:#FAEEDA;--rojo:#A32D2D;--rojo-light:#FCEBEB;--gris-bg:#f4f7fb;--borde:#dfe5ef;--texto:#1a1a2e;--texto-sub:#5a6072;--texto-hint:#9299a8;--blanco:#fff;}
+/* Variables propias de la pantalla. Ahora apuntan a la capa común
+   (css/avba-ui.css): un solo azul, un solo fondo y la paleta única de
+   estados. Los nombres se conservan por si algún estilo en línea los usa. */
+:root{--azul:var(--avba-azul);--azul-dark:var(--avba-azul-osc);--azul-light:var(--avba-azul-claro);--verde:var(--avba-ok-txt);--verde-light:var(--avba-ok-fondo);--ambar:var(--avba-warn-txt);--ambar-light:var(--avba-warn-fondo);--rojo:var(--avba-bad-txt);--rojo-light:var(--avba-bad-fondo);--gris-bg:var(--avba-fondo);--borde:var(--avba-borde);--texto:var(--avba-texto);--texto-sub:var(--avba-texto-sub);--texto-hint:var(--avba-texto-hint);--blanco:var(--avba-superficie);}
 *{box-sizing:border-box;margin:0;padding:0}
 /* clip y no sólo hidden: con hidden el body se vuelve contenedor de desplazamiento
    y el encabezado dejaba de quedarse fijo arriba al bajar. hidden queda de
    respaldo para Safari anterior a la 16. */
 html,body{overflow-x:hidden;overflow-x:clip;max-width:100%}
-body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--gris-bg)}
-.header{background:var(--azul-dark);padding:0 20px;display:flex;align-items:center;justify-content:space-between;height:60px;box-shadow:0 2px 12px rgba(12,68,124,.3);position:sticky;top:0;z-index:50}
-.hdr-l{display:flex;align-items:center;gap:10px}
-.hdr-t{font-size:15px;font-weight:600;color:#fff}.hdr-s{font-size:11px;color:rgba(255,255,255,.6)}
-.btn-logout{padding:6px 12px;border-radius:7px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;font-size:12px;font-weight:600;cursor:pointer}
-/* En teléfono el título se partía en dos renglones y se salía de la franja de 60 px. */
-@media(max-width:560px){
-  .header{height:auto;min-height:56px;padding:8px 14px;gap:10px}
-  .hdr-l{flex:1 1 auto;min-width:0;gap:8px}
-  .hdr-l>div{min-width:0}
-  .hdr-t{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .hdr-l .hdr-s{display:none}
-  .hdr-d{flex:0 1 auto;min-width:0;gap:8px!important}
-  #hdr-user{font-size:11px;line-height:1.25;text-align:right;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:110px}
-  .btn-logout{flex:0 0 auto}
-}
-@media(max-width:400px){#hdr-user{display:none}}
-.wrap{max-width:1000px;margin:0 auto;padding:20px 16px 60px}
-.tabs{display:flex;gap:4px;background:var(--blanco);border-radius:12px;padding:6px;border:1px solid rgba(0,0,0,.05);box-shadow:0 2px 10px rgba(0,0,0,.04);margin-bottom:18px;overflow-x:auto}
-.tab-btn{flex:1;padding:9px 14px;border-radius:8px;border:none;background:transparent;font-size:13px;font-weight:600;color:var(--texto-sub);cursor:pointer;white-space:nowrap}
-.tab-btn.active{background:var(--azul);color:#fff}
-/* En teléfono la barra se desliza (css/movil.css): cada pestaña conserva su ancho
-   y, si sobra lugar, lo reparten entre todas. */
-@media(max-width:768px){.tabs.avba-barra>.tab-btn{flex:1 0 auto!important}}
-.tab-btn:disabled{opacity:.5;cursor:not-allowed}
+body{font-family:var(--avba-fuente);background:var(--avba-fondo);color:var(--avba-texto)}
+
+/* ── Contenido ──
+   El ancho y los lados los da .avba-contenedor (1200 px, igual que las
+   pestañas): aquí sólo el espacio de arriba y de abajo. */
+.wrap{padding-top:22px;padding-bottom:72px}
 .tab-panel{display:none}.tab-panel.active{display:block}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
-@media(max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}}
-.stat{background:var(--blanco);border-radius:12px;padding:14px 16px;border:1px solid rgba(0,0,0,.05);box-shadow:0 2px 10px rgba(0,0,0,.04)}
-.stat-n{font-size:24px;font-weight:700}.stat-l{font-size:12px;color:var(--texto-sub);margin-top:2px}
-.sec-hdr{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px}
-.btn-prim{padding:9px 16px;border-radius:9px;border:none;background:var(--azul);color:#fff;font-size:13px;font-weight:600;cursor:pointer}
-.btn-prim:hover{background:var(--azul-dark)}
-.btn-sec{padding:8px 12px;border-radius:8px;border:1.5px solid var(--borde);background:var(--blanco);color:var(--texto-sub);font-size:12px;font-weight:600;cursor:pointer}
-.btn-del{padding:8px 10px;border-radius:8px;border:1.5px solid var(--rojo);background:var(--rojo-light);color:var(--rojo);font-size:12px;font-weight:600;cursor:pointer}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
-.card{background:var(--blanco);border-radius:14px;border:1px solid rgba(0,0,0,.05);box-shadow:0 2px 12px rgba(0,0,0,.05);overflow:hidden}
-.card-top{padding:14px 16px;border-bottom:1px solid var(--borde);display:flex;gap:10px;align-items:flex-start}
-.card-ico{width:40px;height:40px;border-radius:10px;background:var(--azul-light);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
-.card-nombre{font-size:14px;font-weight:700;color:var(--texto)}
-.card-sub{font-size:12px;color:var(--texto-sub);margin-top:2px}
-.card-body{padding:12px 16px}
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
-.chip{font-size:11px;background:var(--gris-bg);border:1px solid var(--borde);border-radius:20px;padding:3px 9px;color:var(--texto-sub)}
-.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:20px;font-size:11px;font-weight:600}
-.b-ok{background:var(--verde-light);color:var(--verde)}.b-warn{background:var(--ambar-light);color:var(--ambar)}.b-bad{background:var(--rojo-light);color:var(--rojo)}.b-off{background:#f0f0f0;color:#888}
-.card-foot{padding:10px 14px 14px;display:flex;gap:6px;flex-wrap:wrap}
-.empty{text-align:center;padding:44px 20px;color:var(--texto-hint)}
-.empty-t{font-size:15px;font-weight:600}.empty-s{font-size:13px;margin-top:4px}
-.loading{text-align:center;padding:34px;color:var(--texto-hint)}
-.spin{width:20px;height:20px;border:2px solid var(--borde);border-top-color:var(--azul);border-radius:50%;display:inline-block;animation:sp .7s linear infinite}
-@keyframes sp{to{transform:rotate(360deg)}}
-.overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:100;padding:16px;opacity:0;pointer-events:none;transition:opacity .2s}
-.overlay.open{opacity:1;pointer-events:all}
-.modal{background:var(--blanco);border-radius:14px;width:100%;max-width:560px;max-height:90vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.2);padding:22px 22px 18px}
-.modal-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
-.modal-title{font-size:16px;font-weight:700;color:var(--texto)}
-.modal-close{background:none;border:none;font-size:18px;cursor:pointer;color:var(--texto-hint)}
-.frow{margin-bottom:10px}.fgrid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.flabel{font-size:12px;font-weight:600;color:var(--texto-sub);display:block;margin-bottom:4px}
-.finput{width:100%;padding:9px 11px;border:1.5px solid var(--borde);border-radius:8px;font-size:13px;color:var(--texto);outline:none;background:var(--blanco)}
-.finput:focus{border-color:var(--azul)}
-.fact{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
-.msec{font-size:12px;font-weight:700;color:var(--azul-dark);margin:12px 0 6px;border-bottom:1px solid var(--borde);padding-bottom:4px}
-.doc-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px;border:1px solid var(--borde);border-radius:9px;margin-bottom:8px}
-.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1a1a2e;color:#fff;padding:10px 20px;border-radius:20px;font-size:13px;font-weight:600;z-index:9999;opacity:0;pointer-events:none;transition:opacity .25s;white-space:nowrap;max-width:90vw;overflow:hidden;text-overflow:ellipsis}
+
+/* ── Pestañas (.avba-tabs de la capa) ──
+   Las dos secciones conservan .tab-btn: verTab() la busca para cambiar la
+   activa. Las ligas a otros módulos van aparte, a la derecha y con flecha
+   (el mismo patrón de enlace a otro panel). En la barra sólo hay pestañas y
+   ligas: lo de la próxima fase es una nota al pie de la página. */
+.adm-tabs-grupo{display:flex;flex:none}
+.adm-tabs-sep{flex:1 0 24px}
+.avba-tab.adm-tab-enlace{font-weight:500}
+.adm-tab-enlace .adm-tab-flecha{width:14px;height:14px;opacity:.6}
+.adm-tab-enlace:hover .adm-tab-flecha{opacity:1}
+/* css/movil.css deja .tab-btn en 44 px en pantallas táctiles; las pestañas
+   de la capa miden 48. */
+@media (pointer:coarse){.avba-tabs .tab-btn{min-height:48px}}
+.adm-prox-nota{display:flex;align-items:flex-start;margin:28px 0 0;font-size:12.5px;line-height:1.45}
+.adm-prox-nota .ico{flex:none;width:14px;height:14px;margin:2px 7px 0 0}
+
+/* ── Indicadores y encabezado de sección ── */
+.avba-kpis{margin-bottom:22px}
+.sec-hdr{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;margin:0 0 14px}
+.sec-hdr-txt{flex:1 1 320px;min-width:0;margin:0 16px 10px 0}
+.adm-titulo{color:var(--avba-navy);font-family:var(--avba-fuente-titulos);font-size:var(--avba-txt-lg);font-weight:700;line-height:1.3;letter-spacing:-.005em}
+.adm-sub{margin-top:3px;color:var(--avba-texto-sub);font-size:13.5px;line-height:1.45}
+/* Separación con márgenes (no gap en flex: el WebView viejo no lo conoce) */
+.adm-acciones{display:flex;flex-wrap:wrap;align-items:center;margin:0 -8px 2px 0}
+.adm-acciones>*{margin:0 8px 8px 0}
+
+/* ── Búsqueda y filtro de material ── */
+.adm-filtros{display:flex;flex-wrap:wrap;align-items:center;margin:0 -10px 6px 0}
+.adm-filtros>*{margin:0 10px 10px 0}
+.adm-buscar{position:relative;flex:1 1 260px;min-width:0}
+.adm-buscar>.ico{position:absolute;left:12px;top:50%;width:16px;height:16px;margin-top:-8px;color:var(--avba-texto-hint);pointer-events:none}
+.adm-buscar>.avba-input{padding-left:38px}
+.adm-filtros>select.avba-input{flex:0 0 auto;width:auto;min-width:170px}
+
+/* ── Tarjetas de personal y de material ── */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:16px}
+.card{display:flex;flex-direction:column;min-width:0;background:var(--avba-superficie);border:1px solid var(--avba-borde);border-radius:var(--avba-radio);box-shadow:var(--avba-sombra-1);transition:border-color .15s ease,box-shadow .15s ease}
+@media (hover:hover){.cards>.card:hover{border-color:var(--avba-borde-fuerte);box-shadow:var(--avba-sombra-2)}}
+.card-top{display:flex;align-items:flex-start;padding:16px 16px 12px}
+.card-ico{flex:none;display:flex;align-items:center;justify-content:center;width:42px;height:42px;margin-right:12px;border-radius:12px;background:var(--avba-azul-claro);color:var(--avba-azul)}
+.card-ico .ico{width:20px;height:20px}
+.card-txt{flex:1 1 auto;min-width:0}
+.card-nombre{color:var(--avba-navy);font-size:15px;font-weight:700;line-height:1.3;word-break:break-word;overflow-wrap:anywhere}
+.card-sub{margin-top:2px;color:var(--avba-texto-sub);font-size:12.5px;line-height:1.4;word-break:break-word;overflow-wrap:anywhere}
+.card-top>.avba-badge{flex:none;margin-left:10px}
+/* El distintivo de días va debajo del nombre: a la derecha apretaba el
+   nombre de la planta hasta cuatro o cinco renglones. */
+.card-estado{margin-top:8px}
+.card-body{flex:1 1 auto;padding:0 16px 14px}
+.chips{display:flex;flex-wrap:wrap;margin:0 -6px 6px 0}
+.chip{display:inline-flex;align-items:center;max-width:100%;min-width:0;margin:0 6px 6px 0;padding:3px 10px;border-radius:var(--avba-radio-pill);background:var(--avba-superficie-3);color:var(--avba-texto-sub);font-size:12px;line-height:1.4;word-break:break-word;overflow-wrap:anywhere}
+.chip .ico{flex:none;width:13px;height:13px;margin-right:6px;color:var(--avba-texto-hint)}
+.adm-linea{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:0 -8px -4px 0}
+.adm-linea>*{margin:0 8px 4px 0}
+.adm-docs-n{display:inline-flex;align-items:center;color:var(--avba-texto-sub);font-size:12.5px}
+.adm-docs-n .ico{width:15px;height:15px;margin-right:6px}
+.adm-material{margin:0 0 10px;padding:8px 10px;border:1px solid var(--avba-borde-suave);border-radius:8px;background:var(--avba-superficie-2);color:var(--avba-texto-sub);font-size:12.5px;line-height:1.5;white-space:pre-line;word-break:break-word;overflow-wrap:anywhere}
+.card .avba-aviso{margin:10px 0 0;padding:8px 10px;font-size:12.5px}
+.card .avba-aviso>.ico:first-child{width:16px;height:16px;margin-right:8px}
+.card-foot{display:flex;align-items:center;padding:12px 16px;border-top:1px solid var(--avba-borde-suave)}
+.card-foot>*+*{margin-left:8px}
+.card-foot>.adm-principal{flex:1 1 auto}
+/* Teléfono angosto: «Retirar» y «Reabrir» quedan de ícono (el texto se
+   sigue leyendo con lector de pantalla y el botón conserva su title), del
+   mismo tamaño que Editar y Eliminar: 32 px con mouse y 44 en táctil. */
+@media (max-width:400px){
+  .adm-txt-opc{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  .card-foot>.adm-btn-opc{min-width:32px;padding-left:0;padding-right:0}
+}
+@media (max-width:400px) and (pointer:coarse){.card-foot>.adm-btn-opc{min-width:44px}}
+/* Vacío y error de las listas: en una tarjeta punteada, no sueltos sobre el fondo */
+#per-lista>.avba-vacio,#mat-lista>.avba-vacio{border:1px dashed var(--avba-borde-fuerte);border-radius:var(--avba-radio);background:var(--avba-superficie)}
+
+/* ── Ventanas ──
+   Se abren y se cierran como siempre: la clase .open sobre .overlay
+   (opacidad y toques). El acomodo —cabecera, cuerpo que se desliza y pie
+   fijo; hoja desde abajo en teléfono— es de la capa (avba-modal-*).
+   Cerrada, además, visibility:hidden (al terminar de desvanecerse): con sólo
+   la opacidad en 0, Tab recorría a ciegas los campos de las diez ventanas
+   antes de llegar a la página. Al abrir se ve de inmediato. */
+.overlay{position:fixed;top:0;right:0;bottom:0;left:0;display:flex;z-index:100;opacity:0;pointer-events:none;visibility:hidden;transition:opacity .2s,visibility 0s linear .2s}
+.overlay.open{opacity:1;pointer-events:all;visibility:visible;transition:opacity .2s}
+/* La ventana vive en la página con opacidad 0: su animación de entrada se
+   gastaba al cargar. Al abrir, un desplazamiento corto en su lugar. */
+.overlay.avba-modal-fondo>.avba-modal{-webkit-animation:none;animation:none;-webkit-transform:translateY(10px);transform:translateY(10px);transition:transform .2s ease-out}
+.overlay.avba-modal-fondo.open>.avba-modal{-webkit-transform:none;transform:none}
+@media (max-width:640px){.overlay.avba-modal-fondo>.avba-modal{-webkit-transform:translateY(32px);transform:translateY(32px)}}
+.msec{margin:6px 0 14px;padding-top:16px;border-top:1px solid var(--avba-borde-suave);color:var(--avba-navy);font-family:var(--avba-fuente-titulos);font-size:var(--avba-txt-md);font-weight:700;line-height:1.3}
+.avba-aviso.adm-aviso-sm{font-size:12.5px}
+
+/* ── Campos (avba-campo / avba-input de la capa) ──
+   Varias filas de dos columnas seguidas: la separación la da la fila (en
+   teléfono, una columna, también entre sus dos campos). */
+.avba-campos-2{row-gap:14px;margin-bottom:14px}
+.avba-campos-2>.avba-campo{margin-bottom:0}
+.avba-modal-cuerpo>:last-child{margin-bottom:0}
+#per-falta{margin:0 0 14px}
+/* El selector de archivo lo dibuja la capa (botón como avba-btn-sm, mismo
+   alto que cualquier campo): aquí no lleva reglas propias. */
+/* CURP y RFC: en mayúsculas y con las cifras parejas, con la misma letra que
+   los demás campos. El texto de muestra queda normal (regla aparte: un
+   seudoelemento desconocido anularía la regla entera en un WebView viejo). */
+.adm-clave{text-transform:uppercase;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.adm-clave::placeholder{text-transform:none;letter-spacing:0}
+
+/* ── Expediente: qué se puede emitir, secciones, renglones y documentos ── */
+.adm-det-estado{margin-bottom:20px;padding:12px 14px 8px;border:1px solid var(--avba-borde);border-radius:10px;background:var(--avba-superficie-2)}
+.adm-det-estado:empty{display:none}
+.adm-det-estado-tit{margin-bottom:8px;color:var(--avba-texto-sub);font-size:12.5px;font-weight:600}
+.adm-det-estado .avba-badge{margin:0 6px 6px 0}
+.adm-faltan{margin:2px 0 6px;list-style:none;color:var(--avba-texto-sub);font-size:12.5px;line-height:1.45}
+.adm-faltan li+li{margin-top:3px}
+.adm-faltan b{color:var(--avba-texto);font-weight:600}
+.adm-det-estado .avba-aviso{margin:6px 0 6px}
+.adm-seccion+.adm-seccion{margin-top:22px}
+.adm-seccion-cab{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:0 0 10px;padding-bottom:10px;border-bottom:1px solid var(--avba-borde-suave)}
+.adm-seccion-tit{display:flex;align-items:flex-start;flex:1 1 220px;min-width:0;margin:4px 12px 4px 0}
+.adm-seccion-tit>.ico{flex:none;width:18px;height:18px;margin:1px 9px 0 0;color:var(--avba-azul)}
+.adm-seccion-tit h3{color:var(--avba-navy);font-size:var(--avba-txt-md);font-weight:700;line-height:1.3}
+.adm-seccion-tit p{margin-top:1px;color:var(--avba-texto-sub);font-size:12.5px;line-height:1.35}
+.adm-seccion .avba-vacio{border:1px dashed var(--avba-borde);border-radius:10px}
+.adm-item{margin:0 0 10px;padding:12px 14px 8px;border:1px solid var(--avba-borde);border-radius:10px;background:var(--avba-superficie)}
+.adm-item-cab{display:flex;align-items:flex-start;justify-content:space-between}
+.adm-item-txt{flex:1 1 auto;min-width:0;margin-right:10px}
+.adm-item-tit{color:var(--avba-texto);font-size:14px;font-weight:600;line-height:1.35;word-break:break-word;overflow-wrap:anywhere}
+.adm-item-meta{margin-top:2px;color:var(--avba-texto-sub);font-size:12.5px;line-height:1.45;word-break:break-word;overflow-wrap:anywhere}
+.adm-item-cab>.avba-badge{flex:none}
+.adm-botones{display:flex;flex-wrap:wrap;align-items:center;margin-top:10px}
+.adm-botones>*{margin:0 6px 6px 0}
+.adm-botones+.adm-botones{margin-top:2px;padding-top:8px;border-top:1px dashed var(--avba-borde-suave)}
+.adm-botones-etq{color:var(--avba-texto-hint);font-size:12px;font-weight:600}
+/* Documento al que le faltan datos: responde (el servidor dice qué falta),
+   pero se distingue en ámbar con su ícono de advertencia, sin parecer
+   deshabilitado. */
+.avba-btn.adm-btn-falta{border-color:var(--avba-warn-borde);background:var(--avba-warn-fondo);color:var(--avba-warn-txt)}
+.avba-btn.adm-btn-falta:hover{border-color:var(--avba-warn-solido);background:var(--avba-warn-borde)}
+.doc-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;padding:10px 12px;border:1px solid var(--avba-borde);border-radius:10px;background:var(--avba-superficie)}
+.doc-row-ico{flex:none;display:flex;align-items:center;justify-content:center;width:34px;height:34px;margin-right:10px;border-radius:9px;background:var(--avba-superficie-3);color:var(--avba-texto-sub)}
+.doc-row-ico .ico{width:17px;height:17px}
+.doc-row-txt{flex:1 1 auto;min-width:0;margin-right:10px}
+.doc-row-nombre{color:var(--avba-texto);font-size:13.5px;font-weight:600;line-height:1.4;word-break:break-word;overflow-wrap:anywhere}
+.doc-row-nombre .avba-badge{margin-left:6px}
+.doc-row-meta{margin-top:3px;color:var(--avba-texto-hint);font-size:12px;line-height:1.4;word-break:break-word;overflow-wrap:anywhere}
+.doc-row-acc{display:flex;flex:none;align-items:center}
+.doc-row-acc>*+*{margin-left:6px}
+.adm-resumen{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 18px;margin-bottom:20px;padding:12px 14px;border:1px solid var(--avba-borde);border-radius:10px;background:var(--avba-superficie-2);font-size:13px;line-height:1.5;word-break:break-word;overflow-wrap:anywhere}
+.adm-resumen:empty{display:none}
+.adm-resumen b{color:var(--avba-texto-sub);font-weight:600}
+.adm-resumen .adm-ancho{grid-column:1/-1}
+.adm-resumen .adm-material-txt{white-space:pre-line;color:var(--avba-texto)}
+.adm-resumen .adm-notas{color:var(--avba-texto-sub)}
+@media (max-width:600px){.adm-resumen{grid-template-columns:minmax(0,1fr)}}
+
+/* Respaldo del aviso flotante si js/movil.js no cargó (toast() usa avbaToast) */
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--avba-navy);color:var(--avba-texto-inv);padding:10px 20px;border-radius:20px;font-size:13px;font-weight:600;z-index:9999;opacity:0;pointer-events:none;transition:opacity .25s;white-space:nowrap;max-width:90vw;overflow:hidden;text-overflow:ellipsis}
 .toast.show{opacity:1}
+
+@media (max-width:640px){
+  .wrap{padding-top:16px}
+  .adm-acciones{width:100%}
+  .adm-acciones>.avba-btn{flex:1 1 auto}
+  .card-top{padding:14px 14px 10px}
+  .card-body{padding:0 14px 12px}
+  .card-foot{padding:10px 14px}
+  .adm-item{padding:12px 12px 8px}
+}
 </style>
 <link rel="stylesheet" href="css/movil.css">
 </head>
 <body>
 
-<div class="header">
-  <div class="hdr-l">
-    <div><div class="hdr-t">Control Administrativo</div><div class="hdr-s">AVBA · Personal y documentación</div></div>
+<header class="avba-header">
+  <span class="avba-header-logo"><img src="assets/logos/avba_icono.png" alt="AVBA"></span>
+  <div class="avba-header-texto">
+    <h1 class="avba-header-titulo">Control administrativo</h1>
+    <p class="avba-header-sub">AVBA · Personal y documentación</p>
   </div>
-  <div class="hdr-d" style="display:flex;align-items:center;gap:10px">
-    <span class="hdr-s" id="hdr-user"></span>
-    <button class="btn-logout" onclick="cerrarSesion()">Salir</button>
+  <div class="avba-header-acciones">
+    <span class="avba-header-usuario"><span class="ico ico-user" aria-hidden="true"></span><span id="hdr-user"></span></span>
+    <button type="button" class="avba-header-btn" aria-label="Cerrar sesión" onclick="cerrarSesion()">
+      <span class="ico ico-log-out" aria-hidden="true"></span><span class="avba-header-btn-txt">Salir</span>
+    </button>
   </div>
+</header>
+
+<!-- Pestañas: las dos secciones de esta pantalla; a la derecha, las ligas a
+     otros módulos. Lo que viene en la próxima fase va en una nota al pie. -->
+<div class="avba-tabs-barra">
+  <nav class="avba-tabs avba-contenedor" aria-label="Secciones">
+    <div class="adm-tabs-grupo" role="tablist" aria-label="Secciones de control administrativo">
+      <button type="button" class="avba-tab tab-btn active" id="tabbtn-personal" role="tab" aria-selected="true" aria-controls="tab-personal" onclick="verTab('personal',this)"><span class="ico ico-user" aria-hidden="true"></span>Personal AVBA</button>
+      <button type="button" class="avba-tab tab-btn" id="tabbtn-material" role="tab" aria-selected="false" aria-controls="tab-material" onclick="verTab('material',this)"><span class="ico ico-package" aria-hidden="true"></span>Control de material</button>
+    </div>
+    <span class="adm-tabs-sep" aria-hidden="true"></span>
+    <a class="avba-tab adm-tab-enlace" href="presupuestos.html"><span class="ico ico-file-text" aria-hidden="true"></span>Presupuestos<span class="ico ico-arrow-right adm-tab-flecha" aria-hidden="true"></span></a>
+    <a class="avba-tab adm-tab-enlace" href="accesos.html"><span class="ico ico-id-card" aria-hidden="true"></span>Control de accesos<span class="ico ico-arrow-right adm-tab-flecha" aria-hidden="true"></span></a>
+  </nav>
 </div>
 
-<div class="wrap">
-  <div class="tabs avba-barra">
-    <button class="tab-btn active" id="tabbtn-personal" onclick="verTab('personal',this)">👤 Personal AVBA</button>
-    <button class="tab-btn" id="tabbtn-material" onclick="verTab('material',this)">📦 Control de material</button>
-    <a class="tab-btn" href="presupuestos.html" style="text-decoration:none;text-align:center;line-height:1.6">📄 Presupuestos</a>
-    <a class="tab-btn" href="accesos.html" style="text-decoration:none;text-align:center;line-height:1.6">🪪 Control de accesos</a>
-    <button class="tab-btn" disabled title="Próxima fase">🚗 Vehículos</button>
-    <button class="tab-btn" disabled title="Próxima fase">📁 Expediente por cliente</button>
-    <button class="tab-btn" disabled title="Próxima fase">⏰ Vencimientos</button>
-  </div>
-
-  <div id="tab-personal" class="tab-panel active">
-    <div class="stats">
-      <div class="stat"><div class="stat-n" id="s-total" style="color:var(--azul)">—</div><div class="stat-l">Empleados</div></div>
-      <div class="stat"><div class="stat-n" id="s-docs" style="color:var(--verde)">—</div><div class="stat-l">Documentos</div></div>
-      <div class="stat"><div class="stat-n" id="s-pv" style="color:var(--ambar)">—</div><div class="stat-l">Por vencer</div></div>
-      <div class="stat"><div class="stat-n" id="s-venc" style="color:var(--rojo)">—</div><div class="stat-l">Vencidos</div></div>
-    </div>
-    <div class="sec-hdr">
-      <div><h2 style="margin:0;font-size:18px;color:var(--azul-dark)">Personal interno de AVBA</h2>
-        <p style="margin:3px 0 0;font-size:13px;color:var(--texto-sub)">Expediente, capacitaciones y emisión de DC-3, certificados y credenciales.</p></div>
-      <div style="display:flex;gap:7px;flex-wrap:wrap">
-        <button class="btn-sec" onclick="abrirModalCfg()" title="Razón social, RFC y representantes que van en la DC-3 de todo el personal">🏢 AVBA como patrón</button>
-        <button class="btn-prim" onclick="abrirModalPer(null)">+ Nuevo empleado</button>
+<div class="wrap avba-contenedor">
+  <div id="tab-personal" class="tab-panel active" role="tabpanel" aria-labelledby="tabbtn-personal">
+    <div class="avba-kpis">
+      <div class="avba-kpi avba-estado-info avba-cargando" aria-busy="true">
+        <span class="avba-kpi-icono"><span class="ico ico-users" aria-hidden="true"></span></span>
+        <span class="avba-kpi-num" id="s-total">0</span>
+        <span class="avba-kpi-etq">Empleados</span>
+      </div>
+      <div class="avba-kpi avba-estado-ok avba-cargando" aria-busy="true">
+        <span class="avba-kpi-icono"><span class="ico ico-files" aria-hidden="true"></span></span>
+        <span class="avba-kpi-num" id="s-docs">0</span>
+        <span class="avba-kpi-etq">Documentos</span>
+      </div>
+      <div class="avba-kpi avba-estado-warn avba-cargando" aria-busy="true">
+        <span class="avba-kpi-icono"><span class="ico ico-alarm-clock" aria-hidden="true"></span></span>
+        <span class="avba-kpi-num" id="s-pv">0</span>
+        <span class="avba-kpi-etq">Por vencer</span>
+      </div>
+      <div class="avba-kpi avba-estado-bad avba-cargando" aria-busy="true">
+        <span class="avba-kpi-icono"><span class="ico ico-triangle-alert" aria-hidden="true"></span></span>
+        <span class="avba-kpi-num" id="s-venc">0</span>
+        <span class="avba-kpi-etq">Vencidos</span>
       </div>
     </div>
-    <div id="per-lista"><div class="loading"><span class="spin"></span></div></div>
+    <div class="sec-hdr">
+      <div class="sec-hdr-txt">
+        <h2 class="adm-titulo">Personal interno de AVBA</h2>
+        <p class="adm-sub">Expediente, capacitaciones y emisión de DC-3, certificados y credenciales.</p>
+      </div>
+      <div class="adm-acciones">
+        <button type="button" class="avba-btn" onclick="abrirModalCfg()" title="Razón social, RFC y representantes que van en la DC-3 de todo el personal"><span class="ico ico-building-2" aria-hidden="true"></span>AVBA como patrón</button>
+        <button type="button" class="avba-btn avba-btn-primary" onclick="abrirModalPer(null)"><span class="ico ico-user-plus" aria-hidden="true"></span>Nuevo empleado</button>
+      </div>
+    </div>
+    <div id="per-lista"><div class="avba-carga" role="status"><span class="avba-spinner"></span>Cargando personal…</div></div>
   </div>
 
   <!-- ══════════ CONTROL DE MATERIAL ══════════
        Al entrar a una planta con material propio, la puerta emite un vale.
        Ese papel es lo único que acredita que el material es nuestro: sin él
        no sale. Aquí se guarda, junto con el vale de salida cuando regresa. -->
-  <div id="tab-material" class="tab-panel">
-    <div class="stats">
-      <div class="stat"><div class="stat-n" id="m-dentro" style="color:var(--ambar)">—</div><div class="stat-l">En planta</div></div>
-      <div class="stat"><div class="stat-n" id="m-plantas" style="color:var(--azul)">—</div><div class="stat-l">Plantas</div></div>
-      <div class="stat"><div class="stat-n" id="m-sinresp" style="color:var(--rojo)">—</div><div class="stat-l">Sin vale escaneado</div></div>
-      <div class="stat"><div class="stat-n" id="m-retirados" style="color:var(--verde)">—</div><div class="stat-l">Retirados</div></div>
+  <div id="tab-material" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-material">
+    <div class="avba-kpis">
+      <div class="avba-kpi avba-estado-warn avba-cargando" aria-busy="true">
+        <span class="avba-kpi-icono"><span class="ico ico-package" aria-hidden="true"></span></span>
+        <span class="avba-kpi-num" id="m-dentro">0</span>
+        <span class="avba-kpi-etq">En planta</span>
+      </div>
+      <div class="avba-kpi avba-estado-info avba-cargando" aria-busy="true">
+        <span class="avba-kpi-icono"><span class="ico ico-factory" aria-hidden="true"></span></span>
+        <span class="avba-kpi-num" id="m-plantas">0</span>
+        <span class="avba-kpi-etq">Plantas</span>
+      </div>
+      <div class="avba-kpi avba-estado-bad avba-cargando" aria-busy="true">
+        <span class="avba-kpi-icono"><span class="ico ico-circle-alert" aria-hidden="true"></span></span>
+        <span class="avba-kpi-num" id="m-sinresp">0</span>
+        <span class="avba-kpi-etq">Sin vale escaneado</span>
+      </div>
+      <div class="avba-kpi avba-estado-ok avba-cargando" aria-busy="true">
+        <span class="avba-kpi-icono"><span class="ico ico-circle-check" aria-hidden="true"></span></span>
+        <span class="avba-kpi-num" id="m-retirados">0</span>
+        <span class="avba-kpi-etq">Retirados</span>
+      </div>
     </div>
     <div class="sec-hdr">
-      <div><h2 style="margin:0;font-size:18px;color:var(--azul-dark)">Material ingresado a planta</h2>
-        <p style="margin:3px 0 0;font-size:13px;color:var(--texto-sub)">Vales de entrada y salida que acreditan que el material es nuestro.</p></div>
-      <button class="btn-prim" onclick="abrirModalVale(null)">+ Nuevo ingreso</button>
+      <div class="sec-hdr-txt">
+        <h2 class="adm-titulo">Material ingresado a planta</h2>
+        <p class="adm-sub">Vales de entrada y salida que acreditan que el material es nuestro.</p>
+      </div>
+      <div class="adm-acciones">
+        <button type="button" class="avba-btn avba-btn-primary" onclick="abrirModalVale(null)"><span class="ico ico-plus" aria-hidden="true"></span>Nuevo ingreso</button>
+      </div>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
-      <input class="finput" id="m-buscar" placeholder="Buscar por planta, folio, responsable o material…"
-             style="flex:1;min-width:200px" oninput="filtrarVales()">
-      <select class="finput" id="m-filtro" style="width:auto;min-width:150px" onchange="filtrarVales()">
+    <div class="adm-filtros">
+      <div class="adm-buscar">
+        <span class="ico ico-search" aria-hidden="true"></span>
+        <input class="avba-input" id="m-buscar" placeholder="Buscar por planta, folio, responsable o material…"
+               aria-label="Buscar material" oninput="filtrarVales()">
+      </div>
+      <select class="avba-input" id="m-filtro" aria-label="Qué registros mostrar" onchange="filtrarVales()">
         <option value="DENTRO">En planta</option>
         <option value="RETIRADO">Retirados</option>
         <option value="">Todos</option>
       </select>
     </div>
-    <div id="mat-lista"><div class="loading"><span class="spin"></span></div></div>
+    <div id="mat-lista"><div class="avba-carga" role="status"><span class="avba-spinner"></span>Cargando material…</div></div>
   </div>
+
+  <p class="adm-prox-nota avba-txt-hint"><span class="ico ico-hourglass" aria-hidden="true"></span>Próxima fase: Vehículos, Expediente por cliente y Vencimientos.</p>
 </div>
 
 <!-- Modal empleado -->
-<div class="overlay" id="modal-per">
-  <div class="modal">
-    <div class="modal-hdr"><div class="modal-title" id="modal-per-title">Nuevo empleado</div><button class="modal-close" onclick="cerrarModalPer()">✕</button></div>
-    <input type="hidden" id="per-id">
-    <div class="frow"><label class="flabel">Nombre completo *</label><input class="finput" id="per-nombre"></div>
-    <div class="fgrid2">
-      <div class="frow"><label class="flabel">Puesto</label><input class="finput" id="per-puesto" placeholder="Ej: Inspector"></div>
-      <div class="frow"><label class="flabel">Tipo</label>
-        <select class="finput" id="per-tipo"><option value="">—</option><option>Inspector</option><option>Chofer</option><option>Administrativo</option><option>Técnico</option><option>Otro</option></select></div>
+<div class="overlay avba-modal-fondo" id="modal-per">
+  <div class="modal avba-modal avba-modal-md" role="dialog" aria-modal="true" aria-labelledby="modal-per-title" tabindex="-1">
+    <div class="avba-modal-cabecera">
+      <span class="avba-modal-icono"><span class="ico ico-user" aria-hidden="true"></span></span>
+      <div class="avba-modal-encabezado"><h2 class="avba-modal-titulo" id="modal-per-title">Nuevo empleado</h2></div>
+      <button type="button" class="avba-modal-cerrar" aria-label="Cerrar" onclick="cerrarModalPer()"></button>
     </div>
-    <div class="fgrid2">
-      <div class="frow"><label class="flabel">No. de empleado</label><input class="finput" id="per-numemp"></div>
-      <div class="frow"><label class="flabel">Fecha de ingreso</label><input class="finput" id="per-ingreso" type="date"></div>
-    </div>
-    <div class="fgrid2">
-      <div class="frow"><label class="flabel">Teléfono</label><input class="finput" id="per-tel"></div>
-      <div class="frow"><label class="flabel">Correo</label><input class="finput" id="per-correo" type="email"></div>
-    </div>
-    <div class="frow"><label class="flabel">Estatus</label><select class="finput" id="per-estado"><option>Activo</option><option>Baja</option><option>Licencia</option></select></div>
+    <div class="avba-modal-cuerpo">
+      <input type="hidden" id="per-id">
+      <div class="avba-campo"><label class="avba-campo-etq" for="per-nombre">Nombre completo <span class="avba-req" aria-hidden="true">*</span></label><input class="avba-input" id="per-nombre" aria-required="true"></div>
+      <div class="avba-campos-2">
+        <div class="avba-campo"><label class="avba-campo-etq" for="per-puesto">Puesto</label><input class="avba-input" id="per-puesto" placeholder="Ej: Inspector"></div>
+        <div class="avba-campo"><label class="avba-campo-etq" for="per-tipo">Tipo</label>
+          <select class="avba-input" id="per-tipo"><option value="">—</option><option>Inspector</option><option>Chofer</option><option>Administrativo</option><option>Técnico</option><option>Otro</option></select></div>
+      </div>
+      <div class="avba-campos-2">
+        <div class="avba-campo"><label class="avba-campo-etq" for="per-numemp">No. de empleado</label><input class="avba-input" id="per-numemp"></div>
+        <div class="avba-campo"><label class="avba-campo-etq" for="per-ingreso">Fecha de ingreso</label><input class="avba-input" id="per-ingreso" type="date"></div>
+      </div>
+      <div class="avba-campos-2">
+        <div class="avba-campo"><label class="avba-campo-etq" for="per-tel">Teléfono</label><input class="avba-input" id="per-tel"></div>
+        <div class="avba-campo"><label class="avba-campo-etq" for="per-correo">Correo</label><input class="avba-input" id="per-correo" type="email"></div>
+      </div>
+      <div class="avba-campo"><label class="avba-campo-etq" for="per-estado">Estatus</label><select class="avba-input" id="per-estado"><option>Activo</option><option>Baja</option><option>Licencia</option></select></div>
 
-    <!-- Lo que exige la STPS para la DC-3. Va en el alta y no al emitir: así no
-         se descubre que falta la CURP con el documento ya a medio imprimir. -->
-    <div class="sec-hdr" style="margin:16px 0 8px">Datos para emitir documentos</div>
-    <div class="fgrid2">
-      <div class="frow"><label class="flabel">CURP <span style="color:var(--rojo)">*</span></label>
-        <input class="finput" id="per-curp" maxlength="18" placeholder="18 caracteres"
-               style="text-transform:uppercase;font-family:monospace"
-               oninput="this.value=this.value.toUpperCase();perRevisar()"></div>
-      <div class="frow"><label class="flabel">Ocupación específica <span style="color:var(--rojo)">*</span></label>
-        <select class="finput" id="per-ocupacion" onchange="perRevisar()"><option value="">—</option></select></div>
-    </div>
-    <div class="fgrid2">
-      <div class="frow"><label class="flabel">RFC</label>
-        <input class="finput" id="per-rfc" maxlength="13" placeholder="13 caracteres"
-               style="text-transform:uppercase;font-family:monospace" oninput="this.value=this.value.toUpperCase()"></div>
-      <div class="frow"><label class="flabel">Fecha de nacimiento</label><input class="finput" id="per-nac" type="date"></div>
-    </div>
-    <div class="fgrid2">
-      <div class="frow"><label class="flabel">Escolaridad</label>
-        <input class="finput" id="per-escolaridad" placeholder="Ej: Ingeniería mecánica"></div>
-      <div class="frow"><label class="flabel">Cuenta del sistema</label>
-        <input class="finput" id="per-cuenta" placeholder="usuario" style="text-transform:lowercase"
-               title="Con qué cuenta firma cuando imparte un curso: de ahí salen su firma y su registro STPS"></div>
-    </div>
+      <!-- Lo que exige la STPS para la DC-3. Va en el alta y no al emitir: así no
+           se descubre que falta la CURP con el documento ya a medio imprimir. -->
+      <h3 class="msec">Datos para emitir documentos</h3>
+      <div class="avba-campos-2">
+        <div class="avba-campo"><label class="avba-campo-etq" for="per-curp">CURP <span class="avba-req" aria-hidden="true">*</span></label>
+          <input class="avba-input adm-clave" id="per-curp" maxlength="18" placeholder="18 caracteres"
+                 oninput="this.value=this.value.toUpperCase();perRevisar()"></div>
+        <div class="avba-campo"><label class="avba-campo-etq" for="per-ocupacion">Ocupación específica <span class="avba-req" aria-hidden="true">*</span></label>
+          <select class="avba-input" id="per-ocupacion" onchange="perRevisar()"><option value="">—</option></select></div>
+      </div>
+      <div class="avba-campos-2">
+        <div class="avba-campo"><label class="avba-campo-etq" for="per-rfc">RFC</label>
+          <input class="avba-input adm-clave" id="per-rfc" maxlength="13" placeholder="13 caracteres"
+                 oninput="this.value=this.value.toUpperCase()"></div>
+        <div class="avba-campo"><label class="avba-campo-etq" for="per-nac">Fecha de nacimiento</label><input class="avba-input" id="per-nac" type="date"></div>
+      </div>
+      <div class="avba-campos-2">
+        <div class="avba-campo"><label class="avba-campo-etq" for="per-escolaridad">Escolaridad</label>
+          <input class="avba-input" id="per-escolaridad" placeholder="Ej: Ingeniería mecánica"></div>
+        <div class="avba-campo"><label class="avba-campo-etq" for="per-cuenta">Cuenta del sistema</label>
+          <input class="avba-input" id="per-cuenta" placeholder="usuario" style="text-transform:lowercase"
+                 title="Con qué cuenta firma cuando imparte un curso: de ahí salen su firma y su registro STPS"></div>
+      </div>
 
-    <!-- Qué le falta, en vivo mientras se captura. -->
-    <div id="per-falta" style="display:none;font-size:12px;border-radius:8px;padding:9px 11px;margin-top:4px"></div>
+      <!-- Qué le falta, en vivo mientras se captura. -->
+      <div id="per-falta" style="display:none"></div>
 
-    <div class="frow" style="margin-top:10px"><label class="flabel">Notas</label><textarea class="finput" id="per-notas" rows="2"></textarea></div>
-    <div class="fact"><button class="btn-sec" onclick="cerrarModalPer()">Cancelar</button><button class="btn-prim" onclick="guardarPer()">Guardar</button></div>
+      <div class="avba-campo"><label class="avba-campo-etq" for="per-notas">Notas</label><textarea class="avba-input" id="per-notas" rows="2"></textarea></div>
+    </div>
+    <div class="avba-modal-pie">
+      <button type="button" class="avba-btn" onclick="cerrarModalPer()">Cancelar</button>
+      <button type="button" class="avba-btn avba-btn-primary" onclick="guardarPer()">Guardar</button>
+    </div>
   </div>
 </div>
 
 <!-- Modal detalle / documentos -->
-<div class="overlay" id="modal-det">
-  <div class="modal" style="max-width:640px">
-    <div class="modal-hdr"><div class="modal-title" id="det-nombre">Documentos</div><button class="modal-close" onclick="cerrarModalDet()">✕</button></div>
-    <!-- Qué se le puede emitir hoy y qué lo está impidiendo. -->
-    <div id="det-estado" style="margin-bottom:12px"></div>
-
-    <div class="sec-hdr" style="margin-bottom:8px">
-      <div class="msec" style="margin:0;border:none">Capacitaciones · DC-3, diploma, certificado y credencial</div>
-      <button class="btn-sec" onclick="abrirModalCap(null)">+ Agregar capacitación</button>
+<div class="overlay avba-modal-fondo" id="modal-det">
+  <div class="modal avba-modal avba-modal-md" role="dialog" aria-modal="true" aria-labelledby="det-nombre" tabindex="-1">
+    <div class="avba-modal-cabecera">
+      <span class="avba-modal-icono"><span class="ico ico-folder-open" aria-hidden="true"></span></span>
+      <div class="avba-modal-encabezado"><h2 class="avba-modal-titulo" id="det-nombre">Documentos</h2></div>
+      <button type="button" class="avba-modal-cerrar" aria-label="Cerrar" onclick="cerrarModalDet()"></button>
     </div>
-    <div id="det-caps" style="margin-bottom:16px"></div>
+    <div class="avba-modal-cuerpo">
+      <!-- Qué se le puede emitir hoy y qué lo está impidiendo. -->
+      <div id="det-estado" class="adm-det-estado"></div>
 
-    <div class="sec-hdr" style="margin-bottom:8px">
-      <div class="msec" style="margin:0;border:none">Certificaciones internas</div>
-      <button class="btn-sec" onclick="abrirModalCert(null)">+ Agregar certificación</button>
-    </div>
-    <div id="det-certs" style="margin-bottom:16px"></div>
+      <section class="adm-seccion">
+        <div class="adm-seccion-cab">
+          <div class="adm-seccion-tit"><span class="ico ico-graduation-cap" aria-hidden="true"></span>
+            <div><h3>Capacitaciones</h3><p>DC-3, diploma, certificado y credencial</p></div></div>
+          <button type="button" class="avba-btn avba-btn-sm" onclick="abrirModalCap(null)"><span class="ico ico-plus" aria-hidden="true"></span>Agregar capacitación</button>
+        </div>
+        <div id="det-caps"></div>
+      </section>
 
-    <div class="sec-hdr" style="margin-bottom:8px">
-      <div class="msec" style="margin:0;border:none">Documentos escaneados y vigencias</div>
-      <button class="btn-sec" onclick="abrirModalDoc(null)">+ Agregar documento</button>
+      <section class="adm-seccion">
+        <div class="adm-seccion-cab">
+          <div class="adm-seccion-tit"><span class="ico ico-award" aria-hidden="true"></span>
+            <div><h3>Certificaciones internas</h3></div></div>
+          <button type="button" class="avba-btn avba-btn-sm" onclick="abrirModalCert(null)"><span class="ico ico-plus" aria-hidden="true"></span>Agregar certificación</button>
+        </div>
+        <div id="det-certs"></div>
+      </section>
+
+      <section class="adm-seccion">
+        <div class="adm-seccion-cab">
+          <div class="adm-seccion-tit"><span class="ico ico-files" aria-hidden="true"></span>
+            <div><h3>Documentos escaneados y vigencias</h3></div></div>
+          <button type="button" class="avba-btn avba-btn-sm" onclick="abrirModalDoc(null)"><span class="ico ico-plus" aria-hidden="true"></span>Agregar documento</button>
+        </div>
+        <div id="det-docs"><div class="avba-carga" role="status"><span class="avba-spinner"></span>Cargando expediente…</div></div>
+      </section>
     </div>
-    <div id="det-docs"><div class="loading"><span class="spin"></span></div></div>
   </div>
 </div>
 
 <!-- Modal capacitación -->
-<div class="overlay" id="modal-cap">
-  <div class="modal">
-    <div class="modal-hdr"><div class="modal-title" id="modal-cap-title">Nueva capacitación</div><button class="modal-close" onclick="cerrarModalCap()">✕</button></div>
-    <input type="hidden" id="cap-id">
-    <div class="frow"><label class="flabel">Curso *</label>
-      <select class="finput" id="cap-curso"><option value="">—</option></select></div>
-    <div class="fgrid2">
-      <div class="frow"><label class="flabel">Fecha del curso *</label><input class="finput" id="cap-fecha" type="date"></div>
-      <div class="frow"><label class="flabel">Instructor (cuenta)</label>
-        <input class="finput" id="cap-instructor" placeholder="se usa la tuya si lo dejas vacío"
-               title="De esa cuenta salen la firma y el registro STPS que van en la DC-3"></div>
+<div class="overlay avba-modal-fondo" id="modal-cap">
+  <div class="modal avba-modal avba-modal-md" role="dialog" aria-modal="true" aria-labelledby="modal-cap-title" tabindex="-1">
+    <div class="avba-modal-cabecera">
+      <span class="avba-modal-icono"><span class="ico ico-graduation-cap" aria-hidden="true"></span></span>
+      <div class="avba-modal-encabezado"><h2 class="avba-modal-titulo" id="modal-cap-title">Nueva capacitación</h2></div>
+      <button type="button" class="avba-modal-cerrar" aria-label="Cerrar" onclick="cerrarModalCap()"></button>
     </div>
-    <div style="font-size:11.5px;color:var(--texto-sub);background:#f3f6fb;border-radius:8px;padding:8px 10px;margin-top:4px">
-      Al guardar se copian el nombre, la CURP, el puesto y la ocupación tal como están hoy en el
-      expediente, junto con los datos de AVBA como patrón. Cambiar mañana esos datos no reescribe
-      un documento ya emitido.
+    <div class="avba-modal-cuerpo">
+      <input type="hidden" id="cap-id">
+      <div class="avba-campo"><label class="avba-campo-etq" for="cap-curso">Curso <span class="avba-req" aria-hidden="true">*</span></label>
+        <select class="avba-input" id="cap-curso" aria-required="true"><option value="">—</option></select></div>
+      <div class="avba-campos-2">
+        <div class="avba-campo"><label class="avba-campo-etq" for="cap-fecha">Fecha del curso <span class="avba-req" aria-hidden="true">*</span></label><input class="avba-input" id="cap-fecha" type="date" aria-required="true"></div>
+        <div class="avba-campo"><label class="avba-campo-etq" for="cap-instructor">Instructor (cuenta)</label>
+          <input class="avba-input" id="cap-instructor" placeholder="se usa la tuya si lo dejas vacío"
+                 title="De esa cuenta salen la firma y el registro STPS que van en la DC-3"></div>
+      </div>
+      <div class="avba-aviso adm-aviso-sm">
+        <span class="ico ico-info" aria-hidden="true"></span>
+        <div>Al guardar se copian el nombre, la CURP, el puesto y la ocupación tal como están hoy en el
+        expediente, junto con los datos de AVBA como patrón. Cambiar mañana esos datos no reescribe
+        un documento ya emitido.</div>
+      </div>
     </div>
-    <div class="fact"><button class="btn-sec" onclick="cerrarModalCap()">Cancelar</button><button class="btn-prim" onclick="guardarCap()">Guardar</button></div>
+    <div class="avba-modal-pie">
+      <button type="button" class="avba-btn" onclick="cerrarModalCap()">Cancelar</button>
+      <button type="button" class="avba-btn avba-btn-primary" onclick="guardarCap()">Guardar</button>
+    </div>
   </div>
 </div>
 
 <!-- Modal certificación interna -->
-<div class="overlay" id="modal-cert">
-  <div class="modal">
-    <div class="modal-hdr"><div class="modal-title" id="modal-cert-title">Nueva certificación</div><button class="modal-close" onclick="cerrarModalCert()">✕</button></div>
-    <input type="hidden" id="cert-id">
-    <div class="frow"><label class="flabel">Certificación *</label>
-      <input class="finput" id="cert-nombre" placeholder="Ej: Inspector nivel II"></div>
-    <div class="fgrid2">
-      <div class="frow"><label class="flabel">Norma o referencia</label><input class="finput" id="cert-norma" placeholder="Ej: ASNT SNT-TC-1A"></div>
-      <div class="frow"><label class="flabel">Nivel</label><input class="finput" id="cert-nivel" placeholder="Ej: II"></div>
+<div class="overlay avba-modal-fondo" id="modal-cert">
+  <div class="modal avba-modal avba-modal-md" role="dialog" aria-modal="true" aria-labelledby="modal-cert-title" tabindex="-1">
+    <div class="avba-modal-cabecera">
+      <span class="avba-modal-icono"><span class="ico ico-award" aria-hidden="true"></span></span>
+      <div class="avba-modal-encabezado"><h2 class="avba-modal-titulo" id="modal-cert-title">Nueva certificación</h2></div>
+      <button type="button" class="avba-modal-cerrar" aria-label="Cerrar" onclick="cerrarModalCert()"></button>
     </div>
-    <div class="fgrid2">
-      <div class="frow"><label class="flabel">Folio</label><input class="finput" id="cert-folio"></div>
-      <div class="frow"><label class="flabel">Otorgada por</label><input class="finput" id="cert-por" placeholder="Organismo que la expide"></div>
+    <div class="avba-modal-cuerpo">
+      <input type="hidden" id="cert-id">
+      <div class="avba-campo"><label class="avba-campo-etq" for="cert-nombre">Certificación <span class="avba-req" aria-hidden="true">*</span></label>
+        <input class="avba-input" id="cert-nombre" placeholder="Ej: Inspector nivel II" aria-required="true"></div>
+      <div class="avba-campos-2">
+        <div class="avba-campo"><label class="avba-campo-etq" for="cert-norma">Norma o referencia</label><input class="avba-input" id="cert-norma" placeholder="Ej: ASNT SNT-TC-1A"></div>
+        <div class="avba-campo"><label class="avba-campo-etq" for="cert-nivel">Nivel</label><input class="avba-input" id="cert-nivel" placeholder="Ej: II"></div>
+      </div>
+      <div class="avba-campos-2">
+        <div class="avba-campo"><label class="avba-campo-etq" for="cert-folio">Folio</label><input class="avba-input" id="cert-folio"></div>
+        <div class="avba-campo"><label class="avba-campo-etq" for="cert-por">Otorgada por</label><input class="avba-input" id="cert-por" placeholder="Organismo que la expide"></div>
+      </div>
+      <div class="avba-campos-2">
+        <div class="avba-campo"><label class="avba-campo-etq" for="cert-emision">Fecha de emisión</label><input class="avba-input" id="cert-emision" type="date"></div>
+        <div class="avba-campo"><label class="avba-campo-etq" for="cert-vence">Fecha de vencimiento</label><input class="avba-input" id="cert-vence" type="date"></div>
+      </div>
+      <div class="avba-campo"><label class="avba-campo-etq" for="cert-notas">Notas</label><textarea class="avba-input" id="cert-notas" rows="2"></textarea></div>
     </div>
-    <div class="fgrid2">
-      <div class="frow"><label class="flabel">Fecha de emisión</label><input class="finput" id="cert-emision" type="date"></div>
-      <div class="frow"><label class="flabel">Fecha de vencimiento</label><input class="finput" id="cert-vence" type="date"></div>
+    <div class="avba-modal-pie">
+      <button type="button" class="avba-btn" onclick="cerrarModalCert()">Cancelar</button>
+      <button type="button" class="avba-btn avba-btn-primary" onclick="guardarCert()">Guardar</button>
     </div>
-    <div class="frow"><label class="flabel">Notas</label><textarea class="finput" id="cert-notas" rows="2"></textarea></div>
-    <div class="fact"><button class="btn-sec" onclick="cerrarModalCert()">Cancelar</button><button class="btn-prim" onclick="guardarCert()">Guardar</button></div>
   </div>
 </div>
 
 <!-- Modal datos de AVBA como patrón -->
-<div class="overlay" id="modal-cfg">
-  <div class="modal">
-    <div class="modal-hdr"><div class="modal-title">AVBA como patrón</div><button class="modal-close" onclick="cerrarModalCfg()">✕</button></div>
-    <div style="font-size:12px;color:var(--texto-sub);background:#f3f6fb;border-radius:8px;padding:9px 11px;margin-bottom:12px">
-      Estos datos van en la DC-3 de <b>todo</b> el personal de AVBA. Se capturan una vez.
+<div class="overlay avba-modal-fondo" id="modal-cfg">
+  <div class="modal avba-modal avba-modal-md" role="dialog" aria-modal="true" aria-labelledby="modal-cfg-title" tabindex="-1">
+    <div class="avba-modal-cabecera">
+      <span class="avba-modal-icono"><span class="ico ico-building-2" aria-hidden="true"></span></span>
+      <div class="avba-modal-encabezado"><h2 class="avba-modal-titulo" id="modal-cfg-title">AVBA como patrón</h2></div>
+      <button type="button" class="avba-modal-cerrar" aria-label="Cerrar" onclick="cerrarModalCfg()"></button>
     </div>
-    <div class="frow"><label class="flabel">Razón social *</label><input class="finput" id="cfg-razon"></div>
-    <div class="fgrid2">
-      <div class="frow"><label class="flabel">RFC *</label>
-        <input class="finput" id="cfg-rfc" maxlength="16" style="text-transform:uppercase;font-family:monospace"></div>
-      <div class="frow"><label class="flabel">Registro STPS (agente capacitador)</label><input class="finput" id="cfg-stps"></div>
+    <div class="avba-modal-cuerpo">
+      <div class="avba-aviso adm-aviso-sm">
+        <span class="ico ico-info" aria-hidden="true"></span>
+        <div>Estos datos van en la DC-3 de <b>todo</b> el personal de AVBA. Se capturan una vez.</div>
+      </div>
+      <div class="avba-campo"><label class="avba-campo-etq" for="cfg-razon">Razón social <span class="avba-req" aria-hidden="true">*</span></label><input class="avba-input" id="cfg-razon" aria-required="true"></div>
+      <div class="avba-campos-2">
+        <div class="avba-campo"><label class="avba-campo-etq" for="cfg-rfc">RFC <span class="avba-req" aria-hidden="true">*</span></label>
+          <input class="avba-input adm-clave" id="cfg-rfc" maxlength="16" aria-required="true"></div>
+        <div class="avba-campo"><label class="avba-campo-etq" for="cfg-stps">Registro STPS (agente capacitador)</label><input class="avba-input" id="cfg-stps"></div>
+      </div>
+      <div class="avba-campo"><label class="avba-campo-etq" for="cfg-rep">Representante legal <span class="avba-req" aria-hidden="true">*</span></label><input class="avba-input" id="cfg-rep" aria-required="true"></div>
+      <div class="avba-campo"><label class="avba-campo-etq" for="cfg-reptrab">Representante de los trabajadores <span class="avba-req" aria-hidden="true">*</span></label><input class="avba-input" id="cfg-reptrab" aria-required="true"></div>
+      <div class="avba-campo"><label class="avba-campo-etq" for="cfg-domicilio">Domicilio fiscal</label><input class="avba-input" id="cfg-domicilio"></div>
     </div>
-    <div class="frow"><label class="flabel">Representante legal *</label><input class="finput" id="cfg-rep"></div>
-    <div class="frow"><label class="flabel">Representante de los trabajadores *</label><input class="finput" id="cfg-reptrab"></div>
-    <div class="frow"><label class="flabel">Domicilio fiscal</label><input class="finput" id="cfg-domicilio"></div>
-    <div class="fact"><button class="btn-sec" onclick="cerrarModalCfg()">Cancelar</button><button class="btn-prim" onclick="guardarCfg()">Guardar</button></div>
+    <div class="avba-modal-pie">
+      <button type="button" class="avba-btn" onclick="cerrarModalCfg()">Cancelar</button>
+      <button type="button" class="avba-btn avba-btn-primary" onclick="guardarCfg()">Guardar</button>
+    </div>
   </div>
 </div>
 
 <!-- Modal documento -->
-<div class="overlay" id="modal-doc">
-  <div class="modal">
-    <div class="modal-hdr"><div class="modal-title" id="modal-doc-title">Agregar documento</div><button class="modal-close" onclick="cerrarModalDoc()">✕</button></div>
-    <input type="hidden" id="doc-id">
-    <div class="frow"><label class="flabel">Nombre del documento *</label><input class="finput" id="doc-nombre" placeholder="Ej: Licencia de manejo"></div>
-    <div class="fgrid2">
-      <div class="frow"><label class="flabel">Tipo</label>
-        <select class="finput" id="doc-tipo"><option value="ine">INE</option><option value="licencia">Licencia</option><option value="contrato">Contrato</option><option value="imss">IMSS</option><option value="medico">Examen médico</option><option value="capacitacion">Capacitación / DC-3</option><option value="otro">Otro</option></select></div>
-      <div class="frow"><label class="flabel">Vigencia</label><input class="finput" id="doc-vigencia" type="date"></div>
+<div class="overlay avba-modal-fondo" id="modal-doc">
+  <div class="modal avba-modal avba-modal-sm" role="dialog" aria-modal="true" aria-labelledby="modal-doc-title" tabindex="-1">
+    <div class="avba-modal-cabecera">
+      <span class="avba-modal-icono"><span class="ico ico-file-text" aria-hidden="true"></span></span>
+      <div class="avba-modal-encabezado"><h2 class="avba-modal-titulo" id="modal-doc-title">Agregar documento</h2></div>
+      <button type="button" class="avba-modal-cerrar" aria-label="Cerrar" onclick="cerrarModalDoc()"></button>
     </div>
-    <div class="frow"><label class="flabel">Archivo (imagen o PDF)</label><input class="finput" id="doc-archivo" type="file" accept="image/*,application/pdf"></div>
-    <div class="frow"><label class="flabel">Notas</label><textarea class="finput" id="doc-notas" rows="2"></textarea></div>
-    <div class="fact"><button class="btn-sec" onclick="cerrarModalDoc()">Cancelar</button><button class="btn-prim" id="doc-guardar-btn" onclick="guardarDoc()">Guardar</button></div>
+    <div class="avba-modal-cuerpo">
+      <input type="hidden" id="doc-id">
+      <div class="avba-campo"><label class="avba-campo-etq" for="doc-nombre">Nombre del documento <span class="avba-req" aria-hidden="true">*</span></label><input class="avba-input" id="doc-nombre" placeholder="Ej: Licencia de manejo" aria-required="true"></div>
+      <div class="avba-campos-2">
+        <div class="avba-campo"><label class="avba-campo-etq" for="doc-tipo">Tipo</label>
+          <select class="avba-input" id="doc-tipo"><option value="ine">INE</option><option value="licencia">Licencia</option><option value="contrato">Contrato</option><option value="imss">IMSS</option><option value="medico">Examen médico</option><option value="capacitacion">Capacitación / DC-3</option><option value="otro">Otro</option></select></div>
+        <div class="avba-campo"><label class="avba-campo-etq" for="doc-vigencia">Vigencia</label><input class="avba-input" id="doc-vigencia" type="date"></div>
+      </div>
+      <div class="avba-campo"><label class="avba-campo-etq" for="doc-archivo">Archivo (imagen o PDF)</label><input class="avba-input" id="doc-archivo" type="file" accept="image/*,application/pdf"></div>
+      <div class="avba-campo"><label class="avba-campo-etq" for="doc-notas">Notas</label><textarea class="avba-input" id="doc-notas" rows="2"></textarea></div>
+    </div>
+    <div class="avba-modal-pie">
+      <button type="button" class="avba-btn" onclick="cerrarModalDoc()">Cancelar</button>
+      <button type="button" class="avba-btn avba-btn-primary" id="doc-guardar-btn" onclick="guardarDoc()">Guardar</button>
+    </div>
   </div>
 </div>
 
 <!-- Modal ingreso de material -->
-<div class="overlay" id="modal-vale">
-  <div class="modal" style="max-width:560px">
-    <div class="modal-hdr"><div class="modal-title" id="modal-vale-title">Nuevo ingreso de material</div><button class="modal-close" onclick="cerrarModalVale()">✕</button></div>
-    <input type="hidden" id="v-id">
-    <div class="frow"><label class="flabel">Planta o cliente *</label><input class="finput" id="v-planta" placeholder="Ej: Grúas Villarreal — Planta Altamira"></div>
-    <div class="fgrid2">
-      <div class="frow"><label class="flabel">Área o ubicación</label><input class="finput" id="v-ubicacion" placeholder="Ej: Almacén 3"></div>
-      <div class="frow"><label class="flabel">Folio del vale</label><input class="finput" id="v-folio" placeholder="El que da la puerta"></div>
+<div class="overlay avba-modal-fondo" id="modal-vale">
+  <div class="modal avba-modal avba-modal-md" role="dialog" aria-modal="true" aria-labelledby="modal-vale-title" tabindex="-1">
+    <div class="avba-modal-cabecera">
+      <span class="avba-modal-icono"><span class="ico ico-package" aria-hidden="true"></span></span>
+      <div class="avba-modal-encabezado"><h2 class="avba-modal-titulo" id="modal-vale-title">Nuevo ingreso de material</h2></div>
+      <button type="button" class="avba-modal-cerrar" aria-label="Cerrar" onclick="cerrarModalVale()"></button>
     </div>
-    <div class="fgrid2">
-      <div class="frow"><label class="flabel">Fecha de ingreso</label><input class="finput" id="v-ingreso" type="date"></div>
-      <div class="frow"><label class="flabel">Quién lo ingresó</label><input class="finput" id="v-responsable"></div>
+    <div class="avba-modal-cuerpo">
+      <input type="hidden" id="v-id">
+      <div class="avba-campo"><label class="avba-campo-etq" for="v-planta">Planta o cliente <span class="avba-req" aria-hidden="true">*</span></label><input class="avba-input" id="v-planta" placeholder="Ej: Grúas Villarreal — Planta Altamira" aria-required="true"></div>
+      <div class="avba-campos-2">
+        <div class="avba-campo"><label class="avba-campo-etq" for="v-ubicacion">Área o ubicación</label><input class="avba-input" id="v-ubicacion" placeholder="Ej: Almacén 3"></div>
+        <div class="avba-campo"><label class="avba-campo-etq" for="v-folio">Folio del vale</label><input class="avba-input" id="v-folio" placeholder="El que da la puerta"></div>
+      </div>
+      <div class="avba-campos-2">
+        <div class="avba-campo"><label class="avba-campo-etq" for="v-ingreso">Fecha de ingreso</label><input class="avba-input" id="v-ingreso" type="date"></div>
+        <div class="avba-campo"><label class="avba-campo-etq" for="v-responsable">Quién lo ingresó</label><input class="avba-input" id="v-responsable"></div>
+      </div>
+      <div class="avba-campo"><label class="avba-campo-etq" for="v-material">Material ingresado</label>
+        <textarea class="avba-input" id="v-material" rows="4" aria-describedby="v-material-ayuda" placeholder="Una pieza por renglón:&#10;1 dinamómetro 10 ton serie D-1042&#10;2 eslingas sintéticas 3 m&#10;1 maletín de herramienta"></textarea>
+        <p class="avba-campo-ayuda" id="v-material-ayuda">Es la lista que se coteja en la puerta al salir.</p>
+      </div>
+      <div class="avba-campo"><label class="avba-campo-etq" for="v-notas">Notas</label><textarea class="avba-input" id="v-notas" rows="2"></textarea></div>
     </div>
-    <div class="frow"><label class="flabel">Material ingresado</label>
-      <textarea class="finput" id="v-material" rows="4" placeholder="Una pieza por renglón:&#10;1 dinamómetro 10 ton serie D-1042&#10;2 eslingas sintéticas 3 m&#10;1 maletín de herramienta"></textarea>
-      <div style="font-size:11px;color:var(--texto-hint);margin-top:3px">Es la lista que se coteja en la puerta al salir.</div>
+    <div class="avba-modal-pie">
+      <button type="button" class="avba-btn" onclick="cerrarModalVale()">Cancelar</button>
+      <button type="button" class="avba-btn avba-btn-primary" onclick="guardarVale()">Guardar</button>
     </div>
-    <div class="frow"><label class="flabel">Notas</label><textarea class="finput" id="v-notas" rows="2"></textarea></div>
-    <div class="fact"><button class="btn-sec" onclick="cerrarModalVale()">Cancelar</button><button class="btn-prim" onclick="guardarVale()">Guardar</button></div>
   </div>
 </div>
 
 <!-- Modal expediente del vale -->
-<div class="overlay" id="modal-mdet">
-  <div class="modal" style="max-width:640px">
-    <div class="modal-hdr"><div class="modal-title" id="mdet-titulo">Expediente</div><button class="modal-close" onclick="cerrarModalMdet()">✕</button></div>
-    <div id="mdet-resumen" style="background:#f4f7fb;border:1px solid var(--borde);border-radius:10px;padding:11px 13px;font-size:12.5px;line-height:1.65;margin-bottom:12px"></div>
-    <div class="sec-hdr" style="margin-bottom:8px">
-      <div class="msec" style="margin:0;border:none">Documentación</div>
-      <button class="btn-sec" onclick="abrirModalMdoc()">+ Subir documento</button>
+<div class="overlay avba-modal-fondo" id="modal-mdet">
+  <div class="modal avba-modal avba-modal-md" role="dialog" aria-modal="true" aria-labelledby="mdet-titulo" tabindex="-1">
+    <div class="avba-modal-cabecera">
+      <span class="avba-modal-icono"><span class="ico ico-folder-open" aria-hidden="true"></span></span>
+      <div class="avba-modal-encabezado"><h2 class="avba-modal-titulo" id="mdet-titulo">Expediente</h2></div>
+      <button type="button" class="avba-modal-cerrar" aria-label="Cerrar" onclick="cerrarModalMdet()"></button>
     </div>
-    <div id="mdet-docs"><div class="loading"><span class="spin"></span></div></div>
+    <div class="avba-modal-cuerpo">
+      <div id="mdet-resumen" class="adm-resumen"></div>
+      <section class="adm-seccion">
+        <div class="adm-seccion-cab">
+          <div class="adm-seccion-tit"><span class="ico ico-files" aria-hidden="true"></span>
+            <div><h3>Documentación</h3><p>Vales, remisiones y fotos del material</p></div></div>
+          <button type="button" class="avba-btn avba-btn-sm" onclick="abrirModalMdoc()"><span class="ico ico-upload" aria-hidden="true"></span>Subir documento</button>
+        </div>
+        <div id="mdet-docs"><div class="avba-carga" role="status"><span class="avba-spinner"></span>Cargando documentos…</div></div>
+      </section>
+    </div>
   </div>
 </div>
 
 <!-- Modal subir documento del vale -->
-<div class="overlay" id="modal-mdoc">
-  <div class="modal">
-    <div class="modal-hdr"><div class="modal-title">Subir documento</div><button class="modal-close" onclick="cerrarModalMdoc()">✕</button></div>
-    <div class="frow"><label class="flabel">Tipo *</label>
-      <select class="finput" id="md-tipo">
-        <option value="vale_entrada">Vale de entrada</option>
-        <option value="vale_salida">Vale de salida</option>
-        <option value="remision">Remisión</option>
-        <option value="foto">Foto del material</option>
-        <option value="identificacion">Identificación / gafete</option>
-        <option value="otro">Otro</option>
-      </select></div>
-    <div class="frow"><label class="flabel">Nombre</label><input class="finput" id="md-nombre" placeholder="Se pone solo si lo dejas vacío"></div>
-    <div class="frow"><label class="flabel">Archivo (foto o PDF) *</label><input class="finput" id="md-archivo" type="file" accept="image/*,application/pdf" capture="environment"></div>
-    <div class="frow"><label class="flabel">Notas</label><textarea class="finput" id="md-notas" rows="2"></textarea></div>
-    <div class="fact"><button class="btn-sec" onclick="cerrarModalMdoc()">Cancelar</button><button class="btn-prim" id="md-btn" onclick="guardarMdoc()">Subir</button></div>
+<div class="overlay avba-modal-fondo" id="modal-mdoc">
+  <div class="modal avba-modal avba-modal-sm" role="dialog" aria-modal="true" aria-labelledby="modal-mdoc-title" tabindex="-1">
+    <div class="avba-modal-cabecera">
+      <span class="avba-modal-icono"><span class="ico ico-upload" aria-hidden="true"></span></span>
+      <div class="avba-modal-encabezado"><h2 class="avba-modal-titulo" id="modal-mdoc-title">Subir documento</h2></div>
+      <button type="button" class="avba-modal-cerrar" aria-label="Cerrar" onclick="cerrarModalMdoc()"></button>
+    </div>
+    <div class="avba-modal-cuerpo">
+      <div class="avba-campo"><label class="avba-campo-etq" for="md-tipo">Tipo <span class="avba-req" aria-hidden="true">*</span></label>
+        <select class="avba-input" id="md-tipo">
+          <option value="vale_entrada">Vale de entrada</option>
+          <option value="vale_salida">Vale de salida</option>
+          <option value="remision">Remisión</option>
+          <option value="foto">Foto del material</option>
+          <option value="identificacion">Identificación / gafete</option>
+          <option value="otro">Otro</option>
+        </select></div>
+      <div class="avba-campo"><label class="avba-campo-etq" for="md-nombre">Nombre</label><input class="avba-input" id="md-nombre" placeholder="Se pone solo si lo dejas vacío"></div>
+      <div class="avba-campo"><label class="avba-campo-etq" for="md-archivo">Archivo (foto o PDF) <span class="avba-req" aria-hidden="true">*</span></label><input class="avba-input" id="md-archivo" type="file" accept="image/*,application/pdf" capture="environment" aria-required="true"></div>
+      <div class="avba-campo"><label class="avba-campo-etq" for="md-notas">Notas</label><textarea class="avba-input" id="md-notas" rows="2"></textarea></div>
+    </div>
+    <div class="avba-modal-pie">
+      <button type="button" class="avba-btn" onclick="cerrarModalMdoc()">Cancelar</button>
+      <button type="button" class="avba-btn avba-btn-primary" id="md-btn" onclick="guardarMdoc()">Subir</button>
+    </div>
   </div>
 </div>
 
 <!-- Modal retiro -->
-<div class="overlay" id="modal-retiro">
-  <div class="modal">
-    <div class="modal-hdr"><div class="modal-title">Retirar material de la planta</div><button class="modal-close" onclick="cerrarModalRetiro()">✕</button></div>
-    <div id="retiro-sub" style="font-size:12.5px;color:var(--texto-sub);margin-bottom:12px"></div>
-    <div class="fgrid2">
-      <div class="frow"><label class="flabel">Fecha de salida</label><input class="finput" id="r-fecha" type="date"></div>
-      <div class="frow"><label class="flabel">Folio del vale de salida</label><input class="finput" id="r-folio"></div>
+<div class="overlay avba-modal-fondo" id="modal-retiro">
+  <div class="modal avba-modal avba-modal-sm" role="dialog" aria-modal="true" aria-labelledby="modal-retiro-title" aria-describedby="retiro-sub" tabindex="-1">
+    <div class="avba-modal-cabecera">
+      <span class="avba-modal-icono avba-estado-warn"><span class="ico ico-log-out" aria-hidden="true"></span></span>
+      <div class="avba-modal-encabezado">
+        <h2 class="avba-modal-titulo" id="modal-retiro-title">Retirar material de la planta</h2>
+        <p class="avba-modal-sub" id="retiro-sub"></p>
+      </div>
+      <button type="button" class="avba-modal-cerrar" aria-label="Cerrar" onclick="cerrarModalRetiro()"></button>
     </div>
-    <div class="fact"><button class="btn-sec" onclick="cerrarModalRetiro()">Cancelar</button><button class="btn-prim" onclick="confirmarRetiro()">Marcar retirado</button></div>
+    <div class="avba-modal-cuerpo">
+      <div class="avba-campos-2">
+        <div class="avba-campo"><label class="avba-campo-etq" for="r-fecha">Fecha de salida</label><input class="avba-input" id="r-fecha" type="date"></div>
+        <div class="avba-campo"><label class="avba-campo-etq" for="r-folio">Folio del vale de salida</label><input class="avba-input" id="r-folio"></div>
+      </div>
+    </div>
+    <div class="avba-modal-pie">
+      <button type="button" class="avba-btn" onclick="cerrarModalRetiro()">Cancelar</button>
+      <button type="button" class="avba-btn avba-btn-primary" onclick="confirmarRetiro()">Marcar retirado</button>
+    </div>
   </div>
 </div>
 
@@ -395,7 +656,15 @@ if (!_sesion.token) location.href = 'login.html';
 // servidor (aquí todavía no carga js/movil.js). Borrarla aquí dejaba el token
 // vivo en el servidor hasta que venciera.
 if (!['ADMINISTRATIVO','ADMIN'].includes(_sesion.rol)) { location.href = 'login.html'; }
-document.getElementById('hdr-user').textContent = _sesion.nombre || _sesion.usuario || '';
+// Chip del encabezado: «Nombre · Rol», con el rol en palabras (el mismo mapa
+// que js/cambio-rol.js), nunca en mayúsculas.
+const ROL_ETQ = { ADMIN:'Administración', CALIDAD:'Calidad', CERTIFICACIONES:'Certificaciones', INSPECTOR:'Inspector',
+  ADMINISTRATIVO:'Administrativo', ACCESOS:'Accesos', CLIENTE:'Cliente' };
+(function(){
+  const nom = _sesion.nombre || _sesion.usuario || '';
+  const rol = Object.prototype.hasOwnProperty.call(ROL_ETQ, _sesion.rol) ? ROL_ETQ[_sesion.rol] : (_sesion.rol || '');
+  document.getElementById('hdr-user').textContent = nom && rol ? nom + ' · ' + rol : (nom || rol);
+})();
 
 window.fetch = function(url, opts = {}) {
   const t = _sesion.token || '';
@@ -430,7 +699,7 @@ function esc(s){ return (s==null?'':String(s)).replace(/&/g,'&amp;').replace(/</
    data-descarga y al tocarlos se abren con avbaAbrirDescarga (js/movil.js):
    la pestaña se abre en el mismo clic —el navegador no la bloquea— y con un
    ticket vigente, aunque el expediente lleve horas abierto (el que trajo
-   vence en unas horas). En la app, js/app-shell.js atiende data-descarga
+   vence en unas horas). En la app, su capa (app-shell) atiende data-descarga
    primero. Sin movil.js queda el enlace normal, con el ticket que trajo. */
 function attrDescarga(u){
   return /(^|\/)descargar\.php$/i.test(String(u||'').split(/[?#]/)[0]) ? ' data-descarga="1"' : '';
@@ -442,18 +711,218 @@ document.addEventListener('click', ev=>{
   window.avbaAbrirDescarga(a.getAttribute('href')).catch(()=>{});
 });
 let _toastT;
-function toast(m){ const t=document.getElementById('toast'); t.textContent=m; t.classList.add('show'); clearTimeout(_toastT); _toastT=setTimeout(()=>t.classList.remove('show'),2600); }
-function verTab(id,btn){ document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active')); document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active')); document.getElementById('tab-'+id).classList.add('active'); btn.classList.add('active'); }
+/* Avisos flotantes de la capa común (avbaToast, js/movil.js) con el color de
+   su estado: ok, warn, bad o info. Sin movil.js queda el aviso de antes. */
+function toast(m, estado){
+  if(typeof window.avbaToast==='function'){ window.avbaToast(m,{estado:estado||'info'}); return; }
+  const t=document.getElementById('toast'); t.textContent=m; t.classList.add('show'); clearTimeout(_toastT); _toastT=setTimeout(()=>t.classList.remove('show'),2600);
+}
+/* Confirmaciones con el diálogo de la capa común (avbaConfirmar). Sin
+   js/movil.js, la del navegador. Devuelve una promesa con true o false. */
+function confirmarAccion(msg, opc){
+  return typeof window.avbaConfirmar==='function' ? window.avbaConfirmar(msg, opc||{}) : Promise.resolve(window.confirm(msg));
+}
+/* Piezas de la capa común que se repiten en las listas: cargando, vacío y
+   error (con salida). Los textos dicen qué pasa y qué hacer. */
+function cargaHtml(txt){ return '<div class="avba-carga" role="status"><span class="avba-spinner"></span>'+txt+'</div>'; }
+function vacioHtml(ico, titulo, texto, compacto, boton){
+  return `<div class="avba-vacio${compacto?' avba-vacio-compacto':''}">
+    <span class="avba-vacio-icono"><span class="ico ico-${ico}" aria-hidden="true"></span></span>
+    <p class="avba-vacio-titulo">${titulo}</p><p class="avba-vacio-texto">${texto}</p>${boton||''}</div>`;
+}
+function errorHtml(msg, reintentar, red){
+  return `<div class="avba-vacio avba-estado-bad avba-vacio-compacto" role="alert">
+    <span class="avba-vacio-icono"><span class="ico ico-${red?'wifi-off':'circle-alert'}" aria-hidden="true"></span></span>
+    <p class="avba-vacio-titulo">No se pudo cargar</p>
+    <p class="avba-vacio-texto">${red?'Error de red. Revisa tu conexión e inténtalo de nuevo.':esc(msg)}</p>
+    <button type="button" class="avba-btn avba-btn-sm" onclick="${reintentar}"><span class="ico ico-refresh-cw" aria-hidden="true"></span>Reintentar</button></div>`;
+}
+/* Indicadores: al llegar los datos se quita el esqueleto (avba-cargando). Si
+   la primera carga falla, «—» con la explicación en title, nunca un 0 falso. */
+function kpiListo(ids, fallo){
+  ids.forEach(id=>{
+    const n=document.getElementById(id); if(!n) return;
+    const k=n.closest('.avba-kpi');
+    if(fallo){
+      if(!k || !k.classList.contains('avba-cargando')) return;
+      n.textContent='—'; n.title='No se pudo cargar. Usa Reintentar.';
+    } else n.removeAttribute('title');
+    if(k){ k.classList.remove('avba-cargando'); k.removeAttribute('aria-busy'); }
+  });
+}
+const KPI_PER=['s-total','s-docs','s-pv','s-venc'], KPI_MAT=['m-dentro','m-plantas','m-sinresp','m-retirados'];
+/* Ícono de un tipo de documento (sólo para la vista). */
+function icoDe(mapa, clave, def){ return Object.prototype.hasOwnProperty.call(mapa, clave) ? mapa[clave] : def; }
+// aria-selected acompaña a la clase active (la que usa la capa y movil.js).
+function verTab(id,btn){ document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active')); document.querySelectorAll('.tab-btn').forEach(b=>{ b.classList.remove('active'); b.setAttribute('aria-selected','false'); }); document.getElementById('tab-'+id).classList.add('active'); btn.classList.add('active'); btn.setAttribute('aria-selected','true'); }
+
+/* ── Doble envío ──
+   Mientras una petición de guardar va en camino, el botón de su ventana queda
+   ocupado (deshabilitado y con el giro de aria-busy) y un segundo clic o
+   toque no hace nada: con la red lenta, un doble clic en Guardar daba de
+   alta dos veces al mismo empleado. */
+const _enCurso = {};
+async function unaVez(clave, selBoton, fn){
+  if(_enCurso[clave]) return;
+  _enCurso[clave] = true;
+  const btn = document.querySelector(selBoton);
+  if(btn){ btn.disabled = true; btn.setAttribute('aria-busy','true'); }
+  try { return await fn(); }
+  finally {
+    _enCurso[clave] = false;
+    if(btn){ btn.disabled = false; btn.removeAttribute('aria-busy'); }
+  }
+}
+
+/* ── Foco de las ventanas ──
+   Al abrir una ventana el foco entra en ella (antes se quedaba en el botón de
+   la página, detrás del fondo) y al cerrarla regresa al botón que la abrió.
+   Si ese botón ya no existe porque la lista se volvió a pintar (cerrar el
+   expediente recarga las tarjetas), se busca el mismo botón —o el principal
+   de su tarjeta— cuando la lista termina de pintarse. Tab no sale de la
+   ventana de hasta arriba. Las ventanas se siguen abriendo y cerrando con la
+   clase .open: esto sólo la observa. */
+const _focoVentana = {};      // id de la ventana → a dónde regresar
+let _focoUltimo = null;       // {rec, t}: lo de la última ventana que se cerró, y cuándo
+let _focoPendiente = null;    // un regreso que espera a que la lista se pinte
+function ventanaArriba(){
+  const a = document.querySelectorAll('.overlay.open');
+  return a.length ? a[a.length-1] : null;   // con el mismo z-index, la última del documento queda encima
+}
+function enfocarSinMover(el){
+  try { el.focus({ preventScroll:true }); } catch(_) { try { el.focus(); } catch(__) {} }
+}
+function enVentanaCerrada(el){
+  const ov = el && el.closest ? el.closest('.overlay') : null;
+  return !!ov && !ov.classList.contains('open');
+}
+function sePuedeEnfocar(el){
+  return !!el && !!el.focus && document.documentElement.contains(el) && !el.disabled
+    && !enVentanaCerrada(el) && el.getClientRects().length > 0;
+}
+function clavesDe(el){
+  const c = [];
+  if(!el || !el.getAttribute) return c;
+  if(el.getAttribute('onclick')) c.push(el.getAttribute('onclick'));
+  const card = el.closest ? el.closest('.card') : null;
+  const pr = card ? card.querySelector('.adm-principal') : null;
+  if(pr && pr !== el && pr.getAttribute('onclick')) c.push(pr.getAttribute('onclick'));
+  return c;
+}
+function buscarPorClaves(claves){
+  const l = document.querySelectorAll('[onclick]');
+  for(let i=0;i<claves.length;i++)
+    for(let j=0;j<l.length;j++)
+      if(l[j].getAttribute('onclick') === claves[i] && sePuedeEnfocar(l[j])) return l[j];
+  return null;
+}
+// ¿El foco quedó sin lugar? En <body>, en una ventana ya cerrada o en la caja
+// de una ventana (donde se deja mientras la lista se vuelve a pintar).
+function focoPerdido(){
+  const a = document.activeElement;
+  return !a || a === document.body || enVentanaCerrada(a) || (a.classList && a.classList.contains('avba-modal'));
+}
+// El último botón que se tocó (todas las ventanas se abren con un botón).
+// Safari no le da el foco a un botón al hacer clic, así que el foco no
+// siempre dice quién abrió la ventana; y «Editar» la abre hasta que llega
+// el expediente, por eso se le dan unos segundos.
+let _ultimoClic = null;
+document.addEventListener('click', e=>{
+  const b = e.target && e.target.closest ? e.target.closest('button') : null;
+  if(b) _ultimoClic = { el:b, t:Date.now() };
+}, true);
+function alAbrirVentana(ov){
+  const prev = document.activeElement, ahora = Date.now();
+  const sirve = el => !!el && el !== document.body && document.documentElement.contains(el) && !enVentanaCerrada(el) && !ov.contains(el);
+  let quien = null;
+  if(_ultimoClic && ahora - _ultimoClic.t < 15000 && sirve(_ultimoClic.el)) quien = _ultimoClic.el;
+  else if(sirve(prev)) quien = prev;
+  let rec = quien ? { el:quien, claves:clavesDe(quien) } : null;
+  // Abierta justo al cerrar otra («Guardar» del alta abre «Subir documento»):
+  // regresa a donde iba a regresar aquélla.
+  if(!rec && _focoUltimo && ahora - _focoUltimo.t < 1000) rec = _focoUltimo.rec;
+  _focoVentana[ov.id] = rec || { el:null, claves:[] };
+  setTimeout(()=>{
+    if(!ov.classList.contains('open') || ov !== ventanaArriba() || document.querySelector('.avba-dlg')) return;
+    const caja = ov.querySelector('.avba-modal') || ov;
+    // Con mouse y teclado, al primer campo. En táctil, a la ventana: así no
+    // sale el teclado ni se abre una lista o un calendario solos.
+    let campo = null;
+    if(!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)){
+      const l = ov.querySelectorAll('.avba-modal-cuerpo input:not([type=hidden]), .avba-modal-cuerpo select, .avba-modal-cuerpo textarea');
+      for(let i=0;i<l.length && !campo;i++) if(sePuedeEnfocar(l[i])) campo = l[i];
+    }
+    enfocarSinMover(campo || caja);
+  }, 0);
+}
+function alCerrarVentana(ov){
+  const rec = _focoVentana[ov.id] || { el:null, claves:[] };
+  delete _focoVentana[ov.id];
+  _focoUltimo = { rec:rec, t:Date.now() };
+  // Si la persona ya está en otro lado (fuera de la ventana que se cierra), no
+  // se le mueve.
+  if(!focoPerdido()) return;
+  if(sePuedeEnfocar(rec.el)){ enfocarSinMover(rec.el); return; }
+  const otro = buscarPorClaves(rec.claves);
+  if(otro){ enfocarSinMover(otro); return; }
+  if(rec.claves.length) _focoPendiente = { claves:rec.claves, hasta:Date.now()+15000 };
+  // Mientras tanto, a la ventana que queda abierta, si hay.
+  const arriba = ventanaArriba();
+  if(arriba) enfocarSinMover(arriba.querySelector('.avba-modal') || arriba);
+}
+// Después de pintar una lista: el regreso pendiente o, si el foco se perdió
+// con una ventana abierta (se borró el renglón que lo tenía), a esa ventana.
+function focoTrasPintar(){
+  const p = _focoPendiente;
+  if(p && (Date.now() > p.hasta || !focoPerdido())) _focoPendiente = null;
+  else if(p){
+    const el = buscarPorClaves(p.claves);
+    if(el){ _focoPendiente = null; enfocarSinMover(el); return; }
+  }
+  const a = document.activeElement, arriba = ventanaArriba();
+  if(arriba && (!a || a === document.body) && !document.querySelector('.avba-dlg'))
+    enfocarSinMover(arriba.querySelector('.avba-modal') || arriba);
+}
+(function(){
+  if(!('MutationObserver' in window)) return;
+  const tieneOpen = v => /(^|\s)open(\s|$)/.test(v || '');
+  const obs = new MutationObserver(recs=>{
+    recs.forEach((r,i)=>{
+      // El valor nuevo es el anterior del siguiente cambio a la misma ventana
+      // (o el actual): abrir y cerrar en la misma vuelta se atiende en orden.
+      let nuevo = null;
+      for(let j=i+1;j<recs.length && nuevo===null;j++) if(recs[j].target === r.target) nuevo = recs[j].oldValue || '';
+      if(nuevo === null) nuevo = r.target.className;
+      const antes = tieneOpen(r.oldValue), ahora = tieneOpen(nuevo);
+      if(ahora && !antes) alAbrirVentana(r.target);
+      else if(antes && !ahora) alCerrarVentana(r.target);
+    });
+  });
+  document.querySelectorAll('.overlay').forEach(ov=>obs.observe(ov, { attributes:true, attributeFilter:['class'], attributeOldValue:true }));
+  // Tab y Mayús+Tab dan la vuelta dentro de la ventana de hasta arriba (los
+  // diálogos de la capa atienden su propio Tab).
+  document.addEventListener('keydown', e=>{
+    if(e.key !== 'Tab' || e.defaultPrevented || document.querySelector('.avba-dlg')) return;
+    const ov = ventanaArriba(); if(!ov) return;
+    const caja = ov.querySelector('.avba-modal') || ov;
+    const l = [].filter.call(caja.querySelectorAll('button, [href], input, select, textarea, [tabindex]'), el =>
+      el.tabIndex >= 0 && !el.disabled && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');
+    if(!l.length){ e.preventDefault(); enfocarSinMover(caja); return; }
+    const i = l.indexOf(document.activeElement);
+    if(e.shiftKey && i <= 0){ e.preventDefault(); enfocarSinMover(l[l.length-1]); }
+    else if(!e.shiftKey && (i < 0 || i === l.length-1)){ e.preventDefault(); enfocarSinMover(l[0]); }
+  });
+})();
 
 // ── Personal ──
 let _perData = [];
 async function cargarPersonal(){
-  const cont=document.getElementById('per-lista'); cont.innerHTML='<div class="loading"><span class="spin"></span></div>';
+  const cont=document.getElementById('per-lista'); cont.innerHTML=cargaHtml('Cargando personal…');
   try{
     const r=await fetch(API+'?action=LISTAR_AVBA_PERSONAL'); const d=await r.json();
-    if(d.status!=='success'){ cont.innerHTML=`<p style="color:var(--rojo);text-align:center;padding:20px">${esc(d.message||'Error.')}</p>`; return; }
-    _perData=d.personal||[]; renderPersonal(); actualizarStats();
-  }catch(_){ cont.innerHTML='<p style="color:var(--rojo);text-align:center;padding:20px">Error de red.</p>'; }
+    if(d.status!=='success'){ cont.innerHTML=errorHtml(d.message||'Error.','cargarPersonal()'); kpiListo(KPI_PER,true); return; }
+    _perData=d.personal||[]; renderPersonal(); actualizarStats(); focoTrasPintar();
+  }catch(_){ cont.innerHTML=errorHtml('','cargarPersonal()',true); kpiListo(KPI_PER,true); }
 }
 function actualizarStats(){
   let docs=0,pv=0,vn=0;
@@ -462,47 +931,49 @@ function actualizarStats(){
   document.getElementById('s-docs').textContent=docs;
   document.getElementById('s-pv').textContent=pv;
   document.getElementById('s-venc').textContent=vn;
+  kpiListo(KPI_PER);
 }
 function vigBadge(p){
-  if(p.vencidos>0) return `<span class="badge b-bad">⚠ ${p.vencidos} vencido${p.vencidos!==1?'s':''}</span>`;
-  if(p.por_vencer>0) return `<span class="badge b-warn">⏰ ${p.por_vencer} por vencer</span>`;
-  if(p.total_docs>0) return `<span class="badge b-ok">✔ Al día</span>`;
-  return `<span class="badge b-off">Sin documentos</span>`;
+  if(p.vencidos>0) return `<span class="avba-badge avba-estado-bad"><span class="ico ico-triangle-alert" aria-hidden="true"></span>${p.vencidos} vencido${p.vencidos!==1?'s':''}</span>`;
+  if(p.por_vencer>0) return `<span class="avba-badge avba-estado-warn"><span class="ico ico-alarm-clock" aria-hidden="true"></span>${p.por_vencer} por vencer</span>`;
+  if(p.total_docs>0) return `<span class="avba-badge avba-estado-ok"><span class="ico ico-check" aria-hidden="true"></span>Al día</span>`;
+  return `<span class="avba-badge avba-estado-neutral">Sin documentos</span>`;
 }
 /* Los botones de cada tarjeta sólo llevan el id. Con el nombre o el JSON de la
    fila dentro del onclick, el navegador decodificaba el &#39;/&quot; de esc() y
    la comilla cerraba la cadena de JS: un "D'ANGELO" dejaba los botones sin
-   funcionar y un &quot; en Notas ejecutaba código al pulsar ✏. */
+   funcionar y un &quot; en Notas ejecutaba código al pulsar Editar. */
 function renderPersonal(){
   const cont=document.getElementById('per-lista');
-  if(!_perData.length){ cont.innerHTML='<div class="empty"><div class="empty-t">Sin empleados</div><div class="empty-s">Agrega el primer empleado interno.</div></div>'; return; }
+  if(!_perData.length){ cont.innerHTML=vacioHtml('users','Sin empleados','Agrega el primer empleado interno.',false,
+      '<button type="button" class="avba-btn avba-btn-primary" onclick="abrirModalPer(null)"><span class="ico ico-user-plus" aria-hidden="true"></span>Nuevo empleado</button>'); return; }
   cont.innerHTML='<div class="cards">'+_perData.map(p=>`
     <div class="card">
       <div class="card-top">
-        <div class="card-ico">👤</div>
-        <div style="flex:1;min-width:0">
+        <div class="card-ico"><span class="ico ico-user" aria-hidden="true"></span></div>
+        <div class="card-txt">
           <div class="card-nombre">${esc(p.nombre)}</div>
           <div class="card-sub">${esc(p.puesto||p.tipo||'Empleado')}${p.num_empleado?' · '+esc(p.num_empleado):''}</div>
         </div>
-        <span class="badge ${p.estado==='Activo'?'b-ok':(p.estado==='Baja'?'b-bad':'b-warn')}">${esc(p.estado)}</span>
+        <span class="avba-badge ${p.estado==='Activo'?'avba-estado-ok':(p.estado==='Baja'?'avba-estado-bad':'avba-estado-warn')}">${esc(p.estado)}</span>
       </div>
       <div class="card-body">
         <div class="chips">
-          ${p.telefono?`<span class="chip">📞 ${esc(p.telefono)}</span>`:''}
-          ${p.correo?`<span class="chip">✉ ${esc(p.correo)}</span>`:''}
-          ${p.fecha_ingreso?`<span class="chip">📅 ${esc(p.fecha_ingreso)}</span>`:''}
+          ${p.telefono?`<span class="chip"><span class="ico ico-phone" aria-hidden="true"></span>${esc(p.telefono)}</span>`:''}
+          ${p.correo?`<span class="chip"><span class="ico ico-mail" aria-hidden="true"></span>${esc(p.correo)}</span>`:''}
+          ${p.fecha_ingreso?`<span class="chip avba-nowrap"><span class="ico ico-calendar" aria-hidden="true"></span>${esc(p.fecha_ingreso)}</span>`:''}
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <span style="font-size:12px;color:var(--texto-sub)">📄 ${p.total_docs} doc${p.total_docs!==1?'s':''}</span>
+        <div class="adm-linea">
+          <span class="adm-docs-n"><span class="ico ico-file-text" aria-hidden="true"></span>${p.total_docs} doc${p.total_docs!==1?'s':''}</span>
           ${vigBadge(p)}
         </div>
-        ${(p.faltan&&p.faltan.length)?`<div style="margin-top:7px;font-size:11.5px;background:#fff8e1;color:#92400e;border-radius:7px;padding:6px 9px">
-          ⚠ Expediente incompleto: falta ${p.faltan.map(esc).join(', ')}</div>`:''}
+        ${(p.faltan&&p.faltan.length)?`<div class="avba-aviso avba-estado-warn"><span class="ico ico-triangle-alert" aria-hidden="true"></span>
+          <div>Expediente incompleto: falta ${p.faltan.map(esc).join(', ')}</div></div>`:''}
       </div>
       <div class="card-foot">
-        <button class="btn-prim" style="flex:1;font-size:12px;padding:8px" onclick="verDetalle(${+p.id||0})">📁 Documentos</button>
-        <button class="btn-sec" onclick="editarPer(${+p.id||0})">✏</button>
-        <button class="btn-del" onclick="eliminarPer(${+p.id||0})">🗑</button>
+        <button type="button" class="avba-btn avba-btn-primary avba-btn-sm adm-principal" onclick="verDetalle(${+p.id||0})"><span class="ico ico-folder-open" aria-hidden="true"></span>Documentos</button>
+        <button type="button" class="avba-btn avba-btn-sm avba-btn-icon" aria-label="Editar empleado" title="Editar" onclick="editarPer(${+p.id||0})"><span class="ico ico-pencil" aria-hidden="true"></span></button>
+        <button type="button" class="avba-btn avba-btn-sm avba-btn-icon avba-btn-danger-outline" aria-label="Eliminar empleado" title="Eliminar" onclick="eliminarPer(${+p.id||0})"><span class="ico ico-trash-2" aria-hidden="true"></span></button>
       </div>
     </div>`).join('')+'</div>';
 }
@@ -539,24 +1010,24 @@ function perRevisar(){
   if(!document.getElementById('per-ocupacion').value)        falta.push('ocupación específica');
   if(!document.getElementById('per-puesto').value.trim())    falta.push('puesto');
   if(!falta.length){
-    caja.style.display=''; caja.style.background='#e8f5e9'; caja.style.color='#1b7a3d';
-    caja.innerHTML='✓ Con estos datos se le puede emitir DC-3, certificado y diploma.';
+    caja.style.display=''; caja.className='avba-aviso avba-estado-ok adm-aviso-sm';
+    caja.innerHTML='<span class="ico ico-circle-check" aria-hidden="true"></span><div>Con estos datos se le puede emitir DC-3, certificado y diploma.</div>';
     return;
   }
-  caja.style.display=''; caja.style.background='#fff8e1'; caja.style.color='#92400e';
-  caja.innerHTML='Sin <b>'+falta.map(esc).join('</b>, <b>')+'</b> no se le podrá emitir la DC-3. '
-               + 'Se puede guardar así y completarlo después.';
+  caja.style.display=''; caja.className='avba-aviso avba-estado-warn adm-aviso-sm';
+  caja.innerHTML='<span class="ico ico-triangle-alert" aria-hidden="true"></span><div>Sin <b>'+falta.map(esc).join('</b>, <b>')+'</b> no se le podrá emitir la DC-3. '
+               + 'Se puede guardar así y completarlo después.</div>';
 }
 
-/* ✏ abre el expediente COMPLETO, no la fila de la lista: la lista no trae CURP,
+/* Editar abre el expediente COMPLETO, no la fila de la lista: la lista no trae CURP,
    RFC, ocupación, nacimiento, escolaridad ni cuenta, y abrir el modal con ella
    los mostraba vacíos; al guardar se borraban y ya no se podía emitir la DC-3. */
 async function editarPer(id){
   try{
     const r=await fetch(API+'?action=DETALLE_AVBA_PERSONAL&id='+encodeURIComponent(id)); const d=await r.json();
-    if(d.status!=='success'||!d.personal){ toast(d.message||'No se pudo abrir el empleado.'); return; }
+    if(d.status!=='success'||!d.personal){ toast(d.message||'No se pudo abrir el empleado.','bad'); return; }
     abrirModalPer(d.personal);
-  }catch(_){ toast('Error de red.'); }
+  }catch(_){ toast('Error de red.','bad'); }
 }
 function abrirModalPer(p){
   cargarOcupaciones().then(()=>{
@@ -601,7 +1072,7 @@ function abrirModalPer(p){
 function cerrarModalPer(){ document.getElementById('modal-per').classList.remove('open'); }
 async function guardarPer(){
   const nombre=document.getElementById('per-nombre').value.trim();
-  if(!nombre){ toast('El nombre es requerido.'); return; }
+  if(!nombre){ toast('El nombre es requerido.','warn'); return; }
   const data={
     id:+document.getElementById('per-id').value||0, nombre,
     puesto:document.getElementById('per-puesto').value.trim(),
@@ -622,23 +1093,26 @@ async function guardarPer(){
   // y el servidor conserva la que tenía (al editar sólo escribe lo que llega).
   const selOcup=document.getElementById('per-ocupacion');
   if(selOcup.options.length>1) data.ocupacion_id=+selOcup.value||0;
-  try{
-    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'GUARDAR_AVBA_PERSONAL',payload:data})});
-    const d=await r.json();
-    if(d.status!=='success'){ toast(d.message||'Error.'); return; }
-    cerrarModalPer(); toast('Empleado guardado.'); cargarPersonal();
-  }catch(_){ toast('Error de red.'); }
+  await unaVez('per', '#modal-per .avba-modal-pie .avba-btn-primary', async()=>{
+    try{
+      const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'GUARDAR_AVBA_PERSONAL',payload:data})});
+      const d=await r.json();
+      if(d.status!=='success'){ toast(d.message||'Error.','bad'); return; }
+      cerrarModalPer(); toast('Empleado guardado.','ok'); cargarPersonal();
+    }catch(_){ toast('Error de red.','bad'); }
+  });
 }
 async function eliminarPer(id){
   const p=_perData.find(x=>x.id===+id);
   const nombre=p?p.nombre:'este empleado';
-  if(!confirm(`¿Eliminar a "${nombre}" con sus documentos, capacitaciones y certificaciones?\n\nSi ya se le emitió algún documento no se podrá borrar: márcalo como Baja.`)) return;
+  if(!(await confirmarAccion(`¿Eliminar a "${nombre}" con sus documentos, capacitaciones y certificaciones?\n\nSi ya se le emitió algún documento no se podrá borrar: márcalo como Baja.`,
+      {titulo:'Eliminar empleado', aceptar:'Eliminar', peligro:true}))) return;
   try{
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'ELIMINAR_AVBA_PERSONAL',payload:{id}})});
     const d=await r.json();
-    if(d.status!=='success'){ toast(d.message||'Error.'); return; }
-    toast('Empleado eliminado.'); cargarPersonal();
-  }catch(_){ toast('Error de red.'); }
+    if(d.status!=='success'){ toast(d.message||'Error.','bad'); return; }
+    toast('Empleado eliminado.','ok'); cargarPersonal();
+  }catch(_){ toast('Error de red.','bad'); }
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -649,13 +1123,16 @@ async function eliminarPer(id){
    ═══════════════════════════════════════════════════════════ */
 let _cursos = [];
 let _detFaltantes = {};
-// Lo último que pintó el expediente: los botones ✏ pasan sólo el id.
+// Lo último que pintó el expediente: los botones Editar pasan sólo el id.
 let _detCaps = [], _detCerts = [];
 // Lo aprobado o emitido ya tiene número de control y QR: se corrige desde
 // Calidad (que lo devuelve), igual que cualquier participante.
 const CAP_CERRADA = ['APROBADO_CALIDAD','EMITIDO'];
 
 const DOC_NOMBRE = { dc3:'DC-3', diploma:'Diploma', certificado:'Certificado', credencial:'Credencial' };
+// Estatus de la capacitación en palabras (sólo para la vista; el dato no cambia).
+const ESTATUS_CAP = { BORRADOR:'Borrador', PENDIENTE:'En revisión de Calidad', APROBADO_CALIDAD:'Aprobada por Calidad',
+  EMITIDO:'Emitida', DEVUELTO:'Devuelta', RETORNADO:'Retornada' };
 
 async function cargarCursos(){
   if(_cursos.length) return;
@@ -677,53 +1154,63 @@ function renderEstado(f){
   if(!cont) return;
   _detFaltantes = f || {};
   const faltanConfig = (f?.dc3?.falta || []).some(x=>String(x).includes('AVBA')||String(x).includes('representante'));
-  cont.innerHTML = Object.keys(DOC_NOMBRE).map(k=>{
+  // Lo que falta también va a la vista (no sólo en title): en el teléfono el
+  // title no se ve.
+  const faltan=[];
+  const insignias = Object.keys(DOC_NOMBRE).map(k=>{
     const e=(f||{})[k]||{puede:false,falta:['sin datos']};
+    if(!e.puede) faltan.push(`<li><b>${DOC_NOMBRE[k]}:</b> falta ${esc((e.falta||[]).join(', '))}</li>`);
     return e.puede
-      ? `<span class="badge b-ok" style="margin:0 5px 5px 0">✔ ${DOC_NOMBRE[k]}</span>`
-      : `<span class="badge b-warn" style="margin:0 5px 5px 0" title="Falta: ${esc((e.falta||[]).join(', '))}">⚠ ${DOC_NOMBRE[k]}</span>`;
-  }).join('')
-  + (faltanConfig ? `<div style="margin-top:7px;font-size:11.5px;background:#fff8e1;color:#92400e;border-radius:7px;padding:7px 10px">
-       Faltan los datos de AVBA como patrón, que van en la DC-3 de todo el personal.
-       <button class="btn-sec" style="margin-left:6px;font-size:11px;padding:3px 9px" onclick="abrirModalCfg()">Capturarlos</button>
+      ? `<span class="avba-badge avba-estado-ok"><span class="ico ico-check" aria-hidden="true"></span>${DOC_NOMBRE[k]}</span>`
+      : `<span class="avba-badge avba-estado-warn" title="Falta: ${esc((e.falta||[]).join(', '))}"><span class="ico ico-triangle-alert" aria-hidden="true"></span>${DOC_NOMBRE[k]}</span>`;
+  }).join('');
+  cont.innerHTML = `<div class="adm-det-estado-tit">Qué se le puede emitir hoy</div><div>${insignias}</div>`
+  + (faltan.length ? `<ul class="adm-faltan">${faltan.join('')}</ul>` : '')
+  + (faltanConfig ? `<div class="avba-aviso avba-estado-warn adm-aviso-sm">
+       <span class="ico ico-building-2" aria-hidden="true"></span>
+       <div>Faltan los datos de AVBA como patrón, que van en la DC-3 de todo el personal.</div>
+       <button type="button" class="avba-btn avba-btn-sm" onclick="abrirModalCfg()">Capturarlos</button>
      </div>` : '');
 }
 
 function renderCaps(caps){
   _detCaps = caps || [];
   const cont=document.getElementById('det-caps');
-  if(!caps.length){ cont.innerHTML='<div style="font-size:12.5px;color:var(--texto-sub);padding:10px 0">Sin capacitaciones registradas.</div>'; return; }
+  if(!caps.length){ cont.innerHTML=vacioHtml('graduation-cap','Sin capacitaciones registradas','Agrega una con «Agregar capacitación» para emitirle su DC-3, diploma, certificado o credencial.',true); return; }
   cont.innerHTML = caps.map(c=>{
     const emitidos=(c.emitidos||[]).map(x=>x.toLowerCase());
+    // A un documento al que le faltan datos se le ve en ámbar con su aviso:
+    // sigue respondiendo (el servidor dice qué falta), no parece deshabilitado.
+    // Lo ya emitido conserva su ícono de volver a generar aunque falten datos
+    // (el ámbar y el title siguen diciendo qué falta).
     const botones = Object.keys(DOC_NOMBRE).map(k=>{
       const e=_detFaltantes[k]||{puede:true,falta:[]};
       const ya=emitidos.includes(k);
-      return `<button class="btn-sec" style="font-size:11px;padding:4px 9px;${e.puede?'':'opacity:.5'}"
-        ${e.puede?'':`title="Falta: ${esc((e.falta||[]).join(', '))}"`}
-        onclick="emitirDoc(${+c.id||0},'${k}')">${ya?'↻':'📄'} ${DOC_NOMBRE[k]}</button>`;
+      const tit=(ya?'Ya emitido. ':'')+(e.puede?(ya?'Se vuelve a generar.':''):'Falta: '+(e.falta||[]).join(', '));
+      return `<button type="button" class="avba-btn avba-btn-sm${e.puede?'':' adm-btn-falta'}"
+        ${tit?`title="${esc(tit)}"`:''}
+        onclick="emitirDoc(${+c.id||0},'${k}')"><span class="ico ico-${ya?'refresh-cw':(e.puede?'file-text':'triangle-alert')}" aria-hidden="true"></span>${DOC_NOMBRE[k]}</button>`;
     }).join('');
     const enCola = ['PENDIENTE','APROBADO_CALIDAD','EMITIDO'].includes(c.estatus);
-    return `<div class="card" style="margin-bottom:9px">
-      <div class="card-body" style="padding:11px 13px">
-        <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap">
-          <div style="min-width:0">
-            <div style="font-weight:600;font-size:13px">${esc(c.curso||'—')}</div>
-            <div style="font-size:11.5px;color:var(--texto-sub)">${esc(c.fecha||'')}
+    return `<div class="adm-item">
+        <div class="adm-item-cab">
+          <div class="adm-item-txt">
+            <div class="adm-item-tit">${esc(c.curso||'—')}</div>
+            <div class="adm-item-meta">${esc(c.fecha||'')}
               ${c.duracion_horas?' · '+esc(c.duracion_horas)+' h':''}${c.control?' · '+esc(c.control):''}${c.instructor_nombre?' · instructor: '+esc(c.instructor_nombre):''}</div>
           </div>
-          <span class="badge ${c.estatus==='EMITIDO'?'b-ok':(enCola?'b-warn':'b-off')}">${esc(c.estatus||'BORRADOR')}</span>
+          <span class="avba-badge ${c.estatus==='EMITIDO'?'avba-estado-ok':(enCola?'avba-estado-warn':'avba-estado-neutral')}">${esc(icoDe(ESTATUS_CAP, c.estatus||'BORRADOR', c.estatus))}</span>
         </div>
-        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:9px">${botones}</div>
-        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px">
+        <div class="adm-botones"><span class="adm-botones-etq">Emitir:</span>${botones}</div>
+        <div class="adm-botones">
           ${CAP_CERRADA.includes(c.estatus)
-            ? `<button class="btn-sec" style="font-size:11px;padding:4px 9px;opacity:.5" disabled title="Ya tiene número de control y QR: para corregirla, pide a Calidad que la devuelva">✏ Editar</button>`
-            : `<button class="btn-sec" style="font-size:11px;padding:4px 9px" onclick="abrirModalCap(${+c.id||0})">✏ Editar</button>`}
-          ${enCola?'':`<button class="btn-sec" style="font-size:11px;padding:4px 9px" onclick="enviarCalidad(${+c.id||0})">→ Enviar a Calidad</button>`}
+            ? `<button type="button" class="avba-btn avba-btn-sm" disabled title="Ya tiene número de control y QR: para corregirla, pide a Calidad que la devuelva"><span class="ico ico-pencil" aria-hidden="true"></span>Editar</button>`
+            : `<button type="button" class="avba-btn avba-btn-sm" onclick="abrirModalCap(${+c.id||0})"><span class="ico ico-pencil" aria-hidden="true"></span>Editar</button>`}
+          ${enCola?'':`<button type="button" class="avba-btn avba-btn-sm" onclick="enviarCalidad(${+c.id||0})"><span class="ico ico-send" aria-hidden="true"></span>Enviar a Calidad</button>`}
           ${(CAP_CERRADA.includes(c.estatus) || emitidos.length)
-            ? `<button class="btn-del" style="font-size:11px;padding:4px 9px;opacity:.5" disabled title="Ya tiene documentos emitidos o número de control y QR: no se borra (lo entregado se valida con su QR). Para corregirla, pide a Calidad que la devuelva">🗑</button>`
-            : `<button class="btn-del" style="font-size:11px;padding:4px 9px" onclick="eliminarCap(${+c.id||0})">🗑</button>`}
+            ? `<button type="button" class="avba-btn avba-btn-sm avba-btn-icon" disabled aria-label="Eliminar capacitación" title="Ya tiene documentos emitidos o número de control y QR: no se borra (lo entregado se valida con su QR). Para corregirla, pide a Calidad que la devuelva"><span class="ico ico-trash-2" aria-hidden="true"></span></button>`
+            : `<button type="button" class="avba-btn avba-btn-sm avba-btn-icon avba-btn-danger-outline" aria-label="Eliminar capacitación" title="Eliminar" onclick="eliminarCap(${+c.id||0})"><span class="ico ico-trash-2" aria-hidden="true"></span></button>`}
         </div>
-      </div>
     </div>`;
   }).join('');
 }
@@ -731,25 +1218,24 @@ function renderCaps(caps){
 function renderCerts(certs){
   _detCerts = certs || [];
   const cont=document.getElementById('det-certs');
-  if(!certs.length){ cont.innerHTML='<div style="font-size:12.5px;color:var(--texto-sub);padding:10px 0">Sin certificaciones internas.</div>'; return; }
-  const cfg={vigente:['b-ok','✔ Vigente'],por_vencer:['b-warn','⏰ Por vencer'],vencida:['b-bad','⚠ Vencida'],sin_vigencia:['b-off','Sin vigencia']};
+  if(!certs.length){ cont.innerHTML=vacioHtml('award','Sin certificaciones internas','Registra aquí las certificaciones del empleado y su vigencia.',true); return; }
+  const cfg={vigente:['avba-estado-ok','check','Vigente'],por_vencer:['avba-estado-warn','alarm-clock','Por vencer'],vencida:['avba-estado-bad','triangle-alert','Vencida'],sin_vigencia:['avba-estado-neutral','','Sin vigencia']};
   cont.innerHTML = certs.map(c=>{
-    const [cls,txt]=cfg[c.estado]||cfg.sin_vigencia;
-    return `<div class="card" style="margin-bottom:8px"><div class="card-body" style="padding:10px 13px">
-      <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap">
-        <div style="min-width:0">
-          <div style="font-weight:600;font-size:13px">${esc(c.nombre)}${c.nivel?' · nivel '+esc(c.nivel):''}</div>
-          <div style="font-size:11.5px;color:var(--texto-sub)">
-            ${c.norma?esc(c.norma)+' · ':''}${c.folio?'folio '+esc(c.folio):''}
-            ${c.emision?' · emitida '+esc(c.emision):''}${c.vence?' · vence '+esc(c.vence):''}</div>
+    const [cls,ico,txt]=cfg[c.estado]||cfg.sin_vigencia;
+    return `<div class="adm-item">
+      <div class="adm-item-cab">
+        <div class="adm-item-txt">
+          <div class="adm-item-tit">${esc(c.nombre)}${c.nivel?' · nivel '+esc(c.nivel):''}</div>
+          <div class="adm-item-meta">${[c.norma, c.folio?'folio '+c.folio:'', c.emision?'emitida '+c.emision:'', c.vence?'vence '+c.vence:'']
+            .filter(Boolean).map(esc).join(' · ')}</div>
         </div>
-        <span class="badge ${cls}">${txt}</span>
+        <span class="avba-badge ${cls}">${ico?`<span class="ico ico-${ico}" aria-hidden="true"></span>`:''}${txt}</span>
       </div>
-      <div style="display:flex;gap:5px;margin-top:8px">
-        <button class="btn-sec" style="font-size:11px;padding:4px 9px" onclick="abrirModalCert(${+c.id||0})">✏ Editar</button>
-        <button class="btn-del" style="font-size:11px;padding:4px 9px" onclick="eliminarCert(${c.id})">🗑</button>
+      <div class="adm-botones">
+        <button type="button" class="avba-btn avba-btn-sm" onclick="abrirModalCert(${+c.id||0})"><span class="ico ico-pencil" aria-hidden="true"></span>Editar</button>
+        <button type="button" class="avba-btn avba-btn-sm avba-btn-icon avba-btn-danger-outline" aria-label="Eliminar certificación" title="Eliminar" onclick="eliminarCert(${c.id})"><span class="ico ico-trash-2" aria-hidden="true"></span></button>
       </div>
-    </div></div>`;
+    </div>`;
   }).join('');
 }
 
@@ -779,24 +1265,28 @@ async function guardarCap(){
     fecha_curso:document.getElementById('cap-fecha').value,
     instructor:document.getElementById('cap-instructor').value.trim(),
   };
-  if(!data.curso_id){ toast('Selecciona el curso.'); return; }
-  if(!data.fecha_curso){ toast('Indica la fecha del curso.'); return; }
-  await accionDet('GUARDAR_CAPACITACION_AVBA', data, 'Capacitación guardada.', cerrarModalCap);
+  if(!data.curso_id){ toast('Selecciona el curso.','warn'); return; }
+  if(!data.fecha_curso){ toast('Indica la fecha del curso.','warn'); return; }
+  await unaVez('cap', '#modal-cap .avba-modal-pie .avba-btn-primary',
+    ()=>accionDet('GUARDAR_CAPACITACION_AVBA', data, 'Capacitación guardada.', cerrarModalCap));
 }
 
 async function eliminarCap(id){
   // Lo emitido o aprobado ya no se borra (el servidor lo rechaza): aquí sólo
   // llegan capacitaciones sin documentos.
-  if(!confirm('¿Eliminar esta capacitación?')) return;
+  if(!(await confirmarAccion('¿Eliminar esta capacitación?\nEsta acción no se puede deshacer.', {aceptar:'Eliminar', peligro:true}))) return;
   await accionDet('ELIMINAR_CAPACITACION_AVBA', {id, personal_id:_detPid}, 'Capacitación eliminada.');
 }
 
 async function emitirDoc(capId, tipo){
   const c=_detCaps.find(x=>+x.id===+capId);
+  // Esta confirmación se queda en la del navegador a propósito: la pestaña del
+  // PDF tiene que abrirse dentro del mismo clic (ver abajo) y un diálogo que
+  // espera una promesa lo rompería (el navegador bloquearía la pestaña).
   if(c && !CAP_CERRADA.includes(c.estatus)
      && !confirm('Emitir desde aquí aprueba la capacitación: se le asignan su número de control y su QR '
                + 'de validación, y ya no pasa por la revisión de Calidad.\n\n¿Emitir '+DOC_NOMBRE[tipo]+'?')) return;
-  toast('Generando '+DOC_NOMBRE[tipo]+'…');
+  toast('Generando '+DOC_NOMBRE[tipo]+'…','info');
   // La pestaña del PDF se abre en el mismo clic (avbaAbrirDescarga, js/movil.js)
   // y recibe la dirección cuando el servidor termina. Abrirla después de
   // esperar —generar el PDF tarda unos segundos— hacía que el navegador la
@@ -817,13 +1307,14 @@ async function emitirDoc(capId, tipo){
   try{
     if(abrirYa && window.avbaAbrirDescarga) await window.avbaAbrirDescarga(url);
     else { const u=await url; if(u) window.open(u,'_blank'); }
-    toast(DOC_NOMBRE[tipo]+' emitido.');
+    toast(DOC_NOMBRE[tipo]+' emitido.','ok');
     cargarDocs();
-  }catch(_){ toast(motivo||'Error de red.'); }
+  }catch(_){ toast(motivo||'Error de red.','bad'); }
 }
 
 async function enviarCalidad(capId){
-  if(!confirm('La capacitación pasará a la bandeja de Calidad para que la revisen y la emita Certificaciones.\n\n¿Continuar?')) return;
+  if(!(await confirmarAccion('La capacitación pasará a la bandeja de Calidad para que la revisen y la emita Certificaciones.\n\n¿Continuar?',
+      {titulo:'Enviar a Calidad', aceptar:'Enviar a Calidad'}))) return;
   await accionDet('ENVIAR_CAPACITACION_CALIDAD', {capacitacion_id:capId, personal_id:_detPid}, 'Enviado a Calidad.');
 }
 
@@ -845,8 +1336,8 @@ function cerrarModalCert(){ document.getElementById('modal-cert').classList.remo
 
 async function guardarCert(){
   const nombre=document.getElementById('cert-nombre').value.trim();
-  if(!nombre){ toast('El nombre de la certificación es obligatorio.'); return; }
-  await accionDet('GUARDAR_CERT_AVBA_PERSONAL', {
+  if(!nombre){ toast('El nombre de la certificación es obligatorio.','warn'); return; }
+  const payload={
     id:+document.getElementById('cert-id').value||0, personal_id:_detPid, nombre,
     norma:document.getElementById('cert-norma').value.trim(),
     nivel:document.getElementById('cert-nivel').value.trim(),
@@ -855,11 +1346,13 @@ async function guardarCert(){
     fecha_emision:document.getElementById('cert-emision').value,
     fecha_vence:document.getElementById('cert-vence').value,
     notas:document.getElementById('cert-notas').value.trim(),
-  }, 'Certificación guardada.', cerrarModalCert);
+  };
+  await unaVez('cert', '#modal-cert .avba-modal-pie .avba-btn-primary',
+    ()=>accionDet('GUARDAR_CERT_AVBA_PERSONAL', payload, 'Certificación guardada.', cerrarModalCert));
 }
 
 async function eliminarCert(id){
-  if(!confirm('¿Eliminar esta certificación?')) return;
+  if(!(await confirmarAccion('¿Eliminar esta certificación?\nEsta acción no se puede deshacer.', {aceptar:'Eliminar', peligro:true}))) return;
   await accionDet('ELIMINAR_CERT_AVBA_PERSONAL', {id}, 'Certificación eliminada.');
 }
 
@@ -869,11 +1362,11 @@ async function accionDet(action, payload, exito, cerrar){
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({action, payload})});
     const d=await r.json();
-    if(d.status!=='success'){ toast(d.message||'Error.'); return false; }
+    if(d.status!=='success'){ toast(d.message||'Error.','bad'); return false; }
     if(cerrar) cerrar();
-    toast(exito); cargarDocs();
+    toast(exito,'ok'); cargarDocs();
     return true;
-  }catch(_){ toast('Error de red.'); return false; }
+  }catch(_){ toast('Error de red.','bad'); return false; }
 }
 
 // ── AVBA como patrón ──
@@ -891,21 +1384,23 @@ function abrirModalCfg(){
 }
 function cerrarModalCfg(){ document.getElementById('modal-cfg').classList.remove('open'); }
 async function guardarCfg(){
-  try{
-    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({action:'GUARDAR_CONFIG_AVBA', payload:{
-        razon_social:document.getElementById('cfg-razon').value.trim(),
-        rfc:document.getElementById('cfg-rfc').value.trim(),
-        registro_stps:document.getElementById('cfg-stps').value.trim(),
-        representante:document.getElementById('cfg-rep').value.trim(),
-        rep_trabajadores:document.getElementById('cfg-reptrab').value.trim(),
-        domicilio:document.getElementById('cfg-domicilio').value.trim(),
-      }})});
-    const d=await r.json();
-    if(d.status!=='success'){ toast(d.message||'Error.'); return; }
-    cerrarModalCfg(); toast('Datos de AVBA guardados.');
-    if(_detPid) cargarDocs();
-  }catch(_){ toast('Error de red.'); }
+  await unaVez('cfg', '#modal-cfg .avba-modal-pie .avba-btn-primary', async()=>{
+    try{
+      const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'GUARDAR_CONFIG_AVBA', payload:{
+          razon_social:document.getElementById('cfg-razon').value.trim(),
+          rfc:document.getElementById('cfg-rfc').value.trim(),
+          registro_stps:document.getElementById('cfg-stps').value.trim(),
+          representante:document.getElementById('cfg-rep').value.trim(),
+          rep_trabajadores:document.getElementById('cfg-reptrab').value.trim(),
+          domicilio:document.getElementById('cfg-domicilio').value.trim(),
+        }})});
+      const d=await r.json();
+      if(d.status!=='success'){ toast(d.message||'Error.','bad'); return; }
+      cerrarModalCfg(); toast('Datos de AVBA guardados.','ok');
+      if(_detPid) cargarDocs();
+    }catch(_){ toast('Error de red.','bad'); }
+  });
 }
 
 // ── Documentos ──
@@ -920,34 +1415,43 @@ async function verDetalle(id){
 }
 function cerrarModalDet(){ document.getElementById('modal-det').classList.remove('open'); cargarPersonal(); }
 async function cargarDocs(){
-  const cont=document.getElementById('det-docs'); cont.innerHTML='<div class="loading"><span class="spin"></span></div>';
+  const cont=document.getElementById('det-docs'); cont.innerHTML=cargaHtml('Cargando expediente…');
   try{
     const r=await fetch(API+'?action=DETALLE_AVBA_PERSONAL&id='+_detPid); const d=await r.json();
-    if(d.status!=='success'){ cont.innerHTML=`<p style="color:var(--rojo)">${esc(d.message)}</p>`; return; }
+    if(d.status!=='success'){ cont.innerHTML=errorHtml(d.message||'No se pudo abrir el expediente.','cargarDocs()'); return; }
     renderEstado(d.faltantes);
     renderCaps(d.capacitaciones||[]);
     renderCerts(d.certificaciones||[]);
     renderDocs(d.docs||[]);
-  }catch(_){ cont.innerHTML='<p style="color:var(--rojo)">Error de red.</p>'; }
+    focoTrasPintar();
+  }catch(_){ cont.innerHTML=errorHtml('','cargarDocs()',true); }
 }
 function docBadge(doc){
-  if(!doc.vigencia) return '<span class="badge b-off">Sin vigencia</span>';
-  if(+doc.vencido) return `<span class="badge b-bad">⚠ Vencido</span>`;
-  if(doc.dias!=null && +doc.dias<=30) return `<span class="badge b-warn">⏰ ${doc.dias}d</span>`;
-  return `<span class="badge b-ok">Vigente</span>`;
+  if(!doc.vigencia) return '<span class="avba-badge avba-estado-neutral">Sin vigencia</span>';
+  if(+doc.vencido) return `<span class="avba-badge avba-estado-bad"><span class="ico ico-triangle-alert" aria-hidden="true"></span>Vencido</span>`;
+  if(doc.dias!=null && +doc.dias<=30) return `<span class="avba-badge avba-estado-warn"><span class="ico ico-alarm-clock" aria-hidden="true"></span>${doc.dias} d</span>`;
+  return `<span class="avba-badge avba-estado-ok">Vigente</span>`;
 }
+// Ícono y nombre de cada tipo de documento del expediente (sólo para la
+// vista: el dato que se guarda sigue siendo la clave). Los nombres son los
+// del selector de «Agregar documento».
+const DOC_ICONO = { ine:'id-card', licencia:'id-card', contrato:'file-signature', imss:'shield-check',
+  medico:'stethoscope', capacitacion:'graduation-cap', otro:'file-text' };
+const DOC_TIPO = { ine:'INE', licencia:'Licencia', contrato:'Contrato', imss:'IMSS', medico:'Examen médico',
+  capacitacion:'Capacitación / DC-3', otro:'Otro' };
 function renderDocs(docs){
   const cont=document.getElementById('det-docs');
-  if(!docs.length){ cont.innerHTML='<div class="empty" style="padding:24px"><div class="empty-s">Sin documentos. Agrega el primero.</div></div>'; return; }
+  if(!docs.length){ cont.innerHTML=vacioHtml('files','Sin documentos','Agrega el primero con «Agregar documento»: INE, licencia, contrato, examen médico…',true); return; }
   cont.innerHTML=docs.map(dc=>`
     <div class="doc-row">
-      <div style="min-width:0">
-        <div style="font-weight:600;font-size:13px;color:var(--texto)">${esc(dc.nombre)} ${docBadge(dc)}</div>
-        <div style="font-size:11px;color:var(--texto-hint);margin-top:3px">${esc(dc.tipo_doc)}${dc.vigencia?' · vence '+esc(dc.vigencia):''}${dc.notas?' · '+esc(dc.notas):''}</div>
+      <span class="doc-row-ico"><span class="ico ico-${icoDe(DOC_ICONO,dc.tipo_doc,'file-text')}" aria-hidden="true"></span></span>
+      <div class="doc-row-txt">
+        <div class="doc-row-nombre">${esc(dc.nombre)} ${docBadge(dc)}</div>
+        <div class="doc-row-meta">${esc(icoDe(DOC_TIPO,dc.tipo_doc,dc.tipo_doc))}${dc.vigencia?' · vence '+esc(dc.vigencia):''}${dc.notas?' · '+esc(dc.notas):''}</div>
       </div>
-      <div style="display:flex;gap:6px;flex-shrink:0">
-        ${dc.archivo_url?`<a class="btn-sec" style="text-decoration:none" href="${esc(dc.archivo_url)}"${attrDescarga(dc.archivo_url)} target="_blank" rel="noopener">Ver</a>`:''}
-        <button class="btn-del" onclick="eliminarDoc(${dc.id})">🗑</button>
+      <div class="doc-row-acc">
+        ${dc.archivo_url?`<a class="avba-btn avba-btn-sm" href="${esc(dc.archivo_url)}"${attrDescarga(dc.archivo_url)} target="_blank" rel="noopener"><span class="ico ico-eye" aria-hidden="true"></span>Ver</a>`:''}
+        <button type="button" class="avba-btn avba-btn-sm avba-btn-icon avba-btn-danger-outline" aria-label="Eliminar documento" title="Eliminar" onclick="eliminarDoc(${dc.id})"><span class="ico ico-trash-2" aria-hidden="true"></span></button>
       </div>
     </div>`).join('');
 }
@@ -963,7 +1467,7 @@ function abrirModalDoc(){
 function cerrarModalDoc(){ document.getElementById('modal-doc').classList.remove('open'); }
 async function guardarDoc(){
   const nombre=document.getElementById('doc-nombre').value.trim();
-  if(!nombre){ toast('El nombre del documento es requerido.'); return; }
+  if(!nombre){ toast('El nombre del documento es requerido.','warn'); return; }
   const fd=new FormData();
   fd.append('action','SUBIR_DOC_AVBA_PERSONAL');
   fd.append('personal_id',_detPid);
@@ -972,23 +1476,24 @@ async function guardarDoc(){
   fd.append('vigencia',document.getElementById('doc-vigencia').value);
   fd.append('notas',document.getElementById('doc-notas').value.trim());
   const f=document.getElementById('doc-archivo').files[0]; if(f) fd.append('archivo',f);
-  const btn=document.getElementById('doc-guardar-btn'); btn.disabled=true; btn.textContent='Subiendo…';
+  // aria-busy: la capa pone el indicador que gira junto a «Subiendo…».
+  const btn=document.getElementById('doc-guardar-btn'); btn.disabled=true; btn.textContent='Subiendo…'; btn.setAttribute('aria-busy','true');
   try{
     const r=await _origFetch(API,{method:'POST',headers:{'X-Token':_sesion.token||''},body:fd});
     const d=await r.json();
-    if(d.status!=='success'){ toast(d.message||'Error.'); return; }
-    cerrarModalDoc(); toast('Documento guardado.'); cargarDocs();
-  }catch(_){ toast('Error de red.'); }
-  finally{ btn.disabled=false; btn.textContent='Guardar'; }
+    if(d.status!=='success'){ toast(d.message||'Error.','bad'); return; }
+    cerrarModalDoc(); toast('Documento guardado.','ok'); cargarDocs();
+  }catch(_){ toast('Error de red.','bad'); }
+  finally{ btn.disabled=false; btn.textContent='Guardar'; btn.removeAttribute('aria-busy'); }
 }
 async function eliminarDoc(id){
-  if(!confirm('¿Eliminar este documento?')) return;
+  if(!(await confirmarAccion('¿Eliminar este documento?\nEsta acción no se puede deshacer.', {aceptar:'Eliminar', peligro:true}))) return;
   try{
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'ELIMINAR_DOC_AVBA_PERSONAL',payload:{id}})});
     const d=await r.json();
-    if(d.status!=='success'){ toast(d.message||'Error.'); return; }
-    toast('Documento eliminado.'); cargarDocs();
-  }catch(_){ toast('Error de red.'); }
+    if(d.status!=='success'){ toast(d.message||'Error.','bad'); return; }
+    toast('Documento eliminado.','ok'); cargarDocs();
+  }catch(_){ toast('Error de red.','bad'); }
 }
 
 // ══════════ CONTROL DE MATERIAL ══════════
@@ -998,18 +1503,20 @@ let _valesData = [];
 let _mdetId = 0;
 
 async function cargarVales(){
-  const cont=document.getElementById('mat-lista'); cont.innerHTML='<div class="loading"><span class="spin"></span></div>';
+  const cont=document.getElementById('mat-lista'); cont.innerHTML=cargaHtml('Cargando material…');
   try{
     const r=await fetch(API+'?action=LISTAR_MATERIAL_VALES'); const d=await r.json();
-    if(d.status!=='success'){ cont.innerHTML=`<p style="color:var(--rojo);text-align:center;padding:20px">${esc(d.message||'Error.')}</p>`; return; }
+    if(d.status!=='success'){ cont.innerHTML=errorHtml(d.message||'Error.','cargarVales()'); kpiListo(KPI_MAT,true); return; }
     _valesData=d.vales||[];
     const rs=d.resumen||{};
     document.getElementById('m-dentro').textContent    = rs.dentro ?? 0;
     document.getElementById('m-plantas').textContent   = rs.plantas ?? 0;
     document.getElementById('m-sinresp').textContent   = rs.sin_respaldo ?? 0;
     document.getElementById('m-retirados').textContent = rs.retirados ?? 0;
+    kpiListo(KPI_MAT);
     filtrarVales();
-  }catch(_){ cont.innerHTML='<p style="color:var(--rojo);text-align:center;padding:20px">Error de red.</p>'; }
+    focoTrasPintar();
+  }catch(_){ cont.innerHTML=errorHtml('','cargarVales()',true); kpiListo(KPI_MAT,true); }
 }
 
 function filtrarVales(){
@@ -1023,50 +1530,55 @@ function filtrarVales(){
 
 /* El tiempo dentro es el dato que se olvida: a partir de un mes se marca. */
 function diasBadge(v){
-  if(v.estado!=='DENTRO') return `<span class="badge b-ok">✔ Retirado${v.fecha_salida?' '+esc(v.fecha_salida):''}</span>`;
+  if(v.estado!=='DENTRO') return `<span class="avba-badge avba-estado-ok"><span class="ico ico-check" aria-hidden="true"></span>Retirado${v.fecha_salida?' '+esc(v.fecha_salida):''}</span>`;
   const d=v.dias_dentro;
-  if(d==null) return '<span class="badge b-warn">En planta</span>';
+  if(d==null) return '<span class="avba-badge avba-estado-warn">En planta</span>';
   const txt=d===0?'Ingresó hoy':(d===1?'1 día en planta':`${d} días en planta`);
-  return `<span class="badge ${d>30?'b-bad':'b-warn'}">${d>30?'⚠ ':'⏳ '}${txt}</span>`;
+  return `<span class="avba-badge ${d>30?'avba-estado-bad':'avba-estado-warn'}"><span class="ico ${d>30?'ico-triangle-alert':'ico-hourglass'}" aria-hidden="true"></span>${txt}</span>`;
 }
 
 function renderVales(lista){
   const cont=document.getElementById('mat-lista');
   if(!lista.length){
-    cont.innerHTML='<div class="empty"><div class="empty-t">Sin registros</div><div class="empty-s">Registra el material que dejaste en una planta y sube su vale.</div></div>';
+    // Sin nada que mostrar porque no hay registros, o porque la búsqueda o el
+    // filtro los dejan fuera: cada caso dice qué hacer.
+    cont.innerHTML = _valesData.length
+      ? vacioHtml('search','Sin resultados','Ningún registro coincide con la búsqueda o el filtro. Prueba con otro texto o elige «Todos».')
+      : vacioHtml('package','Sin registros','Registra el material que dejaste en una planta y sube su vale.',false,
+          '<button type="button" class="avba-btn avba-btn-primary" onclick="abrirModalVale(null)"><span class="ico ico-plus" aria-hidden="true"></span>Nuevo ingreso</button>');
     return;
   }
   cont.innerHTML='<div class="cards">'+lista.map(v=>`
     <div class="card">
       <div class="card-top">
-        <div class="card-ico">📦</div>
-        <div style="flex:1;min-width:0">
+        <div class="card-ico"><span class="ico ico-package" aria-hidden="true"></span></div>
+        <div class="card-txt">
           <div class="card-nombre">${esc(v.planta)}</div>
           <div class="card-sub">${v.folio?'Vale '+esc(v.folio):'Sin folio'}${v.ubicacion?' · '+esc(v.ubicacion):''}</div>
+          <div class="card-estado">${diasBadge(v)}</div>
         </div>
-        ${diasBadge(v)}
       </div>
       <div class="card-body">
         <div class="chips">
-          ${v.fecha_ingreso?`<span class="chip">📅 Ingresó ${esc(v.fecha_ingreso)}</span>`:''}
-          ${v.responsable?`<span class="chip">👤 ${esc(v.responsable)}</span>`:''}
-          ${v.piezas?`<span class="chip">🧰 ${v.piezas} pieza${v.piezas!==1?'s':''}</span>`:''}
+          ${v.fecha_ingreso?`<span class="chip avba-nowrap"><span class="ico ico-calendar" aria-hidden="true"></span>Ingresó ${esc(v.fecha_ingreso)}</span>`:''}
+          ${v.responsable?`<span class="chip"><span class="ico ico-user" aria-hidden="true"></span>${esc(v.responsable)}</span>`:''}
+          ${v.piezas?`<span class="chip"><span class="ico ico-toolbox" aria-hidden="true"></span>${v.piezas} pieza${v.piezas!==1?'s':''}</span>`:''}
         </div>
-        ${v.material?`<div style="font-size:12px;color:var(--texto-sub);white-space:pre-line;margin-bottom:8px">${esc(v.material)}</div>`:''}
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-          <span style="font-size:12px;color:var(--texto-sub)">📄 ${v.total_docs} doc${v.total_docs!==1?'s':''}</span>
+        ${v.material?`<div class="adm-material">${esc(v.material)}</div>`:''}
+        <div class="adm-linea">
+          <span class="adm-docs-n"><span class="ico ico-file-text" aria-hidden="true"></span>${v.total_docs} doc${v.total_docs!==1?'s':''}</span>
           ${v.sin_respaldo
-            ? '<span class="badge b-bad">⚠ Falta el vale escaneado</span>'
-            : (v.estado==='RETIRADO' && !v.docs_salida ? '<span class="badge b-warn">Falta el vale de salida</span>' : '')}
+            ? '<span class="avba-badge avba-estado-bad"><span class="ico ico-triangle-alert" aria-hidden="true"></span>Falta el vale escaneado</span>'
+            : (v.estado==='RETIRADO' && !v.docs_salida ? '<span class="avba-badge avba-estado-warn"><span class="ico ico-triangle-alert" aria-hidden="true"></span>Falta el vale de salida</span>' : '')}
         </div>
       </div>
       <div class="card-foot">
-        <button class="btn-prim" style="flex:1;font-size:12px;padding:8px" onclick="verExpediente(${v.id})">📁 Documentos</button>
+        <button type="button" class="avba-btn avba-btn-primary avba-btn-sm adm-principal" onclick="verExpediente(${v.id})"><span class="ico ico-folder-open" aria-hidden="true"></span>Documentos</button>
         ${v.estado==='DENTRO'
-          ? `<button class="btn-sec" title="Marcar retirado" onclick="abrirModalRetiro(${v.id})">📤</button>`
-          : `<button class="btn-sec" title="Volver a marcar en planta" onclick="reabrirVale(${v.id})">↩</button>`}
-        <button class="btn-sec" onclick="abrirModalVale(${+v.id||0})">✏</button>
-        <button class="btn-del" onclick="eliminarVale(${v.id})">🗑</button>
+          ? `<button type="button" class="avba-btn avba-btn-sm adm-btn-opc" title="Marcar retirado" onclick="abrirModalRetiro(${v.id})"><span class="ico ico-log-out" aria-hidden="true"></span><span class="adm-txt-opc">Retirar</span></button>`
+          : `<button type="button" class="avba-btn avba-btn-sm adm-btn-opc" title="Volver a marcar en planta" onclick="reabrirVale(${v.id})"><span class="ico ico-undo-2" aria-hidden="true"></span><span class="adm-txt-opc">Reabrir</span></button>`}
+        <button type="button" class="avba-btn avba-btn-sm avba-btn-icon" aria-label="Editar ingreso" title="Editar" onclick="abrirModalVale(${+v.id||0})"><span class="ico ico-pencil" aria-hidden="true"></span></button>
+        <button type="button" class="avba-btn avba-btn-sm avba-btn-icon avba-btn-danger-outline" aria-label="Eliminar registro" title="Eliminar" onclick="eliminarVale(${v.id})"><span class="ico ico-trash-2" aria-hidden="true"></span></button>
       </div>
     </div>`).join('')+'</div>';
 }
@@ -1098,7 +1610,7 @@ function cerrarModalVale(){ document.getElementById('modal-vale').classList.remo
 
 async function guardarVale(){
   const planta=document.getElementById('v-planta').value.trim();
-  if(!planta){ toast('Indica la planta o el cliente.'); return; }
+  if(!planta){ toast('Indica la planta o el cliente.','warn'); return; }
   const id=+document.getElementById('v-id').value||0;
   const previo=_valesData.find(x=>x.id===id);
   const data={
@@ -1114,28 +1626,44 @@ async function guardarVale(){
     fecha_salida:previo?(previo.fecha_salida_iso||''):'',
     folio_salida:previo?(previo.folio_salida||''):'',
   };
-  try{
-    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'GUARDAR_MATERIAL_VALE',payload:data})});
-    const d=await r.json();
-    if(d.status!=='success'){ toast(d.message||'Error.'); return; }
-    cerrarModalVale(); cargarVales();
-    // Un vale sin el papel escaneado no sirve para sacar nada: se ofrece subirlo.
-    if(!id){ _mdetId=d.id; toast('Registro guardado. Sube el vale.'); abrirModalMdoc('vale_entrada'); }
-    else toast('Registro guardado.');
-  }catch(_){ toast('Error de red.'); }
+  await unaVez('vale', '#modal-vale .avba-modal-pie .avba-btn-primary', async()=>{
+    try{
+      const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'GUARDAR_MATERIAL_VALE',payload:data})});
+      const d=await r.json();
+      if(d.status!=='success'){ toast(d.message||'Error.','bad'); return; }
+      cerrarModalVale(); cargarVales();
+      // Un vale sin el papel escaneado no sirve para sacar nada: se ofrece subirlo.
+      if(!id){ _mdetId=d.id; toast('Registro guardado. Sube el vale.','ok'); abrirModalMdoc('vale_entrada'); }
+      else toast('Registro guardado.','ok');
+    }catch(_){ toast('Error de red.','bad'); }
+  });
 }
 
+/* Confirmación y motivo en una sola ventana (antes confirm() y luego
+   prompt()). El motivo puede ir vacío, como antes; Cancelar, la ×, Escape o
+   «atrás» no borran nada. Sin js/movil.js quedan los del navegador. */
 async function eliminarVale(id){
   const v=_valesData.find(x=>x.id===id);
-  if(!confirm(`¿Eliminar el registro de ${v?v.planta:'este material'} y toda su documentación?\n\nEsto no se puede deshacer.`)) return;
-  const motivo=prompt('Motivo (queda en el historial):','');
-  if(motivo===null) return;
+  const pregunta=`¿Eliminar el registro de ${v?v.planta:'este material'} y toda su documentación?\n\nEsto no se puede deshacer.`;
+  let motivo;
+  if(typeof window.avbaDialogo==='function'){
+    const r=await window.avbaDialogo({
+      titulo:'Eliminar registro', mensaje:pregunta, peligro:true, aceptar:'Eliminar',
+      campos:[{ nombre:'motivo', etiqueta:'Motivo (queda en el historial)', tipo:'textarea', filas:2, ayuda:'Opcional.' }],
+    });
+    if(!r) return;
+    motivo=r.motivo||'';
+  } else {
+    if(!confirm(pregunta)) return;
+    motivo=prompt('Motivo (queda en el historial):','');
+    if(motivo===null) return;
+  }
   try{
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'ELIMINAR_MATERIAL_VALE',payload:{id,motivo}})});
     const d=await r.json();
-    if(d.status!=='success'){ toast(d.message||'Error.'); return; }
-    toast('Registro eliminado.'); cargarVales();
-  }catch(_){ toast('Error de red.'); }
+    if(d.status!=='success'){ toast(d.message||'Error.','bad'); return; }
+    toast('Registro eliminado.','ok'); cargarVales();
+  }catch(_){ toast('Error de red.','bad'); }
 }
 
 // ── Retiro ──
@@ -1151,26 +1679,28 @@ function abrirModalRetiro(id){
 }
 function cerrarModalRetiro(){ document.getElementById('modal-retiro').classList.remove('open'); }
 async function confirmarRetiro(){
-  try{
-    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'RETIRAR_MATERIAL_VALE',payload:{
-      id:_retiroId,
-      fecha_salida:document.getElementById('r-fecha').value,
-      folio_salida:document.getElementById('r-folio').value.trim(),
-    }})});
-    const d=await r.json();
-    if(d.status!=='success'){ toast(d.message||'Error.'); return; }
-    cerrarModalRetiro(); toast(d.message||'Material retirado.'); cargarVales();
-    if(d.falta_vale_salida){ _mdetId=_retiroId; abrirModalMdoc('vale_salida'); }
-  }catch(_){ toast('Error de red.'); }
+  await unaVez('retiro', '#modal-retiro .avba-modal-pie .avba-btn-primary', async()=>{
+    try{
+      const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'RETIRAR_MATERIAL_VALE',payload:{
+        id:_retiroId,
+        fecha_salida:document.getElementById('r-fecha').value,
+        folio_salida:document.getElementById('r-folio').value.trim(),
+      }})});
+      const d=await r.json();
+      if(d.status!=='success'){ toast(d.message||'Error.','bad'); return; }
+      cerrarModalRetiro(); toast(d.message||'Material retirado.','ok'); cargarVales();
+      if(d.falta_vale_salida){ _mdetId=_retiroId; abrirModalMdoc('vale_salida'); }
+    }catch(_){ toast('Error de red.','bad'); }
+  });
 }
 async function reabrirVale(id){
-  if(!confirm('¿Volver a marcar este material como que sigue en la planta?')) return;
+  if(!(await confirmarAccion('¿Volver a marcar este material como que sigue en la planta?', {aceptar:'Marcar en planta'}))) return;
   try{
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'REABRIR_MATERIAL_VALE',payload:{id}})});
     const d=await r.json();
-    if(d.status!=='success'){ toast(d.message||'Error.'); return; }
-    toast(d.message||'Listo.'); cargarVales();
-  }catch(_){ toast('Error de red.'); }
+    if(d.status!=='success'){ toast(d.message||'Error.','bad'); return; }
+    toast(d.message||'Listo.','ok'); cargarVales();
+  }catch(_){ toast('Error de red.','bad'); }
 }
 
 // ── Expediente ──
@@ -1179,7 +1709,7 @@ const MD_ETIQUETAS={vale_entrada:'Vale de entrada',vale_salida:'Vale de salida',
 async function verExpediente(id){
   _mdetId=id;
   document.getElementById('modal-mdet').classList.add('open');
-  document.getElementById('mdet-docs').innerHTML='<div class="loading"><span class="spin"></span></div>';
+  document.getElementById('mdet-docs').innerHTML=cargaHtml('Cargando documentos…');
   cargarExpediente();
 }
 function cerrarModalMdet(){ document.getElementById('modal-mdet').classList.remove('open'); cargarVales(); }
@@ -1188,37 +1718,42 @@ async function cargarExpediente(){
   const cont=document.getElementById('mdet-docs');
   try{
     const r=await fetch(API+'?action=DETALLE_MATERIAL_VALE&id='+_mdetId); const d=await r.json();
-    if(d.status!=='success'){ cont.innerHTML=`<p style="color:var(--rojo)">${esc(d.message||'Error.')}</p>`; return; }
+    if(d.status!=='success'){ cont.innerHTML=errorHtml(d.message||'Error.','cargarExpediente()'); return; }
     const v=d.vale||{};
     document.getElementById('mdet-titulo').textContent='Expediente — '+(v.planta||'');
-    const li=(et,val)=>val?`<div><b>${et}:</b> ${esc(val)}</div>`:'';
+    // Resumen en dos columnas (una en teléfono); lo largo va a todo lo ancho.
+    const li=(et,val,ancho)=>val?`<div${ancho?' class="adm-ancho"':''}><b>${et}:</b> ${esc(val)}</div>`:'';
     document.getElementById('mdet-resumen').innerHTML =
-      li('Planta',v.planta)+li('Área',v.ubicacion)+li('Folio del vale',v.folio)+
+      li('Planta',v.planta,true)+li('Área',v.ubicacion)+li('Folio del vale',v.folio)+
       li('Ingresó',v.fecha_ingreso)+li('Responsable',v.responsable)+
       (v.estado==='RETIRADO'
         ? li('Retirado',v.fecha_salida)+li('Folio de salida',v.folio_salida)
-        : '<div style="color:#8a5200;margin-top:4px"><b>Sigue en la planta.</b></div>')+
-      (v.material?`<div style="margin-top:6px"><b>Material:</b><div style="white-space:pre-line;color:var(--texto-sub)">${esc(v.material)}</div></div>`:'')+
-      (v.notas?`<div style="margin-top:6px;color:var(--texto-sub)">${esc(v.notas)}</div>`:'');
+        : '<div class="adm-ancho"><span class="avba-badge avba-estado-warn"><span class="ico ico-hourglass" aria-hidden="true"></span>Sigue en la planta</span></div>')+
+      (v.material?`<div class="adm-ancho"><b>Material:</b><div class="adm-material-txt">${esc(v.material)}</div></div>`:'')+
+      (v.notas?`<div class="adm-ancho adm-notas">${esc(v.notas)}</div>`:'');
     renderMdocs(d.docs||[]);
-  }catch(_){ cont.innerHTML='<p style="color:var(--rojo)">Error de red.</p>'; }
+    focoTrasPintar();
+  }catch(_){ cont.innerHTML=errorHtml('','cargarExpediente()',true); }
 }
 
+// Ícono de cada tipo de documento del vale (sólo para la vista).
+const MD_ICONO = { vale_entrada:'receipt', vale_salida:'receipt', remision:'file-text', foto:'camera', identificacion:'id-card', otro:'paperclip' };
 function renderMdocs(docs){
   const cont=document.getElementById('mdet-docs');
   if(!docs.length){
-    cont.innerHTML='<div class="empty" style="padding:24px"><div class="empty-s">Sin documentos. Sube el vale que te dio la planta.</div></div>';
+    cont.innerHTML=vacioHtml('receipt','Sin documentos','Sube el vale que te dio la planta con «Subir documento».',true);
     return;
   }
   cont.innerHTML=docs.map(dc=>`
     <div class="doc-row">
-      <div style="min-width:0">
-        <div style="font-weight:600;font-size:13px;color:var(--texto)">${esc(dc.nombre)}</div>
-        <div style="font-size:11px;color:var(--texto-hint);margin-top:3px">${esc(MD_ETIQUETAS[dc.tipo_doc]||dc.tipo_doc)}${dc.fecha_subida?' · subido '+esc(dc.fecha_subida):''}${dc.notas?' · '+esc(dc.notas):''}</div>
+      <span class="doc-row-ico"><span class="ico ico-${icoDe(MD_ICONO,dc.tipo_doc,'file-text')}" aria-hidden="true"></span></span>
+      <div class="doc-row-txt">
+        <div class="doc-row-nombre">${esc(dc.nombre)}</div>
+        <div class="doc-row-meta">${esc(MD_ETIQUETAS[dc.tipo_doc]||dc.tipo_doc)}${dc.fecha_subida?' · subido '+esc(dc.fecha_subida):''}${dc.notas?' · '+esc(dc.notas):''}</div>
       </div>
-      <div style="display:flex;gap:6px;flex-shrink:0">
-        ${dc.archivo_url?`<a class="btn-sec" style="text-decoration:none" href="${esc(dc.archivo_url)}"${attrDescarga(dc.archivo_url)} target="_blank" rel="noopener">Ver</a>`:''}
-        <button class="btn-del" onclick="eliminarMdoc(${dc.id})">🗑</button>
+      <div class="doc-row-acc">
+        ${dc.archivo_url?`<a class="avba-btn avba-btn-sm" href="${esc(dc.archivo_url)}"${attrDescarga(dc.archivo_url)} target="_blank" rel="noopener"><span class="ico ico-eye" aria-hidden="true"></span>Ver</a>`:''}
+        <button type="button" class="avba-btn avba-btn-sm avba-btn-icon avba-btn-danger-outline" aria-label="Eliminar documento" title="Eliminar" onclick="eliminarMdoc(${dc.id})"><span class="ico ico-trash-2" aria-hidden="true"></span></button>
       </div>
     </div>`).join('');
 }
@@ -1234,7 +1769,7 @@ function cerrarModalMdoc(){ document.getElementById('modal-mdoc').classList.remo
 
 async function guardarMdoc(){
   const f=document.getElementById('md-archivo').files[0];
-  if(!f){ toast('Elige el archivo del documento.'); return; }
+  if(!f){ toast('Elige el archivo del documento.','warn'); return; }
   const fd=new FormData();
   fd.append('action','SUBIR_DOC_MATERIAL');
   fd.append('vale_id',_mdetId);
@@ -1242,27 +1777,27 @@ async function guardarMdoc(){
   fd.append('nombre',document.getElementById('md-nombre').value.trim());
   fd.append('notas',document.getElementById('md-notas').value.trim());
   fd.append('archivo',f);
-  const btn=document.getElementById('md-btn'); btn.disabled=true; btn.textContent='Subiendo…';
+  const btn=document.getElementById('md-btn'); btn.disabled=true; btn.textContent='Subiendo…'; btn.setAttribute('aria-busy','true');
   try{
     const r=await _origFetch(API,{method:'POST',headers:{'X-Token':_sesion.token||''},body:fd});
     const d=await r.json();
-    if(d.status!=='success'){ toast(d.message||'Error.'); return; }
-    cerrarModalMdoc(); toast('Documento subido.');
+    if(d.status!=='success'){ toast(d.message||'Error.','bad'); return; }
+    cerrarModalMdoc(); toast('Documento subido.','ok');
     // Si se llegó aquí desde el alta, el expediente todavía no estaba abierto.
     if(document.getElementById('modal-mdet').classList.contains('open')) cargarExpediente();
     else cargarVales();
-  }catch(_){ toast('Error de red.'); }
-  finally{ btn.disabled=false; btn.textContent='Subir'; }
+  }catch(_){ toast('Error de red.','bad'); }
+  finally{ btn.disabled=false; btn.textContent='Subir'; btn.removeAttribute('aria-busy'); }
 }
 
 async function eliminarMdoc(id){
-  if(!confirm('¿Eliminar este documento del expediente?')) return;
+  if(!(await confirmarAccion('¿Eliminar este documento del expediente?\nEsta acción no se puede deshacer.', {aceptar:'Eliminar', peligro:true}))) return;
   try{
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'ELIMINAR_DOC_MATERIAL',payload:{id}})});
     const d=await r.json();
-    if(d.status!=='success'){ toast(d.message||'Error.'); return; }
-    toast('Documento eliminado.'); cargarExpediente();
-  }catch(_){ toast('Error de red.'); }
+    if(d.status!=='success'){ toast(d.message||'Error.','bad'); return; }
+    toast('Documento eliminado.','ok'); cargarExpediente();
+  }catch(_){ toast('Error de red.','bad'); }
 }
 
 cargarPersonal();

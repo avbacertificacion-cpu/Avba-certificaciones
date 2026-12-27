@@ -5,117 +5,174 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Evaluación — AVBA Inspections</title>
 <link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="css/avba-ui.css">
 <style>
+  /* Evaluación del candidato (casi siempre en teléfono). La apariencia viene
+     de la capa común (css/avba-ui.css): encabezado navy, botones, campos y
+     una sola paleta de estados. Aquí sólo va lo propio de la pantalla; las
+     variables de siempre apuntan a la capa. */
   :root {
-    --azul:#0d3a8f; --azul-claro:#1a5fd6; --azul-bg:#eef3fb;
-    --verde:#1f8a4c; --verde-bg:#eaf7ee; --rojo:#c0392b; --rojo-bg:#fdecea;
-    --ambar:#b8860b; --ambar-bg:#fff8e1;
-    --texto:#1c2a3a; --sub:#5d7794; --hint:#8fa3bb;
-    --borde:#d7e2ef; --fondo:#f6f9fd; --tarjeta:#fff;
+    --azul: var(--avba-azul); --azul-claro: var(--avba-azul); --azul-bg: var(--avba-azul-claro);
+    --verde: var(--avba-ok-txt); --verde-bg: var(--avba-ok-fondo); --rojo: var(--avba-bad-txt); --rojo-bg: var(--avba-bad-fondo);
+    --ambar: var(--avba-warn-solido); --ambar-bg: var(--avba-warn-fondo);
+    --texto: var(--avba-texto); --sub: var(--avba-texto-sub); --hint: var(--avba-texto-hint);
+    --borde: var(--avba-borde); --fondo: var(--avba-fondo); --tarjeta: var(--avba-superficie);
   }
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-         background:var(--fondo); color:var(--texto); line-height:1.55;
-         padding:0 0 60px; }
-  .barra { background:var(--azul); color:#fff; padding:14px 18px; display:flex;
-           align-items:center; gap:12px; position:sticky; top:0; z-index:20; }
-  /* El logotipo a color no se distinguía sobre el azul: va en su recuadro blanco, como en el resto del sistema. */
-  .barra img { height:34px; width:34px; flex:none; border-radius:8px; background:#fff; padding:3px; object-fit:contain; }
-  .barra .t { font-weight:700; font-size:15px; letter-spacing:.2px; }
-  .barra .s { font-size:11.5px; opacity:.8; }
-  .wrap { max-width:720px; margin:0 auto; padding:18px 16px; }
-  .card { background:var(--tarjeta); border:1px solid var(--borde); border-radius:12px;
-          padding:18px; margin-bottom:14px; }
-  h1 { font-size:18px; color:var(--azul); margin-bottom:6px; }
-  h2 { font-size:15px; color:var(--azul); margin:0 0 10px; }
-  p  { font-size:13.5px; color:var(--sub); margin-bottom:10px; }
-  label { display:block; font-size:12.5px; font-weight:600; margin-bottom:4px; }
-  .req::after { content:" *"; color:var(--rojo); }
-  input, select { width:100%; padding:10px 12px; border:1px solid var(--borde);
-                  border-radius:8px; font-size:14px; font-family:inherit; background:#fff; }
-  input:focus, select:focus { outline:none; border-color:var(--azul-claro); }
-  .campo { margin-bottom:12px; }
-  .hint { font-size:11.5px; color:var(--hint); margin-top:3px; }
-  .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px;
-         background:var(--azul); color:#fff; border:none; border-radius:9px;
-         padding:13px 22px; font-size:15px; font-weight:600; cursor:pointer;
-         font-family:inherit; width:100%; }
-  .btn:disabled { opacity:.5; cursor:not-allowed; }
-  .btn-sec { background:#fff; color:var(--azul); border:1px solid var(--borde); }
-  .aviso { background:var(--ambar-bg); border-left:3px solid var(--ambar);
-           border-radius:7px; padding:11px 13px; font-size:12.5px; color:#7a5900;
-           margin-bottom:14px; }
-  .error { background:var(--rojo-bg); border-left:3px solid var(--rojo); border-radius:7px;
-           padding:11px 13px; font-size:13px; color:var(--rojo); margin-bottom:12px; }
-  /* Examen */
-  .cronometro { position:sticky; top:calc(var(--alto-barra, 56px) + 6px); z-index:15; background:var(--azul-bg);
-                border:1px solid var(--borde); border-radius:9px; padding:9px 13px;
-                display:flex; justify-content:space-between; align-items:center;
-                font-size:13px; font-weight:600; color:var(--azul); margin-bottom:12px; }
-  .cronometro.poco { background:var(--rojo-bg); color:var(--rojo); border-color:var(--rojo); }
-  /* El contador es un botón: lleva a la pregunta que falta. */
-  .cronometro button { background:none; border:none; padding:6px 0 6px 10px; margin:-6px 0; font:inherit; color:inherit;
-                       cursor:pointer; text-align:right; min-height:40px; }
-  .cronometro button.lista { color:var(--verde); }
-  .cronometro.poco button.lista { color:inherit; }
-  .preg { background:var(--tarjeta); border:1px solid var(--borde); border-radius:11px;
-          padding:15px; margin-bottom:12px; }
-  .preg.sin { border-color:var(--ambar); }
-  .preg .n { font-size:11.5px; color:var(--hint); font-weight:700; letter-spacing:.5px;
-             text-transform:uppercase; margin-bottom:5px; }
-  .preg .q { font-size:14.5px; font-weight:600; margin-bottom:11px; line-height:1.45; }
-  .op { display:flex; gap:10px; align-items:flex-start; padding:10px 11px; border-radius:8px;
-        border:1px solid var(--borde); margin-bottom:7px; cursor:pointer; font-size:13.5px; }
-  /* .elegida la pone el código: :has() no existe en teléfonos de hace unos años. */
-  .op.elegida, .op:has(input:checked) { border-color:var(--azul-claro); background:var(--azul-bg); }
-  .op input { width:19px; height:19px; flex:none; margin-top:1px; accent-color:var(--azul); }
-  .op { min-height:46px; }
-  /* Evaluación a medias que se puede retomar */
-  .reanuda { background:var(--azul-bg); border:1px solid var(--borde); border-radius:9px; padding:12px 14px;
-             margin-bottom:14px; font-size:13.5px; color:var(--texto); line-height:1.6; }
-  .reanuda .rn-nombre { font-weight:700; color:var(--azul); font-size:14.5px; }
-  /* Resultado */
-  .res { text-align:center; padding:26px 18px; }
-  .res .icono { font-size:44px; margin-bottom:8px; }
-  .res .calif { font-size:44px; font-weight:800; line-height:1; margin:6px 0; }
-  .res.ok  .calif { color:var(--verde); }
-  .res.no  .calif { color:var(--rojo); }
-  .res .lbl { font-size:15px; font-weight:700; letter-spacing:.4px; text-transform:uppercase; }
-  .res.ok .lbl { color:var(--verde); }
-  .res.no .lbl { color:var(--rojo); }
+  body { font-family:var(--avba-fuente); background:var(--avba-fondo); color:var(--avba-texto);
+         line-height:1.55; padding:0 0 60px; }
+  .wrap { max-width:720px; margin:0 auto; padding:20px 16px; }
+  .card { background:var(--avba-superficie); border:1px solid var(--avba-borde); border-radius:var(--avba-radio);
+          padding:20px; margin-bottom:14px; box-shadow:var(--avba-sombra-1); }
+  h1 { font-family:var(--avba-fuente-titulos); font-size:19px; line-height:1.3; color:var(--avba-navy); margin-bottom:6px; }
+  h2 { font-family:var(--avba-fuente-titulos); font-size:16px; line-height:1.3; color:var(--avba-navy); margin:0 0 6px; }
+  p  { font-size:13.5px; color:var(--avba-texto-sub); margin-bottom:10px; }
+  .hint { font-size:12.5px; color:var(--avba-texto-hint); margin-top:6px; }
   .oculto { display:none !important; }
-  .spin { display:inline-block; width:15px; height:15px; border:2px solid rgba(255,255,255,.35);
-          border-top-color:#fff; border-radius:50%; animation:g .7s linear infinite; }
+
+  /* Estados de página completa (sin sesión, sin conexión): título más grande
+     que el de un vacío dentro de una lista. */
+  .card > .avba-vacio { padding:20px 4px 8px; }
+  .card > .avba-vacio .avba-vacio-titulo { font-family:var(--avba-fuente-titulos); font-size:18px; color:var(--avba-navy); }
+  .card > .avba-vacio .avba-vacio-texto { margin-top:6px; }
+  .card > .avba-carga { padding:28px 8px; }
+
+  /* Datos del candidato */
+  .datos-intro { margin-bottom:16px; }
+  /* La CURP se escribe en mayúsculas; el ejemplo no tiene por qué gritar. */
+  #f-curp::placeholder { text-transform:none; }
+
+  /* Evaluación a medias que se puede retomar */
+  .reanuda { background:var(--avba-azul-claro); border:1px solid var(--avba-info-borde); border-radius:10px;
+             padding:12px 14px; margin-bottom:16px; font-size:13.5px; color:var(--avba-texto); line-height:1.6; }
+  .reanuda .rn-nombre { font-weight:700; color:var(--avba-navy); font-size:15px; margin-bottom:2px; }
+  .rn-linea { display:flex; align-items:flex-start; }
+  .rn-linea > .ico { width:16px; height:16px; flex:none; margin:3px 8px 0 0; color:var(--avba-azul); }
+
+  /* Examen: el reloj se queda pegado justo debajo del encabezado. */
+  .cronometro { position:-webkit-sticky; position:sticky; top:calc(var(--alto-barra, 56px) + 8px); z-index:15;
+                background:var(--avba-superficie); border:1px solid var(--avba-info-borde); border-radius:var(--avba-radio);
+                padding:6px 6px 6px 14px; display:flex; justify-content:space-between; align-items:center;
+                font-size:14px; font-weight:700; color:var(--avba-azul-osc); margin-bottom:14px;
+                box-shadow:var(--avba-sombra-2); }
+  .crono-izq { display:flex; align-items:center; min-width:0; margin-right:10px; }
+  .crono-izq > .ico { width:18px; height:18px; flex:none; margin-right:8px; }
+  #crono-t { font-variant-numeric:tabular-nums; }
+  .cronometro.poco { background:var(--avba-bad-fondo); color:var(--avba-bad-txt); border-color:var(--avba-bad-borde); }
+  /* El contador es un botón: lleva a la pregunta que falta. */
+  .cronometro button { display:inline-flex; align-items:center; flex:none; min-height:40px; padding:0 12px; margin:0;
+                       border:none; border-radius:var(--avba-radio-pill); background:var(--avba-azul-claro);
+                       font:inherit; font-size:13px; font-weight:600; color:var(--avba-azul-osc);
+                       cursor:pointer; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .cronometro button .ico { width:15px; height:15px; margin-left:4px; }
+  .cronometro button.lista { background:var(--avba-ok-fondo); color:var(--avba-ok-txt); }
+  .cronometro.poco button { background:rgba(255,255,255,.7); }
+  .cronometro.poco button.lista { color:inherit; }
+  /* Con el dedo, el contador mide 44 px; la barra no crece (menos relleno arriba y abajo). */
+  @media (pointer:coarse) {
+    .cronometro { padding-top:4px; padding-bottom:4px; }
+    .cronometro button { min-height:44px; }
+  }
+  /* Teléfono: «Tiempo restante» va chico arriba de la cifra y el contador se compacta; así el reloj y
+     el contador caben en un renglón (a 360 px se partía «Tiempo / restante» y la barra crecía). Desde
+     420 px, para que 412 (Pixel 7) se vea igual que 360 y no con la etiqueta grande sobre la cifra. */
+  @media (max-width:420px) {
+    .cronometro { padding-left:12px; }
+    .crono-izq { margin-right:8px; }
+    .crono-izq > .ico { margin-right:6px; }
+    .crono-etq { display:block; font-size:11px; font-weight:600; line-height:1.2; }
+    #crono-t { line-height:1.25; }
+    .cronometro button { padding:0 9px; font-size:12.5px; }
+  }
+  /* 320 px: «Tiempo restante» en un solo renglón arriba de la cifra (se partía en «Tiempo / restante»). */
+  @media (max-width:340px) {
+    .crono-etq { white-space:nowrap; }
+    .cronometro button { padding:0 6px; font-size:11.5px; }
+  }
+
+  .preg { background:var(--avba-superficie); border:1px solid var(--avba-borde); border-radius:var(--avba-radio);
+          padding:16px; margin-bottom:12px; box-shadow:var(--avba-sombra-1); transition:border-color .2s, box-shadow .2s; }
+  .preg.sin { border-color:var(--avba-warn-solido); box-shadow:0 0 0 3px var(--avba-warn-fondo); }
+  .preg .n { font-size:12px; color:var(--avba-texto-hint); font-weight:700; letter-spacing:.06em;
+             text-transform:uppercase; margin-bottom:6px; }
+  .preg .q { font-size:15px; font-weight:600; color:var(--avba-texto); margin-bottom:12px; line-height:1.45; }
+  .op { display:flex; align-items:flex-start; min-height:46px; padding:11px 12px; margin-bottom:8px;
+        border:1px solid var(--avba-borde-fuerte); border-radius:var(--avba-radio-sm); background:var(--avba-superficie);
+        cursor:pointer; font-size:14px; font-weight:500; line-height:1.45; color:var(--avba-texto);
+        transition:border-color .15s, background-color .15s; }
+  .op:last-child { margin-bottom:0; }
+  .op:hover { border-color:var(--avba-borde-campo-hover); }
+  /* .elegida la pone el código (alElegir y pintarPreguntas). Antes iba junto
+     con .op:has(input:checked) en la misma regla: en los teléfonos sin :has()
+     el navegador descartaba la regla entera y la opción elegida no se pintaba. */
+  .op.elegida { border-color:var(--avba-azul); background:var(--avba-azul-claro); box-shadow:inset 0 0 0 1px var(--avba-azul); }
+  .op input { width:20px; height:20px; flex:none; margin:1px 10px 0 0; accent-color:var(--avba-azul); }
+
+  /* Resultado */
+  .res { text-align:center; padding:14px 6px 20px; }
+  .res .icono { width:64px; height:64px; margin:0 auto 14px; border-radius:50%;
+                display:flex; align-items:center; justify-content:center;
+                background:var(--avba-info-solido); color:#fff; box-shadow:0 0 0 6px var(--avba-info-fondo); }
+  .res .icono .ico { width:30px; height:30px; }
+  .res.ok .icono { background:var(--avba-ok-solido); box-shadow:0 0 0 6px var(--avba-ok-fondo); }
+  .res.no .icono { background:var(--avba-bad-solido); box-shadow:0 0 0 6px var(--avba-bad-fondo); }
+  .res .calif { font-family:var(--avba-fuente-titulos); font-size:48px; font-weight:800; line-height:1; margin:6px 0;
+                color:var(--avba-navy); font-variant-numeric:tabular-nums; }
+  .res .calif:empty { display:none; }
+  .res .lbl { font-size:15px; font-weight:800; letter-spacing:.05em; text-transform:uppercase; color:var(--avba-navy); }
+  .res.ok .calif, .res.ok .lbl { color:var(--avba-ok-txt); }
+  .res.no .calif, .res.no .lbl { color:var(--avba-bad-txt); }
+
+  /* Giro dentro de los botones: toma el color del texto, que cambia cuando
+     el botón queda deshabilitado. */
+  .spin { display:inline-block; width:15px; height:15px; border:2px solid currentColor;
+          border-right-color:transparent; border-radius:50%; animation:g .7s linear infinite; }
   @keyframes g { to { transform:rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation-duration:1.6s; } }
+  @media (max-width: 640px) {
+    .wrap { padding:14px 12px; }
+    .card { padding:16px; }
+    .preg { padding:14px; }
+  }
 </style>
 <link rel="stylesheet" href="css/movil.css">
 </head>
 <body>
 
-<div class="barra" id="barra">
-  <img src="assets/logos/avba_icono.png" alt="AVBA" onerror="this.style.display='none'">
-  <div><div class="t">Evaluación de candidatos</div>
-       <div class="s">AVBA Inspections · Unidad de Verificación</div></div>
-</div>
+<header class="avba-header" id="barra">
+  <span class="avba-header-logo"><img src="assets/logos/avba_icono.png" alt="AVBA" width="30" height="30" onerror="this.style.display='none'"></span>
+  <div class="avba-header-texto">
+    <p class="avba-header-titulo">Evaluación de candidatos</p>
+    <p class="avba-header-sub">AVBA Inspections · Unidad de Verificación</p>
+  </div>
+</header>
 
 <div class="wrap">
 
   <!-- ── Cargando ── -->
-  <div id="p-carga" class="card" style="text-align:center;color:var(--sub);font-size:13.5px">Cargando la evaluación…</div>
+  <div id="p-carga" class="card">
+    <div class="avba-carga" role="status"><span class="avba-spinner"></span>Cargando la evaluación…</div>
+  </div>
 
   <!-- ── Sin sesión ── -->
   <div id="p-sin" class="card oculto">
-    <h1>Necesitas tu código de acceso</h1>
-    <p>Para presentar la evaluación, entra con el código que te compartió AVBA
-       (tiene la forma <strong>CUR-XXXXXX</strong>) y su contraseña.</p>
-    <button class="btn" onclick="location.href='login.html'">Ir a iniciar sesión</button>
+    <div class="avba-vacio">
+      <span class="avba-vacio-icono"><span class="ico ico-lock-keyhole" aria-hidden="true"></span></span>
+      <h1 class="avba-vacio-titulo">Necesitas tu código de acceso</h1>
+      <p class="avba-vacio-texto">Para presentar la evaluación, entra con el código que te compartió AVBA
+         (tiene la forma <strong>CUR-XXXXXX</strong>) y su contraseña.</p>
+      <button class="avba-btn avba-btn-primary avba-btn-lg" onclick="location.href='login.html'"><span class="ico ico-log-in" aria-hidden="true"></span>Ir a iniciar sesión</button>
+    </div>
   </div>
 
   <!-- ── No se pudo cargar (sin señal, por ejemplo) ── -->
   <div id="p-error" class="card oculto">
-    <h1>No se pudo cargar la evaluación</h1>
-    <p id="pe-msg">Revisa tu conexión e inténtalo de nuevo.</p>
-    <button class="btn" onclick="cargarDisponibles()">Reintentar</button>
+    <div class="avba-vacio avba-estado-bad">
+      <span class="avba-vacio-icono"><span class="ico ico-wifi-off" aria-hidden="true"></span></span>
+      <h1 class="avba-vacio-titulo">No se pudo cargar la evaluación</h1>
+      <p class="avba-vacio-texto" id="pe-msg">Revisa tu conexión e inténtalo de nuevo.</p>
+      <button class="avba-btn avba-btn-primary avba-btn-lg" onclick="cargarDisponibles()"><span class="ico ico-refresh-cw" aria-hidden="true"></span>Reintentar</button>
+    </div>
   </div>
 
   <!-- ── Hay una evaluación a medias guardada en este dispositivo ── -->
@@ -123,12 +180,12 @@
     <h1>Tienes una evaluación en curso</h1>
     <p>Quedó guardada en este dispositivo. Puedes seguir donde te quedaste.</p>
     <div class="reanuda">
-      <div class="rn-nombre" id="rn-nombre"></div>
-      <div id="rn-avance"></div>
-      <div id="rn-tiempo"></div>
+      <div class="rn-linea rn-nombre"><span class="ico ico-user" aria-hidden="true"></span><span id="rn-nombre"></span></div>
+      <div class="rn-linea"><span class="ico ico-list-checks" aria-hidden="true"></span><span id="rn-avance"></span></div>
+      <div class="rn-linea"><span class="ico ico-timer" aria-hidden="true"></span><span id="rn-tiempo"></span></div>
     </div>
-    <button class="btn" id="rn-continuar" onclick="reanudar()">Continuar mi evaluación</button>
-    <button class="btn btn-sec" style="margin-top:9px" onclick="descartarAvance()">No soy yo: empezar otra evaluación</button>
+    <button class="avba-btn avba-btn-primary avba-btn-lg avba-btn-block" id="rn-continuar" onclick="reanudar()">Continuar mi evaluación</button>
+    <button class="avba-btn avba-btn-lg avba-btn-block" style="margin-top:10px" onclick="descartarAvance()">No soy yo: empezar otra evaluación</button>
   </div>
 
   <!-- ── Datos del candidato ── -->
@@ -136,40 +193,45 @@
     <div class="card">
       <h1 id="d-titulo">Evaluación</h1>
       <p id="d-desc"></p>
-      <div class="aviso" id="d-reglas"></div>
+      <div class="avba-aviso avba-estado-info">
+        <span class="ico ico-clipboard-list" aria-hidden="true"></span>
+        <div id="d-reglas"></div>
+      </div>
     </div>
     <div class="card">
       <h2>Tus datos</h2>
-      <p>Se usan para identificar tu evaluación. Captúralos como aparecen en tu identificación.</p>
-      <div id="d-error" class="error oculto"></div>
-      <div class="campo"><label class="req" for="f-nombre">Nombre completo</label>
-        <input id="f-nombre" autocomplete="name" placeholder="Nombre y apellidos"></div>
-      <div class="campo"><label for="f-curp">CURP</label>
-        <input id="f-curp" maxlength="18" style="text-transform:uppercase" autocomplete="off"
-               autocapitalize="characters" placeholder="18 caracteres">
-        <div class="hint">Opcional, pero es lo que permite identificarte sin confusión.</div></div>
-      <div class="campo"><label for="f-puesto">Puesto</label>
-        <input id="f-puesto" placeholder="Ej. Operador de grúa torre"></div>
-      <div class="campo"><label for="f-empresa">Empresa</label>
-        <input id="f-empresa" placeholder="Si aplica"></div>
-      <div class="campo"><label for="f-correo">Correo</label>
-        <input id="f-correo" type="email" inputmode="email" autocomplete="email" placeholder="tucorreo@ejemplo.com"></div>
-      <div class="campo"><label for="f-tel">Teléfono</label>
-        <input id="f-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="10 dígitos"></div>
-      <button class="btn" id="b-iniciar" onclick="iniciar()">Comenzar la evaluación</button>
+      <p class="datos-intro">Se usan para identificar tu evaluación. Captúralos como aparecen en tu identificación.</p>
+      <div id="d-error" class="avba-aviso avba-estado-bad oculto" role="alert"></div>
+      <div class="avba-campo"><label class="avba-campo-etq" for="f-nombre">Nombre completo <span class="avba-req" aria-hidden="true">*</span></label>
+        <input class="avba-input" id="f-nombre" autocomplete="name" placeholder="Nombre y apellidos" aria-required="true"></div>
+      <div class="avba-campo"><label class="avba-campo-etq" for="f-curp">CURP</label>
+        <input class="avba-input" id="f-curp" maxlength="18" style="text-transform:uppercase" autocomplete="off"
+               autocapitalize="characters" placeholder="18 caracteres" aria-describedby="f-curp-ayuda">
+        <p class="avba-campo-ayuda" id="f-curp-ayuda">Opcional, pero es lo que permite identificarte sin confusión.</p></div>
+      <div class="avba-campos-2">
+        <div class="avba-campo"><label class="avba-campo-etq" for="f-puesto">Puesto</label>
+          <input class="avba-input" id="f-puesto" placeholder="Ej. Operador de grúa torre"></div>
+        <div class="avba-campo"><label class="avba-campo-etq" for="f-empresa">Empresa</label>
+          <input class="avba-input" id="f-empresa" placeholder="Si aplica"></div>
+        <div class="avba-campo"><label class="avba-campo-etq" for="f-correo">Correo</label>
+          <input class="avba-input" id="f-correo" type="email" inputmode="email" autocomplete="email" placeholder="tucorreo@ejemplo.com"></div>
+        <div class="avba-campo"><label class="avba-campo-etq" for="f-tel">Teléfono</label>
+          <input class="avba-input" id="f-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="10 dígitos"></div>
+      </div>
+      <button class="avba-btn avba-btn-primary avba-btn-lg avba-btn-block" style="margin-top:18px" id="b-iniciar" onclick="iniciar()">Comenzar la evaluación</button>
     </div>
   </div>
 
   <!-- ── Examen ── -->
   <div id="p-examen" class="oculto">
     <div class="cronometro" id="crono">
-      <span id="crono-t">—</span>
+      <span class="crono-izq"><span class="ico ico-timer" aria-hidden="true"></span><span id="crono-t">—</span></span>
       <button type="button" id="crono-p" onclick="irASinContestar()">0 de 0 contestadas</button>
     </div>
     <div id="preguntas"></div>
     <div class="card">
-      <div id="e-error" class="error oculto"></div>
-      <button class="btn" id="b-entregar" onclick="entregar()">Entregar evaluación</button>
+      <div id="e-error" class="avba-aviso avba-estado-bad oculto" role="alert"></div>
+      <button class="avba-btn avba-btn-primary avba-btn-lg avba-btn-block" id="b-entregar" onclick="entregar()">Entregar evaluación</button>
       <div class="hint" style="text-align:center;margin-top:8px">
         Una vez entregada no se puede modificar.</div>
     </div>
@@ -184,9 +246,11 @@
       <p id="r-detalle" style="margin-top:12px"></p>
       <p id="r-nota" style="font-size:12.5px"></p>
     </div>
-    <!-- Sólo cuando volvió a una evaluación sin tiempo (ver mostrarTiempoTerminado) -->
-    <button class="btn btn-sec oculto" id="r-entregar-vacia" style="margin-bottom:9px" onclick="entregarSinRespuestas()">Entregar sin respuestas</button>
-    <button class="btn btn-sec" onclick="location.href='participante.html'">Salir</button>
+    <div class="res-pie">
+      <!-- Sólo cuando volvió a una evaluación sin tiempo (ver mostrarTiempoTerminado) -->
+      <button class="avba-btn avba-btn-danger-outline avba-btn-lg avba-btn-block oculto" id="r-entregar-vacia" style="margin-bottom:10px" onclick="entregarSinRespuestas()">Entregar sin respuestas</button>
+      <button class="avba-btn avba-btn-lg avba-btn-block" onclick="location.href='participante.html'">Salir</button>
+    </div>
   </div>
 
 </div>
@@ -204,6 +268,12 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g,
   c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ver = (id, s = true) => $(id).classList.toggle('oculto', !s);
 const SECCIONES = ['p-carga', 'p-sin', 'p-error', 'p-reanudar', 'p-datos', 'p-examen', 'p-fin'];
+// Preguntas y avisos con la ventana común (js/movil.js). Si ese archivo no
+// cargó, los del navegador: entregar o salir nunca debe quedarse sin respuesta.
+// op.nativo: el texto para la pregunta del navegador, que no tiene título
+// (cuando la pregunta va en el título de la ventana común).
+const preguntar = (msg, op) => window.avbaConfirmar ? window.avbaConfirmar(msg, op || {}) : Promise.resolve(window.confirm((op && op.nativo) || msg));
+const avisar = (msg, op) => window.avbaAviso ? window.avbaAviso(msg, op || {}) : Promise.resolve(window.alert(msg));
 function mostrar(id) { SECCIONES.forEach(s => ver(s, s === id)); window.scrollTo(0, 0); }
 
 /* El cronómetro se queda pegado justo debajo de la barra, mida lo que mida
@@ -292,14 +362,15 @@ function reanudar() {
   mostrar('p-examen');
   window.addEventListener('beforeunload', avisarSalida);
   if (!_fin) { $('crono-t').textContent = 'Sin límite de tiempo'; return; }
-  if (_fin <= Date.now()) { $('crono-t').textContent = 'Tiempo agotado'; entregar(true); }
+  if (_fin <= Date.now()) entregarPorTiempo();
   else arrancarReloj();
 }
 
-function descartarAvance() {
+async function descartarAvance() {
   const a = leerAvance();
-  if (a && !confirm(`Se descartará la evaluación que quedó a medias en este dispositivo`
-        + (a.nombre ? ` (${a.nombre})` : '') + `.\n\nSus respuestas no se entregan. ¿Empezar una evaluación nueva?`)) return;
+  if (a && !(await preguntar(`Se descartará la evaluación que quedó a medias en este dispositivo`
+        + (a.nombre ? ` (${a.nombre})` : '') + `.\n\nSus respuestas no se entregan. ¿Empezar una evaluación nueva?`,
+        { titulo: '¿Descartar la evaluación en curso?', aceptar: 'Descartar y empezar', peligro: true }))) return;
   borrarAvance();
   cargarDisponibles();
 }
@@ -331,17 +402,21 @@ async function cargarDisponibles() {
 
   if (d.status !== 'success') {
     // Sesión vencida o cerrada por el instructor: no es que falte la evaluación.
-    $('p-sin').innerHTML = `<h1>Tu sesión terminó</h1>
-      <p>${esc(d.message || 'La sesión expiró o fue cerrada.')} Vuelve a entrar con tu código de acceso.</p>
-      <button class="btn" onclick="irALogin()">Ir a iniciar sesión</button>`;
+    $('p-sin').innerHTML = `<div class="avba-vacio avba-estado-warn">
+      <span class="avba-vacio-icono"><span class="ico ico-clock" aria-hidden="true"></span></span>
+      <h1 class="avba-vacio-titulo">Tu sesión terminó</h1>
+      <p class="avba-vacio-texto">${esc(d.message || 'La sesión expiró o fue cerrada.')} Vuelve a entrar con tu código de acceso.</p>
+      <button class="avba-btn avba-btn-primary avba-btn-lg" onclick="irALogin()"><span class="ico ico-log-in" aria-hidden="true"></span>Ir a iniciar sesión</button></div>`;
     mostrar('p-sin');
     return;
   }
   if (!(d.examenes || []).length) {
-    $('p-sin').innerHTML = `<h1>No hay evaluaciones disponibles</h1>
-      <p>Tu código de acceso es válido, pero no hay ninguna evaluación activa en este momento.
+    $('p-sin').innerHTML = `<div class="avba-vacio">
+      <span class="avba-vacio-icono"><span class="ico ico-inbox" aria-hidden="true"></span></span>
+      <h1 class="avba-vacio-titulo">No hay evaluaciones disponibles</h1>
+      <p class="avba-vacio-texto">Tu código de acceso es válido, pero no hay ninguna evaluación activa en este momento.
          Comunícate con AVBA.</p>
-      <button class="btn btn-sec" onclick="location.href='participante.html'">Volver</button>`;
+      <button class="avba-btn avba-btn-lg" onclick="location.href='participante.html'"><span class="ico ico-arrow-left" aria-hidden="true"></span>Volver</button></div>`;
     mostrar('p-sin');
     return;
   }
@@ -405,11 +480,14 @@ async function iniciar() {
   guardarAvance();
   mostrar('p-examen');
   if (d.reanudado && !sinTiempo) {
-    alert('Ya tenías esta evaluación abierta: continúas con las mismas preguntas y el tiempo que te quedaba.\n\n'
-      + 'Las respuestas que marcaste en el otro dispositivo no se trasladan: márcalas de nuevo.');
+    // Sin await: el reloj corre contra la hora de término y arranca a la par,
+    // detrás del aviso (con el aviso nativo se quedaba quieto hasta cerrarlo).
+    avisar('Ya tenías esta evaluación abierta: continúas con las mismas preguntas y el tiempo que te quedaba.\n\n'
+      + 'Las respuestas que marcaste en el otro dispositivo no se trasladan: márcalas de nuevo.',
+      { titulo: 'Continúas tu evaluación', estado: 'info' });
   }
 
-  if (sinTiempo || (_fin && _fin <= Date.now())) { $('crono-t').textContent = 'Tiempo agotado'; entregar(true); }
+  if (sinTiempo || (_fin && _fin <= Date.now())) entregarPorTiempo();
   else if (_fin) arrancarReloj();
   else $('crono-t').textContent = 'Sin límite de tiempo';
 
@@ -436,7 +514,7 @@ let _tokenSinTiempo = '';
 function mostrarTiempoTerminado(token) {
   _tokenSinTiempo = token || '';
   $('r-caja').className = 'res no';
-  $('r-icono').textContent = '⏱';
+  $('r-icono').innerHTML = '<span class="ico ico-timer" aria-hidden="true"></span>';
   $('r-calif').textContent = '';
   $('r-lbl').textContent = 'Se terminó el tiempo';
   $('r-detalle').textContent = 'Se terminó el tiempo de la evaluación que abriste antes. Las respuestas que marcaste '
@@ -449,8 +527,10 @@ function mostrarTiempoTerminado(token) {
 
 async function entregarSinRespuestas() {
   if (!_tokenSinTiempo) return;
-  if (!confirm('¿Entregar la evaluación sin respuestas?\n\nQuedará registrada como no aprobada '
-      + 'y ya no podrás entregar desde el otro dispositivo lo que contestaste.')) return;
+  if (!(await preguntar('¿Entregar la evaluación sin respuestas?\n\nQuedará registrada como no aprobada '
+      + 'y ya no podrás entregar desde el otro dispositivo lo que contestaste.',
+      { aceptar: 'Entregar sin respuestas', peligro: true }))) return;
+  if (!_tokenSinTiempo) return;   // ya se entregó mientras la pregunta estaba abierta
   const b = $('r-entregar-vacia');
   b.disabled = true; b.textContent = 'Entregando…';
   let d;
@@ -507,7 +587,9 @@ function sinContestar() {
 function contar() {
   const faltan = sinContestar().length, n = _preguntas.length - faltan;
   const b = $('crono-p');
-  b.textContent = faltan ? `${n} de ${_preguntas.length} contestadas ›` : `${n} de ${_preguntas.length} contestadas ✓`;
+  // Sólo números en el HTML: el ícono dice si falta alguna.
+  b.innerHTML = `${n} de ${_preguntas.length} contestadas`
+    + (faltan ? '<span class="ico ico-chevron-right" aria-hidden="true"></span>' : '<span class="ico ico-check" aria-hidden="true"></span>');
   b.title = faltan ? 'Ir a la siguiente pregunta sin contestar' : 'Todas contestadas';
   b.classList.toggle('lista', !faltan);
 }
@@ -528,7 +610,8 @@ const restan = () => Math.max(0, Math.round((_fin - Date.now()) / 1000));
 
 function pintarReloj() {
   const r = restan();
-  $('crono-t').textContent = `Tiempo restante ${mmss(r)}`;
+  // La etiqueta va en su propio <span> (sólo cifras de mmss en el HTML): en teléfono angosto queda arriba de la cifra.
+  $('crono-t').innerHTML = `<span class="crono-etq">Tiempo restante </span>${mmss(r)}`;
   $('crono').classList.toggle('poco', r <= 300);
 }
 
@@ -542,13 +625,22 @@ function revisarReloj() {
   if (!_enCurso || _entregando || !_fin) return;
   if (restan() <= 0) {
     clearInterval(_reloj);
-    $('crono-t').textContent = 'Tiempo agotado';
     // Se entrega sola con lo contestado: perder el examen por unos segundos
     // sería castigar al candidato por algo que no controla.
-    entregar(true);
+    entregarPorTiempo();
     return;
   }
   pintarReloj();
+}
+/* Se acabó el tiempo: la evaluación se entrega sola. Una pregunta que haya
+   quedado abierta («¿Entregar de todas formas?», «¿Salir de la evaluación?»)
+   ya no aplica y se quedaba encima del resultado: se cierra con su ×. Su
+   promesa da false y el código que la esperaba regresa, porque entregar()
+   ya puso _entregando antes de su primera espera. */
+function entregarPorTiempo() {
+  $('crono-t').textContent = 'Tiempo agotado';
+  entregar(true);
+  document.querySelectorAll('.avba-dlg .avba-modal-cerrar').forEach(b => b.click());
 }
 // Al volver a la pestaña (o encender la pantalla) el reloj se pone al día al instante.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) revisarReloj(); });
@@ -569,7 +661,15 @@ async function entregar(porTiempo = false) {
       const c = !document.querySelector(`input[name="p${p.id}"]:checked`);
       $('preg-' + p.id).classList.toggle('sin', c);
     });
-    if (!confirm(`Te faltan ${sin} pregunta(s) por contestar.\n\nLas no contestadas cuentan como incorrectas. ¿Entregar de todas formas?`)) {
+    // La pregunta va en el título; el mensaje sólo explica (antes la repetía al final).
+    const faltan = `Te faltan ${sin} pregunta(s) por contestar.\n\nLas no contestadas cuentan como incorrectas.`;
+    const seguir = await preguntar(faltan,
+      { titulo: '¿Entregar de todas formas?', nativo: faltan + ' ¿Entregar de todas formas?', aceptar: 'Entregar', cancelar: 'Seguir contestando', estado: 'warn', icono: 'triangle-alert' });
+    // Con alert/confirm el reloj se quedaba quieto; aquí sigue corriendo: si el
+    // tiempo se acabó mientras la pregunta estaba abierta, la evaluación ya se
+    // entregó sola (o se está entregando) y no hay nada más que hacer.
+    if (_entregando || !_enCurso) return;
+    if (!seguir) {
       const primera = sinContestar()[0];
       if (primera) $('preg-' + primera.id).scrollIntoView({behavior:'smooth', block:'center'});
       return;
@@ -595,7 +695,7 @@ async function entregar(porTiempo = false) {
   if (d && d.vencido) {
     terminar();
     $('r-caja').className = 'res no';
-    $('r-icono').textContent = '✕'; $('r-calif').textContent = ''; $('r-lbl').textContent = 'Plazo vencido';
+    $('r-icono').innerHTML = '<span class="ico ico-x" aria-hidden="true"></span>'; $('r-calif').textContent = ''; $('r-lbl').textContent = 'Plazo vencido';
     $('r-detalle').textContent = d.message || 'El plazo para entregar esta evaluación venció.';
     $('r-nota').textContent = '';
     mostrar('p-fin');
@@ -607,7 +707,7 @@ async function entregar(porTiempo = false) {
     terminar();
     const caja = $('r-caja');
     caja.className = 'res';
-    $('r-icono').textContent = '✓'; $('r-calif').textContent = ''; $('r-lbl').textContent = 'Evaluación entregada';
+    $('r-icono').innerHTML = '<span class="ico ico-check" aria-hidden="true"></span>'; $('r-calif').textContent = ''; $('r-lbl').textContent = 'Evaluación entregada';
     $('r-detalle').textContent = 'Esta evaluación ya había sido entregada. Tu resultado quedó registrado.';
     $('r-nota').textContent = '';
     mostrar('p-fin');
@@ -640,7 +740,7 @@ function mostrarResultado(d) {
   ver('r-entregar-vacia', false);
   const caja = $('r-caja');
   caja.className = 'res ' + (d.aprobado ? 'ok' : 'no');
-  $('r-icono').textContent = d.aprobado ? '✓' : '✕';
+  $('r-icono').innerHTML = d.aprobado ? '<span class="ico ico-check" aria-hidden="true"></span>' : '<span class="ico ico-x" aria-hidden="true"></span>';
   $('r-calif').textContent = Number(d.calificacion).toFixed(0);
   $('r-lbl').textContent   = d.aprobado ? 'Aprobado' : 'No aprobado';
   $('r-detalle').textContent =
@@ -665,8 +765,12 @@ function mostrarResultado(d) {
    puede volver mientras le quede tiempo. */
 window.AVBA_ATRAS = {
   nivel: () => (_enCurso && !_entregando ? 1 : 0),
-  retroceder: () => {
-    if (!confirm('¿Salir de la evaluación?\n\nTus respuestas quedan guardadas en este dispositivo y puedes volver mientras quede tiempo, pero el reloj sigue corriendo.')) return;
+  retroceder: async () => {
+    if (!(await preguntar('¿Salir de la evaluación?\n\nTus respuestas quedan guardadas en este dispositivo y puedes volver mientras quede tiempo, pero el reloj sigue corriendo.',
+      { aceptar: 'Salir', cancelar: 'Seguir aquí' }))) return;
+    // Si el tiempo se acabó mientras la pregunta estaba abierta, la evaluación
+    // ya se entregó (o se está entregando): se queda para ver el resultado.
+    if (_entregando || !_enCurso) return;
     guardarAvance();
     window.removeEventListener('beforeunload', avisarSalida);
     _enCurso = false;

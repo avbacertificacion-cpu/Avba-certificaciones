@@ -5,79 +5,114 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Resultados de evaluaciones — AVBA</title>
 <link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="css/avba-ui.css">
 <style>
-  :root { --azul:#0d3a8f; --azul-bg:#eef3fb; --verde:#1f8a4c; --verde-bg:#eaf7ee;
-          --rojo:#c0392b; --rojo-bg:#fdecea; --texto:#1c2a3a; --sub:#5d7794;
-          --hint:#8fa3bb; --borde:#d7e2ef; --fondo:#f6f9fd; }
+  /* Colores de la pantalla con las variables de la capa común (css/avba-ui.css).
+     Los nombres se quedan: las plantillas de abajo los usan. */
+  :root { --azul:var(--avba-azul); --azul-bg:var(--avba-azul-claro);
+          --verde:var(--avba-ok-txt); --verde-bg:var(--avba-ok-fondo);
+          --rojo:var(--avba-bad-txt); --rojo-bg:var(--avba-bad-fondo);
+          --texto:var(--avba-texto); --sub:var(--avba-texto-sub);
+          --hint:var(--avba-texto-hint); --borde:var(--avba-borde); --fondo:var(--avba-fondo); }
   * { margin:0; padding:0; box-sizing:border-box; }
-  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-         background:var(--fondo); color:var(--texto); line-height:1.5; padding-bottom:50px; }
-  .barra { background:var(--azul); color:#fff; padding:13px 18px; display:flex;
-           align-items:center; gap:12px; position:sticky; top:0; z-index:20; }
-  .barra img { height:26px; }
-  .barra .t { font-weight:700; font-size:15px; }
-  .barra a { margin-left:auto; color:#fff; font-size:12.5px; text-decoration:none;
-             border:1px solid rgba(255,255,255,.3); border-radius:7px; padding:6px 13px; }
-  .wrap { max-width:1100px; margin:0 auto; padding:18px 16px; }
-  .filtros { display:flex; gap:9px; flex-wrap:wrap; margin-bottom:14px; }
-  input, select { padding:9px 12px; border:1px solid var(--borde); border-radius:8px;
-                  font-size:13.5px; font-family:inherit; background:#fff; }
-  input { flex:1; min-width:200px; }
-  .stats { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
-  .stat { background:#fff; border:1px solid var(--borde); border-radius:10px;
-          padding:11px 16px; flex:1; min-width:120px; }
-  .stat .n { font-size:21px; font-weight:700; color:var(--azul); }
-  .stat .l { font-size:11.5px; color:var(--sub); }
-  table { width:100%; border-collapse:collapse; background:#fff;
-          border:1px solid var(--borde); border-radius:10px; overflow:hidden; }
-  th { background:var(--azul); color:#fff; font-size:12px; padding:10px;
-       text-align:left; font-weight:600; }
-  td { border-top:1px solid var(--borde); padding:10px; font-size:13px; vertical-align:top; }
-  tr:hover td { background:var(--azul-bg); }
-  .pill { display:inline-block; padding:2px 10px; border-radius:20px;
-          font-size:11px; font-weight:700; }
-  .ok { background:var(--verde-bg); color:var(--verde); }
-  .no { background:var(--rojo-bg); color:var(--rojo); }
-  .calif { font-weight:700; font-size:15px; }
-  .btn { background:#fff; border:1px solid var(--borde); border-radius:7px;
-         padding:5px 11px; font-size:12px; cursor:pointer; color:var(--azul);
-         font-family:inherit; }
-  .vacio { text-align:center; padding:40px; color:var(--hint); font-size:13.5px; }
-  .ovl { position:fixed; inset:0; background:rgba(12,24,44,.55); display:none;
-         align-items:center; justify-content:center; padding:16px; z-index:40; }
+  body { font-family:var(--avba-fuente); background:var(--fondo); color:var(--texto);
+         line-height:1.5; padding-bottom:50px; }
+  /* Ancho y márgenes laterales: .avba-contenedor (capa común) */
+  .wrap { padding-top:20px; padding-bottom:24px; }
+  .avba-kpis { margin-bottom:16px; }
+
+  /* El título largo del encabezado («Resultados de evaluaciones») se parte
+     en dos renglones hasta 760 px: lo hace la capa común (css/avba-ui.css). */
+
+  /* Búsqueda y filtro. Márgenes en lugar de gap: el WebView viejo de
+     Android no conoce gap en flex. */
+  .filtros { display:flex; flex-wrap:wrap; align-items:center; margin:0 -4px 12px; }
+  .filtros > * { margin:4px; }
+  .ex-buscar { position:relative; flex:1 1 260px; min-width:0; }
+  .ex-buscar > .ico { position:absolute; left:12px; top:50%; width:16px; height:16px;
+                      margin-top:-8px; color:var(--avba-texto-hint); pointer-events:none; }
+  .ex-buscar > .avba-input { padding-left:36px; }
+  .filtros select.avba-input { flex:0 0 auto; width:auto; min-width:190px; }
+  @media (max-width:600px) { .filtros select.avba-input { flex:1 1 100%; } }
+
+  /* Lista de evaluaciones */
+  .ex-nombre { font-weight:700; color:var(--avba-texto); }
+  /* Peso propio: en la tarjeta del teléfono la celda es el título (negritas)
+     y la CURP y el puesto salían en negritas también. */
+  .ex-dato { font-size:12px; font-weight:400; color:var(--avba-texto-hint); line-height:1.4; }
+  .ex-curp { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; letter-spacing:.02em; }
+  .ex-sub { font-size:12.5px; color:var(--avba-texto-sub); }
+  .ex-calif { text-align:center; }
+  .ex-calif .avba-badge { margin-top:4px; }
+  .calif { font-family:var(--avba-fuente-titulos); font-weight:800; font-size:18px; line-height:1.2;
+           font-variant-numeric:tabular-nums; }
+  .ex-aciertos { margin-left:4px; font-size:12px; color:var(--avba-texto-hint); font-variant-numeric:tabular-nums; }
+  .ex-marcas { margin-top:4px; }
+  .ex-marcas .avba-badge { margin:2px 0; white-space:normal; text-align:left; }
+  /* En computadora la marca va en un renglón: en la columna angosta «No llegó
+     a Calidad: revisar a mano» se partía en tres. Más angosto (tableta) se
+     sigue partiendo: en un renglón, la tabla ya no cabría a lo ancho. */
+  @media (min-width:1024px) { .ex-marcas .avba-badge { white-space:nowrap; } }
+  /* En teléfono (tarjetas) la calificación va a la izquierda, como los demás datos */
+  @media (max-width:640px) { .avba-tarjetas .ex-calif { text-align:left; } }
+
+  /* Ventana de detalle: abre y cierra con .open; fondo, capa (z-index 1000,
+     encima del encabezado) y hoja en teléfono los da .avba-modal-fondo. */
+  .ovl { display:none; }
   .ovl.open { display:flex; }
-  .modal { background:#fff; border-radius:13px; max-width:760px; width:100%;
-           max-height:88vh; overflow-y:auto; padding:20px; }
-  .modal h2 { font-size:16px; color:var(--azul); margin-bottom:3px; }
-  .rsp { border:1px solid var(--borde); border-left-width:3px; border-radius:8px;
-         padding:11px 13px; margin-bottom:9px; font-size:13px; }
-  .rsp.b { border-left-color:var(--verde); }
-  .rsp.m { border-left-color:var(--rojo); }
-  .rsp .q { font-weight:600; margin-bottom:6px; }
-  .rsp .d { color:var(--sub); font-size:12.5px; }
-  .rsp .ref { color:var(--hint); font-size:11.5px; margin-top:5px; }
-  .cerrar { float:right; background:none; border:none; font-size:20px;
-            cursor:pointer; color:var(--hint); }
-  .warn { background:#fff4e0; color:#a35c00; }
-  .error-carga { text-align:center; padding:30px 20px; color:var(--rojo); font-size:13.5px;
-                 background:#fff; border:1px solid var(--borde); border-radius:10px; }
-  .error-carga .btn { margin-top:10px; }
+  .ex-resumen { display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px; margin-bottom:12px; }
+  @media (max-width:640px) { .ex-resumen { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+  .ex-res { border:1px solid var(--avba-borde); border-radius:var(--avba-radio-sm);
+            background:var(--avba-superficie-2); padding:8px 12px; }
+  .ex-res-etq { font-size:12px; color:var(--avba-texto-hint); }
+  .ex-res-num { font-family:var(--avba-fuente-titulos); font-size:17px; font-weight:800;
+                color:var(--avba-navy); font-variant-numeric:tabular-nums; }
+  .ex-res-num.avba-txt-ok { color:var(--avba-ok-txt); }
+  .ex-res-num.avba-txt-bad { color:var(--avba-bad-txt); }
+  .ex-marcas-det { margin:-4px 0 12px; }
+  .ex-marcas-det .avba-badge { margin:2px 6px 2px 0; white-space:normal; }
+  .rsp { border:1px solid var(--borde); border-left-width:4px; border-radius:var(--avba-radio-sm);
+         padding:11px 13px; margin-bottom:9px; font-size:13.5px; background:var(--avba-superficie); }
+  .rsp.b { border-left-color:var(--avba-ok-solido); }
+  .rsp.m { border-left-color:var(--avba-bad-solido); }
+  .rsp .q { display:flex; align-items:flex-start; font-weight:600; margin-bottom:6px; color:var(--avba-texto); }
+  .rsp .q > .ico { flex:none; width:16px; height:16px; margin:2px 8px 0 0; }
+  .rsp.b .q > .ico { color:var(--avba-ok-solido); }
+  .rsp.m .q > .ico { color:var(--avba-bad-solido); }
+  .rsp .d { color:var(--sub); font-size:13px; padding-left:24px; }
+  .rsp .d.ok { color:var(--avba-ok-txt); font-weight:600; }
+  .rsp .ref { color:var(--hint); font-size:12px; margin-top:5px; padding-left:24px; }
 </style>
 <link rel="stylesheet" href="css/movil.css">
 </head>
 <body>
 
-<div class="barra">
-  <img src="assets/logos/avba.png" alt="AVBA" onerror="this.style.display='none'">
-  <div class="t">Resultados de evaluaciones</div>
-  <a href="admin.html" id="lnk-volver">← Volver</a>
-</div>
+<header class="avba-header">
+  <!-- «Volver» al panel del rol: el script le pone la dirección al cargar -->
+  <a class="avba-header-volver" href="admin.html" id="lnk-volver" aria-label="Volver al panel" title="Volver al panel">
+    <span class="ico ico-arrow-left" aria-hidden="true"></span>
+  </a>
+  <span class="avba-header-logo"><img src="assets/logos/avba_icono.png" alt="AVBA"></span>
+  <div class="avba-header-texto">
+    <h1 class="avba-header-titulo">Resultados de evaluaciones</h1>
+    <p class="avba-header-sub">Exámenes presentados por los candidatos</p>
+  </div>
+  <div class="avba-header-acciones">
+    <span class="avba-header-usuario"><span class="ico ico-user" aria-hidden="true"></span><span id="hdr-user"></span></span>
+    <button type="button" class="avba-header-btn" onclick="logout()" aria-label="Cerrar sesión">
+      <span class="ico ico-log-out" aria-hidden="true"></span><span class="avba-header-btn-txt">Salir</span>
+    </button>
+  </div>
+</header>
 
-<div class="wrap">
-  <div class="stats" id="stats"></div>
+<div class="wrap avba-contenedor">
+  <div class="avba-kpis" id="stats"></div>
   <div class="filtros">
-    <input id="f-q" placeholder="Buscar por nombre, CURP o empresa…" oninput="debounce()">
-    <select id="f-res" onchange="cargar()">
+    <div class="ex-buscar">
+      <span class="ico ico-search" aria-hidden="true"></span>
+      <input id="f-q" class="avba-input" placeholder="Nombre, CURP o empresa" aria-label="Buscar por nombre, CURP o empresa" oninput="debounce()">
+    </div>
+    <select id="f-res" class="avba-input" aria-label="Resultado" onchange="cargar()">
       <option value="">Todos</option>
       <option value="aprobados">Sólo aprobados</option>
       <option value="reprobados">Sólo reprobados</option>
@@ -86,8 +121,8 @@
   <div id="tabla"></div>
 </div>
 
-<div class="ovl" id="ovl" onclick="if(event.target===this) cerrar()">
-  <div class="modal" id="modal"></div>
+<div class="ovl avba-modal-fondo" id="ovl" onclick="if(event.target===this) cerrar()">
+  <div class="modal avba-modal avba-modal-lg" id="modal" role="dialog" aria-modal="true" aria-labelledby="ex-det-tit"></div>
 </div>
 
 <script>
@@ -104,12 +139,36 @@ if (!_s.token || !['ADMIN','CALIDAD','CERTIFICACIONES'].includes(_s.rol)) {
   const a = document.getElementById('lnk-volver');
   if (a && panel) a.href = panel;
 })();
+/* Nombre y rol de la sesión en el encabezado: «Nombre · Rol», con el rol en
+   formato oración (el mismo mapa que js/cambio-rol.js; DISENO 6.1). */
+const ROL_ETQ = { ADMIN: 'Administración', CALIDAD: 'Calidad', CERTIFICACIONES: 'Certificaciones',
+                  INSPECTOR: 'Inspector', ADMINISTRATIVO: 'Administrativo', ACCESOS: 'Accesos', CLIENTE: 'Cliente' };
+(function () {
+  const u = document.getElementById('hdr-user');
+  if (u) u.textContent = (_s.nombre || _s.usuario || '') + (_s.rol ? ' · ' + (ROL_ETQ[_s.rol] || _s.rol) : '');
+})();
+
+// Cierra también la sesión en el servidor (el token deja de servir) y luego la local.
+async function logout() {
+  if (window.avbaLogoutServidor) await window.avbaLogoutServidor();
+  localStorage.removeItem('avba_session');
+  location.href = 'login.html';
+}
+
+/* Aviso con el diálogo de js/movil.js. Si esa hoja no cargó (copia vieja en
+   caché, falla de red), el cuadro del navegador: sin esto el aviso tronaba
+   con un error y no se veía nada. */
+function avisar(msg, op) {
+  if (typeof window.avbaAviso === 'function') return window.avbaAviso(msg, op || {});
+  window.alert(msg);
+  return Promise.resolve();
+}
 /* 2026-12-02 13:05:09 → 02/12/2026 13:05 */
 function fechaHoraMx(f) {
   const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}:\d{2})/.exec(String(f || ''));
   return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}` : String(f || '').slice(0, 16);
 }
-const esc = s => String(s ?? '').replace(/[&<>"']/g,
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
   c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 async function api(action, params = {}) {
@@ -145,8 +204,8 @@ async function cargar() {
   // Mientras llega la respuesta se dice que está cargando. Antes la pantalla
   // se quedaba en blanco y, si la consulta fallaba, mostraba ceros y
   // «Todavía no hay evaluaciones», como si de verdad no hubiera ninguna.
-  stats.innerHTML = '';
-  tabla.innerHTML = '<div class="vacio">Cargando evaluaciones…</div>';
+  stats.innerHTML = kpisCargando();
+  tabla.innerHTML = '<div class="avba-carga" role="status"><span class="avba-spinner"></span>Cargando evaluaciones…</div>';
 
   let d;
   try {
@@ -158,9 +217,19 @@ async function cargar() {
   if (n !== _consulta) return;
 
   if (!d || d.status !== 'success' || !Array.isArray(d.resultados)) {
-    const msg = d && d.message ? d.message : 'No hay conexión con el servidor.';
-    tabla.innerHTML = `<div class="error-carga">No se pudieron cargar las evaluaciones: ${esc(msg)}<br>
-      <button class="btn tactil" onclick="cargar()">Reintentar</button></div>`;
+    const msg = String(d && d.message ? d.message : 'No hay conexión con el servidor.').trim();
+    // El mensaje del servidor empieza con mayúscula y cierra con punto antes de
+    // la indicación (antes quedaba «Sin permiso para ver esto Inténtalo…»).
+    const frase = msg.charAt(0).toUpperCase() + msg.slice(1) + (/[.!?…]$/.test(msg) ? '' : '.');
+    // Sin cifras: un error no debe verse como «0 evaluaciones».
+    stats.innerHTML = '';
+    tabla.innerHTML = `<div class="avba-card"><div class="avba-vacio avba-estado-bad" role="alert">
+      <span class="avba-vacio-icono"><span class="ico ico-wifi-off" aria-hidden="true"></span></span>
+      <p class="avba-vacio-titulo">No se pudieron cargar las evaluaciones</p>
+      <p class="avba-vacio-texto">${esc(frase)}
+        ${d ? 'Inténtalo de nuevo en un momento.' : 'Revisa tu conexión e inténtalo de nuevo.'}</p>
+      <button type="button" class="avba-btn" onclick="cargar()"><span class="ico ico-refresh-cw" aria-hidden="true"></span>Reintentar</button>
+    </div></div>`;
     return;
   }
   const r = d.resultados;
@@ -168,79 +237,157 @@ async function cargar() {
   const apr = r.filter(x => Number(x.aprobado)).length;
   const pend = r.filter(x => Number(x.alta_pendiente)).length;
   stats.innerHTML = `
-    <div class="stat"><div class="n">${r.length}</div><div class="l">Evaluaciones presentadas</div></div>
-    <div class="stat"><div class="n" style="color:var(--verde)">${apr}</div><div class="l">Aprobadas</div></div>
-    <div class="stat"><div class="n" style="color:var(--rojo)">${r.length - apr}</div><div class="l">No aprobadas</div></div>
-    ${pend ? `<div class="stat"><div class="n" style="color:#a35c00">${pend}</div><div class="l">Aprobadas que no llegaron a Calidad</div></div>` : ''}`;
+    <div class="avba-kpi"><span class="avba-kpi-icono"><span class="ico ico-clipboard-list" aria-hidden="true"></span></span>
+      <span class="avba-kpi-num">${r.length}</span><span class="avba-kpi-etq">Evaluaciones presentadas</span></div>
+    <div class="avba-kpi avba-estado-ok"><span class="avba-kpi-icono"><span class="ico ico-circle-check" aria-hidden="true"></span></span>
+      <span class="avba-kpi-num">${apr}</span><span class="avba-kpi-etq">Aprobadas</span></div>
+    <div class="avba-kpi avba-estado-bad"><span class="avba-kpi-icono"><span class="ico ico-circle-x" aria-hidden="true"></span></span>
+      <span class="avba-kpi-num">${r.length - apr}</span><span class="avba-kpi-etq">No aprobadas</span></div>
+    ${pend ? `<div class="avba-kpi avba-estado-warn"><span class="avba-kpi-icono"><span class="ico ico-triangle-alert" aria-hidden="true"></span></span>
+      <span class="avba-kpi-num">${pend}</span><span class="avba-kpi-etq">Aprobadas que no llegaron a Calidad</span></div>` : ''}`;
 
   if (!r.length) {
     tabla.innerHTML = (document.getElementById('f-q').value || document.getElementById('f-res').value)
-      ? `<div class="vacio">Ninguna evaluación coincide con la búsqueda.</div>`
-      : `<div class="vacio">Todavía no hay evaluaciones presentadas.</div>`;
+      ? `<div class="avba-card"><div class="avba-vacio">
+          <span class="avba-vacio-icono"><span class="ico ico-search" aria-hidden="true"></span></span>
+          <p class="avba-vacio-titulo">Ninguna evaluación coincide con la búsqueda</p>
+          <p class="avba-vacio-texto">Prueba con otro nombre, CURP o empresa, o elige «Todos» en el filtro.</p></div></div>`
+      : `<div class="avba-card"><div class="avba-vacio">
+          <span class="avba-vacio-icono"><span class="ico ico-inbox" aria-hidden="true"></span></span>
+          <p class="avba-vacio-titulo">Todavía no hay evaluaciones presentadas</p>
+          <p class="avba-vacio-texto">Cuando un candidato termine su evaluación aparecerá aquí, con su calificación.</p></div></div>`;
     return;
   }
-  // data-avba-tabla: en teléfono cada evaluación es una tarjeta (css/movil.css);
-  // como tabla de seis columnas, la página se salía de la pantalla.
+  // Tabla de la capa común (.avba-tabla): en teléfono cada evaluación es una
+  // tarjeta (js/movil.js); como tabla de seis columnas, la página se salía de
+  // la pantalla.
   tabla.innerHTML = `
-    <table data-avba-tabla="tarjetas"><thead><tr>
-      <th>Candidato</th><th>Empresa</th><th>Evaluación</th>
-      <th style="text-align:center">Calificación</th><th>Fecha</th><th></th>
+    <div class="avba-card avba-card-flush">
+    <div class="avba-card-cabecera"><div class="avba-card-encabezado">
+      <h2 class="avba-card-titulo">Evaluaciones</h2>
+      <p class="avba-card-sub">${r.length} ${r.length === 1 ? 'resultado' : 'resultados'}</p>
+    </div></div>
+    <div class="avba-tabla"><table data-avba-tabla="tarjetas"><thead><tr>
+      <th data-avba-titulo>Candidato</th><th>Empresa</th><th>Evaluación</th>
+      <th class="centro">Calificación</th><th>Fecha</th><th data-etq=""><span class="avba-sr">Acciones</span></th>
     </tr></thead><tbody>${r.map(x => `
       <tr>
-        <td><strong>${esc(x.nombre_completo)}</strong>
-            ${x.curp ? `<div style="font-size:11.5px;color:var(--hint);font-family:monospace">${esc(x.curp)}</div>` : ''}
-            ${x.puesto ? `<div style="font-size:11.5px;color:var(--sub)">${esc(x.puesto)}</div>` : ''}</td>
-        <td style="font-size:12.5px;color:var(--sub)">${esc(x.empresa_nombre || '—')}
-            ${x.correo ? `<div style="font-size:11.5px;color:var(--hint)">${esc(x.correo)}</div>` : ''}</td>
-        <td style="font-size:12.5px">${esc(x.examen)}</td>
-        <td style="text-align:center">
-          <div class="calif" style="color:${Number(x.aprobado) ? 'var(--verde)' : 'var(--rojo)'}">
-            ${(Number(x.calificacion) || 0).toFixed(0)}</div>
-          <div style="font-size:11px;color:var(--hint)">${Number(x.aciertos) || 0}/${Number(x.total_preguntas) || 0}</div>
-          <span class="pill ${Number(x.aprobado) ? 'ok' : 'no'}">
-            ${Number(x.aprobado) ? 'Aprobado' : 'No aprobado'}</span>
-          ${Number(x.alta_pendiente) ? `<div style="margin-top:4px"><span class="pill warn"
+        <td><div class="ex-nombre">${esc(x.nombre_completo)}</div>
+            ${x.curp ? `<div class="ex-dato ex-curp">${esc(x.curp)}</div>` : ''}
+            ${x.puesto ? `<div class="ex-dato">${esc(x.puesto)}</div>` : ''}</td>
+        <td class="ex-sub">${esc(x.empresa_nombre || '—')}
+            ${x.correo ? `<div class="ex-dato avba-partir">${esc(x.correo)}</div>` : ''}</td>
+        <td class="ex-sub">${esc(x.examen)}</td>
+        <td class="ex-calif">
+          <div><span class="calif ${Number(x.aprobado) ? 'avba-txt-ok' : 'avba-txt-bad'}">${(Number(x.calificacion) || 0).toFixed(0)}</span>
+            <span class="ex-aciertos">${Number(x.aciertos) || 0}/${Number(x.total_preguntas) || 0}</span></div>
+          <span class="avba-badge ${Number(x.aprobado) ? 'avba-estado-ok' : 'avba-estado-bad'}">${Number(x.aprobado) ? 'Aprobado' : 'No aprobado'}</span>
+          ${Number(x.alta_pendiente) ? `<div class="ex-marcas"><span class="avba-badge avba-estado-warn"
               title="${Number(x.alta_manual)
                 ? 'Aprobó antes de la actualización, cuando el alta en Calidad fallaba, y no se da de alta sola. Revisa en Personal si ya se capturó a mano; si no, captúralo.'
                 : 'Aprobó, pero no se pudo dar de alta en la cola de Calidad. Se reintenta al abrir esta pantalla (si vuelve a fallar, otra vez pasada una hora); si sigue así, revisa que la evaluación o la sesión tengan un solo curso.'}">${Number(x.alta_manual) ? 'No llegó a Calidad: revisar a mano' : 'No llegó a Calidad'}</span></div>` : ''}
-          ${Number(x.fuera_tiempo) ? `<div style="margin-top:4px"><span class="pill warn">Fuera de tiempo</span></div>` : ''}
+          ${Number(x.fuera_tiempo) ? `<div class="ex-marcas"><span class="avba-badge avba-estado-warn">Fuera de tiempo</span></div>` : ''}
         </td>
-        <td style="font-size:12px;color:var(--sub)">${esc(fechaHoraMx(x.terminado_at))}
-            ${duracion(x.segundos) ? `<div style="font-size:11px;color:var(--hint)">Duración ${esc(duracion(x.segundos))}</div>` : ''}</td>
-        <td><button class="btn tactil" onclick="detalle(${Number(x.id) || 0})">Ver</button></td>
-      </tr>`).join('')}</tbody></table>`;
+        <td class="ex-sub nowrap">${esc(fechaHoraMx(x.terminado_at))}
+            ${duracion(x.segundos) ? `<div class="ex-dato">Duración ${esc(duracion(x.segundos))}</div>` : ''}</td>
+        <td class="fin"><button type="button" class="avba-btn avba-btn-sm" onclick="detalle(${Number(x.id) || 0})"><span class="ico ico-eye" aria-hidden="true"></span>Ver</button></td>
+      </tr>`).join('')}</tbody></table></div></div>`;
+}
+
+/* Indicadores en esqueleto mientras llega la respuesta (al terminar, la cifra real) */
+function kpisCargando() {
+  return [['clipboard-list', '', 'Evaluaciones presentadas'], ['circle-check', ' avba-estado-ok', 'Aprobadas'],
+          ['circle-x', ' avba-estado-bad', 'No aprobadas']].map(k =>
+    `<div class="avba-kpi avba-cargando${k[1]}" aria-busy="true"><span class="avba-kpi-icono"><span class="ico ico-${k[0]}" aria-hidden="true"></span></span>
+      <span class="avba-kpi-num">0</span><span class="avba-kpi-etq">${k[2]}</span></div>`).join('');
 }
 
 async function detalle(id) {
   let d;
   try { d = await api('EXAMEN_DETALLE', { id }); }
-  catch (e) { alert('No hay conexión con el servidor. Intenta de nuevo.'); return; }
-  if (!d || d.status !== 'success') { alert((d && d.message) || 'No se pudo abrir.'); return; }
+  catch (e) { avisar('No hay conexión con el servidor. Intenta de nuevo.', { estado: 'bad', titulo: 'No se pudo abrir la evaluación' }); return; }
+  if (!d || d.status !== 'success') { avisar((d && d.message) || 'No se pudo abrir.', { estado: 'bad', titulo: 'No se pudo abrir la evaluación' }); return; }
   const i = d.intento;
   const dur = duracion(i.segundos);
+  const apr = Number(i.aprobado);
+  const resp = i.respuestas || [];
   document.getElementById('modal').innerHTML = `
-    <button class="cerrar" onclick="cerrar()">✕</button>
-    <h2>${esc(i.nombre_completo)}</h2>
-    <div style="font-size:12.5px;color:var(--sub);margin-bottom:12px">
-      ${esc(i.examen)} · ${Number(i.aciertos) || 0} de ${Number(i.total_preguntas) || 0} correctas ·
-      <strong style="color:${Number(i.aprobado) ? 'var(--verde)' : 'var(--rojo)'}">
-        ${(Number(i.calificacion) || 0).toFixed(0)} — ${Number(i.aprobado) ? 'Aprobado' : 'No aprobado'}</strong>
-      (mínima ${(Number(i.calificacion_minima) || 0).toFixed(0)})
-      ${dur ? ` · duración ${esc(dur)}` : ''}
-      ${Number(i.fuera_tiempo) ? ` · <span class="pill warn">Entregado fuera de tiempo</span>` : ''}
-      ${Number(i.aprobado) && !Number(i.participante_id) ? ` · <span class="pill warn">No llegó a Calidad</span>` : ''}
+    <div class="avba-modal-cabecera">
+      <span class="avba-modal-icono ${apr ? 'avba-estado-ok' : 'avba-estado-bad'}"><span class="ico ico-graduation-cap" aria-hidden="true"></span></span>
+      <div class="avba-modal-encabezado">
+        <h2 class="avba-modal-titulo" id="ex-det-tit">${esc(i.nombre_completo)}</h2>
+        <p class="avba-modal-sub">${esc(i.examen)}</p>
+      </div>
+      <button type="button" class="avba-modal-cerrar" aria-label="Cerrar" onclick="cerrar()"></button>
     </div>
-    ${(i.respuestas || []).map((r, n) => `
-      <div class="rsp ${Number(r.correcta) ? 'b' : 'm'}">
-        <div class="q">${n + 1}. ${esc(r.pregunta)}</div>
-        <div class="d">Contestó: ${r.respondio ? esc(r.respondio) : '<em>sin contestar</em>'}</div>
-        ${Number(r.correcta) ? '' :
-          `<div class="d" style="color:var(--verde)">Correcta: ${esc(r.correcta_texto)}</div>`}
-        ${r.referencia ? `<div class="ref">${esc(r.referencia)}</div>` : ''}
-      </div>`).join('')}`;
-  document.getElementById('ovl').classList.add('open');
+    <div class="avba-modal-cuerpo" tabindex="0" role="region" aria-label="Respuestas de la evaluación">
+      <div class="ex-resumen">
+        <div class="ex-res"><div class="ex-res-etq">Calificación</div>
+          <div class="ex-res-num ${apr ? 'avba-txt-ok' : 'avba-txt-bad'}">${(Number(i.calificacion) || 0).toFixed(0)}</div></div>
+        <div class="ex-res"><div class="ex-res-etq">Correctas</div>
+          <div class="ex-res-num">${Number(i.aciertos) || 0} de ${Number(i.total_preguntas) || 0}</div></div>
+        <div class="ex-res"><div class="ex-res-etq">Mínima</div>
+          <div class="ex-res-num">${(Number(i.calificacion_minima) || 0).toFixed(0)}</div></div>
+        ${dur ? `<div class="ex-res"><div class="ex-res-etq">Duración</div><div class="ex-res-num">${esc(dur)}</div></div>` : ''}
+      </div>
+      <div class="ex-marcas-det">
+        <span class="avba-badge ${apr ? 'avba-estado-ok' : 'avba-estado-bad'}">${apr ? 'Aprobado' : 'No aprobado'}</span>
+        ${Number(i.fuera_tiempo) ? `<span class="avba-badge avba-estado-warn">Entregado fuera de tiempo</span>` : ''}
+        ${apr && !Number(i.participante_id) ? `<span class="avba-badge avba-estado-warn">No llegó a Calidad</span>` : ''}
+      </div>
+      ${resp.length ? resp.map((r, n) => `
+        <div class="rsp ${Number(r.correcta) ? 'b' : 'm'}">
+          <div class="q"><span class="ico ${Number(r.correcta) ? 'ico-circle-check' : 'ico-circle-x'}" aria-hidden="true"></span>
+            <span><span class="avba-sr">${Number(r.correcta) ? 'Correcta.' : 'Incorrecta.'}</span>${n + 1}. ${esc(r.pregunta)}</span></div>
+          <div class="d">Contestó: ${r.respondio ? esc(r.respondio) : '<em>sin contestar</em>'}</div>
+          ${Number(r.correcta) ? '' :
+            `<div class="d ok">Correcta: ${esc(r.correcta_texto)}</div>`}
+          ${r.referencia ? `<div class="ref">${esc(r.referencia)}</div>` : ''}
+        </div>`).join('') : `<div class="avba-vacio avba-vacio-compacto">
+          <span class="avba-vacio-icono"><span class="ico ico-inbox" aria-hidden="true"></span></span>
+          <p class="avba-vacio-titulo">Sin respuestas guardadas</p>
+          <p class="avba-vacio-texto">Esta evaluación no tiene el detalle de sus respuestas.</p></div>`}
+    </div>
+    <div class="avba-modal-pie"><button type="button" class="avba-btn" onclick="cerrar()">Cerrar</button></div>`;
+  const ovl = document.getElementById('ovl');
+  if (!ovl.classList.contains('open')) {
+    const a = document.activeElement;
+    _focoAntes = (a && a !== document.body) ? a : null;
+  }
+  ovl.classList.add('open');
+  enfocar(ovl.querySelector('.avba-modal-cerrar'));
 }
-function cerrar() { document.getElementById('ovl').classList.remove('open'); }
+function cerrar() {
+  document.getElementById('ovl').classList.remove('open');
+  // El foco regresa al botón «Ver» que abrió la ficha.
+  const a = _focoAntes;
+  _focoAntes = null;
+  if (a && document.documentElement.contains(a)) enfocar(a);
+}
+
+/* Foco de la ficha: al abrir entra a la ventana (en la ×), Tab y Shift+Tab
+   no salen de ella y, al cerrar, regresa a donde estaba. Antes el foco se
+   quedaba en la lista de atrás y Tab recorría los «Ver» tapados. */
+let _focoAntes = null;
+function enfocar(el) {
+  if (!el || !el.focus) return;
+  try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
+}
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Tab' || e.defaultPrevented) return;
+  const ovl = document.getElementById('ovl');
+  // Los diálogos de js/movil.js (.avba-dlg) atienden su propio Tab.
+  if (!ovl || !ovl.classList.contains('open') || document.querySelector('.avba-dlg')) return;
+  const els = Array.prototype.filter.call(
+    ovl.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'),
+    function (el) { return !el.disabled && (el.offsetWidth || el.offsetHeight); });
+  if (!els.length) return;
+  const primero = els[0], ultimo = els[els.length - 1], act = document.activeElement;
+  if (e.shiftKey ? (act === primero || !ovl.contains(act)) : (act === ultimo || !ovl.contains(act))) {
+    e.preventDefault();
+    enfocar(e.shiftKey ? ultimo : primero);
+  }
+});
 
 cargar();
 </script>

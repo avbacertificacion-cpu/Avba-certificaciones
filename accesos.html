@@ -30,245 +30,345 @@
     subirlo a Claude y cruzar los números de identificación.
   Servidor: api/ControlAccesos.php · fotos por descargar.php (con sesión).
 -->
+<link rel="stylesheet" href="css/avba-ui.css">
 <style>
+  /* Capa visual AVBA (css/avba-ui.css): encabezado, botones, indicadores,
+     ventanas y avisos. Aquí sólo lo propio de esta pantalla, con los tokens
+     de la capa. Los nombres de antes (--azul, --rojo, --texto-sub…) se
+     quedan como alias: el JS y algunos estilos en línea los usan. */
   :root{
-    --azul:#185FA5; --azul-dark:#0C447C; --azul-light:#E6F1FB; --marino:#0B2545;
-    --texto:#1a1a2e; --texto-sub:#5a6072; --texto-hint:#8b91a0; --borde:#dfe5ef;
-    --gris-bg:#f0f4f9; --blanco:#fff;
-    --verde:#2F6B1E; --verde-light:#E8F3E1; --ambar:#8A5A00; --ambar-light:#FFF3D6;
-    --rojo:#A32D2D; --rojo-light:#FCEBEB; --radio:14px;
+    --azul:var(--avba-azul); --azul-dark:var(--avba-azul-osc); --azul-light:var(--avba-azul-claro); --marino:var(--avba-navy);
+    --texto:var(--avba-texto); --texto-sub:var(--avba-texto-sub); --texto-hint:var(--avba-texto-hint); --borde:var(--avba-borde);
+    --gris-bg:var(--avba-fondo); --blanco:var(--avba-superficie);
+    --verde:var(--avba-ok-txt); --verde-light:var(--avba-ok-fondo); --ambar:var(--avba-warn-txt); --ambar-light:var(--avba-warn-fondo);
+    --rojo:var(--avba-bad-txt); --rojo-light:var(--avba-bad-fondo); --radio:var(--avba-radio);
   }
   *{box-sizing:border-box;margin:0;padding:0}
   [hidden]{display:none!important}
   html,body{overflow-x:hidden;overflow-x:clip}
-  body{font-family:'Segoe UI',system-ui,-apple-system,Roboto,sans-serif;background:var(--gris-bg);color:var(--texto);
+  body{font-family:var(--avba-fuente);background:var(--avba-fondo);color:var(--avba-texto);
        min-height:100vh;-webkit-tap-highlight-color:transparent}
-  .barra{position:sticky;top:0;z-index:20;color:#fff;background:linear-gradient(160deg,var(--marino),var(--azul-dark));
-    padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;align-items:center;gap:10px;box-shadow:0 2px 12px rgba(11,37,69,.25)}
-  .barra a.atras{width:40px;height:40px;border-radius:10px;background:rgba(255,255,255,.12);color:#fff;display:flex;
-    align-items:center;justify-content:center;flex-shrink:0;text-decoration:none}
-  .barra a.atras svg{width:20px;height:20px}
-  .barra h1{font-size:16.5px;font-weight:800}
-  .barra .sub{font-size:11.5px;color:rgba(255,255,255,.78);margin-top:1px}
-  main{max-width:900px;margin:0 auto;padding:14px 14px calc(90px + env(safe-area-inset-bottom))}
-  .tarjeta{background:var(--blanco);border-radius:var(--radio);padding:14px;border:1px solid rgba(0,0,0,.06);
-    box-shadow:0 3px 14px rgba(12,68,124,.06);margin-bottom:12px}
-  .fila{display:flex;gap:10px;flex-wrap:wrap}
-  .fila>.campo{flex:1 1 180px}
-  .campo label,.lbl{display:block;font-size:12.5px;font-weight:700;color:var(--texto-sub);margin-bottom:6px}
-  input[type=text],input[type=date],input[type=search],textarea,select{width:100%;padding:11px 12px;border:1.5px solid var(--borde);border-radius:10px;
-    font-size:15px;color:var(--texto);background:var(--blanco);outline:none;font-family:inherit;min-height:46px}
-  textarea{min-height:64px;resize:vertical}
-  input:focus,textarea:focus{border-color:var(--azul);box-shadow:0 0 0 3px rgba(24,95,165,.12)}
-  small.ayuda{display:block;font-size:12px;color:var(--texto-hint);margin-top:5px;line-height:1.45}
+  main{max-width:900px;margin:0 auto;padding:16px 14px calc(90px + env(safe-area-inset-bottom))}
+
+  /* Contador de lo que falta por enviar, en el encabezado */
+  .chip-cola{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:var(--avba-radio-pill);
+    background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);color:#fff;font-family:inherit;font-size:12.5px;
+    font-weight:700;white-space:nowrap;cursor:pointer}
+  .chip-cola .ico{width:15px;height:15px;margin-right:6px}
+  .chip-cola:hover{background:rgba(255,255,255,.22)}
+  .chip-cola.err{background:var(--avba-bad-solido);border-color:var(--avba-bad-solido)}
+  @media (pointer:coarse){ .chip-cola{min-height:40px} }
+
+  /* Tarjetas */
+  .tarjeta{background:var(--avba-superficie);border-radius:var(--avba-radio);padding:16px;border:1px solid var(--avba-borde);
+    box-shadow:var(--avba-sombra-1);margin-bottom:12px}
+  h2{font-family:var(--avba-fuente-titulos);font-size:var(--avba-txt-md);font-weight:700;color:var(--avba-navy);margin-bottom:10px;line-height:1.3}
+  .fila{display:flex;flex-wrap:wrap;margin:0 -5px}
+  .fila>.campo{flex:1 1 180px;margin:0 5px}
+
+  /* Campos: .avba-input de la capa (también en los <select> que crea el JS). El punto de
+     la caseta («Lo asigna Administración») es readonly: la capa lo pinta como dato de sólo lectura. */
+  .campo label,.lbl{display:block;font-size:13px;font-weight:600;color:var(--avba-texto);margin-bottom:6px}
+  small.ayuda{display:block;font-size:12.5px;color:var(--avba-texto-hint);margin-top:6px;line-height:1.45}
+
+  /* Avisos de la página: la banda roja (sin punto o sesión vencida) y el del turno anterior */
+  .banda{font-size:13.5px;line-height:1.5;margin-bottom:12px}
+  .banda-acc{margin-top:8px}
+  /* El texto de #banda-punto lo pone el JS (textContent): su candado va en ::before */
+  #banda-punto::before{content:'';display:block;flex:none;width:18px;height:18px;margin:1px 10px 0 0;background-color:transparent}
+  .nota.mal::before,.nota.ok::before{content:'';position:absolute;left:12px;top:11px;width:16px;height:16px;background-color:transparent}
+  @supports ((-webkit-mask-image:none) or (mask-image:none)){
+    #banda-punto::before,.nota.mal::before,.nota.ok::before{background-color:currentColor;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;
+      -webkit-mask-position:center;mask-position:center;-webkit-mask-size:100% 100%;mask-size:100% 100%}
+    #banda-punto::before{-webkit-mask-image:url('assets/iconos/lock.svg');mask-image:url('assets/iconos/lock.svg')}
+    .nota.mal::before{-webkit-mask-image:url('assets/iconos/circle-alert.svg');mask-image:url('assets/iconos/circle-alert.svg')}
+    .nota.ok::before{-webkit-mask-image:url('assets/iconos/circle-check.svg');mask-image:url('assets/iconos/circle-check.svg')}
+  }
 
   /* Botones grandes de captura */
   .captura{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
-  .cap{border:0;border-radius:16px;color:#fff;cursor:pointer;padding:18px 10px;min-height:118px;display:flex;flex-direction:column;
-    align-items:center;justify-content:center;gap:6px;font-family:inherit;box-shadow:0 6px 18px rgba(0,0,0,.14);transition:transform .1s}
+  #cam-apagada{margin-bottom:12px}
+  #cam-apagada small.ayuda{margin-top:8px}
+  .cap{position:relative;border:0;border-radius:var(--avba-radio-lg);color:#fff;cursor:pointer;padding:18px 10px;min-height:120px;display:flex;
+    flex-direction:column;align-items:center;justify-content:center;font-family:inherit;box-shadow:var(--avba-sombra-2);
+    transition:transform .1s ease, box-shadow .15s ease}
   .cap:active{transform:scale(.97)}
-  .cap:disabled{opacity:.5;cursor:default}
-  .cap svg{width:38px;height:38px}
-  .cap b{font-size:19px;letter-spacing:.5px}
-  .cap span{font-size:12px;opacity:.9}
-  .cap.ent{background:linear-gradient(160deg,#3d8a27,var(--verde))}
-  .cap.sal{background:linear-gradient(160deg,#c0392b,var(--rojo))}
-  .aviso-dia{font-size:13px;color:var(--ambar);background:var(--ambar-light);border-radius:10px;padding:10px 12px;margin-bottom:12px}
-
-  /* Totales */
-  .totales{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
-  .tot{background:var(--blanco);border-radius:var(--radio);padding:12px;text-align:center;border:1px solid rgba(0,0,0,.06)}
-  .tot b{display:block;font-size:26px;font-weight:800;line-height:1.1}
-  .tot span{font-size:11.5px;color:var(--texto-sub)}
-  .tot.e b{color:var(--verde)} .tot.s b{color:var(--rojo)} .tot.d b{color:var(--azul-dark)}
-  /* Turno */
-  .nav-turno{display:flex;align-items:center;gap:10px;padding:10px}
-  .nav-turno .centro{flex:1;text-align:center;min-width:0}
-  .nav-turno .centro b{display:block;font-size:15px;color:var(--azul-dark)}
-  .nav-turno .centro span{display:block;font-size:12px;color:var(--texto-sub);margin-top:2px}
-  .flecha{width:44px;height:44px;border-radius:10px;border:1.5px solid var(--borde);background:#fff;color:var(--azul);cursor:pointer;
-    display:flex;align-items:center;justify-content:center;flex-shrink:0}
-  .flecha:disabled{opacity:.35;cursor:default}
-  .flecha svg{width:20px;height:20px}
-  .bloque-turno .totales{margin-bottom:0}
-  .bloque-turno{margin-bottom:12px}
-  .bt-tit{font-size:12.5px;color:var(--texto-sub);margin-bottom:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-  .bt-tit b{color:var(--texto)}
-  .bt-tit em{font-style:normal;font-size:11px;font-weight:800;padding:2px 8px;border-radius:20px;background:var(--azul-light);color:var(--azul-dark)}
-  .bt-tit em.sale{background:var(--ambar-light);color:var(--ambar)}
-
-  .seg{display:flex;gap:6px;flex-wrap:wrap}
-  .seg button{flex:1 1 auto;min-height:40px;padding:8px 12px;border:1.5px solid var(--borde);border-radius:10px;background:var(--blanco);
-    color:var(--texto);font-size:13.5px;font-weight:600;cursor:pointer;font-family:inherit}
-  .seg button[aria-pressed=true]{background:var(--azul);border-color:var(--azul);color:#fff}
-
-  /* Lista del día */
-  .lista{list-style:none;margin-top:10px}
-  .reg{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--borde)}
-  .reg:last-child{border-bottom:0}
-  .reg img,.reg .sinfoto{width:64px;height:64px;border-radius:10px;object-fit:cover;background:#e8edf4;flex-shrink:0;cursor:zoom-in;border:1px solid var(--borde)}
-  .reg .sinfoto{display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--texto-hint);text-align:center;cursor:default}
-  .reg .info{flex:1;min-width:0}
-  .reg .l1{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:700;font-size:14px}
-  .reg .l2{font-size:12.5px;color:var(--texto-sub);margin-top:2px;overflow-wrap:anywhere}
-  .badge{font-size:11px;font-weight:800;padding:3px 8px;border-radius:20px;letter-spacing:.3px}
-  .badge.entrada{background:var(--verde-light);color:var(--verde)}
-  .badge.salida{background:var(--rojo-light);color:var(--rojo)}
-  .badge.pend{background:var(--ambar-light);color:var(--ambar)}
-  .borrar{border:0;background:none;color:var(--texto-hint);cursor:pointer;padding:8px;border-radius:8px;flex-shrink:0}
-  .borrar:hover{color:var(--rojo);background:var(--rojo-light)}
-  .borrar svg{width:20px;height:20px}
-  .vacio{text-align:center;color:var(--texto-hint);font-size:13.5px;padding:22px 10px}
-
-  /* En planta (administración): una persona por ID, el número del recuadro azul de su credencial */
-  .id-azul{display:inline-block;background:#1d5fa8;color:#fff;font-weight:800;font-size:15px;letter-spacing:.6px;border-radius:999px;
-    padding:6px 12px;min-width:76px;text-align:center;font-variant-numeric:tabular-nums;flex-shrink:0}
-  .planta-total{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:8px 0 10px}
-  .planta-total b{font-size:34px;line-height:1;color:var(--azul-dark);font-variant-numeric:tabular-nums}
-  .planta-total span{font-size:13.5px;color:var(--texto-sub);font-weight:600}
-  .planta-busca{display:flex;gap:8px}
-  .planta-busca input{flex:1;min-width:0}
-  .planta-busca .btn{min-height:46px;padding:8px 14px}
-  .reg.planta{cursor:pointer;border-radius:10px}
-  .reg.planta:hover,.reg.planta:focus{background:#f5f8fc;outline:none}
-  .reg.planta .nom{font-size:14.5px;overflow-wrap:anywhere}
-  .reg.planta .nom.sin{color:var(--texto-hint);font-weight:600}
-  .aviso-13{font-size:12px;color:var(--ambar);background:var(--ambar-light);font-weight:700;margin-top:5px;padding:4px 8px;border-radius:8px;display:inline-block}
-  .ver-id{border:0;background:none;padding:0;font:inherit;font-weight:800;color:var(--azul);text-decoration:underline;cursor:pointer;white-space:nowrap}
-  .per-cab{display:flex;align-items:center;gap:12px;margin-bottom:6px}
-  .per-cab b{display:block;font-size:15.5px;color:var(--texto);overflow-wrap:anywhere}
-  .est{display:inline-block;margin-top:3px;font-size:11.5px;font-weight:800;padding:3px 8px;border-radius:20px}
-  .est.dentro{background:var(--verde-light);color:var(--verde)}
-  .est.fuera{background:#eef1f6;color:var(--texto-sub)}
-  .movs{list-style:none;margin-top:6px}
-  .mov{padding:10px 0;border-bottom:1px solid var(--borde);font-size:13.5px;line-height:1.7}
-  .mov:last-child{border-bottom:0}
-  .mov i{color:var(--texto-hint)}
-  .mov .dur{font-size:12.5px;color:var(--texto-sub);font-weight:700}
-  .btn.rojo{background:var(--rojo);color:#fff}
-  .btn.rojo:disabled{opacity:.55}
-
-  .btn{border:0;border-radius:10px;padding:12px 16px;font-size:14.5px;font-weight:700;cursor:pointer;font-family:inherit;min-height:46px;
-    display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
-  .btn.prim{background:var(--azul);color:#fff}
-  .btn.prim:disabled{opacity:.55;cursor:default}
-  .btn.sec{background:var(--blanco);color:var(--azul);border:1.5px solid var(--azul)}
-  .btn.verde{background:var(--verde);color:#fff}
-  .ancho{width:100%}
-  .sep{margin-top:8px}
-  h2{font-size:15px;font-weight:800;color:var(--azul-dark);margin-bottom:8px}
-  .nota{font-size:12.5px;color:var(--texto-sub);line-height:1.5;margin-top:10px;background:#f7f9fc;border-radius:10px;padding:10px 12px}
-  .nota.mal{color:var(--rojo);background:var(--rojo-light)}
-  .nota.ok{color:var(--verde);background:var(--verde-light)}
-  pre.prompt{white-space:pre-wrap;font-family:inherit;font-size:12.5px;line-height:1.5;background:#f7f9fc;border:1px solid var(--borde);
-    border-radius:10px;padding:10px 12px;margin-top:8px;max-height:260px;overflow:auto}
-
-  /* Ventanas */
-  .fondo{position:fixed;inset:0;z-index:100;background:rgba(11,37,69,.6);display:flex;align-items:center;justify-content:center;padding:14px}
-  .ventana{background:var(--blanco);border-radius:16px;width:100%;max-width:520px;max-height:94vh;overflow:auto;padding:16px}
-  .ventana .prev{width:100%;max-height:52vh;object-fit:contain;border-radius:10px;background:#111;display:block}
-  .ventana .botones{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
-  .ventana .botones .btn{flex:1 1 140px}
-  .check{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:10px;color:var(--texto-sub)}
-  .check input{width:18px;height:18px;accent-color:var(--azul)}
-  /* Con el dedo: las casillas y el desplegable de instrucciones medían 16-18 px de alto. */
-  @media (pointer:coarse){
-    .check{min-height:40px}
-    details>summary{padding:11px 0}
-  }
-  .grande-img{max-width:100%;max-height:82vh;border-radius:10px;display:block;margin:0 auto}
-  .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom));z-index:120;
-    background:#1e6b34;color:#fff;border-radius:12px;padding:11px 16px;font-weight:700;font-size:14px;max-width:90vw;text-align:center;
-    box-shadow:0 6px 18px rgba(0,0,0,.25)}
-  .toast.err{background:var(--rojo)}
-  .spin{width:16px;height:16px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:g .7s linear infinite}
-  @keyframes g{to{transform:rotate(360deg)}}
+  .cap .ico{width:38px;height:38px}
+  .cap .cap-candado{display:none}
+  .cap b{font-family:var(--avba-fuente-titulos);font-size:19px;font-weight:800;letter-spacing:.5px;line-height:1.2;margin-top:6px}
+  .cap .cap-sub{font-size:12.5px;font-weight:500;opacity:.95;margin-top:4px}
+  /* Verde y rojo oscuros: el texto blanco pasa 4.5:1 en toda la superficie */
+  .cap.ent{background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,0) 60%),var(--avba-ok-txt)}
+  .cap.sal{background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,0) 60%),var(--avba-bad-txt)}
+  .cap.ent:hover{box-shadow:0 8px 22px rgba(29,107,53,.28)}
+  .cap.sal:hover{box-shadow:0 8px 22px rgba(163,45,45,.28)}
+  /* Sin punto de control o viendo un turno anterior: gris con texto oscuro y candado
+     (antes, verde y rojo pálidos con texto blanco: 2:1) */
+  .cap:disabled,.cap:disabled:hover{background:var(--avba-superficie-3);color:var(--avba-texto-sub);box-shadow:inset 0 0 0 1px var(--avba-borde);cursor:not-allowed}
+  .cap:disabled:active{transform:none}
+  .cap:disabled .cap-ico{display:none}
+  .cap:disabled .cap-candado{display:inline-block}
+  .cap:focus-visible{outline:3px solid var(--avba-foco);outline-offset:3px}
 
   /* Cámara continua dentro de la página */
-  .visor{position:relative;width:100%;height:min(64vw,440px);background:#0b1220;border-radius:14px;overflow:hidden;margin-bottom:10px}
+  .visor{position:relative;width:100%;height:min(64vw,440px);background:#0b1220;border-radius:var(--avba-radio);overflow:hidden;margin-bottom:10px}
   .visor video{width:100%;height:100%;object-fit:cover;display:block}
   .guia{position:absolute;left:50%;top:50%;width:86%;aspect-ratio:1.586;max-height:84%;transform:translate(-50%,-50%);
     border:2.5px dashed rgba(255,255,255,.95);border-radius:12px;box-shadow:0 0 0 9999px rgba(0,0,0,.32);pointer-events:none}
   .guia span{position:absolute;left:0;right:0;bottom:-26px;text-align:center;color:#fff;font-size:12px;font-weight:600;text-shadow:0 1px 2px #000}
-  .destello{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+  .destello{position:absolute;top:0;right:0;bottom:0;left:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
   .destello.on{opacity:.85;transition:none}
-  .cam-ctrl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
-  .cam-ctrl .btn{min-height:40px;padding:8px 12px;font-size:13px}
-  .chip-cola{margin-left:auto;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:999px;
-    padding:7px 11px;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}
-  .chip-cola.err{background:#a32d2d;border-color:#a32d2d}
-  .banda{background:var(--rojo-light);color:var(--rojo);border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:13.5px;line-height:1.45}
-  .banda .btn{margin-top:8px}
-  .badge.cola{background:#e8edf4;color:#3a4a60}
-  .badge.rech{background:var(--rojo-light);color:var(--rojo)}
-  .mini-acc{display:flex;gap:6px;margin-top:6px}
-  .mini-acc button{border:1px solid var(--borde);background:#fff;border-radius:8px;padding:5px 9px;font-size:12px;font-weight:700;cursor:pointer}
-  .partes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}
-  .partes .btn{min-height:42px;font-size:13px;padding:8px 10px}
+  .cam-ctrl{display:flex;flex-wrap:wrap;align-items:center;margin:0 -4px 10px}
+  .cam-ctrl>*{margin:4px}
+
+  /* Turno */
+  .nav-turno{display:flex;align-items:center;padding:10px}
+  .nav-turno .centro{flex:1;text-align:center;min-width:0;margin:0 10px}
+  .nav-turno .centro b{display:block;font-family:var(--avba-fuente-titulos);font-size:15px;font-weight:700;color:var(--avba-navy)}
+  .nav-turno .centro span{display:block;font-size:12.5px;color:var(--avba-texto-sub);margin-top:2px}
+  .bloque-turno{margin-bottom:12px}
+  .bt-tit{font-size:12.5px;color:var(--avba-texto-sub);margin-bottom:6px;display:flex;flex-wrap:wrap;align-items:center}
+  .bt-tit>*{margin-right:6px}
+  .bt-tit b{color:var(--avba-texto)}
+  .bt-tit em{font-style:normal;font-size:11.5px;font-weight:700;padding:1px 9px;border-radius:var(--avba-radio-pill);
+    background:var(--avba-info-fondo);color:var(--avba-info-txt);border:1px solid var(--avba-info-borde)}
+  /* «Saliendo» y «Entrando» son categorías (qué turno), no alertas: neutral e info, nunca warn ni bad (DISENO 6.5) */
+  .bt-tit em.sale{background:var(--avba-neutral-fondo);color:var(--avba-neutral-txt);border-color:var(--avba-neutral-borde)}
+  /* Totales del turno (.avba-kpi): tres por renglón también en el teléfono */
+  .bloque-turno .avba-kpis{grid-template-columns:repeat(3,minmax(0,1fr));margin:0}
+  @media (max-width:640px){
+    .bloque-turno .avba-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+    .bloque-turno .avba-kpis>.avba-kpi:last-child:nth-child(odd){grid-column:auto}
+  }
+  /* Con menos de 400 px, tres por renglón ya no dejan lugar a la ficha del ícono junto a
+     «Diferencia» (se encimaban): se quita y la cifra se queda del color de siempre. */
+  @media (max-width:399px){ .bloque-turno .avba-kpi-icono{display:none} }
+
+  /* Filtros (botones con aria-pressed): píldora, como .avba-tabs-pildora */
+  .seg{display:inline-flex;flex-wrap:wrap;max-width:100%;padding:4px;border:1px solid var(--avba-borde);border-radius:var(--avba-radio);
+    background:var(--avba-superficie-3)}
+  .seg button{flex:1 1 auto;min-height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:var(--avba-texto-sub);
+    font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;white-space:nowrap}
+  .seg button+button{margin-left:2px}
+  .seg button:hover{background:rgba(255,255,255,.6);color:var(--avba-texto)}
+  .seg button[aria-pressed=true]{background:var(--avba-superficie);color:var(--avba-navy);
+    box-shadow:0 1px 2px rgba(11,37,69,.12),0 1px 1px rgba(11,37,69,.06)}
+  @media (pointer:coarse){ .seg button{min-height:44px} }
+  @media (max-width:480px){ .seg button{padding:0 11px} }
+
+  /* Lista del turno */
+  .lista-cab{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;margin:-4px}
+  .lista-cab>*{margin:4px}
+  .lista-cab h2{margin-bottom:0}
+  .lista{list-style:none;margin-top:10px}
+  .reg{display:flex;align-items:center;padding:12px 0;border-bottom:1px solid var(--avba-borde-suave)}
+  .reg>*+*{margin-left:12px}
+  .reg:last-child{border-bottom:0}
+  .reg img,.reg .sinfoto{width:64px;height:64px;border-radius:10px;object-fit:cover;background:var(--avba-superficie-3);flex-shrink:0;cursor:zoom-in;
+    border:1px solid var(--avba-borde)}
+  .reg .sinfoto{display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--avba-texto-hint);text-align:center;cursor:default}
+  .reg .info{flex:1;min-width:0}
+  .reg .l1{display:flex;align-items:center;flex-wrap:wrap;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}
+  .reg .l1>*{margin-right:8px}
+  .reg .l2{font-size:12.5px;color:var(--avba-texto-sub);margin-top:3px;overflow-wrap:anywhere}
+  /* Insignias (mismo aspecto que .avba-badge; #prev-badge recibe su clase desde el JS) */
+  .badge{display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:1px 9px;border-radius:var(--avba-radio-pill);
+    letter-spacing:.3px;line-height:1.55;white-space:nowrap;border:1px solid transparent;vertical-align:middle}
+  .badge .ico{width:12px;height:12px;margin-left:4px}
+  .badge.entrada{background:var(--avba-ok-fondo);color:var(--avba-ok-txt);border-color:var(--avba-ok-borde)}
+  /* SALIDA es un tipo de registro, no un error: neutral. El rojo queda sólo para «No se aceptó». */
+  .badge.salida{background:var(--avba-neutral-fondo);color:var(--avba-neutral-txt);border-color:var(--avba-neutral-borde)}
+  .badge.rech{background:var(--avba-bad-fondo);color:var(--avba-bad-txt);border-color:var(--avba-bad-borde)}
+  .badge.pend{background:var(--avba-warn-fondo);color:var(--avba-warn-txt);border-color:var(--avba-warn-borde)}
+  .badge.cola{background:var(--avba-neutral-fondo);color:var(--avba-neutral-txt);border-color:var(--avba-neutral-borde)}
+  .borrar{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border:0;background:none;color:var(--avba-texto-hint);
+    cursor:pointer;border-radius:var(--avba-radio-sm);flex-shrink:0}
+  .borrar:hover{color:var(--avba-bad-txt);background:var(--avba-bad-fondo)}
+  .borrar .ico{width:19px;height:19px}
+  @media (pointer:coarse){ .borrar{width:44px;height:44px} }
+  .mini-acc{display:flex;flex-wrap:wrap;margin:4px -3px 0}
+  .mini-acc .avba-btn{margin:3px}
+  li.vacio{text-align:center;color:var(--avba-texto-sub);font-size:13.5px;padding:22px 10px}
+  li.vacio.avba-vacio{padding:22px 12px}
+  li.vacio .avba-carga{justify-content:center}
   /* Tarjeta leída en el teléfono (app AVBA Caseta) */
-  .reg .tarj{width:64px;height:64px;border-radius:10px;background:var(--azul-light);color:var(--azul-dark);flex-shrink:0;border:1px solid #cfe0f3;
-    display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10.5px;font-weight:800;text-align:center;line-height:1.15}
-  .reg .tarj svg{width:24px;height:24px;margin-bottom:3px}
-  .reg .persona{font-size:14px;font-weight:700;color:var(--texto);margin-top:3px;overflow-wrap:anywhere}
-  .reg .persona span{font-weight:800;color:var(--azul-dark);white-space:nowrap}
-  .reg .persona.sin{color:var(--texto-hint);font-weight:600}
-  .hecho{position:fixed;inset:0;z-index:130;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-align:center;padding:24px}
-  .hecho.entrada{background:var(--verde)} .hecho.salida{background:var(--rojo)}
-  .hecho svg{width:84px;height:84px}
-  .hecho b{font-size:28px;font-weight:900;letter-spacing:.5px;margin-top:8px}
+  .reg .tarj{width:64px;height:64px;border-radius:10px;background:var(--avba-azul-claro);color:var(--avba-azul-osc);flex-shrink:0;
+    border:1px solid var(--avba-info-borde);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10.5px;
+    font-weight:700;text-align:center;line-height:1.15}
+  .reg .tarj .ico{width:24px;height:24px;margin-bottom:3px}
+  .reg .persona{font-size:14px;font-weight:700;color:var(--avba-texto);margin-top:3px;overflow-wrap:anywhere}
+  .reg .persona span{font-weight:800;color:var(--avba-azul-osc);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .reg .persona.sin{color:var(--avba-texto-hint);font-weight:600}
+
+  /* En planta (administración): una persona por ID, el número del recuadro azul de su credencial */
+  .id-azul{display:inline-block;background:var(--avba-azul);color:#fff;font-weight:800;font-size:15px;letter-spacing:.6px;
+    border-radius:var(--avba-radio-pill);padding:6px 12px;min-width:76px;text-align:center;font-variant-numeric:tabular-nums;flex-shrink:0}
+  .planta-total{display:flex;align-items:baseline;flex-wrap:wrap;margin:10px 0 12px}
+  .planta-total b{font-family:var(--avba-fuente-titulos);font-size:34px;font-weight:800;line-height:1;color:var(--avba-navy);
+    font-variant-numeric:tabular-nums;margin-right:8px}
+  .planta-total span{font-size:13.5px;color:var(--avba-texto-sub);font-weight:600}
+  .planta-busca{display:flex}
+  .planta-busca input{flex:1;min-width:0}
+  .planta-busca .avba-btn{margin-left:8px}
+  .reg.planta{cursor:pointer;border-radius:10px;padding-left:6px;padding-right:6px}
+  .reg.planta:hover{background:var(--avba-superficie-2)}
+  .reg.planta:focus{background:var(--avba-azul-claro);outline:none}
+  .reg.planta:focus-visible{outline:2px solid var(--avba-foco);outline-offset:-2px}
+  .reg.planta .nom{font-size:14.5px;overflow-wrap:anywhere}
+  .reg.planta .nom.sin{color:var(--avba-texto-hint);font-weight:600}
+  .aviso-13{display:inline-flex;align-items:center;font-size:12px;color:var(--avba-warn-txt);background:var(--avba-warn-fondo);
+    border:1px solid var(--avba-warn-borde);font-weight:700;margin-top:6px;padding:3px 8px;border-radius:8px}
+  .aviso-13 .ico{width:14px;height:14px;margin-right:6px}
+  .ver-id{border:0;background:none;padding:0;font:inherit;font-weight:800;color:var(--avba-azul);text-decoration:underline;cursor:pointer;white-space:nowrap}
+  .est{display:inline-block;margin-top:5px;font-size:11.5px;font-weight:700;padding:1px 9px;border-radius:var(--avba-radio-pill);border:1px solid transparent}
+  .est.dentro{background:var(--avba-ok-fondo);color:var(--avba-ok-txt);border-color:var(--avba-ok-borde)}
+  .est.fuera{background:var(--avba-neutral-fondo);color:var(--avba-neutral-txt);border-color:var(--avba-neutral-borde)}
+  .movs{list-style:none;margin-top:6px}
+  .mov{padding:10px 0;border-bottom:1px solid var(--avba-borde-suave);font-size:13.5px;line-height:1.75}
+  .mov:last-child{border-bottom:0}
+  .mov i{color:var(--avba-texto-hint)}
+  .mov .dur{font-size:12.5px;color:var(--avba-texto-sub);font-weight:700}
+  .mov-fotos{display:flex;margin-top:6px}
+  .mov-fotos figure{margin:0 10px 0 0;text-align:center;font-size:11px;color:var(--avba-texto-sub);font-weight:700}
+  .mov-fotos img{display:block;width:72px;height:96px;object-fit:cover;border-radius:8px;border:1px solid var(--avba-borde);
+    background:var(--avba-superficie-3);cursor:zoom-in;margin-bottom:2px}
+
+  .sep{margin-top:8px}
+  .nota{position:relative;font-size:12.5px;color:var(--avba-texto-sub);line-height:1.5;margin-top:10px;background:var(--avba-superficie-2);
+    border:1px solid var(--avba-borde-suave);border-radius:10px;padding:10px 12px}
+  .nota.mal,.nota.ok{padding-left:36px}
+  .nota.mal{color:var(--avba-bad-txt);background:var(--avba-bad-fondo);border-color:var(--avba-bad-borde)}
+  .nota.ok{color:var(--avba-ok-txt);background:var(--avba-ok-fondo);border-color:var(--avba-ok-borde)}
+  pre.prompt{white-space:pre-wrap;font-family:inherit;font-size:12.5px;line-height:1.5;background:var(--avba-superficie-2);
+    border:1px solid var(--avba-borde);border-radius:10px;padding:10px 12px;margin-top:8px;max-height:260px;overflow:auto;color:var(--avba-texto)}
+  h3.sub-pdf{font-size:13.5px;font-weight:700;color:var(--avba-texto);margin:18px 0 4px}
+  .partes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}
+  details>summary{list-style-position:inside}
+
+  /* Ventanas (.avba-modal): abrir y cerrar con hidden y el orden de las capas siguen siendo de aquí */
+  .fondo{z-index:100}
+  #v-foto{z-index:110}
+  .ventana .prev{width:100%;max-height:52vh;object-fit:contain;border-radius:10px;background:#111;display:block}
+  .ventana .avba-modal-titulo .badge{margin-right:6px}
+  .ventana .avba-modal-cabecera .id-azul{margin:0 12px 0 0}
+  .foto-cuerpo{background:var(--avba-superficie-2)}
+  .grande-img{max-width:100%;max-height:72vh;border-radius:10px;display:block;margin:0 auto}
+  .check{display:flex;align-items:center;font-size:13px;margin-top:10px;color:var(--avba-texto-sub)}
+  .check input{width:18px;height:18px;accent-color:var(--avba-azul);margin-right:8px;flex:none}
+  /* Con el dedo: las casillas y el desplegable de instrucciones medían 16-18 px de alto. */
+  @media (pointer:coarse){
+    .check{min-height:44px}
+    details>summary{padding:14px 0}
+  }
+
+  /* Aviso flotante propio (lleva el botón «Deshacer»): mismo aspecto que .avba-toast */
+  /* Centrado con left/right + margen automático (no con left:50%, que en el teléfono lo dejaba a media pantalla de ancho) */
+  .toast{position:fixed;left:12px;right:12px;margin:0 auto;width:-webkit-fit-content;width:-moz-fit-content;width:fit-content;
+    bottom:calc(20px + env(safe-area-inset-bottom));z-index:120;
+    display:flex;align-items:center;background:var(--avba-navy);color:#fff;border-radius:var(--avba-radio);padding:11px 16px 11px 13px;
+    font-weight:600;font-size:14px;line-height:1.4;max-width:560px;text-align:left;
+    box-shadow:0 12px 32px rgba(11,37,69,.3),0 2px 6px rgba(11,37,69,.18)}
+  .toast .ico{width:18px;height:18px;margin-right:10px;color:var(--avba-ok-claro)}
+  .toast.err .ico{color:var(--avba-bad-claro)}
+  .toast button{margin-left:12px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.45);color:#fff;border-radius:8px;
+    padding:5px 12px;font-weight:700;font-family:inherit;cursor:pointer;flex:none}
+  /* «Deshacer» de 44 px con el dedo; los márgenes negativos lo dejan dentro del aviso sin hacerlo más alto */
+  @media (pointer:coarse){ .toast button{min-height:44px;margin-top:-6px;margin-bottom:-6px} }
+  /* Teléfono con una ventana abierta (vista previa, foto, persona): el aviso sale arriba, como
+     avbaToast (DISENO 6.12), y la hoja le deja libre su franja (--franja-toast, la mide el JS).
+     Abajo quedaba encima del pie de la hoja: un toque en «Guardar» caía en «Deshacer» y borraba
+     el registro anterior. */
+  @media (max-width:640px){
+    .toast.arriba{top:calc(12px + var(--avba-vv-arriba,0px) + env(safe-area-inset-top));bottom:auto}
+    body.con-toast .fondo.avba-modal-fondo{padding-top:var(--franja-toast,84px)}
+  }
+  /* Tableta y computadora: la ventana va centrada y el aviso sigue abajo. Con una foto alta la
+     ventana llegaba hasta abajo y el aviso tapaba su pie: se acorta (el cuerpo se desliza) para
+     quedar arriba de la franja del aviso (--franja-toast-abajo). Una ventana corta no se mueve. */
+  @media (min-width:641px){
+    body.con-toast .fondo.avba-modal-fondo > .avba-modal{max-height:calc(100% - 2 * var(--franja-toast-abajo,24px) + 48px)}
+  }
+  .spin{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;
+    animation:g .7s linear infinite}
+  @keyframes g{to{transform:rotate(360deg)}}
+
+  /* Registro hecho con la tarjeta: pantalla completa un instante */
+  .hecho{position:fixed;top:0;right:0;bottom:0;left:0;z-index:130;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    color:#fff;text-align:center;padding:24px}
+  .hecho.entrada{background:var(--avba-ok-txt)} .hecho.salida{background:var(--avba-bad-txt)}
+  .hecho .hecho-ico{width:84px;height:84px}
+  .hecho b{font-family:var(--avba-fuente-titulos);font-size:28px;font-weight:800;letter-spacing:.5px;margin-top:8px}
   .hecho .n{font-size:22px;font-weight:800;margin-top:16px;line-height:1.25;overflow-wrap:anywhere}
   .hecho .c{font-size:17px;margin-top:6px;opacity:.95}
   .hecho .foto{width:auto;height:120px;max-width:70vw;object-fit:cover;border-radius:12px;border:3px solid rgba(255,255,255,.9);margin-top:14px;background:#0003}
   .hecho .ev{font-size:13px;margin-top:6px;opacity:.9;font-weight:700}
-  #v-foto{z-index:110}
-  .mov-fotos{display:flex;gap:10px;margin-top:6px}
-  .mov-fotos figure{margin:0;text-align:center;font-size:11px;color:var(--texto-sub);font-weight:700}
-  .mov-fotos img{display:block;width:72px;height:96px;object-fit:cover;border-radius:8px;border:1px solid var(--borde);background:#e8edf4;cursor:zoom-in;margin-bottom:2px}
-  input#lugar[readonly]{background:var(--azul-light);color:var(--azul-dark);font-weight:800;border-color:#cfe0f3}
-  .punto{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:11px 0;border-bottom:1px solid var(--borde)}
+
+  /* Administración: qué cuenta y qué equipo tiene cada punto */
+  .punto{display:flex;align-items:center;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--avba-borde-suave)}
   .punto:last-child{border-bottom:0}
-  .punto b{min-width:150px;font-size:14px}
+  .punto>b{min-width:150px;font-size:14px;margin:4px 10px 4px 0}
   .punto select{flex:1 1 220px;width:auto}
-  .punto .eq{flex:1 1 100%;font-size:12.5px;color:var(--texto-sub);display:flex;gap:8px;align-items:center;flex-wrap:wrap;line-height:1.45}
-  .punto .eq .btn{min-height:34px;padding:6px 10px;font-size:12.5px}
-  h3.sub-pdf{font-size:13.5px;font-weight:800;color:var(--texto);margin:16px 0 4px}
-  .toast button{margin-left:10px;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:8px;
-    padding:4px 10px;font-weight:700;cursor:pointer}
+  .punto .eq{flex:1 1 100%;font-size:12.5px;color:var(--avba-texto-sub);display:flex;align-items:center;flex-wrap:wrap;line-height:1.45;margin-top:6px}
+  .punto .eq>*{margin-right:8px}
+
+  @media (max-width:640px){
+    main{padding-left:12px;padding-right:12px}
+    .tarjeta{padding:14px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .cap{transition:none}
+    .cap:active{transform:none}
+    .spin{animation-duration:1.6s}
+  }
 </style>
 <link rel="stylesheet" href="css/movil.css">
 </head>
 <body>
 
-<header class="barra">
-  <a class="atras" id="atras" href="login.html" aria-label="Regresar">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+<header class="avba-header">
+  <a class="avba-header-volver" id="atras" href="login.html" aria-label="Regresar">
+    <span class="ico ico-arrow-left" aria-hidden="true"></span>
   </a>
-  <div><h1>Control de accesos</h1><div class="sub" id="sub-usuario"></div></div>
-  <button class="chip-cola" id="chip-cola" type="button" hidden></button>
+  <span class="avba-header-logo"><img src="assets/logos/avba_icono.png" alt="AVBA" width="30" height="30" onerror="this.style.display='none'"></span>
+  <div class="avba-header-texto">
+    <h1 class="avba-header-titulo">Control de accesos</h1>
+    <!-- Subtítulo: el contexto («Entradas y salidas» o, en la caseta, su punto de control). Quien está en sesión va en el chip. -->
+    <p class="avba-header-sub" id="sub-usuario">Entradas y salidas</p>
+  </div>
+  <div class="avba-header-acciones">
+    <span class="avba-header-usuario" id="chip-acc" hidden><span class="ico ico-user" aria-hidden="true"></span><span id="hdr-user-acc"></span></span>
+    <button class="chip-cola" id="chip-cola" type="button" hidden></button>
+    <!-- Sólo la cuenta de caseta (ACCESOS): no regresa a otra pantalla, sale de la sesión -->
+    <button type="button" class="avba-header-btn" id="btn-salir" hidden aria-label="Cerrar sesión"><span class="ico ico-log-out" aria-hidden="true"></span><span class="avba-header-btn-txt">Salir</span></button>
+  </div>
 </header>
 
 <main>
-  <div class="banda" id="banda-punto" hidden role="alert"></div>
-  <div class="banda" id="banda-sesion" hidden>
-    <b>Tu sesión venció.</b> Lo capturado sigue guardado en este equipo y se enviará en cuanto vuelvas a entrar.
-    <br><a class="btn prim" href="login.html?volver=accesos.html">Iniciar sesión</a>
+  <div class="banda avba-aviso avba-estado-bad" id="banda-punto" hidden role="alert"></div>
+  <div class="banda avba-aviso avba-estado-bad" id="banda-sesion" hidden>
+    <span class="ico ico-lock-keyhole" aria-hidden="true"></span>
+    <div><b class="avba-aviso-titulo">Tu sesión venció.</b> Lo capturado sigue guardado en este equipo y se enviará en cuanto vuelvas a entrar.
+      <div class="banda-acc"><a class="avba-btn avba-btn-primary avba-btn-sm" href="login.html?volver=accesos.html"><span class="ico ico-log-in" aria-hidden="true"></span>Iniciar sesión</a></div></div>
   </div>
 
   <div class="tarjeta">
     <div class="fila">
       <div class="campo"><label for="lugar">Punto de control</label>
-        <input type="text" id="lugar" list="lugares" maxlength="120" placeholder="Ej. Quantum Energy · Caseta 1" autocomplete="off">
+        <input type="text" class="avba-input" id="lugar" list="lugares" maxlength="120" placeholder="Ej. Quantum Energy · Caseta 1" autocomplete="off">
         <datalist id="lugares"></datalist></div>
     </div>
     <small class="ayuda" id="ayuda-lugar">Cada registro se guarda con el punto de control y la hora en que se toma la foto.</small>
   </div>
 
-  <div class="aviso-dia" id="aviso-dia" hidden>Estás viendo un turno anterior. Para registrar entradas y salidas, regresa al turno en curso.
-    <br><button class="btn sec" type="button" id="btn-curso" style="margin-top:8px">Ir al turno en curso</button></div>
+  <div class="aviso-dia avba-aviso avba-estado-warn" id="aviso-dia" hidden>
+    <span class="ico ico-history" aria-hidden="true"></span>
+    <div>Estás viendo un turno anterior. Para registrar entradas y salidas, regresa al turno en curso.
+      <div class="banda-acc"><button class="avba-btn avba-btn-sm" type="button" id="btn-curso"><span class="ico ico-arrow-right" aria-hidden="true"></span>Ir al turno en curso</button></div></div>
+  </div>
 
   <div class="tarjeta" id="tarjeta-camara">
     <div id="cam-apagada">
-      <button class="btn prim ancho" type="button" id="btn-cam">Activar cámara continua (más rápido)</button>
+      <button class="avba-btn avba-btn-primary avba-btn-lg avba-btn-block" type="button" id="btn-cam"><span class="ico ico-camera" aria-hidden="true"></span>Activar cámara continua (más rápido)</button>
       <small class="ayuda">La cámara queda abierta en esta pantalla: acomodas la identificación y tocas ENTRADA o SALIDA. Sin cámara continua, cada botón abre la cámara del teléfono.</small>
     </div>
     <div id="cam-encendida" hidden>
@@ -278,125 +378,151 @@
         <div class="destello" id="destello"></div>
       </div>
       <div class="cam-ctrl">
-        <button class="btn sec" type="button" id="btn-linterna" hidden>Linterna</button>
+        <button class="avba-btn avba-btn-sm" type="button" id="btn-linterna" hidden>Linterna</button>
         <label class="check" style="margin:0"><input type="checkbox" id="revisar"> Revisar cada foto antes de guardar</label>
-        <button class="btn" type="button" id="btn-cam-off" style="margin-left:auto;color:var(--texto-sub);background:none">Cerrar cámara</button>
+        <button class="avba-btn avba-btn-ghost avba-btn-sm" type="button" id="btn-cam-off" style="margin-left:auto"><span class="ico ico-x" aria-hidden="true"></span>Cerrar cámara</button>
       </div>
     </div>
     <div class="captura" id="captura" style="margin-bottom:0">
       <button class="cap ent" type="button" data-tipo="entrada">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>
-        <b>ENTRADA</b><span id="lbl-ent">Foto de la identificación</span></button>
+        <span class="ico ico-log-in cap-ico" aria-hidden="true"></span><span class="ico ico-lock cap-candado" aria-hidden="true"></span>
+        <b>ENTRADA</b><span id="lbl-ent" class="cap-sub">Foto de la identificación</span></button>
       <button class="cap sal" type="button" data-tipo="salida">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
-        <b>SALIDA</b><span id="lbl-sal">Foto de la identificación</span></button>
+        <span class="ico ico-log-out cap-ico" aria-hidden="true"></span><span class="ico ico-lock cap-candado" aria-hidden="true"></span>
+        <b>SALIDA</b><span id="lbl-sal" class="cap-sub">Foto de la identificación</span></button>
     </div>
   </div>
   <input type="file" id="archivo" accept="image/*" capture="environment" hidden>
 
   <div class="tarjeta nav-turno" id="nav-turno">
-    <button type="button" class="flecha" id="t-ant" aria-label="Turno anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button type="button" class="avba-btn avba-btn-icon" id="t-ant" aria-label="Turno anterior"><span class="ico ico-chevron-left" aria-hidden="true"></span></button>
     <div class="centro"><b id="t-nombre">Turno en curso</b><span id="t-sub"></span></div>
-    <button type="button" class="flecha" id="t-sig" aria-label="Turno siguiente"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button type="button" class="avba-btn avba-btn-icon" id="t-sig" aria-label="Turno siguiente"><span class="ico ico-chevron-right" aria-hidden="true"></span></button>
   </div>
   <div id="totales"></div>
 
   <div class="tarjeta" id="tarjeta-lista">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-      <h2 style="margin:0" id="tit-lista">Registros del turno</h2>
-      <div class="seg" id="filtro" role="radiogroup" aria-label="Filtrar">
+    <div class="lista-cab">
+      <h2 id="tit-lista">Registros del turno</h2>
+      <div class="seg" id="filtro" role="group" aria-label="Filtrar">
         <button type="button" data-v="todos" aria-pressed="true">Todos</button><button type="button" data-v="entrada" aria-pressed="false">Entradas</button><button type="button" data-v="salida" aria-pressed="false">Salidas</button><button type="button" data-v="planta" aria-pressed="false" id="f-planta" hidden>En planta</button>
       </div>
     </div>
     <div id="planta-cab" hidden>
       <div class="planta-total"><b id="planta-n">…</b><span id="planta-txt">personas en planta ahora</span></div>
       <div class="planta-busca">
-        <input type="search" id="planta-buscar" placeholder="Buscar por ID o nombre" autocomplete="off" aria-label="Buscar por ID o nombre">
-        <button class="btn sec" type="button" id="planta-csv" title="Descargar la lista para Excel">Excel</button>
+        <input type="search" class="avba-input" id="planta-buscar" placeholder="Buscar por ID o nombre" autocomplete="off" aria-label="Buscar por ID o nombre">
+        <button class="avba-btn" type="button" id="planta-csv" title="Descargar la lista para Excel"><span class="ico ico-file-spreadsheet" aria-hidden="true"></span>Excel</button>
       </div>
       <small class="ayuda">Una persona por ID (el número del recuadro azul de su credencial): su última lectura fue ENTRADA, en cualquier punto, en las últimas 48 h. En cuanto registra su SALIDA ya no aparece. Toca a alguien para ver sus entradas y salidas.</small>
     </div>
     <label class="check" id="campo-solo-punto" style="margin-top:8px"><input type="checkbox" id="solo-punto" checked> Sólo este punto de control</label>
     <div class="nota mal" id="err-lista" hidden></div>
     <ul class="lista" id="lista"></ul>
-    <button class="btn sec ancho" type="button" id="btn-mas" hidden style="margin-top:8px">Ver anteriores</button>
+    <button class="avba-btn avba-btn-block" type="button" id="btn-mas" hidden style="margin-top:8px"><span class="ico ico-chevron-down" aria-hidden="true"></span>Ver anteriores</button>
   </div>
 
   <div class="tarjeta" id="tarjeta-pdf">
     <h2>PDF del turno</h2>
-    <div class="campo" style="margin-bottom:6px"><label for="pdf-turno">Turno</label><select id="pdf-turno"></select>
+    <div class="campo" style="margin-bottom:6px"><label for="pdf-turno">Turno</label><select class="avba-input" id="pdf-turno"></select>
       <small class="ayuda">Un turno queda completo 2 horas después de su cambio, cuando ya salió su personal: el de día a las 20:30 y el de noche a las 08:30.</small></div>
     <p class="nota" id="pdf-aviso" hidden style="margin:0 0 6px"></p>
     <label class="check" style="margin-top:4px"><input type="checkbox" id="pdf-punto" checked> Sólo el punto de control elegido</label>
     <h3 class="sub-pdf">Entradas y salidas: nombre, ID y hora</h3>
     <p class="ayuda" style="font-size:12.5px;color:var(--texto-sub);margin-bottom:8px">De los registros hechos con la credencial: cada persona con su hora de entrada y de salida (se juntan por su ID, el número del recuadro azul).</p>
-    <button class="btn verde ancho" id="btn-pdf-datos" type="button">Descargar PDF de entradas y salidas</button>
+    <button class="avba-btn avba-btn-success avba-btn-block" id="btn-pdf-datos" type="button">Descargar PDF de entradas y salidas</button>
     <div id="pdf-datos-res"></div>
     <h3 class="sub-pdf">Fotos de las credenciales (evidencia)</h3>
     <p class="ayuda" style="font-size:12.5px;color:var(--texto-sub);margin-bottom:10px">Las fotos de entradas y de salidas de un turno, cada una con su etiqueta (ENTRADA 001 · 24/11 06:15:32) y el ID y el nombre leídos. Con más de 150 fotos se divide en partes, para que cada archivo quepa en lo que Claude analiza (100 hojas, 30 MB).</p>
     <span class="lbl">Incluir</span>
-    <div class="seg" id="incluir" role="radiogroup" aria-label="Incluir en el PDF">
+    <div class="seg" id="incluir" role="group" aria-label="Incluir en el PDF">
       <button type="button" data-v="ambos" aria-pressed="true">Entradas y salidas</button><button type="button" data-v="entrada" aria-pressed="false">Sólo entradas</button><button type="button" data-v="salida" aria-pressed="false">Sólo salidas</button>
     </div>
-    <button class="btn prim ancho" id="btn-pdf" type="button" style="margin-top:12px">Generar PDF</button>
+    <button class="avba-btn avba-btn-primary avba-btn-block" id="btn-pdf" type="button" style="margin-top:12px">Generar PDF</button>
     <div id="pdf-res"></div>
     <div class="partes" id="partes"></div>
     <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700;font-size:13.5px;color:var(--azul-dark)">Instrucciones para pedirle el análisis a Claude</summary>
       <p class="ayuda" style="font-size:12.5px;color:var(--texto-sub);margin-top:8px"><b>Si el turno cabe en un solo PDF:</b> súbelo con estas instrucciones.</p>
       <pre class="prompt" id="prompt"></pre>
-      <button class="btn sec ancho" data-copiar="prompt" type="button" style="margin-top:8px">Copiar instrucciones (un PDF)</button>
+      <button class="avba-btn avba-btn-block" data-copiar="prompt" type="button" style="margin-top:8px"><span class="ico ico-copy" aria-hidden="true"></span>Copiar instrucciones (un PDF)</button>
       <p class="ayuda" style="font-size:12.5px;color:var(--texto-sub);margin-top:14px"><b>Si el turno va en varias partes</b> (turnos grandes), en dos pasos, porque Claude no puede cruzar entradas y salidas que quedan en PDF distintos:</p>
       <p class="ayuda" style="font-size:12.5px;color:var(--texto-sub);margin-top:6px"><b>Paso 1.</b> Un chat por cada parte: sube el PDF con esto y guarda la lista que te devuelva.</p>
       <pre class="prompt" id="prompt-paso1"></pre>
-      <button class="btn sec ancho" data-copiar="prompt-paso1" type="button" style="margin-top:8px">Copiar paso 1 (cada parte)</button>
+      <button class="avba-btn avba-btn-block" data-copiar="prompt-paso1" type="button" style="margin-top:8px"><span class="ico ico-copy" aria-hidden="true"></span>Copiar paso 1 (cada parte)</button>
       <p class="ayuda" style="font-size:12.5px;color:var(--texto-sub);margin-top:10px"><b>Paso 2.</b> En un chat nuevo, pega esto y debajo todas las listas del paso 1, una tras otra.</p>
       <pre class="prompt" id="prompt-paso2"></pre>
-      <button class="btn sec ancho" data-copiar="prompt-paso2" type="button" style="margin-top:8px">Copiar paso 2 (cruce final)</button>
+      <button class="avba-btn avba-btn-block" data-copiar="prompt-paso2" type="button" style="margin-top:8px"><span class="ico ico-copy" aria-hidden="true"></span>Copiar paso 2 (cruce final)</button>
     </details>
   </div>
 
   <div class="tarjeta" id="tarjeta-puntos" hidden>
     <h2>Puntos de control</h2>
-    <p class="ayuda" style="font-size:12.5px;color:var(--texto-sub);margin-bottom:6px">Cada punto tiene su propia cuenta de caseta y trabaja en un solo equipo: el primero que entra con la cuenta queda ligado y cualquier otro queda bloqueado. Crea las cuentas en Administración → Usuarios con el rol «Control de accesos» y aquí elige cuál va en cada punto.</p>
+    <p class="ayuda" style="font-size:12.5px;color:var(--texto-sub);margin-bottom:6px">Cada punto tiene su propia cuenta de caseta y trabaja en un solo equipo: el primero que entra con la cuenta queda ligado y cualquier otro queda bloqueado. Crea las cuentas en Administración, sección Usuarios, con el rol «Control de accesos» y aquí elige cuál va en cada punto.</p>
     <div id="puntos-lista"></div>
   </div>
 </main>
 
 <!-- Vista previa antes de guardar -->
-<div class="fondo" id="v-prev" hidden>
-  <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="prev-tit">
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><span class="badge" id="prev-badge"></span><b id="prev-tit" style="font-size:15px"></b></div>
-    <img class="prev" id="prev-img" alt="Foto de la identificación">
-    <p class="nota" style="margin-top:10px">Revisa que el <b>número de la identificación</b> se lea completo y sin reflejos. Si no, repite la foto.</p>
-    <div class="campo" style="margin-top:10px"><label for="prev-nota">Nota (opcional)</label><input type="text" id="prev-nota" maxlength="200" placeholder="Ej. Contratista, área, placas"></div>
-    <label class="check" id="prev-seguir-c"><input type="checkbox" id="prev-seguir"> Al guardar, tomar la siguiente foto del mismo tipo</label>
-    <div class="botones">
-      <button class="btn sec" type="button" id="prev-repetir">Repetir foto</button>
-      <button class="btn verde" type="button" id="prev-guardar">Guardar</button>
+<div class="fondo avba-modal-fondo" id="v-prev" hidden>
+  <div class="ventana avba-modal avba-modal-sm" role="dialog" aria-modal="true" aria-labelledby="prev-badge prev-tit">
+    <div class="avba-modal-cabecera">
+      <div class="avba-modal-encabezado">
+        <h2 class="avba-modal-titulo"><span class="badge" id="prev-badge"></span><span id="prev-tit"></span></h2>
+      </div>
+      <button type="button" class="avba-modal-cerrar" id="prev-x" aria-label="Cerrar"></button>
     </div>
-    <button class="btn" type="button" id="prev-cancelar" style="width:100%;margin-top:6px;color:var(--texto-sub);background:none">Cancelar</button>
+    <div class="avba-modal-cuerpo">
+      <img class="prev" id="prev-img" alt="Foto de la identificación">
+      <p class="nota" style="margin-top:10px">Revisa que el <b>número de la identificación</b> se lea completo y sin reflejos. Si no, repite la foto.</p>
+      <div class="campo" style="margin-top:12px"><label for="prev-nota">Nota (opcional)</label><input type="text" class="avba-input" id="prev-nota" maxlength="200" placeholder="Ej. Contratista, área, placas"></div>
+      <label class="check" id="prev-seguir-c"><input type="checkbox" id="prev-seguir"> Al guardar, tomar la siguiente foto del mismo tipo</label>
+    </div>
+    <div class="avba-modal-pie">
+      <button class="avba-btn avba-btn-ghost avba-modal-pie-izq" type="button" id="prev-cancelar">Cancelar</button>
+      <button class="avba-btn" type="button" id="prev-repetir"><span class="ico ico-camera" aria-hidden="true"></span>Repetir foto</button>
+      <button class="avba-btn avba-btn-success" type="button" id="prev-guardar"><span class="ico ico-save" aria-hidden="true"></span>Guardar</button>
+    </div>
   </div>
 </div>
 
 <!-- Foto en grande -->
-<div class="fondo" id="v-foto" hidden><div class="ventana" style="max-width:760px;padding:10px">
-  <img class="grande-img" id="foto-grande" alt="Identificación"><div id="foto-pie" style="font-size:13px;color:var(--texto-sub);margin-top:8px;text-align:center"></div>
-  <button class="btn sec ancho" type="button" id="foto-cerrar" style="margin-top:10px">Cerrar</button></div></div>
+<div class="fondo avba-modal-fondo" id="v-foto" hidden>
+  <div class="ventana avba-modal avba-modal-lg" role="dialog" aria-modal="true" aria-labelledby="foto-tit">
+    <div class="avba-modal-cabecera">
+      <div class="avba-modal-encabezado">
+        <h2 class="avba-modal-titulo" id="foto-tit">Foto del registro</h2>
+        <p class="avba-modal-sub" id="foto-pie"></p>
+      </div>
+      <button type="button" class="avba-modal-cerrar" id="foto-x" aria-label="Cerrar"></button>
+    </div>
+    <div class="avba-modal-cuerpo foto-cuerpo"><img class="grande-img" id="foto-grande" alt="Identificación"></div>
+    <div class="avba-modal-pie"><button class="avba-btn" type="button" id="foto-cerrar">Cerrar</button></div>
+  </div>
+</div>
 
 <!-- Entradas y salidas de una persona (por su ID) -->
-<div class="fondo" id="v-persona" hidden>
-  <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="per-nombre">
-    <div class="per-cab"><span class="id-azul" id="per-id"></span><div><b id="per-nombre"></b><span id="per-estado"></span></div></div>
-    <p class="ayuda" id="per-sub" style="font-size:12.5px;color:var(--texto-sub)"></p>
-    <ul class="movs" id="per-movs"></ul>
-    <div class="botones">
-      <button class="btn rojo" type="button" id="per-salida" hidden>Dar salida ahora</button>
-      <button class="btn sec" type="button" id="per-cerrar">Cerrar</button>
+<div class="fondo avba-modal-fondo" id="v-persona" hidden>
+  <div class="ventana avba-modal avba-modal-sm" role="dialog" aria-modal="true" aria-labelledby="per-nombre">
+    <div class="avba-modal-cabecera">
+      <span class="id-azul" id="per-id"></span>
+      <div class="avba-modal-encabezado">
+        <h2 class="avba-modal-titulo" id="per-nombre"></h2>
+        <span id="per-estado"></span>
+      </div>
+      <button type="button" class="avba-modal-cerrar" id="per-x" aria-label="Cerrar"></button>
+    </div>
+    <div class="avba-modal-cuerpo">
+      <p class="ayuda" id="per-sub" style="font-size:12.5px;color:var(--texto-sub)"></p>
+      <ul class="movs" id="per-movs"></ul>
+    </div>
+    <div class="avba-modal-pie">
+      <button class="avba-btn avba-btn-danger-outline avba-modal-pie-izq" type="button" id="per-salida" hidden><span class="ico ico-log-out" aria-hidden="true"></span>Dar salida ahora</button>
+      <button class="avba-btn" type="button" id="per-cerrar">Cerrar</button>
     </div>
   </div>
 </div>
 
-<div class="toast" id="toast" hidden></div>
+<div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
 <div class="hecho" id="hecho" hidden role="status" aria-live="assertive"></div>
 
 <script src="js/destinos.js"></script>
@@ -421,7 +547,33 @@
   function token() { return sesion().token || ''; }
   var destino = (window.AVBA_DESTINOS || {})[ses.rol];
   if (destino) $('atras').href = destino;
-  $('sub-usuario').textContent = (ses.nombre || ses.usuario || '') + ' · entradas y salidas';
+  /* Encabezado: chip «Nombre · Rol» a la derecha, como en las demás pantallas
+     (DISENO.md 6.1), con el rol escrito para personas; en teléfono js/movil.js
+     lo pone bajo el título. El subtítulo queda para el contexto: «Entradas y
+     salidas» o, en la caseta, su punto de control (fijarPunto). */
+  var ROL_ETQ = { ADMIN: 'Administración', CALIDAD: 'Calidad', CERTIFICACIONES: 'Certificaciones',
+    INSPECTOR: 'Inspector', ADMINISTRATIVO: 'Administrativo', ACCESOS: 'Accesos', CLIENTE: 'Cliente' };
+  var quien = ses.nombre || ses.usuario || '';
+  if (quien) {
+    $('hdr-user-acc').textContent = quien + (ses.rol ? ' · ' + (ROL_ETQ[ses.rol] || ses.rol) : '');
+    $('chip-acc').hidden = false;
+  }
+  $('sub-usuario').textContent = 'Entradas y salidas';
+  /* En teléfono js/movil.js cambia por el usuario el subtítulo que encuentra
+     al terminar de cargar la página, y deja el que la pantalla ponga después
+     (es contexto). El punto que el equipo ya conoce se pone mientras la página
+     carga: se aplaza a después de la carga para que se vea en lugar del
+     usuario, igual que el que llega del servidor. Se escribe el último pedido. */
+  var subTexto = '', subAplazado = false;
+  function ponerSubtitulo(t) {
+    subTexto = t;
+    if (document.readyState !== 'loading') { $('sub-usuario').textContent = t; return; }
+    if (subAplazado) return;
+    subAplazado = true;
+    document.addEventListener('DOMContentLoaded', function () {
+      setTimeout(function () { $('sub-usuario').textContent = subTexto; }, 0);
+    });
+  }
 
   /* ── App AVBA Caseta: la tarjeta se lee en el teléfono ──────────────────
      Con el lector de la app (LectorTarjeta, nativo) ENTRADA y SALIDA leen la
@@ -480,18 +632,21 @@
   if (CASETA) {
     ['tarjeta-pdf', 'campo-solo-punto', 't-ant', 't-sig'].forEach(function (id) { var el = document.getElementById(id); if (el) el.hidden = true; });
     $('solo-punto').checked = false;                 // todos sus registros del turno, de cualquier punto
-    var a = $('atras');
-    a.href = 'login.html'; a.setAttribute('aria-label', 'Salir'); a.title = 'Salir';
-    a.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>';
-    a.addEventListener('click', function (ev) {
-      ev.preventDefault();
+    // La caseta no regresa a otra pantalla: sin «Volver» a la izquierda y con
+    // «Salir» como último botón a la derecha, igual que en las demás pantallas.
+    $('atras').hidden = true;
+    $('btn-salir').hidden = false;
+    $('btn-salir').addEventListener('click', function () {
       var pend = (typeof cola !== 'undefined' ? cola : []).filter(function (x) { return !x.error; }).length;
-      if (!confirm(pend ? 'Hay ' + pend + ' registro(s) por enviar: se enviarán cuando vuelvas a entrar en este equipo. ¿Salir?' : '¿Cerrar sesión?')) return;
-      // Antes de borrarla, se cierra en el servidor (si no, el token seguía
-      // valiendo); avbaLogoutServidor tarda a lo más 1.5 s y nunca falla.
-      Promise.resolve(window.avbaLogoutServidor && window.avbaLogoutServidor()).catch(function () {}).then(function () {
-        try { localStorage.removeItem('avba_session'); } catch (e) {}
-        location.replace('login.html');
+      preguntar(pend ? '¿Salir con ' + pend + ' registro(s) por enviar?\nSe enviarán cuando vuelvas a entrar en este equipo.' : '¿Cerrar sesión?',
+                pend ? { aceptar: 'Salir', cancelar: 'Quedarme', estado: 'warn', icono: 'triangle-alert' } : { aceptar: 'Salir', icono: 'log-out' }).then(function (ok) {
+        if (!ok) return;
+        // Antes de borrarla, se cierra en el servidor (si no, el token seguía
+        // valiendo); avbaLogoutServidor tarda a lo más 1.5 s y nunca falla.
+        Promise.resolve(window.avbaLogoutServidor && window.avbaLogoutServidor()).catch(function () {}).then(function () {
+          try { localStorage.removeItem('avba_session'); } catch (e) {}
+          location.replace('login.html');
+        });
       });
     });
   }
@@ -500,6 +655,13 @@
   function leer(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
   function guardar(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  /* Preguntas con la ventana de la capa (avbaConfirmar, js/movil.js). Si
+     movil.js no cargó, la del navegador: la acción no debe quedarse sin
+     poder hacerse. Devuelve una promesa con true / false. */
+  function preguntar(mensaje, op) {
+    if (window.avbaConfirmar) return window.avbaConfirmar(mensaje, op || {});
+    return Promise.resolve(window.confirm(mensaje));
+  }
   function dos(n) { return (n < 10 ? '0' : '') + n; }
   /* Hora de la PLANTA (UTC−6 fija, la misma zona del servidor: api/index.php),
      no la de la zona configurada en el teléfono: uno en hora de Sonora o de
@@ -570,11 +732,73 @@
   var tToast;
   function toast(t, err, deshacer) {
     var el = $('toast');
-    el.innerHTML = esc(t) + (deshacer ? '<button type="button">Deshacer</button>' : '');
+    el.innerHTML = '<span class="ico ico-' + (err ? 'circle-alert' : 'circle-check') + '" aria-hidden="true"></span>' +
+      esc(t) + (deshacer ? '<button type="button">Deshacer</button>' : '');
     el.className = 'toast' + (err ? ' err' : ''); el.hidden = false;
+    acomodarToast();
     if (deshacer) el.querySelector('button').onclick = function () { el.hidden = true; deshacer(); };
     clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, deshacer ? 6000 : 3200);
   }
+  /* Mientras haya una ventana abierta (vista previa, foto en grande, persona)
+     el aviso no debe tapar su pie: abajo, un toque en «Guardar» caía en
+     «Deshacer», se borraba el registro anterior y la foto nueva no se
+     guardaba. Teléfono (≤ 640 px): el aviso va arriba y la hoja le deja libre
+     su franja (--franja-toast). Tableta y computadora: el aviso sigue abajo y
+     la ventana centrada se acorta sobre su franja (--franja-toast-abajo).
+     Sin ventana, el aviso tampoco tapa ENTRADA / SALIDA (despejarCaptura).
+     Se revisa al mostrar el aviso, cada vez que se abre o se cierra una
+     ventana o el propio aviso, al desplazarse mientras el aviso está a la
+     vista y al girar o cambiar el tamaño de la pantalla. */
+  var ventanaToast = null;                         // la ventana abierta cuando se acomodó el aviso
+  function acomodarToast(ev) {
+    var el = $('toast'), fondo = document.querySelector('.fondo:not([hidden])');
+    // El aviso se fue y la misma ventana sigue abierta: se queda su franja hasta
+    // que se cierre. Si no, la ventana recuperaba de golpe su alto y el pie
+    // bajaba justo cuando la persona iba a tocar «Guardar». Al girar o cambiar
+    // el tamaño de la pantalla sí se recalcula.
+    if (el.hidden && fondo && fondo === ventanaToast && !(ev && ev.type === 'resize')) return;
+    ventanaToast = el.hidden ? null : fondo;
+    var arriba = !!ventanaToast;
+    el.classList.toggle('arriba', arriba);
+    document.body.classList.toggle('con-toast', arriba);
+    el.style.top = el.style.bottom = '';
+    if (arriba) {
+      var q = el.getBoundingClientRect();
+      document.body.style.setProperty('--franja-toast', Math.ceil(q.bottom + 8) + 'px');
+      document.body.style.setProperty('--franja-toast-abajo', Math.max(24, Math.ceil(fondo.getBoundingClientRect().bottom - q.top + 8)) + 'px');
+    } else if (!el.hidden) despejarCaptura(el);
+  }
+  /* Sin ventana: con la cámara continua, en un teléfono de poca altura los
+     botones ENTRADA / SALIDA quedan al pie de la pantalla, justo donde sale el
+     aviso. Un toque en SALIDA caía en «Deshacer»: se borraba la entrada
+     anterior y la salida no se registraba (o caía en el texto y se perdía).
+     Si abajo se encima con los botones, el aviso pasa arriba, debajo del
+     encabezado (sin tapar «Salir»); si ahí también (pantalla muy baja), se
+     queda donde tape menos. */
+  function despejarCaptura(el) {
+    var cap = $('captura'), hd = document.querySelector('.avba-header');
+    if (!cap || !cap.offsetHeight) return;
+    var c = cap.getBoundingClientRect(), q = el.getBoundingClientRect();
+    function encima(top) {
+      var ancho = Math.min(q.right, c.right) - Math.max(q.left, c.left), alto = Math.min(top + q.height, c.bottom) - Math.max(top, c.top);
+      return ancho > 0 && alto > 0 ? ancho * alto : 0;
+    }
+    var abajo = encima(q.top);
+    if (!abajo) return;
+    var tope = Math.ceil(Math.max(0, hd ? hd.getBoundingClientRect().bottom : 0) + 8);
+    if (encima(tope) < abajo) { el.style.top = tope + 'px'; el.style.bottom = 'auto'; }
+  }
+  if (window.MutationObserver) {
+    var vigiaToast = new MutationObserver(acomodarToast);
+    document.querySelectorAll('.fondo, #toast').forEach(function (v) { vigiaToast.observe(v, { attributes: true, attributeFilter: ['hidden'] }); });
+  }
+  window.addEventListener('resize', acomodarToast);
+  // Al desplazarse, los botones se mueven bajo el aviso (fijo): se revisa una vez por cuadro.
+  var cuadroToast = 0;
+  window.addEventListener('scroll', function () {
+    if ($('toast').hidden || cuadroToast) return;
+    cuadroToast = requestAnimationFrame(function () { cuadroToast = 0; acomodarToast(); });
+  }, { passive: true });
   function api(accion, datos, metodo) {
     var h = { Authorization: 'Bearer ' + token(), 'X-Token': token() }, init;
     datos = Object.assign({ dispositivo: EQUIPO.id, dispositivo_desc: EQUIPO.desc }, datos || {});
@@ -637,7 +861,8 @@
   /* Enlace a un documento de descargar.php: el href no lleva credenciales; al
      tocarlo se le pone el ticket (avbaAbrirDescarga) y se abre. */
   function enlaceDescarga(url, clase, texto) {
-    return '<a class="' + esc(clase) + '" data-descarga="1" target="_blank" rel="noopener" href="' + esc(url) + '">' + esc(texto) + '</a>';
+    return '<a class="' + esc(clase) + '" data-descarga="1" target="_blank" rel="noopener" href="' + esc(url) + '">' +
+      '<span class="ico ico-external-link" aria-hidden="true"></span>' + esc(texto) + '</a>';
   }
   /* avbaUrlDescarga aplica la misma regla que urlFoto: ticket y, sólo si falló
      por algo que no es la sesión, el token. Sin js/movil.js no hay con qué
@@ -700,6 +925,14 @@
   function quitarDeCola(uid) { return tx('readwrite', function (st) { return st.delete(uid); }).then(leerCola); }
 
   var enviando = null, espera = 0, tReintento = null, enviados = {};
+  /* «Deshacer» del aviso al guardar. Con el registro en camino (enCamino: se
+     está enviando o confirmando), quitarlo de la cola no lo detiene: el
+     servidor lo guarda igual. Entonces se anota en deshacerTras y se deshace
+     al terminar el envío (deshacerAlTerminar): si el servidor lo tiene, se
+     borra allá; si no, sale de la cola. Lo descartado antes de salir se anota
+     en descartados: si ya iba en la tanda que se está enviando, se salta. */
+  var enCamino = null, deshacerTras = {}, descartados = {};
+  function porDeshacer(x) { return !!(x.deshacer || deshacerTras[x.uid]); }
   /* ¿El servidor ya lo tiene guardado? Se le pregunta después de cada envío:
      la foto sólo sale del equipo cuando el servidor confirma que la tiene. */
   function confirmar(uids) {
@@ -760,8 +993,64 @@
       }, function () { return 'red'; })      // sin red, o se cortó por tardar demasiado
       .then(fin);
   }
+  /* Envía uno y pregunta si quedó. Devuelve 'guardado' (el servidor lo tiene;
+     salió de la cola) | 'no' (no lo tiene: lo rechazó o no lo confirmó) |
+     'parar' (sin punto o sesión vencida: no lo tiene) | 'incierto' (sin
+     respuesta: puede que sí lo tenga). */
+  function enviarYConfirmar(it) {
+    return enviarUno(it).then(function (r) {
+      if (r === 'ok') {
+        return confirmar([it.uid]).then(function (ya) {
+          if (!ya[it.uid]) {                                                 // respondió, pero no lo tiene
+            if (deshacerTras[it.uid]) return 'no';                           // se pidió deshacer: sale de la cola al terminar
+            it.error = 'El servidor no confirmó que lo guardó. Toca Reintentar.';
+            return ponerEnCola(it).then(function () { return 'no'; });
+          }
+          enviados[it.uid] = ya[it.uid];
+          if (!deshacerTras[it.uid]) {
+            recienEnviados.push(resumen(it, ya[it.uid]));
+            recienEnviados = recienEnviados.slice(-50);
+          }
+          return quitarDeCola(it.uid).then(function () { return 'guardado'; });
+        }, function () { return 'incierto'; });                              // sin confirmar: se queda y se reintenta (no duplica)
+      }
+      if (r === 'rechazo') return deshacerTras[it.uid] ? 'no' : ponerEnCola(it).then(function () { return 'no'; });
+      if (r === 'sesion') { sesionVencida(); return 'parar'; }
+      if (r === 'bloqueo') return 'parar';
+      return 'incierto';                                                     // red: parar y reintentar
+    });
+  }
+  /* Termina el «Deshacer» que se pidió con el registro en camino. Devuelve si
+     la tanda sigue con el siguiente. */
+  function deshacerAlTerminar(it, estado) {
+    if (estado === 'guardado') { borrarEnviado(it.uid, enviados[it.uid]); return true; }   // llegó: se borra en el servidor
+    if (estado === 'incierto') {
+      // Sin respuesta: no se sabe si llegó. Queda en la cola marcado (aunque se
+      // recargue la página) y en el siguiente intento se pregunta al servidor.
+      it.deshacer = true; delete it.error;
+      return ponerEnCola(it).then(function () { toast('Sin señal: se deshará en cuanto vuelva la conexión.', true); return false; });
+    }
+    descartados[it.uid] = true;                                              // el servidor no lo tiene: basta con quitarlo de aquí
+    return quitarDeCola(it.uid).then(function () { toast('Registro descartado.'); return estado === 'no'; });
+  }
+  /* Registro marcado para deshacer que quedó sin respuesta: si el servidor lo
+     tiene se borra allá; en cualquier caso sale de la cola. */
+  function resolverDeshacer(it) {
+    enviando = it.uid; pintarLista();
+    return confirmar([it.uid]).then(function (ya) {
+      var id = ya[it.uid];
+      if (!id) return quitarDeCola(it.uid).then(function () { toast('Registro descartado.'); return 'quitado'; });
+      return api('ACCESO_ELIMINAR', { id: id }).then(function (r) {
+        var bien = r && r.status === 'success';
+        return quitarDeCola(it.uid).then(function () {
+          toast((r && r.message) || 'Registro eliminado.', !bien); programarRecarga(); return 'quitado';
+        });
+      });
+    }).catch(function () { return 'incierto'; });                          // sin señal: se queda y se reintenta
+  }
   function enviarCola() {
     if (enviando || sinCola || bloqueado) return;   // bloqueado: se reanuda al quitarse el aviso
+    enviando = '*';                                 // ocupado desde ya: otra llamada no arma una segunda tanda
     clearTimeout(tReintento);
     leerCola().then(function (lista) {
       var pend = lista.filter(function (x) { return !x.error; });
@@ -770,24 +1059,14 @@
       return pend.reduce(function (p, it) {
         return p.then(function (seguir) {
           if (!seguir) return false;
-          return enviarUno(it).then(function (r) {
-            if (r === 'ok') {
-              return confirmar([it.uid]).then(function (ya) {
-                if (!ya[it.uid]) {                                           // respondió, pero no lo tiene
-                  it.error = 'El servidor no confirmó que lo guardó. Toca Reintentar.';
-                  return ponerEnCola(it).then(function () { return true; });
-                }
-                hubo++;
-                enviados[it.uid] = ya[it.uid];
-                recienEnviados.push(resumen(it, ya[it.uid]));
-                recienEnviados = recienEnviados.slice(-50);
-                return quitarDeCola(it.uid).then(function () { return true; });
-              }, function () { return false; });                             // sin confirmar: se queda y se reintenta (no duplica)
-            }
-            if (r === 'rechazo') return ponerEnCola(it).then(function () { return true; });
-            if (r === 'sesion') { sesionVencida(); return false; }
-            return false;                                                    // red: parar y reintentar
-          });
+          if (descartados[it.uid]) return true;                              // se descartó mientras esperaba su turno
+          enCamino = it.uid;
+          return (it.deshacer ? resolverDeshacer(it) : enviarYConfirmar(it)).then(function (estado) {
+            enCamino = null;
+            if (estado === 'guardado') hubo++;
+            if (deshacerTras[it.uid]) { delete deshacerTras[it.uid]; return deshacerAlTerminar(it, estado); }
+            return estado === 'guardado' || estado === 'no' || estado === 'quitado';
+          }, function (e) { enCamino = null; throw e; });
         });
       }, Promise.resolve(true)).then(function (todoBien) {
         enviando = null;
@@ -813,7 +1092,8 @@
     var chip = $('chip-cola');
     chip.hidden = !cola.length;
     chip.className = 'chip-cola' + (err ? ' err' : '');
-    chip.textContent = err ? err + ' con error' + (pend ? ' · ' + pend + ' por enviar' : '') : '⇅ ' + pend + ' por enviar';
+    chip.innerHTML = '<span class="ico ico-' + (err ? 'triangle-alert' : 'upload') + '" aria-hidden="true"></span>' +
+      esc(err ? err + ' con error' + (pend ? ' · ' + pend + ' por enviar' : '') : pend + ' por enviar');
   }
   $('chip-cola').onclick = function () { $('tarjeta-lista').scrollIntoView({ behavior: 'smooth' }); };
 
@@ -830,13 +1110,28 @@
       return guardarRegistro(it);
     }).catch(function (e) { toast('No se pudo guardar: ' + (e.message || e), true); });
   }
+  /* Borra en el servidor un registro recién enviado («Deshacer») */
+  function borrarEnviado(uid, id) {
+    api('ACCESO_ELIMINAR', { id: id }).then(function (r) {
+      var bien = r && r.status === 'success';
+      // Fuera de «recién enviados»: si no, seguía en la lista como «Enviado» y en los totales
+      if (bien) recienEnviados = recienEnviados.filter(function (x) { return x.uid !== uid; });
+      toast((r && r.message) || (bien ? 'Registro eliminado.' : 'No se pudo eliminar.'), !bien); cargar(true);
+    }).catch(function () { toast('No se pudo eliminar: revisa la señal y búscalo en la lista.', true); });
+  }
   /* A la cola (sin señal se envía después) y de inmediato se puede registrar el siguiente */
   function guardarRegistro(it) {
     var deshacer = function () {
-      if (cola.some(function (x) { return x.uid === it.uid; })) { quitarDeCola(it.uid).then(pintarLista); toast('Registro descartado.'); return; }
+      if (enCamino === it.uid) {                     // ya va en camino: se deshace al terminar el envío
+        deshacerTras[it.uid] = true; pintarLista(); toast('Deshaciendo…'); return;
+      }
+      if (cola.some(function (x) { return x.uid === it.uid; })) {
+        descartados[it.uid] = true;
+        quitarDeCola(it.uid).then(pintarLista); toast('Registro descartado.'); return;
+      }
       var id = enviados[it.uid];
       if (!id) { toast('Ya no se puede deshacer desde aquí: búscalo en la lista.', true); return; }
-      api('ACCESO_ELIMINAR', { id: id }).then(function (r) { toast(r.message || 'Eliminado.'); cargar(true); });
+      borrarEnviado(it.uid, id);
     };
     var txt = (it.tipo === 'entrada' ? 'Entrada' : 'Salida') + ' ' + it.capturado.slice(11, 16) + ' guardada' + (it.persona ? ': ' + it.persona : '');
     it.cuenta = cuentaActual();
@@ -906,7 +1201,7 @@
   function mostrarHecho(it) {
     var el = $('hecho'), ent = it.tipo === 'entrada';
     el.className = 'hecho ' + it.tipo;
-    el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' +
+    el.innerHTML = '<span class="ico ico-check hecho-ico" aria-hidden="true"></span>' +
       '<b>' + (ent ? 'ENTRADA' : 'SALIDA') + ' REGISTRADA</b><div class="n">' + esc(it.persona || 'Nombre no leído') + '</div>' +
       '<div class="c">ID ' + esc(it.codigo) + ' · ' + esc(it.capturado.slice(11, 16)) + '</div>' +
       (it.mini ? '<img class="foto" alt="Foto de la credencial" src="' + esc(it.mini) + '"><div class="ev">Foto guardada como evidencia</div>' : '');
@@ -921,7 +1216,7 @@
   if (CASETA) $('lugar').value = leer(CLAVE_LUGAR, '') || '';
   else {
     var selPunto = document.createElement('select'), previo = leer(CLAVE_LUGAR, '');
-    selPunto.id = 'lugar';
+    selPunto.id = 'lugar'; selPunto.className = 'avba-input';
     selPunto.innerHTML = PUNTOS_FIJOS.map(function (p) { return '<option value="' + p + '">' + nombrePunto(p) + '</option>'; }).join('');
     selPunto.value = PUNTOS_FIJOS.indexOf(previo) >= 0 ? previo : PUNTOS_FIJOS[0];
     $('lugar').replaceWith(selPunto);
@@ -947,6 +1242,7 @@
   function cambioVista() {
     firmaVista = turnosVista().join(',');
     datos = { registros: [], totales: {}, mas: false };
+    listaCargada = false;
     pintarTurno(); pintarLista(); opcionesPdf(); cargar(true);
   }
   $('t-ant').onclick = function () { vista = turnoAnterior(turnosVista()[0]); cambioVista(); };
@@ -1098,7 +1394,9 @@
   function mostrarPrevia(blob, mini, cuando, conSeguir) {
     fotoActual = { blob: blob, mini: mini, capturado: cuando };
     $('prev-badge').className = 'badge ' + tipoActual; $('prev-badge').textContent = tipoActual === 'entrada' ? 'ENTRADA' : 'SALIDA';
-    $('prev-tit').textContent = cuando.slice(11, 16) + ' · ' + normaLugar($('lugar').value);
+    // «Punto de control 4» no se parte: si no cabe junto a la hora, baja completo al segundo renglón
+    var punto = nombrePunto(normaLugar($('lugar').value));
+    $('prev-tit').textContent = cuando.slice(11, 16) + ' · ' + (/^Punto de control \d+$/.test(punto) ? punto.replace(/ /g, '\u00a0') : punto);
     if ($('prev-img').src) URL.revokeObjectURL($('prev-img').src);
     $('prev-img').src = URL.createObjectURL(blob);
     $('prev-nota').value = '';
@@ -1123,6 +1421,7 @@
      volver a entrar, en este equipo o en otro, hasta el cambio de turno. */
   var datos = { registros: [], totales: {}, mas: false };
   var cargando = false, tRecarga = null, errLista = '', pedido = 0;
+  var listaCargada = false;        // ¿ya contestó (o falló) el servidor para esta vista? Mientras no, los totales van en esqueleto
   function programarRecarga() { clearTimeout(tRecarga); tRecarga = setTimeout(function () { cargar(true); }, 1200); }
   function consulta() {
     var q = { turnos: turnosVista().join(','), limite: POR_PAGINA };
@@ -1139,6 +1438,7 @@
     return Promise.all([api('LISTAR_ACCESOS', q, 'GET'), ticketParaPintar()]).then(function (res) {
       var r = res[0];
       if (mio !== pedido || q.turnos !== turnosVista().join(',')) return;   // llegó tarde: ya se pidió otra cosa
+      listaCargada = true;
       if (r && /^(OTRO_EQUIPO|SIN_PUNTO|SIN_EQUIPO)$/.test(r.codigo || '')) {     // el aviso va arriba, una sola vez
         bloquear(r.message); datos = { registros: [], totales: {}, mas: false }; errLista = ''; pintarLista(); return;
       }
@@ -1152,6 +1452,7 @@
       pintarLista();
     }).catch(function (e) {
       if (mio !== pedido) return;
+      listaCargada = true;
       errLista = enLinea() ? 'No se pudo actualizar la lista: ' + ((e && e.message) || 'error del servidor') + '. Lo capturado sigue guardado en este equipo.'
                            : 'Sin señal: los contadores se actualizan al volver la señal. Lo capturado se guarda en este equipo.';
       pintarLista();
@@ -1172,17 +1473,22 @@
   }
   function bloqueTurno(k, t, i, n) {
     var etq = n > 1 ? (i === 0 ? '<em class="sale">Saliendo</em>' : '<em>Entrando</em>') : '';
+    var kpi = function (clase, ico, num, nombre) {
+      return '<div class="tot avba-kpi ' + clase + (listaCargada ? '"' : ' avba-cargando" aria-busy="true"') + '>' +
+        '<span class="avba-kpi-icono"><span class="ico ico-' + ico + '" aria-hidden="true"></span></span>' +
+        '<span class="avba-kpi-num">' + num + '</span><span class="avba-kpi-etq">' + nombre + '</span></div>';
+    };
     return '<div class="bloque-turno">' +
       (n > 1 ? '<div class="bt-tit"><b>' + nombreTurno(k) + '</b><span>' + esc(rangoTurno(k)) + '</span>' + etq + '</div>' : '') +
-      '<div class="totales"><div class="tot e"><b>' + numero(t.entrada) + '</b><span>Entradas</span></div>' +
-      '<div class="tot s"><b>' + numero(t.salida) + '</b><span>Salidas</span></div>' +
-      '<div class="tot d"><b>' + numero(t.entrada - t.salida) + '</b><span>Diferencia</span></div></div></div>';
+      '<div class="totales avba-kpis">' + kpi('e avba-estado-ok', 'log-in', numero(t.entrada), 'Entradas') +
+      kpi('s avba-estado-neutral', 'log-out', numero(t.salida), 'Salidas') +
+      kpi('d avba-estado-info', 'users', numero(t.entrada - t.salida), 'Diferencia') + '</div></div>';
   }
   function pintarLista() {
     if (modoPlanta) { pintarPlanta(); return; }
     var filtro = seg('filtro'), pend = enColaVisible(), sueltos = enviadosSinListar(), ks = turnosVista(), tot = {};
     ks.forEach(function (k) { var t = (datos.totales || {})[k] || {}; tot[k] = { entrada: t.entrada || 0, salida: t.salida || 0 }; });
-    pend.forEach(function (x) { if (!x.error && tot[x.turno]) tot[x.turno][x.tipo]++; });
+    pend.forEach(function (x) { if (!x.error && !porDeshacer(x) && tot[x.turno]) tot[x.turno][x.tipo]++; });
     sueltos.forEach(function (x) { if (tot[x.turno]) tot[x.turno][x.tipo]++; });
     $('totales').innerHTML = ks.map(function (k, i) { return bloqueTurno(k, tot[k], i, ks.length); }).join('');
     $('err-lista').hidden = !errLista; $('err-lista').textContent = errLista;
@@ -1192,7 +1498,7 @@
     };
     var deTurno = function (x) { return ks.length > 1 || ks.indexOf(x.turno) < 0 ? ' · ' + nombreTurno(x.turno) : ''; };
     var porTipo = function (x) { return filtro === 'todos' || x.tipo === filtro; };
-    var ICO_TARJ = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M5.5 16a3.5 3.5 0 0 1 7 0M14 10h4M14 13h4"/></svg>';
+    var ICO_TARJ = '<span class="ico ico-id-card" aria-hidden="true"></span>';
     var cuadro = function (x, img) { return x.codigo && !img ? '<div class="tarj">' + ICO_TARJ + 'Tarjeta</div>' : img; };
     var persona = function (x) {
       var id = CASETA ? '<span>' + esc(x.codigo) + '</span>'
@@ -1200,16 +1506,18 @@
       return x.codigo ? '<div class="persona' + (x.persona ? '' : ' sin') + '">' + esc(x.persona || 'Nombre no leído') + ' · ' + id + '</div>' : '';
     };
     var html = pend.filter(porTipo).slice().reverse().map(function (x) {
-      var estado = x.error ? '<span class="badge rech">No se aceptó</span>' : (enviando === x.uid ? '<span class="badge pend">Enviando…</span>' : '<span class="badge cola">En cola</span>');
+      var estado = x.error ? '<span class="badge rech">No se aceptó</span>' : porDeshacer(x) ? '<span class="badge pend">Deshaciendo…</span>'
+        : (enviando === x.uid ? '<span class="badge pend">Enviando…</span>' : '<span class="badge cola">En cola</span>');
       return '<li class="reg">' + cuadro(x, x.mini ? '<img alt="" src="' + esc(x.mini) + '">' : '') + '<div class="info"><div class="l1"><span class="badge ' + x.tipo + '">' +
         (x.tipo === 'entrada' ? 'ENTRADA' : 'SALIDA') + '</span>' + esc(hora(x)) + ' ' + estado + '</div>' + persona(x) +
         '<div class="l2">' + esc(x.lugar) + deTurno(x) + (x.nota ? ' · ' + esc(x.nota) : '') + (x.error ? '<br><span style="color:var(--rojo)">' + esc(x.error) + '</span>' : '') + '</div>' +
-        (x.error ? '<div class="mini-acc"><button type="button" data-reintentar="' + esc(x.uid) + '">Reintentar</button><button type="button" data-descartar="' + esc(x.uid) + '">Descartar</button></div>' : '') +
+        (x.error ? '<div class="mini-acc"><button type="button" class="avba-btn avba-btn-sm" data-reintentar="' + esc(x.uid) + '"><span class="ico ico-refresh-cw" aria-hidden="true"></span>Reintentar</button>' +
+          '<button type="button" class="avba-btn avba-btn-sm avba-btn-danger-outline" data-descartar="' + esc(x.uid) + '"><span class="ico ico-trash-2" aria-hidden="true"></span>Descartar</button></div>' : '') +
         '</div></li>';
     }).join('');
     html += sueltos.filter(porTipo).slice().reverse().map(function (x) {
       return '<li class="reg">' + cuadro(x, x.mini ? '<img alt="" src="' + esc(x.mini) + '">' : '') + '<div class="info"><div class="l1"><span class="badge ' + x.tipo + '">' +
-        (x.tipo === 'entrada' ? 'ENTRADA' : 'SALIDA') + '</span>' + esc(hora(x)) + ' <span class="badge entrada">Enviado ✓</span></div>' + persona(x) +
+        (x.tipo === 'entrada' ? 'ENTRADA' : 'SALIDA') + '</span>' + esc(hora(x)) + ' <span class="badge entrada">Enviado<span class="ico ico-check" aria-hidden="true"></span></span></div>' + persona(x) +
         '<div class="l2">' + esc(x.lugar) + deTurno(x) + (x.nota ? ' · ' + esc(x.nota) : '') + '</div></div></li>';
     }).join('');
     html += (datos.registros || []).filter(function (x) { return ks.indexOf(x.turno) >= 0; }).filter(porTipo).map(function (x) {
@@ -1218,10 +1526,11 @@
       return '<li class="reg">' + cuadro(x, foto) +
         '<div class="info"><div class="l1"><span class="badge ' + x.tipo + '">' + (ent ? 'ENTRADA ' : 'SALIDA ') + String(x.num).padStart(3, '0') + '</span>' + esc(hora(x)) + '</div>' + persona(x) +
         '<div class="l2">' + esc(x.lugar) + ' · ' + esc(x.nombre) + deTurno(x) + (x.nota ? ' · ' + esc(x.nota) : '') + '</div></div>' +
-        (x.puede_borrar ? '<button class="borrar" type="button" data-borrar="' + x.id + '" aria-label="Eliminar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>' : '') +
+        (x.puede_borrar ? '<button class="borrar" type="button" data-borrar="' + x.id + '" aria-label="Eliminar"><span class="ico ico-trash-2" aria-hidden="true"></span></button>' : '') +
         '</li>';
     }).join('');
-    $('lista').innerHTML = html || '<li class="vacio">Sin registros' + (filtro !== 'todos' ? ' de este tipo' : '') + ' en ' + (ks.length > 1 ? 'estos turnos' : 'este turno') + '.</li>';
+    $('lista').innerHTML = html || '<li class="vacio avba-vacio avba-vacio-compacto"><span class="avba-vacio-icono"><span class="ico ico-inbox" aria-hidden="true"></span></span>' +
+      '<p class="avba-vacio-titulo">Sin registros' + (filtro !== 'todos' ? ' de este tipo' : '') + ' en ' + (ks.length > 1 ? 'estos turnos' : 'este turno') + '.</p></li>';
     $('btn-mas').hidden = !datos.mas;
   }
   $('lista').addEventListener('click', function (ev) {
@@ -1233,15 +1542,21 @@
       return;
     }
     if ((t = ev.target.closest('[data-descartar]'))) {
-      if (confirm('¿Descartar este registro? Su foto se borra de este equipo.')) quitarDeCola(t.dataset.descartar).then(pintarLista);
+      var uidDescartar = t.dataset.descartar;
+      preguntar('¿Descartar este registro?\nSu foto se borra de este equipo.', { aceptar: 'Descartar', peligro: true }).then(function (ok) {
+        if (ok) quitarDeCola(uidDescartar).then(pintarLista);
+      });
       return;
     }
     if ((t = ev.target.closest('[data-borrar]'))) {
       if (!enLinea()) { toast('Para eliminar se necesita señal.', true); return; }
-      if (!confirm('¿Eliminar este registro y su foto?')) return;
-      api('ACCESO_ELIMINAR', { id: +t.dataset.borrar }).then(function (r) {
-        if (r.status !== 'success') throw new Error(r.message); toast(r.message); cargar(true);
-      }).catch(function (e) { toast(e.message || 'No se pudo eliminar.', true); });
+      var idBorrar = +t.dataset.borrar;
+      preguntar('¿Eliminar este registro y su foto?', { aceptar: 'Eliminar', peligro: true }).then(function (ok) {
+        if (!ok) return;
+        api('ACCESO_ELIMINAR', { id: idBorrar }).then(function (r) {
+          if (r.status !== 'success') throw new Error(r.message); toast(r.message); cargar(true);
+        }).catch(function (e) { toast(e.message || 'No se pudo eliminar.', true); });
+      });
       return;
     }
     if ((t = ev.target.closest('img[data-id]'))) {
@@ -1325,14 +1640,16 @@
         '<span class="id-azul">' + esc(x.id) + '</span>' +
         '<div class="info"><div class="l1 nom' + (x.nombre ? '' : ' sin') + '">' + esc(x.nombre || 'Nombre no leído') + '</div>' +
         '<div class="l2">Entró ' + esc(cuando(x.entrada)) + ' · ' + esc(nombrePunto(x.lugar)) + ' · <b>' + duracion(x.minutos + extra) + '</b> dentro</div>' +
-        (x.revisar ? '<div class="aviso-13">Más de 13 h dentro: ¿salió sin pasar su credencial?</div>' : '') +
+        (x.revisar ? '<div class="aviso-13"><span class="ico ico-triangle-alert" aria-hidden="true"></span>Más de 13 h dentro: ¿salió sin pasar su credencial?</div>' : '') +
         '</div></li>';
     }).join('');
     if (!html) {
-      if (!planta.cargado) html = planta.err ? '' : '<li class="vacio">Cargando…</li>';
-      else if (q) html = '<li class="vacio">Nadie en planta con «' + esc(q) + '».' + (/^\d+$/.test(q) ?
-        '<br><button class="btn sec" type="button" data-persona="' + esc(q) + '" style="margin-top:10px">Ver entradas y salidas del ID ' + esc(q) + '</button>' : '') + '</li>';
-      else html = '<li class="vacio">No hay nadie en planta' + (planta.lugar ? ' que haya entrado por ' + esc(nombrePunto(planta.lugar)) : '') + '.</li>';
+      if (!planta.cargado) html = planta.err ? '' : '<li class="vacio"><div class="avba-carga" role="status"><span class="avba-spinner"></span>Cargando…</div></li>';
+      else if (q) html = '<li class="vacio avba-vacio avba-vacio-compacto"><span class="avba-vacio-icono"><span class="ico ico-search" aria-hidden="true"></span></span>' +
+        '<p class="avba-vacio-titulo">Nadie en planta con «' + esc(q) + '».</p>' + (/^\d+$/.test(q) ?
+        '<button class="avba-btn" type="button" data-persona="' + esc(q) + '"><span class="ico ico-history" aria-hidden="true"></span>Ver entradas y salidas del ID ' + esc(q) + '</button>' : '') + '</li>';
+      else html = '<li class="vacio avba-vacio avba-vacio-compacto"><span class="avba-vacio-icono"><span class="ico ico-users" aria-hidden="true"></span></span>' +
+        '<p class="avba-vacio-titulo">No hay nadie en planta' + (planta.lugar ? ' que haya entrado por ' + esc(nombrePunto(planta.lugar)) : '') + '.</p></li>';
     }
     $('lista').innerHTML = html;
     $('btn-mas').hidden = true;
@@ -1419,15 +1736,23 @@
   $('per-salida').onclick = function () {
     var id = $('per-id').textContent, nom = $('per-nombre').textContent;
     if (!enLinea()) { toast('Para registrar la salida se necesita señal.', true); return; }
-    if (!confirm('¿Registrar la SALIDA de ' + nom + ' (ID ' + id + ') en este momento?\nQueda marcada como registrada por Administración.')) return;
-    $('per-salida').disabled = true;
-    api('ACCESOS_DAR_SALIDA', { id: id }).then(function (r) {
-      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo registrar la salida.');
-      toast(r.message); abrirPersona(id); cargarPlanta(); if (!modoPlanta) cargar(true);
-    }).catch(function (e) { toast((e && e.message) || 'No se pudo registrar la salida.', true); })
-      .then(function () { $('per-salida').disabled = false; });
+    preguntar('¿Registrar la SALIDA de ' + nom + ' (ID ' + id + ') en este momento?\nQueda marcada como registrada por Administración.',
+              { aceptar: 'Dar salida', estado: 'warn', icono: 'log-out' }).then(function (ok) {
+      if (!ok) return;
+      $('per-salida').disabled = true;
+      api('ACCESOS_DAR_SALIDA', { id: id }).then(function (r) {
+        if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo registrar la salida.');
+        toast(r.message); abrirPersona(id); cargarPlanta(); if (!modoPlanta) cargar(true);
+      }).catch(function (e) { toast((e && e.message) || 'No se pudo registrar la salida.', true); })
+        .then(function () { $('per-salida').disabled = false; });
+    });
   };
   $('per-cerrar').onclick = function () { $('v-persona').hidden = true; personaAbierta = ''; };
+  /* La × de cada ventana hace lo mismo que su botón de cerrar o de cancelar.
+     Es también la que pulsan Escape y «atrás» del teléfono (js/movil.js). */
+  $('prev-x').onclick = function () { $('prev-cancelar').click(); };
+  $('foto-x').onclick = function () { $('foto-cerrar').click(); };
+  $('per-x').onclick = function () { $('per-cerrar').click(); };
   $('v-persona').addEventListener('click', function (ev) { if (ev.target === $('v-persona')) $('per-cerrar').onclick(); });
 
   /* ══ PDF por partes ═══════════════════════════════════════════════════ */
@@ -1435,10 +1760,11 @@
   function limpiarPartes() { partes = { total: 0, hechas: {} }; $('partes').innerHTML = ''; $('pdf-res').innerHTML = ''; }
   function pintarBotonPdf() {
     var ok = enLinea();
+    var ico = function (n) { return '<span class="ico ico-' + n + '" aria-hidden="true"></span>'; };
     $('btn-pdf').disabled = !ok;
-    $('btn-pdf').textContent = ok ? 'Generar PDF' : 'Se necesita señal para generar el PDF';
+    $('btn-pdf').innerHTML = ok ? ico('file-text') + 'Generar PDF' : ico('wifi-off') + 'Se necesita señal para generar el PDF';
     $('btn-pdf-datos').disabled = !ok;
-    $('btn-pdf-datos').textContent = ok ? 'Descargar PDF de entradas y salidas' : 'Se necesita señal para generar el PDF';
+    $('btn-pdf-datos').innerHTML = ok ? ico('download') + 'Descargar PDF de entradas y salidas' : ico('wifi-off') + 'Se necesita señal para generar el PDF';
   }
   $('btn-pdf-datos').onclick = function () {
     var b = $('btn-pdf-datos'), q = { turno: $('pdf-turno').value };
@@ -1454,7 +1780,7 @@
       $('pdf-datos-res').innerHTML = '<div class="nota ok">' + numero(r.personas) + ' persona' + (r.personas === 1 ? '' : 's') + ' · ' +
         numero(r.entradas) + ' entrada' + (r.entradas === 1 ? '' : 's') + ' · ' + numero(r.salidas) + ' salida' + (r.salidas === 1 ? '' : 's') +
         (avisos.length ? '<br>' + esc(avisos.join(' · ')) : '') + '</div>' +
-        enlaceDescarga(r.url, 'btn verde ancho sep', 'Abrir el PDF');
+        enlaceDescarga(r.url, 'avba-btn avba-btn-success avba-btn-block sep', 'Abrir el PDF');
     }).catch(function (e) {
       $('pdf-datos-res').innerHTML = '<div class="nota mal">' + esc(e.message || 'No se pudo generar el PDF.') + '</div>';
     }).then(function () { pintarBotonPdf(); });
@@ -1497,7 +1823,7 @@
         (r.partes > 1 ? '<b>Parte ' + r.parte + ' de ' + r.partes + '</b> · ' : '') + numero(r.entradas) + ' entradas y ' + numero(r.salidas) + ' salidas · ' +
         r.paginas + ' página' + (r.paginas === 1 ? '' : 's') + ' · ' + mb.toFixed(1) + ' MB' +
         (r.partes > 1 ? '<br>El turno tiene ' + numero(r.total) + ' fotos: van en ' + r.partes + ' partes. Claude analiza cada parte por separado, así que no puede cruzar una entrada de una parte con la salida de otra.' : '') +
-        '</div>' + enlaceDescarga(r.url, 'btn verde ancho sep', 'Abrir PDF' + (r.partes > 1 ? ' (parte ' + r.parte + ')' : ''));
+        '</div>' + enlaceDescarga(r.url, 'avba-btn avba-btn-success avba-btn-block sep', 'Abrir PDF' + (r.partes > 1 ? ' (parte ' + r.parte + ')' : ''));
       armarPrompt();
     }).catch(function (e) {
       $('pdf-res').innerHTML = '<div class="nota mal">' + esc(e.message) + '</div>';
@@ -1508,8 +1834,8 @@
     var h = '';
     for (var n = 1; n <= partes.total; n++) {
       var r = partes.hechas[n];
-      h += r ? enlaceDescarga(r.url, 'btn verde', 'Abrir parte ' + n)
-             : '<button class="btn sec" type="button" data-parte="' + n + '">Generar parte ' + n + '</button>';
+      h += r ? enlaceDescarga(r.url, 'avba-btn avba-btn-success', 'Abrir parte ' + n)
+             : '<button class="avba-btn" type="button" data-parte="' + n + '"><span class="ico ico-file-text" aria-hidden="true"></span>Generar parte ' + n + '</button>';
     }
     $('partes').innerHTML = h;
   }
@@ -1575,7 +1901,7 @@
   function fijarPunto(p) {
     $('lugar').value = p; $('lugar').readOnly = true;
     guardar(CLAVE_LUGAR, p); guardar(CLAVE_PUNTO, p);
-    $('sub-usuario').textContent = nombrePunto(p) + ' · ' + (ses.nombre || ses.usuario || '');
+    ponerSubtitulo(nombrePunto(p));                 // el nombre de la cuenta va en el chip del encabezado
     $('ayuda-lugar').textContent = 'Tu punto de control (lo asigna Administración). ' +
       (LECTOR ? 'Cada registro se guarda con el nombre, el ID y la foto de la credencial (evidencia) y la hora.' : 'Cada registro se guarda con la hora en que se toma la foto.');
   }
@@ -1583,6 +1909,7 @@
     bloqueado = !!msg;
     $('banda-punto').hidden = !msg; $('banda-punto').textContent = msg || '';
     document.querySelectorAll('.cap').forEach(function (b) { b.disabled = bloqueado || !!vista; });
+    $('btn-cam').disabled = bloqueado;               // sin punto no se puede registrar: tampoco abrir la cámara
   }
   if (CASETA) {
     $('lugar').readOnly = true; $('lugar').removeAttribute('list'); $('lugar').placeholder = 'Lo asigna Administración';
@@ -1610,11 +1937,11 @@
         var eq = p.dispositivo
           ? '<span>Equipo: <b>' + esc(p.dispositivo_desc || 'sin descripción') + '</b> · desde ' + esc(fechaHoraCorta(p.ligado)) +
             (p.ultimo_uso ? ' · último uso ' + esc(fechaHoraCorta(p.ultimo_uso)) : '') + '</span>' +
-            '<button class="btn sec" type="button" data-liberar="' + esc(p.punto) + '">Liberar equipo</button>'
+            '<button class="avba-btn avba-btn-sm" type="button" data-liberar="' + esc(p.punto) + '"><span class="ico ico-lock-open" aria-hidden="true"></span>Liberar equipo</button>'
           : '<span>' + (p.usuario ? 'Sin equipo: queda ligado el primero que entre con la cuenta.' : 'Sin cuenta asignada.') + '</span>';
-        return '<div class="punto"><b>' + esc(p.nombre) + '</b><select data-punto="' + esc(p.punto) + '" aria-label="Cuenta del ' + esc(p.nombre) + '">' + ops + '</select>' +
+        return '<div class="punto"><b>' + esc(p.nombre) + '</b><select class="avba-input" data-punto="' + esc(p.punto) + '" aria-label="Cuenta del ' + esc(p.nombre) + '">' + ops + '</select>' +
           '<div class="eq">' + eq + '</div></div>';
-      }).join('') + (cuentas.length ? '' : '<p class="nota">Todavía no hay cuentas de caseta: créalas en Administración → Usuarios con el rol «Control de accesos».</p>');
+      }).join('') + (cuentas.length ? '' : '<p class="nota">Todavía no hay cuentas de caseta: créalas en Administración, sección Usuarios, con el rol «Control de accesos».</p>');
     }).catch(function (e) {
       $('tarjeta-puntos').hidden = false;
       $('puntos-lista').innerHTML = '<p class="nota mal">' + esc(e.message) + '</p>';
@@ -1630,17 +1957,22 @@
   });
   $('puntos-lista').addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-liberar]'); if (!b) return;
-    if (!confirm('¿Liberar el equipo del ' + nombrePunto(b.dataset.liberar) + '? El próximo equipo que entre con su cuenta quedará ligado.')) return;
-    api('ACCESOS_EQUIPO_LIBERAR', { punto: b.dataset.liberar }).then(function (r) {
-      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo liberar el equipo.');
-      toast(r.message); cargarPuntos();
-    }).catch(function (e) { toast(e.message, true); });
+    var punto = b.dataset.liberar;
+    preguntar('¿Liberar el equipo del ' + nombrePunto(punto) + '?\nEl próximo equipo que entre con su cuenta quedará ligado.',
+              { aceptar: 'Liberar equipo', estado: 'warn', icono: 'lock-open' }).then(function (ok) {
+      if (!ok) return;
+      api('ACCESOS_EQUIPO_LIBERAR', { punto: punto }).then(function (r) {
+        if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo liberar el equipo.');
+        toast(r.message); cargarPuntos();
+      }).catch(function (e) { toast(e.message, true); });
+    });
   });
   cargarPuntos();
 
   /* ── Arranque ── */
   // Lo que quedó en cola y el servidor ya tiene (se cortó la señal a medio envío) sale sin volver a subir la foto
   leerCola().then(function (c) {
+    c = c.filter(function (x) { return !x.deshacer; });   // lo marcado para deshacer lo resuelve enviarCola (resolverDeshacer)
     if (!c.length) return;
     return api('ACCESOS_EXISTEN', { uids: c.map(function (x) { return x.uid; }) }).then(function (r) {
       var ya = r.existen || {};

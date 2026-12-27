@@ -102,6 +102,17 @@
   --avba-borde-campo: #7E8CA0;     /* 3.4:1 blanco · 3.1:1 fondo */
   --avba-borde-campo-hover: #64748B; /* 4.8:1 */
 
+  /* Interacción y campos: los mismos colores que la capa ya usaba como valor
+     fijo, ahora con nombre para que las pantallas no los copien a mano. */
+  --avba-hover-fondo: #F3F7FC;     /* fondo al pasar el puntero (botón secundario, opciones) */
+  --avba-hover-borde: #A9BBD1;     /* su borde */
+  --avba-renglon-hover: #F6F9FD;   /* renglón de tabla al pasar el puntero */
+  --avba-texto-etiqueta: #33415C;  /* etiqueta de campo, contador de pestaña · 10.2:1 blanco */
+  --avba-texto-placeholder: #6B7585; /* texto de muestra de los campos · 4.7:1 blanco */
+  --avba-deshabilitado-fondo: #E6EAF0; /* botón deshabilitado */
+  --avba-deshabilitado-txt: #5B6678;   /* texto deshabilitado · 4.8:1 sobre su fondo · 5.3:1 en campo */
+  --avba-deshabilitado-campo: #F1F4F8; /* fondo de un campo deshabilitado */
+
   /* Estados: UNA sola paleta para insignias, avisos, puntos, indicadores y
      notificaciones. txt sobre fondo pasa AA (5.7:1 a 6.7:1); txt sobre
      blanco también (6.3:1 a 7.6:1). «solido» es para puntos y barras (≥3:1
@@ -111,6 +122,9 @@
   --avba-bad-txt: #A32D2D;     --avba-bad-fondo: #FCEBEB;     --avba-bad-borde: #F1C4C4;     --avba-bad-solido: #C93A3A;     --avba-bad-claro: #FCA5A5;
   --avba-info-txt: #185FA5;    --avba-info-fondo: #E8F1FB;    --avba-info-borde: #BCD5EF;    --avba-info-solido: #185FA5;    --avba-info-claro: #9CC8F2;
   --avba-neutral-txt: #475569; --avba-neutral-fondo: #EEF1F5; --avba-neutral-borde: #D5DCE5; --avba-neutral-solido: #64748B; --avba-neutral-claro: #CBD5E1;
+  /* Oro de distinción (NO es un estado): la insignia avba-badge-oro, p. ej. el
+     rol «Administrativo». txt sobre fondo 5.8:1, sobre blanco 6.4:1. */
+  --avba-oro-txt: #7A5A0F;     --avba-oro-fondo: #FBF3DC;     --avba-oro-borde: #EAD9A6;
 
   /* Radios */
   --avba-radio-sm: 8px;            /* botones, campos */
@@ -308,6 +322,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--avba-azul); }
 .ico-construction { --ico: url('../assets/iconos/construction.svg'); }
 .ico-container { --ico: url('../assets/iconos/container.svg'); }
 .ico-copy { --ico: url('../assets/iconos/copy.svg'); }
+.ico-crane { --ico: url('../assets/iconos/crane.svg'); }
 .ico-credit-card { --ico: url('../assets/iconos/credit-card.svg'); }
 .ico-download { --ico: url('../assets/iconos/download.svg'); }
 .ico-droplets { --ico: url('../assets/iconos/droplets.svg'); }
@@ -355,6 +370,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--avba-azul); }
 .ico-log-in { --ico: url('../assets/iconos/log-in.svg'); }
 .ico-log-out { --ico: url('../assets/iconos/log-out.svg'); }
 .ico-mail { --ico: url('../assets/iconos/mail.svg'); }
+.ico-mail-check { --ico: url('../assets/iconos/mail-check.svg'); }
 .ico-mail-open { --ico: url('../assets/iconos/mail-open.svg'); }
 .ico-map { --ico: url('../assets/iconos/map.svg'); }
 .ico-map-pin { --ico: url('../assets/iconos/map-pin.svg'); }
@@ -370,6 +386,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--avba-azul); }
 .ico-paperclip { --ico: url('../assets/iconos/paperclip.svg'); }
 .ico-pause { --ico: url('../assets/iconos/pause.svg'); }
 .ico-pencil { --ico: url('../assets/iconos/pencil.svg'); }
+.ico-percent { --ico: url('../assets/iconos/percent.svg'); }
 .ico-phone { --ico: url('../assets/iconos/phone.svg'); }
 .ico-plus { --ico: url('../assets/iconos/plus.svg'); }
 .ico-printer { --ico: url('../assets/iconos/printer.svg'); }
@@ -413,8 +430,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--avba-azul); }
 /* ── 6. Encabezado (.avba-header) ──────────────────────────────────────
    Navy con un degradado discreto, filete dorado de 3 px abajo, el ícono de
    AVBA sobre placa blanca (sobre navy no se ve sin ella), título y subtítulo,
-   el usuario y las acciones. En teléfono se compacta: 56 px, sin el nombre de
-   usuario y con los botones sólo de ícono (el texto queda para lectores). */
+   el usuario y las acciones. En teléfono se compacta: 56 px, el usuario pasa
+   bajo el título en lugar del subtítulo y los botones quedan sólo de ícono
+   (el texto queda para lectores). */
 .avba-header {
   position: -webkit-sticky;
   position: sticky;
@@ -500,6 +518,11 @@ input[type=checkbox], input[type=radio] { accent-color: var(--avba-azul); }
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* El usuario bajo el título: lo crea js/movil.js (sección 11) copiando el
+   chip de la derecha, y sólo se ve en teléfono, en el lugar del subtítulo
+   (con avba-con-usuario en .avba-header-texto; ver más abajo). */
+.avba-header-sub-usuario { display: none; }
+.avba-header-sub-usuario .ico { width: 12px; height: 12px; margin-right: 5px; vertical-align: -1px; opacity: .85; }
 
 .avba-header-acciones {
   flex: none;
@@ -513,10 +536,15 @@ input[type=checkbox], input[type=radio] { accent-color: var(--avba-azul); }
    pegados. */
 .avba-header .avba-header-acciones > * + * { margin-left: 8px; }
 
+/* «Nombre · Rol» completo hasta 360 px («Prueba Certificaciones ·
+   Certificaciones» mide unos 300). Si no cabe todo en el renglón, primero
+   se acorta el título, hasta su mínimo (ver la regla de 641 px en adelante,
+   abajo), y después el chip, con «…»; los botones nunca se encogen. */
 .avba-header-usuario {
   display: inline-flex;
   align-items: center;
-  max-width: 280px;
+  max-width: 360px;
+  min-width: 0;
   min-height: 34px;
   padding: 0 12px;
   border: 1px solid rgba(255, 255, 255, .14);
@@ -562,6 +590,19 @@ input[type=checkbox], input[type=radio] { accent-color: var(--avba-azul); }
   .avba-header-btn,
   .avba-header-volver { min-height: 44px; min-width: 44px; }
 }
+/* Tableta y computadora (el chip se ve): el título toma lo que dejan el chip
+   y los botones, pero nunca menos de 132 px («Certificaciones» completo);
+   si ni así cabe todo, las acciones se encogen y sólo cede el chip
+   (min-width: 0, con «…»): los botones y el selector de empresa del portal
+   conservan su ancho (flex-shrink: 0; su min-width de 36 px los dejaba
+   encogerse). Antes, entre 641 y 1024 px el chip se topaba a 280 px y
+   cortaba nombre y rol aunque sobrara espacio. */
+@media (min-width: 641px) {
+  .avba-header-texto { flex: 1 1 0%; min-width: 132px; }
+  .avba-header-acciones { flex: 0 1 auto; min-width: 0; }
+  .avba-header-acciones > * { flex-shrink: 0; }
+  .avba-header-acciones > .avba-header-usuario { flex-shrink: 1; }
+}
 @media (max-width: 640px) {
   .avba-header {
     min-height: 56px;
@@ -576,6 +617,12 @@ input[type=checkbox], input[type=radio] { accent-color: var(--avba-azul); }
   .avba-header-acciones { margin-left: 8px; }
   .avba-header .avba-header-acciones > * + * { margin-left: 6px; }
   .avba-header-usuario { display: none; }
+  /* …y su copia toma el renglón del subtítulo descriptivo. Si el chip está
+     vacío, o la pantalla puso en el subtítulo algo propio del momento (el
+     paso de la inspección), js/movil.js no pone la clase y queda el
+     subtítulo. */
+  .avba-header-texto.avba-con-usuario > .avba-header-sub { display: none; }
+  .avba-header-texto.avba-con-usuario > .avba-header-sub-usuario { display: block; }
   .avba-header-btn { padding: 0 10px; }
   .avba-header-btn-txt {                 /* se oculta a la vista, no al lector de pantalla */
     position: absolute;
@@ -587,6 +634,23 @@ input[type=checkbox], input[type=radio] { accent-color: var(--avba-azul); }
     border: 0;
   }
   .avba-header-btn .ico { width: 18px; height: 18px; }
+}
+/* Título largo, en teléfono y hasta 760 px: se parte en dos renglones en
+   lugar de cortarse con «…» (entre 641 y 700 px, p. ej. un iPhone SE
+   horizontal a 667, quedaba «PND · Líquidos pe…» y «Resultados de eva…»).
+   Sólo baja al segundo renglón si no cabe; nunca pasa de dos (en 280 px o
+   con la letra ampliada, el sobrante acaba en «…»). Antes lo hacían
+   examenes.html y pnd.html cada una, y sólo en teléfono. */
+@media (max-width: 760px) {
+  .avba-header-titulo {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    line-height: 1.2;
+    overflow-wrap: break-word;
+    word-wrap: break-word;
+  }
 }
 @media print {
   .avba-header {
@@ -609,6 +673,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--avba-azul); }
    La activa se marca con .active, .activo, .on, aria-selected="true" o
    aria-current: lo que ya use el código de la pantalla. */
 .avba-tabs {
+  /* Posicionada: un texto sólo para lectores (.avba-sr, absoluto) que vaya
+     dentro se queda en la barra; sin esto ensanchaba la página entera en
+     teléfono (743 px en un Pixel 7). */
+  position: relative;
   display: flex;
   flex-wrap: nowrap;
   align-items: stretch;
@@ -708,7 +776,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--avba-azul); }
   padding: 0 6px;
   border-radius: var(--avba-radio-pill);
   background: #E6ECF4;
-  color: #33415C;
+  color: var(--avba-texto-etiqueta);
   font-size: 11.5px;
   font-weight: 700;
   line-height: 20px;
@@ -719,9 +787,13 @@ input[type=checkbox], input[type=radio] { accent-color: var(--avba-azul); }
 .avba-tab.activo .avba-tab-cuenta,
 .avba-tab.on .avba-tab-cuenta,
 .avba-tab[aria-selected="true"] .avba-tab-cuenta,
-.avba-tab[aria-current]:not([aria-current="false"]) .avba-tab-cuenta { background: var(--avba-azul); color: #fff; }
+.avba-tab[aria-current]:not([aria-current="false"]) .avba-tab-cuenta,
+.avba-tabs-pildora .avba-tab[aria-pressed="true"] .avba-tab-cuenta { background: var(--avba-azul); color: #fff; }
 
-/* Variante «píldora», para sub-secciones o filtros (dos a cinco opciones) */
+/* Variante «píldora», para sub-secciones o filtros (dos a cinco opciones).
+   Además de las marcas de arriba, la elegida puede ir con
+   aria-pressed="true": así se marcan los filtros que son botones de
+   alternar (<button aria-pressed>), y se ve igual que .active. */
 .avba-tabs.avba-tabs-pildora {
   display: inline-flex;
   max-width: 100%;
@@ -743,14 +815,15 @@ input[type=checkbox], input[type=radio] { accent-color: var(--avba-azul); }
 .avba-tabs-pildora .avba-tab.activo,
 .avba-tabs-pildora .avba-tab.on,
 .avba-tabs-pildora .avba-tab[aria-selected="true"],
-.avba-tabs-pildora .avba-tab[aria-current]:not([aria-current="false"]) {
+.avba-tabs-pildora .avba-tab[aria-current]:not([aria-current="false"]),
+.avba-tabs-pildora .avba-tab[aria-pressed="true"] {
   background: #fff;
   color: var(--avba-navy);
   box-shadow: 0 1px 2px rgba(11, 37, 69, .12), 0 1px 1px rgba(11, 37, 69, .06);
 }
 @media (pointer: coarse) {
   .avba-tab { min-height: 48px; }
-  .avba-tabs-pildora .avba-tab { min-height: 40px; }
+  .avba-tabs-pildora .avba-tab { min-height: 44px; }
 }
 
 
@@ -868,20 +941,25 @@ a.avba-kpi:hover, button.avba-kpi:hover { border-color: #B6C6DA; box-shadow: var
           animation: avba-brillo 1.3s ease-in-out infinite;
 }
 .avba-kpi.avba-cargando .avba-kpi-icono { opacity: .55; }
+/* Teléfono: dos columnas y tarjetas compactas, de 62 px de alto con la
+   etiqueta en un renglón (antes 83): cuatro indicadores ocupan 134 px y no
+   176, y la lista de abajo asoma en la primera pantalla. El ícono, más
+   chico, sobresale 4 px arriba y abajo hacia el relleno: así no decide el
+   alto del renglón de la etiqueta. */
 @media (max-width: 640px) {
   .avba-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .avba-kpis > .avba-kpi:last-child:nth-child(odd) { grid-column: 1 / -1; }   /* sin huecos */
-  .avba-kpi { padding: 12px; }
-  .avba-kpi-icono { width: 30px; height: 30px; margin: -2px -2px 0 8px; border-radius: 9px; }
-  .avba-kpi-icono .ico { width: 16px; height: 16px; }
-  .avba-kpi-num { margin-top: 4px; font-size: 22px; }
+  .avba-kpi { padding: 9px 12px; }
+  .avba-kpi-icono { width: 26px; height: 26px; margin: -4px -4px -4px 8px; border-radius: 8px; }
+  .avba-kpi-icono .ico { width: 14px; height: 14px; }
+  .avba-kpi-num { margin-top: 2px; font-size: 20px; }
   .avba-kpi-num-sm { font-size: 17px; }
   .avba-kpi-etq { font-size: 12.5px; }
+  .avba-kpi-nota { margin-top: 2px; }
 }
 /* Teléfonos angostos: dos tarjetas por renglón dejan 137 px para la cifra
    a 360 px de ancho y 117 a 320. */
 @media (max-width: 380px) {
-  .avba-kpi-num { font-size: 20px; }
   .avba-kpi-num-sm { font-size: 16px; }
 }
 @media (max-width: 340px) {
@@ -927,7 +1005,7 @@ a.avba-kpi:hover, button.avba-kpi:hover { border-color: #B6C6DA; box-shadow: var
   -webkit-tap-highlight-color: transparent;
   transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease;
 }
-.avba-btn:hover { background: #F3F7FC; border-color: #A9BBD1; }
+.avba-btn:hover { background: var(--avba-hover-fondo); border-color: var(--avba-hover-borde); }
 .avba-btn:active { background: #E8EFF8; }
 .avba-btn .ico { width: 16px; height: 16px; }
 
@@ -972,7 +1050,11 @@ a.avba-kpi:hover, button.avba-kpi:hover { border-color: #B6C6DA; box-shadow: var
 .avba-btn-sm .ico { width: 14px; height: 14px; }
 .avba-btn-lg { min-height: 44px; padding: 0 20px; font-size: 15px; }
 .avba-btn-lg .ico { width: 18px; height: 18px; }
-.avba-btn-block { display: grid; width: 100%; }
+/* A todo lo ancho, la etiqueta puede partirse en renglones centrados («Activar
+   cámara continua (más rápido)» se salía de la tarjeta a 360 px). El relleno
+   de arriba y abajo no cambia el alto de un botón de un renglón (manda el
+   min-height); sólo separa del borde los de dos o más. */
+.avba-btn-block { display: grid; width: 100%; padding-top: 6px; padding-bottom: 6px; white-space: normal; text-align: center; }
 .avba-btn-icon { width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; }
 .avba-btn-icon.avba-btn-sm { width: 32px; min-width: 32px; height: 32px; min-height: 32px; }
 .avba-btn-icon .ico { width: 18px; height: 18px; }
@@ -995,9 +1077,9 @@ a.avba-kpi:hover, button.avba-kpi:hover { border-color: #B6C6DA; box-shadow: var
 .avba-btn:disabled, .avba-btn:disabled:hover, .avba-btn:disabled:active,
 .avba-btn[aria-disabled="true"], .avba-btn[aria-disabled="true"]:hover, .avba-btn[aria-disabled="true"]:active,
 .avba-btn.is-disabled, .avba-btn.is-disabled:hover, .avba-btn.is-disabled:active {
-  background: #E6EAF0;
-  border-color: #E6EAF0;
-  color: #5B6678;
+  background: var(--avba-deshabilitado-fondo);
+  border-color: var(--avba-deshabilitado-fondo);
+  color: var(--avba-deshabilitado-txt);
   box-shadow: none;
   cursor: not-allowed;
 }
@@ -1040,10 +1122,10 @@ a.avba-btn[aria-disabled="true"], a.avba-btn.is-disabled { pointer-events: none;
 }
 .avba-badge .ico { width: 13px; height: 13px; }
 .avba-badge .dot { width: 7px; height: 7px; }
-.avba-badge-oro {                       /* distinción de la marca (p. ej. el rol ADMINISTRATIVO) */
-  --avba-e-txt: #7A5A0F;
-  --avba-e-fondo: #FBF3DC;
-  --avba-e-borde: #EAD9A6;
+.avba-badge-oro {                       /* distinción de la marca (p. ej. el rol «Administrativo»), no un estado */
+  --avba-e-txt: var(--avba-oro-txt);
+  --avba-e-fondo: var(--avba-oro-fondo);
+  --avba-e-borde: var(--avba-oro-borde);
 }
 
 .dot {
@@ -1167,7 +1249,7 @@ a.avba-btn[aria-disabled="true"], a.avba-btn.is-disabled { pointer-events: none;
 .avba-tabla tbody tr:last-child > th { border-bottom: 0; }
 @media (hover: hover) {                 /* en pantallas táctiles el «hover» se queda pegado tras tocar */
   .avba-tabla tbody tr:hover > td,
-  .avba-tabla tbody tr:hover > th { background: #F6F9FD; }
+  .avba-tabla tbody tr:hover > th { background: var(--avba-renglon-hover); }
 }
 .avba-tabla tfoot td, .avba-tabla tfoot th {
   position: static;
@@ -1224,13 +1306,16 @@ a.avba-btn[aria-disabled="true"], a.avba-btn.is-disabled { pointer-events: none;
   --avba-e-txt: #5B6B82;
   --avba-e-fondo: #EEF2F7;
 }
+/* Ícono y texto con margen automático a los lados: siguen centrados aunque
+   la pantalla muestre el vacío con style.display = 'block' (sin flex,
+   align-items no actúa). */
 .avba-vacio-icono {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 52px;
   height: 52px;
-  margin: 0 0 12px;
+  margin: 0 auto 12px;
   border-radius: 50%;
   background: var(--avba-e-fondo);
   color: var(--avba-e-txt);
@@ -1245,7 +1330,7 @@ a.avba-btn[aria-disabled="true"], a.avba-btn.is-disabled { pointer-events: none;
 }
 .avba-vacio-texto {
   max-width: 46ch;
-  margin: 4px 0 0;
+  margin: 4px auto 0;
   color: var(--avba-texto-sub);
   font-size: 13.5px;
   line-height: 1.5;
@@ -1324,6 +1409,24 @@ a.avba-btn[aria-disabled="true"], a.avba-btn.is-disabled { pointer-events: none;
 .avba-aviso > div, .avba-aviso > p { flex: 1 1 auto; min-width: 0; margin: 0; }
 .avba-aviso-titulo { font-weight: 700; }
 .avba-aviso > .avba-btn { flex: none; margin: -4px -6px -4px 12px; }
+/* Con un botón al final, en teléfono angosto el botón baja a su propio
+   renglón, alineado con el texto: a un lado apretaba el texto a 3 o 4
+   renglones. js/movil.js marca con avba-aviso-accion los avisos que traen
+   un .avba-btn como hijo directo (sin :has(), que el WebView viejo no
+   conoce); los demás avisos no cambian. El texto va en un <div> o <p>. */
+@media (max-width: 480px) {
+  .avba-aviso.avba-aviso-accion { flex-wrap: wrap; }
+  /* Base de 1 px (no 0): así el texto nunca se va a otro renglón sin su
+     ícono, y el corte de abajo (100 %) no cabe junto a él aunque no haya
+     ícono (con base 0 cabía y el texto quedaba de una palabra por renglón). */
+  .avba-aviso.avba-aviso-accion > div,
+  .avba-aviso.avba-aviso-accion > p { flex: 1 1 1px; }
+  /* Corte de renglón invisible entre el texto y los botones (order). */
+  .avba-aviso.avba-aviso-accion::after { content: ''; flex: 0 0 100%; order: 1; height: 0; }
+  .avba-aviso.avba-aviso-accion > .avba-btn { order: 2; margin: 8px 8px 0 0; }
+  .avba-aviso.avba-aviso-accion > .ico:first-child ~ .avba-btn { margin-left: 28px; }
+  .avba-aviso.avba-aviso-accion > .ico:first-child ~ .avba-btn ~ .avba-btn { margin-left: 0; }
+}
 
 
 /* ── 14. Ventanas (.avba-modal-fondo / .avba-modal) ────────────────────
@@ -1618,7 +1721,7 @@ a.avba-btn[aria-disabled="true"], a.avba-btn.is-disabled { pointer-events: none;
 .avba-campo-etq {
   display: block;
   margin: 0 0 6px;
-  color: #33415C;
+  color: var(--avba-texto-etiqueta);
   font-family: var(--avba-fuente);
   font-size: 13px;
   font-weight: 600;
@@ -1650,13 +1753,50 @@ a.avba-btn[aria-disabled="true"], a.avba-btn.is-disabled { pointer-events: none;
           appearance: none;
   transition: border-color .15s ease, box-shadow .15s ease;
 }
-.avba-input::-webkit-input-placeholder { color: #6B7585; opacity: 1; }
-.avba-input::placeholder { color: #6B7585; opacity: 1; }
+.avba-input::-webkit-input-placeholder { color: var(--avba-texto-placeholder); opacity: 1; }
+.avba-input::placeholder { color: var(--avba-texto-placeholder); opacity: 1; }
 .avba-input:hover { border-color: var(--avba-borde-campo-hover); }
 .avba-input:focus { outline: none; border-color: var(--avba-azul); box-shadow: 0 0 0 3px rgba(24, 95, 165, .22); }
 .avba-input[aria-invalid="true"] { border-color: var(--avba-bad-solido); }
 .avba-input[aria-invalid="true"]:focus { box-shadow: 0 0 0 3px rgba(201, 58, 58, .18); }
-.avba-input:disabled { background-color: #F1F4F8; border-color: var(--avba-borde-fuerte); color: #5B6678; cursor: not-allowed; }
+.avba-input:disabled { background-color: var(--avba-deshabilitado-campo); border-color: var(--avba-borde-fuerte); color: var(--avba-deshabilitado-txt); cursor: not-allowed; }
+/* Sólo lectura: un dato que se muestra con forma de campo pero no se edita
+   (la ficha de un equipo). Fondo gris claro, texto normal (también en el
+   iPhone, que atenúa los campos deshabilitados con -webkit-text-fill-color)
+   y sin cursor de texto. Sirve en <input class="avba-input" readonly>, en un
+   campo deshabilitado con la clase (class="avba-input avba-campo-lectura"
+   disabled) y sola en un <div> o <p> (class="avba-campo-lectura"). Al
+   enfocarlo con el teclado sólo se pinta el borde: no lleva el halo de
+   «aquí se escribe». */
+.avba-campo-lectura {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1.5px solid var(--avba-borde);
+  border-radius: var(--avba-radio-sm);
+  font-family: var(--avba-fuente);
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: break-word;
+}
+.avba-campo-lectura,
+.avba-input[readonly],
+.avba-input[readonly]:hover,
+.avba-input.avba-campo-lectura,
+.avba-input.avba-campo-lectura:hover,
+.avba-input.avba-campo-lectura:disabled {
+  background-color: var(--avba-superficie-2);
+  border-color: var(--avba-borde);
+  color: var(--avba-texto);
+  -webkit-text-fill-color: var(--avba-texto);
+  opacity: 1;
+  cursor: default;
+}
+.avba-input[readonly]:focus,
+.avba-input.avba-campo-lectura:focus { border-color: var(--avba-azul); box-shadow: none; }
 textarea.avba-input { min-height: 88px; resize: vertical; }
 select.avba-input {
   padding-right: 36px;
@@ -1667,6 +1807,37 @@ select.avba-input {
   cursor: pointer;
 }
 select.avba-input::-ms-expand { display: none; }
+/* Selector de archivo (<input type="file" class="avba-input">): el botón gris
+   del navegador se cambia por uno con la forma de avba-btn-sm, igual en
+   todas las pantallas. Son dos reglas separadas a propósito: un navegador
+   que no conoce uno de los dos seudoelementos descarta la regla completa (el
+   WebView viejo de Android sólo conoce el de -webkit-). El texto del botón y
+   el de «ningún archivo» los pone el navegador en su idioma. */
+input[type=file].avba-input { padding-top: 4px; padding-bottom: 4px; padding-left: 5px; cursor: pointer; }
+input[type=file].avba-input::-webkit-file-upload-button {
+  min-height: 30px;
+  margin: 0 10px 0 0;
+  padding: 0 12px;
+  border: 1px solid var(--avba-borde-fuerte);
+  border-radius: var(--avba-radio-sm);
+  background: var(--avba-superficie);
+  color: var(--avba-azul-osc);
+  font: 600 12.5px var(--avba-fuente);
+  cursor: pointer;
+}
+input[type=file].avba-input::file-selector-button {
+  min-height: 30px;
+  margin: 0 10px 0 0;
+  padding: 0 12px;
+  border: 1px solid var(--avba-borde-fuerte);
+  border-radius: var(--avba-radio-sm);
+  background: var(--avba-superficie);
+  color: var(--avba-azul-osc);
+  font: 600 12.5px var(--avba-fuente);
+  cursor: pointer;
+}
+input[type=file].avba-input:hover::-webkit-file-upload-button { background: var(--avba-hover-fondo); border-color: var(--avba-hover-borde); }
+input[type=file].avba-input:hover::file-selector-button { background: var(--avba-hover-fondo); border-color: var(--avba-hover-borde); }
 .avba-campo-ayuda { margin: 5px 0 0; color: var(--avba-texto-hint); font-size: 12.5px; line-height: 1.4; }
 .avba-campo-error {
   margin: 5px 0 0;
@@ -1684,7 +1855,7 @@ select.avba-input::-ms-expand { display: none; }
   .avba-campos-2 { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px), (pointer: coarse) {
-  .avba-input { min-height: 44px; font-size: 16px; }
+  .avba-input, .avba-campo-lectura { min-height: 44px; font-size: 16px; }
 }
 
 
@@ -1730,6 +1901,25 @@ select.avba-input::-ms-expand { display: none; }
 .avba-toast-sale { opacity: 0; -webkit-transform: translateY(6px); transform: translateY(6px); transition: opacity .2s ease, transform .2s ease; }
 @-webkit-keyframes avba-toast-entra { from { opacity: 0; -webkit-transform: translateY(10px); transform: translateY(10px); } to { opacity: 1; -webkit-transform: none; transform: none; } }
 @keyframes avba-toast-entra { from { opacity: 0; -webkit-transform: translateY(10px); transform: translateY(10px); } to { opacity: 1; -webkit-transform: none; transform: none; } }
+/* En teléfono: con el teclado abierto, el aviso sale arriba de él (js/movil.js
+   pone --avba-vv-abajo sólo mientras el teclado tapa la página). Con una
+   ventana u hoja abierta (<html class="avba-ventana-abierta">, también de
+   js/movil.js) sale arriba de la pantalla: abajo tapaba los botones del pie
+   («Cancelar», «Guardar») mientras duraba. */
+@media (max-width: 640px) {
+  .avba-toasts { bottom: calc(20px + var(--avba-vv-abajo, 0px) + env(safe-area-inset-bottom, 0px)); }
+  html.avba-ventana-abierta .avba-toasts {
+    top: calc(12px + var(--avba-vv-arriba, 0px) + env(safe-area-inset-top, 0px));
+    bottom: auto;
+  }
+  html.avba-ventana-abierta .avba-toast {
+    -webkit-animation-name: avba-toast-baja;
+            animation-name: avba-toast-baja;
+  }
+  html.avba-ventana-abierta .avba-toast-sale { -webkit-transform: translateY(-6px); transform: translateY(-6px); }
+}
+@-webkit-keyframes avba-toast-baja { from { opacity: 0; -webkit-transform: translateY(-10px); transform: translateY(-10px); } to { opacity: 1; -webkit-transform: none; transform: none; } }
+@keyframes avba-toast-baja { from { opacity: 0; -webkit-transform: translateY(-10px); transform: translateY(-10px); } to { opacity: 1; -webkit-transform: none; transform: none; } }
 
 
 /* ── 17. Diálogos de js/movil.js (avbaDialogo / avbaConfirmar) ─────────

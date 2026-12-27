@@ -90,10 +90,13 @@
 
 
 /* ── 3. Botones del tamaño de un dedo ──────────────────────────────────
-   Había botones de 22 a 31 px de alto; el mínimo cómodo es 40. Sólo en
-   pantallas táctiles, para no engordar la interfaz con mouse. Los botones
-   con estilo escrito en línea (los que arman las listas desde JS) llevan la
-   clase "tactil" para entrar aquí. */
+   Había botones de 22 a 31 px de alto; el mínimo es 44 (el de la capa de
+   diseño). Sólo en pantallas táctiles, para no engordar la interfaz con
+   mouse. Los botones con estilo escrito en línea (los que arman las listas
+   desde JS) llevan la clase "tactil" para entrar aquí.
+   Esta hoja se carga DESPUÉS del <style> de cada pantalla y de la capa: con
+   40 px les ganaba a las dos (.tc-btn.avba-btn, .btn-doc, .btn-filtrar y
+   .acceso-btn medían 40 en el teléfono aunque la capa pidiera 44). */
 @media (pointer: coarse) {
   .btn-ver, .btn-danger, .btn-edit, .btn-add-item, .tc-btn, .sub-btn,
   .btn-primary, .btn-sec, .btn-prim, .btn-logout, .btn-hdr, .btn-save,
@@ -101,10 +104,10 @@
   .btn-header-action, .header-logout, .dg-re, .btn-refresh, .toggle-pass,
   .btn-sm, .btn-doc, .acceso-btn, .ses-back-btn, .btn-add-email,
   .tactil {
-    min-height: 40px;
+    min-height: 44px;
   }
-  .tactil { min-width: 40px; }
-  .btn-refresh { min-width: 40px; }
+  .tactil { min-width: 44px; }
+  .btn-refresh { min-width: 44px; }
   /* Los enlaces "Ver" de las tablas son inline-block: así el texto queda
      centrado en la nueva altura en lugar de pegado arriba. */
   a.btn-sm {
@@ -144,7 +147,6 @@
   .avba-ir-menu {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
     position: fixed;
     right: 16px;
     bottom: calc(16px + env(safe-area-inset-bottom, 0px));
@@ -171,6 +173,9 @@
     transform: none;
     pointer-events: auto;
   }
+  /* El ícono de la capa (ico-menu) en lugar del glifo «☰»; con margen y no
+     con gap, que el WebView viejo no conoce en flex. */
+  .avba-ir-menu .ico { width: 18px; height: 18px; margin-right: 7px; }
 }
 @media print { .avba-ir-menu { display: none !important; } }
 
@@ -492,13 +497,13 @@ html.avba-ventana-abierta .avba-ir-menu { display: none !important; }
   table.avba-tarjetas > tbody > tr > td.avba-acciones > button,
   table.avba-tarjetas > tbody > tr > td.avba-acciones > a {
     flex: 1 1 auto;
-    min-height: 40px;
+    min-height: 44px;
     justify-content: center;
     text-align: center;
   }
-  table.avba-tarjetas > tbody > tr > td button { min-height: 36px; }
+  table.avba-tarjetas > tbody > tr > td button { min-height: 44px; }
   table.avba-tarjetas > tbody > tr > td input:not([type=checkbox]):not([type=radio]),
-  table.avba-tarjetas > tbody > tr > td select { min-height: 40px; }
+  table.avba-tarjetas > tbody > tr > td select { min-height: 44px; }
   /* La tarjeta entera abre el registro cuando sólo tiene una acción */
   table.avba-tarjetas > tbody > tr.avba-toca { cursor: pointer; -webkit-tap-highlight-color: rgba(24, 95, 165, .08); }
   table.avba-tarjetas > tbody > tr.avba-toca:active { background: #f5f9ff !important; }
@@ -517,7 +522,9 @@ html.avba-ventana-abierta .avba-ir-menu { display: none !important; }
   table.avba-tarjetas > tbody > tr.avba-fila-unica:not([class*="grupo"]) > td { padding: 22px 12px !important; text-align: center !important; }
   table.avba-tarjetas > tbody > tr.tc-grupo { background: #eef3f9 !important; border: 1px solid #dde5ee; }
   table.avba-tarjetas > tbody > tr.tc-grupo .tc-grupo-in { padding: 12px 12px; flex-wrap: wrap; row-gap: 2px; }
-  table.avba-tarjetas > tbody > tr.tc-grupo .tc-resumen { flex: 1 0 100%; margin-left: 22px; }
+  /* El resumen del grupo baja a su renglón, alineado con el nombre (22 px).
+     Con 100 % más el margen se salía de la tarjeta y cortaba «1 sin envi…». */
+  table.avba-tarjetas > tbody > tr.tc-grupo .tc-resumen { flex: 1 0 calc(100% - 22px); max-width: calc(100% - 22px); margin-left: 22px; text-align: left; }
   table.avba-tarjetas > tbody > tr.tc-fila { margin-left: 10px; }
   table.avba-tarjetas > tbody > tr:hover > td { background: transparent !important; }
 
@@ -562,36 +569,22 @@ html.avba-ventana-abierta .avba-ir-menu { display: none !important; }
   table.avba-tarjetas > tfoot > tr > td.avba-titulo::before { content: none !important; }
   table.avba-tarjetas > tfoot > tr > td.avba-vacia { display: none; }
 
-  /* Ordenar: los encabezados ya no se ven, así que el orden se elige aquí */
+  /* Ordenar: los encabezados ya no se ven, así que el orden se elige aquí.
+     El selector es avba-input y el botón avba-btn avba-btn-icon (js/movil.js):
+     colores, flecha y 44 px los da la capa; aquí sólo el acomodo, con
+     márgenes y no con gap (el WebView viejo no conoce gap en flex). */
   .avba-orden {
     display: flex;
     align-items: center;
-    gap: 8px;
     padding: 10px 12px 0;
     font-size: 12.5px;
-    color: #5a6779;
+    color: var(--avba-texto-sub, #5a6779);
   }
-  .avba-orden select {
-    flex: 1;
-    min-width: 0;
-    min-height: 40px;
-    padding: 6px 10px;
-    border: 1.5px solid #7e8ca0;      /* 3.4:1: un campo sólo se distingue por su borde */
-    border-radius: 8px;
-    background: #fff;
-    color: #1a2940;
-  }
-  .avba-orden button {
-    flex: 0 0 auto;
-    min-width: 44px;
-    min-height: 40px;
-    border: 1.5px solid #d5dde7;
-    border-radius: 8px;
-    background: #fff;
-    color: #185FA5;
-    font-size: 15px;
-    font-weight: 700;
-  }
+  .avba-orden .avba-orden-etq { flex: none; margin-right: 8px; }
+  .avba-orden select { flex: 1; min-width: 0; }
+  .avba-orden button { flex: none; margin-left: 8px; }
+  /* Del alto del selector (avba-input mide 44 en ≤ 640 px) también con mouse */
+  .avba-orden .avba-btn-icon { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
 }
 
 
@@ -601,9 +594,9 @@ html.avba-ventana-abierta .avba-ir-menu { display: none !important; }
 @media (pointer: coarse) {
   .tab-a, .tab-btn, .btn-crear, .env-btn, .btn-cert-opt, .btn-volver,
   .btn-guardar, .btn-aprobar, .btn-nc-action, .btn-ant, .btn-sig {
-    min-height: 40px;
+    min-height: 44px;
   }
-  select { min-height: 40px; }
+  select { min-height: 44px; }
 }
 
 
@@ -665,12 +658,13 @@ html.avba-ventana-abierta .avba-ir-menu { display: none !important; }
 
 /* ══ 15. Sin gap en flex: márgenes ═════════════════════════════════════
    gap en flex llegó en Chrome 84 y Safari 14.1. En el WebView de Android
-   viejo (Chrome ~80) y en Safari 13 los botones de las tarjetas, el
-   selector de orden y los botones flotantes quedaban pegados. No hay forma
-   de preguntar por gap en flex, así que se pregunta por inset, que llegó a
-   la par (Chrome 87, Safari 14.1): donde no existe, la separación se hace
-   con márgenes. En los navegadores actuales esto no aplica y todo queda
-   como estaba. */
+   viejo (Chrome ~80) y en Safari 13 los botones de las tarjetas y los
+   botones flotantes quedaban pegados. No hay forma de preguntar por gap en
+   flex, así que se pregunta por inset, que llegó a la par (Chrome 87,
+   Safari 14.1): donde no existe, la separación se hace con márgenes. En los
+   navegadores actuales esto no aplica y todo queda como estaba. El selector
+   de orden y el ícono del botón «Menú» ya se separan con márgenes en todos
+   los navegadores (secciones 5 y 10). */
 @supports not (inset: 0) {
   @media (max-width: 640px) {
     /* El margen derecho y el de abajo de cada botón se compensan con un
@@ -678,10 +672,8 @@ html.avba-ventana-abierta .avba-ir-menu { display: none !important; }
        entre renglones, sin sobrante en la orilla. */
     table.avba-tarjetas > tbody > tr > td.avba-acciones { margin-right: -8px; margin-bottom: -8px; }
     table.avba-tarjetas > tbody > tr > td.avba-acciones > * { margin: 0 8px 8px 0; }
-    .avba-orden > * + * { margin-left: 8px; }
   }
   @media (max-width: 1024px) {
-    .avba-ir-menu > span { margin-right: 6px; }
     .avba-ir-acciones > span { margin-left: 6px; }
   }
 }

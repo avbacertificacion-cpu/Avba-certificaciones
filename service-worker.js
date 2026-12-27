@@ -59,7 +59,14 @@ const urlsToCache = [
   "assets/iconos/wifi-off.svg",
   "assets/iconos/wrench.svg",
   "assets/iconos/info.svg",
-  "assets/iconos/x.svg"
+  "assets/iconos/x.svg",
+  // Del login rediseñado: el enlace a Herramientas en teléfono, el panel de
+  // marca en computadora y el aviso de éxito de «Entra más rápido».
+  "assets/iconos/chevron-right.svg",
+  "assets/iconos/clipboard-check.svg",
+  "assets/iconos/qr-code.svg",
+  "assets/iconos/badge-check.svg",
+  "assets/iconos/circle-check.svg"
 ];
 const LOGIN = new URL("login.html", self.location).href;
 

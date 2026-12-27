@@ -74,12 +74,15 @@ function initEmpresaSearch(inputEl, hiddenEl, opts = {}) {
   if (!dropdown) {
     dropdown = document.createElement('div');
     dropdown.id = dropId;
+    // Aspecto de la capa común (css/avba-ui.css). Cada variable trae su valor
+    // de respaldo: la lista se ve igual en las pantallas que no enlazan la capa.
     dropdown.style.cssText = [
-      'position:absolute','z-index:9999','background:#fff',
-      'border:1.5px solid #dfe5ef','border-radius:10px',
-      'box-shadow:0 4px 16px rgba(0,0,0,0.12)',
-      'max-height:220px','overflow-y:auto','display:none',
-      'width:100%','margin-top:2px'
+      'position:absolute','z-index:9999','background:var(--avba-superficie, #fff)',
+      'border:1px solid var(--avba-borde-fuerte, #c5d0dd)','border-radius:var(--avba-radio-sm, 8px)',
+      'box-shadow:var(--avba-sombra-2, 0 8px 24px rgba(11,37,69,.14))',
+      'max-height:240px','overflow-y:auto','-webkit-overflow-scrolling:touch','overscroll-behavior:contain',
+      'display:none','width:100%','margin-top:4px','padding:4px 0','text-align:left',
+      'font-family:var(--avba-fuente, inherit)'
     ].join(';');
     // Wrap input in relative container if needed
     const wrap = inputEl.parentElement;
@@ -88,9 +91,52 @@ function initEmpresaSearch(inputEl, hiddenEl, opts = {}) {
     wrap.appendChild(dropdown);
   }
 
+  // Lista con teclado (patrón «combobox» de ARIA): flechas para recorrer las
+  // empresas, Enter para elegir la marcada y Escape para cerrar la lista. Antes
+  // sólo se podía elegir con el mouse o el dedo: con el teclado el ID de la
+  // empresa quedaba vacío. El lector de pantalla anuncia la opción marcada.
+  dropdown.setAttribute('role', 'listbox');
+  dropdown.setAttribute('aria-label', 'Empresas encontradas');
+  inputEl.setAttribute('role', 'combobox');
+  inputEl.setAttribute('aria-autocomplete', 'list');
+  inputEl.setAttribute('aria-controls', dropId);
+  inputEl.setAttribute('aria-expanded', 'false');
+
+  let opciones = [];      // [{ emp, el }] de la lista abierta
+  let activa   = -1;      // índice de la opción marcada con el teclado (o el puntero)
+
+  // Renglones de 44 px en pantallas táctiles (DISENO §6.4); 40 px con mouse.
+  function altoRenglon() {
+    try { return window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 44 : 40; }
+    catch (e) { return 40; }
+  }
+
+  function marcar(i) {
+    if (activa >= 0 && opciones[activa]) {
+      opciones[activa].el.style.background = '';
+      opciones[activa].el.setAttribute('aria-selected', 'false');
+    }
+    activa = (i >= 0 && i < opciones.length) ? i : -1;
+    if (activa < 0) { inputEl.removeAttribute('aria-activedescendant'); return; }
+    const el = opciones[activa].el;
+    el.style.background = 'var(--avba-azul-claro, #e8f1fb)';
+    el.setAttribute('aria-selected', 'true');
+    inputEl.setAttribute('aria-activedescendant', el.id);
+    // Que la opción marcada se vea dentro de la lista (sin mover la página).
+    // La primera y la última llegan al borde, con el relleno de la lista incluido.
+    const arriba = activa === 0 ? 0 : el.offsetTop;
+    const abajo = activa === opciones.length - 1 ? dropdown.scrollHeight : el.offsetTop + el.offsetHeight;
+    if (arriba < dropdown.scrollTop) dropdown.scrollTop = arriba;
+    else if (abajo > dropdown.scrollTop + dropdown.clientHeight) dropdown.scrollTop = abajo - dropdown.clientHeight;
+  }
+
   function cerrarDropdown() {
     dropdown.style.display = 'none';
     dropdown.innerHTML = '';
+    opciones = [];
+    activa = -1;
+    inputEl.setAttribute('aria-expanded', 'false');
+    inputEl.removeAttribute('aria-activedescendant');
   }
 
   function seleccionar(empresa) {
@@ -102,23 +148,34 @@ function initEmpresaSearch(inputEl, hiddenEl, opts = {}) {
 
   function renderDropdown(resultados) {
     dropdown.innerHTML = '';
+    opciones = [];
+    activa = -1;
+    inputEl.removeAttribute('aria-activedescendant');
     if (!resultados.length) {
-      dropdown.innerHTML = '<div style="padding:10px 14px;font-size:13px;color:#5a6072">'
+      dropdown.innerHTML = '<div role="option" aria-disabled="true" aria-selected="false" style="padding:10px 14px;font-size:13px;line-height:1.4;color:var(--avba-texto-sub, #475569)">'
         + escHtmlUtil(opts.textoSinCoincidencias || 'Sin coincidencias — se creará empresa nueva') + '</div>';
       dropdown.style.display = 'block';
+      inputEl.setAttribute('aria-expanded', 'true');
       return;
     }
-    resultados.forEach(emp => {
+    const alto = altoRenglon();
+    resultados.forEach((emp, i) => {
       const item = document.createElement('div');
-      item.style.cssText = 'padding:10px 14px;cursor:pointer;font-size:13px;border-bottom:1px solid #f0f4f9';
-      item.innerHTML = `<strong style="color:#1a1a2e">${escHtmlUtil(emp.nombre_cliente)}</strong>
-        <span style="font-size:11px;color:#5a6072;margin-left:8px">ID: ${escHtmlUtil(emp.primera_parte)}</span>`;
+      item.id = dropId + '-op-' + i;
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', 'false');
+      item.style.cssText = 'display:flex;align-items:center;min-height:' + alto + 'px;padding:8px 14px;cursor:pointer;'
+        + 'font-size:13.5px;line-height:1.35;border-bottom:1px solid var(--avba-borde-suave, #e9eef4)';
+      item.innerHTML = `<strong style="flex:1 1 auto;min-width:0;font-weight:600;color:var(--avba-texto, #14213d);overflow-wrap:anywhere;word-break:break-word">${escHtmlUtil(emp.nombre_cliente)}</strong>
+        <span style="flex:none;margin-left:10px;padding:1px 8px;border-radius:999px;background:var(--avba-superficie-3, #eef2f7);font-size:11.5px;font-weight:600;color:var(--avba-texto-hint, #5b6576);white-space:nowrap">ID ${escHtmlUtil(emp.primera_parte)}</span>`;
       item.addEventListener('mousedown', e => { e.preventDefault(); seleccionar(emp); });
-      item.addEventListener('mouseover', () => item.style.background = '#E6F1FB');
-      item.addEventListener('mouseout',  () => item.style.background = '');
+      item.addEventListener('mouseover', () => marcar(i));
+      item.addEventListener('mouseout',  () => { if (activa === i) marcar(-1); });
       dropdown.appendChild(item);
+      opciones.push({ emp: emp, el: item });
     });
     dropdown.style.display = 'block';
+    inputEl.setAttribute('aria-expanded', 'true');
   }
 
   async function buscar(q) {
@@ -136,6 +193,35 @@ function initEmpresaSearch(inputEl, hiddenEl, opts = {}) {
     hiddenEl.value = ''; // reset ID cuando el usuario escribe
     clearTimeout(timer);
     timer = setTimeout(() => buscar(inputEl.value.trim()), 280);
+  });
+
+  inputEl.addEventListener('keydown', e => {
+    if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+    const abierta = dropdown.style.display === 'block';
+    const k = e.key;
+    if (k === 'ArrowDown' || k === 'Down') {
+      e.preventDefault();
+      if (!abierta) {                       // abre la lista otra vez con lo escrito
+        const q = inputEl.value.trim();
+        if (q.length >= 2) buscar(q);
+        return;
+      }
+      if (opciones.length) marcar(activa < opciones.length - 1 ? activa + 1 : 0);
+    } else if (k === 'ArrowUp' || k === 'Up') {
+      if (!abierta || !opciones.length) return;
+      e.preventDefault();
+      marcar(activa > 0 ? activa - 1 : opciones.length - 1);
+    } else if (k === 'Enter') {
+      // Sólo si hay una empresa marcada: si no, Enter hace lo de siempre.
+      if (abierta && activa >= 0 && opciones[activa]) {
+        e.preventDefault();
+        seleccionar(opciones[activa].emp);
+      }
+    } else if (k === 'Escape' || k === 'Esc') {
+      // Cierra sólo la lista; preventDefault avisa a js/movil.js que la tecla
+      // ya se usó, para que no cierre también la ventana donde está el campo.
+      if (abierta) { e.preventDefault(); cerrarDropdown(); }
+    }
   });
 
   inputEl.addEventListener('blur', () => {

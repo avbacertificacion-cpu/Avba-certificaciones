@@ -4,293 +4,439 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AVBA — Acceso al Sistema</title>
+  <title>AVBA — Acceso al sistema</title>
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#0b3d91">
+  <meta name="theme-color" content="#0B2545">
   <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="css/avba-ui.css">
   <style>
-    :root {
-      --azul:      #185FA5;
-      --azul-dark: #0C447C;
-      --azul-light:#E6F1FB;
-      --verde:     #3B6D11;
-      --rojo:      #A32D2D;
-      --rojo-light:#FCEBEB;
-      --gris-bg:   #f0f4f9;
-      --borde:     #dfe5ef;
-      --texto:     #1a1a2e;
-      --texto-sub: #5a6072;
-      --blanco:    #ffffff;
-    }
+    /* La capa común (css/avba-ui.css) trae la letra, los colores, los campos,
+       los botones y los avisos; aquí sólo va lo propio del inicio de sesión. */
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: 'Segoe UI', system-ui, sans-serif;
-      background: var(--gris-bg);
+      font-family: var(--avba-fuente, 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif);
+      background: var(--avba-fondo);
+      color: var(--avba-texto);
       min-height: 100vh;
+    }
+
+    /* ── Acomodo ──
+       Teléfono y tableta: una columna centrada (logo, tarjeta, herramientas).
+       Pantallas anchas: panel de marca a la izquierda y el acceso a la derecha. */
+    .login-pantalla { display: flex; min-height: 100vh; }
+    .login-lado {
+      flex: 1 1 auto;
+      min-width: 0;
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 20px;
     }
+    .login-wrap { width: 100%; max-width: 400px; }
 
-    .login-wrap {
-      width: 100%;
-      max-width: 400px;
+    /* Panel de marca (sólo en pantallas anchas) */
+    .login-arte { display: none; }
+    @media (min-width: 960px) {
+      .login-pantalla { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
+      .login-arte {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        overflow: hidden;
+        padding: 56px 56px 72px;
+        color: #fff;
+        background-color: var(--avba-navy);
+        background-image:
+          radial-gradient(900px 420px at 0% 0%, rgba(24, 95, 165, .5), transparent 62%),
+          radial-gradient(640px 340px at 100% 100%, rgba(196, 154, 40, .14), transparent 60%),
+          linear-gradient(160deg, #0B2545 0%, #0B2B52 55%, #0C447C 100%);
+        /* El filete dorado del encabezado común, aquí de lado */
+        border-right: 3px solid var(--avba-oro);
+      }
+      .login-brand { display: none; }
+      .login-lado { padding: 40px; }
+      .login-wrap { max-width: 410px; }
+    }
+    @media (min-width: 1280px) {
+      .login-arte { padding-left: 80px; padding-right: 72px; }
+    }
+    /* Pantallas anchas pero bajas (laptop chica, tableta de lado): más compacto */
+    @media (min-width: 960px) and (max-height: 720px) {
+      .login-arte { padding-top: 32px; padding-bottom: 32px; }
+      .arte-marca { margin-bottom: 22px; padding: 10px 18px; }
+      .arte-marca img { width: 128px; }
+      .arte-lista { margin-top: 18px; }
+      .arte-lista li + li { margin-top: 10px; }
+    }
+    .arte-contenido { position: relative; z-index: 1; max-width: 520px; }
+    .arte-marca {
+      display: inline-block;
+      margin-bottom: 34px;
+      padding: 14px 22px;
+      border-radius: var(--avba-radio-lg);
+      background: #fff;
+      box-shadow: 0 14px 38px rgba(0, 0, 0, .28);
+    }
+    .arte-marca img { display: block; width: 150px; height: auto; }
+    .arte-titulo {
+      max-width: 15ch;
+      color: #fff;
+      font-family: var(--avba-fuente-titulos);
+      font-size: 34px;
+      font-size: clamp(30px, 2.7vw, 42px);
+      font-weight: 800;
+      line-height: 1.12;
+      letter-spacing: -.015em;
+    }
+    .arte-texto {
+      max-width: 44ch;
+      margin-top: 14px;
+      color: rgba(255, 255, 255, .8);
+      font-size: 16px;
+      line-height: 1.55;
+    }
+    .arte-lista { list-style: none; margin-top: 28px; }
+    .arte-lista li {
+      display: flex;
+      align-items: center;
+      color: rgba(255, 255, 255, .92);
+      font-size: 15px;
+      line-height: 1.4;
+    }
+    .arte-lista li + li { margin-top: 14px; }
+    .arte-ico {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      margin-right: 14px;
+      border: 1px solid rgba(255, 255, 255, .14);
+      border-radius: 10px;
+      background: rgba(255, 255, 255, .08);
+      color: #DDB851;
+    }
+    .arte-ico .ico { width: 18px; height: 18px; }
+    /* Dibujo de una grúa torre, de fondo y apenas visible */
+    .arte-grua {
+      position: absolute;
+      right: -24px;
+      bottom: -6px;
+      width: 68%;
+      max-width: 560px;
+      height: auto;
+      opacity: .13;
+      pointer-events: none;
     }
 
-    /* Logo / Header */
-    .login-brand {
-      text-align: center;
-      margin-bottom: 28px;
-    }
-    .brand-logo { margin: 0 auto 12px; }
+    /* Logo de arriba (teléfono y tableta) */
+    .login-brand { text-align: center; margin-bottom: 24px; }
+    .brand-logo { margin: 0 auto 10px; }
     .brand-logo img { display: block; width: 168px; max-width: 62vw; height: auto; margin: 0 auto; }
     /* El logo ya lleva el nombre; el texto queda para lectores de pantalla. */
     .solo-lectores { position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap; }
-    .brand-sub  { font-size: 13px; color: var(--texto-sub); margin-top: 4px; }
+    .brand-sub { color: var(--avba-texto-sub); font-size: 13.5px; }
 
-    /* Card */
+    /* ── Tarjeta ── */
     .login-card {
-      background: var(--blanco);
-      border-radius: 16px;
       padding: 28px 28px 24px;
-      box-shadow: 0 4px 24px rgba(0,0,0,0.08);
-      border: 1px solid rgba(0,0,0,0.05);
+      border: 1px solid var(--avba-borde);
+      border-radius: var(--avba-radio-lg);
+      background: var(--avba-superficie);
+      box-shadow: 0 1px 2px rgba(11, 37, 69, .05), 0 12px 36px rgba(12, 68, 124, .10);
     }
-    .card-title { font-size: 17px; font-weight: 600; color: var(--texto); margin-bottom: 4px; }
-    .card-sub   { font-size: 13px; color: var(--texto-sub); margin-bottom: 22px; }
+    .card-title {
+      margin-bottom: 4px;
+      color: var(--avba-navy);
+      font-family: var(--avba-fuente-titulos);
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1.25;
+      letter-spacing: -.01em;
+    }
+    .card-sub { margin-bottom: 22px; color: var(--avba-texto-sub); font-size: 13.5px; line-height: 1.45; }
 
-    /* Fields */
+    /* Avisos de la tarjeta (participantes, sin conexión, error): avba-aviso */
+    .login-card .avba-aviso { margin-bottom: 16px; }
+    .error-box { display: none; }
+    .error-box.show { display: flex; }
+    .sin-senal-botones { display: flex; flex-wrap: wrap; margin: 8px -4px -4px; }
+    .sin-senal-botones > .avba-btn { margin: 4px; }
+    /* «Seguir sin señal como …» lleva el nombre: se parte en vez de salirse */
+    #sin-conexion-seguir { white-space: normal; text-align: left; line-height: 1.3; padding-top: 6px; padding-bottom: 6px; }
+
+    /* ── Campos (etiqueta avba-campo-etq, campo avba-input) ── */
     .field { margin-bottom: 16px; }
-    .field label {
-      display: block; font-size: 12px; font-weight: 600;
-      color: var(--texto-sub); margin-bottom: 6px;
-    }
     .input-wrap { position: relative; }
-    .input-wrap svg {
-      position: absolute; left: 12px; top: 50%;
-      transform: translateY(-50%);
-      width: 16px; height: 16px; color: var(--texto-sub);
+    .input-wrap .avba-input { min-height: 46px; padding-left: 42px; }
+    .input-wrap #password { padding-right: 50px; }
+    /* En computadora un punto más grande; en teléfono la capa ya pone 16 px
+       (así el iPhone no acerca la página al tocar el campo). */
+    @media (min-width: 641px) and (pointer: fine) {
+      .input-wrap .avba-input { font-size: 15px; }
+    }
+    .input-wrap > .ico {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      width: 18px;
+      height: 18px;
+      margin-top: -9px;
+      color: var(--avba-texto-hint);
       pointer-events: none;
+      transition: color .15s ease;
     }
-    .field input {
-      width: 100%; padding: 11px 12px 11px 38px;
-      border: 1.5px solid var(--borde); border-radius: 10px;
-      font-size: 14px; color: var(--texto); background: var(--blanco);
-      outline: none; transition: border-color .15s, box-shadow .15s;
-    }
-    .field input:focus {
-      border-color: var(--azul);
-      box-shadow: 0 0 0 3px rgba(24,95,165,0.1);
-    }
-    .field input.error { border-color: var(--rojo); box-shadow: 0 0 0 3px rgba(163,45,45,0.1); }
+    .input-wrap .avba-input:focus + .ico { color: var(--avba-azul); }
 
     /* Mostrar/ocultar contraseña.
        El ojo heredaba la regla de los íconos del campo (absoluto, a 12 px de
        la izquierda y sin recibir clics): quedaba fuera de un botón de 4 px de
        ancho y tocarlo no hacía nada, ni en teléfono ni en computadora. */
     .toggle-pass {
-      position: absolute; right: 4px; top: 50%;
-      transform: translateY(-50%);
-      width: 36px; height: 36px; padding: 0; border-radius: 8px;
-      display: flex; align-items: center; justify-content: center;
-      cursor: pointer; color: var(--texto-sub);
-      background: none; border: none;
-    }
-    .toggle-pass:hover { color: var(--azul); }
-    .toggle-pass svg { position: static; transform: none; width: 16px; height: 16px; }
-    .field input#password { padding-right: 44px; }
-
-    /* Error */
-    .error-box {
-      background: var(--rojo-light);
-      border: 1px solid #F09595;
-      border-radius: 8px;
-      padding: 10px 13px;
-      font-size: 13px;
-      color: var(--rojo);
-      margin-bottom: 16px;
-      display: none;
+      position: absolute;
+      right: 4px;
+      top: 50%;
+      width: 40px;
+      height: 40px;
+      margin-top: -20px;
+      padding: 0;
+      display: flex;
       align-items: center;
-      gap: 8px;
-    }
-    .error-box.show { display: flex; }
-    .error-box svg  { width: 15px; height: 15px; flex-shrink: 0; }
-
-    /* Botón */
-    .btn-login {
-      width: 100%; padding: 13px;
-      border: none; border-radius: 10px;
-      background: var(--azul); color: white;
-      font-size: 15px; font-weight: 600;
-      cursor: pointer; transition: background .15s, transform .1s;
-      display: flex; align-items: center; justify-content: center; gap: 8px;
-    }
-    .btn-login:hover  { background: var(--azul-dark); }
-    .btn-login:active { transform: scale(0.98); }
-    .btn-login:disabled { background: var(--borde); cursor: not-allowed; }
-    .btn-login svg { width: 16px; height: 16px; }
-
-    /* Spinner */
-    .spin {
-      width: 16px; height: 16px;
-      border: 2px solid rgba(255,255,255,0.3);
-      border-top-color: white;
-      border-radius: 50%;
-      animation: giro .6s linear infinite;
-    }
-    @keyframes giro { to { transform: rotate(360deg); } }
-
-    /* Entrar con la seguridad del dispositivo */
-    .bio-hola { font-size: 14px; color: var(--texto-sub); margin-bottom: 12px; text-align: center; }
-    .bio-hola strong { color: var(--texto); }
-    .btn-bio {
-      width: 100%; min-height: 52px; padding: 12px;
-      border: none; border-radius: 12px;
-      background: var(--azul); color: white;
-      font-size: 15.5px; font-weight: 600; cursor: pointer;
-      display: flex; align-items: center; justify-content: center; gap: 10px;
-      transition: background .15s, transform .1s;
+      justify-content: center;
+      border: 0;
+      border-radius: var(--avba-radio-sm);
+      background: transparent;
+      color: var(--avba-texto-sub);
+      cursor: pointer;
       -webkit-tap-highlight-color: transparent;
     }
-    .btn-bio:hover  { background: var(--azul-dark); }
-    .btn-bio:active { transform: scale(0.98); }
-    .btn-bio:disabled { opacity: .7; cursor: default; }
-    .btn-bio:focus { outline: none; }
-    .btn-bio:focus-visible { outline: 3px solid rgba(24,95,165,.35); outline-offset: 2px; }
-    .btn-bio svg { width: 24px; height: 24px; flex-shrink: 0; }
-    .bio-otra { display: block; margin: 10px auto 0; background: none; border: none; color: var(--azul);
-      font-size: 13px; cursor: pointer; padding: 8px; min-height: 40px; }
-    .bio-sep { display: flex; align-items: center; gap: 10px; margin: 14px 0 16px; color: var(--texto-sub); font-size: 12px; }
-    .bio-sep::before, .bio-sep::after { content: ""; flex: 1; height: 1px; background: var(--borde); }
-    /* Con la entrada por dispositivo activa, la contraseña queda como segunda opción */
-    .login-card.con-bio .btn-login { background: var(--blanco); color: var(--azul); border: 1.5px solid var(--azul); }
-    .login-card.con-bio .btn-login:hover { background: var(--azul-light); }
-    .bio-quitar { background: none; border: none; color: var(--texto-sub); font-size: 11.5px; text-decoration: underline;
-      cursor: pointer; margin-top: 8px; padding: 6px; }
+    .toggle-pass:hover { color: var(--avba-azul); background: var(--avba-superficie-3); }
+    .toggle-pass .ico { width: 18px; height: 18px; }
+    @media (pointer: coarse) {
+      .toggle-pass { right: 2px; width: 44px; height: 44px; margin-top: -22px; }
+    }
 
-    /* Acceso a las herramientas de izaje (sin cuenta) */
-    .herr-link { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 13px 14px;
-      background: var(--blanco); border: 1px solid var(--borde); border-radius: 14px; text-decoration: none;
-      color: var(--texto); box-shadow: 0 2px 10px rgba(0,0,0,0.05); min-height: 60px; }
-    .herr-link:hover { border-color: var(--azul); }
-    .herr-ico { width: 38px; height: 38px; border-radius: 10px; background: var(--azul-light); color: var(--azul-dark);
-      display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    /* ── Botón Entrar (avba-btn avba-btn-primary avba-btn-lg avba-btn-block) ──
+       Deshabilitado («Verificando...», «Espera 42s») queda gris con el texto
+       legible (capa común), ya no blanco sobre gris. */
+    .btn-login { margin-top: 4px; min-height: 48px; font-size: 15px; }
+    .btn-login .ico { width: 18px; height: 18px; }
+    /* Con la entrada por dispositivo activa, la contraseña queda como segunda opción */
+    .login-card.con-bio .btn-login { background: var(--avba-superficie); border-color: var(--avba-borde-fuerte); color: var(--avba-azul-osc); box-shadow: none; }
+    .login-card.con-bio .btn-login:hover { background: var(--avba-hover-fondo); border-color: var(--avba-hover-borde); }
+    .login-card.con-bio .btn-login:disabled { background: var(--avba-deshabilitado-fondo); border-color: var(--avba-deshabilitado-fondo); color: var(--avba-deshabilitado-txt); }
+
+    /* Giro de «Verificando...»: del color del texto, se ve en cualquier botón */
+    .spin {
+      display: inline-block;
+      width: 16px; height: 16px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: giro .7s linear infinite;
+    }
+    @keyframes giro { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      .spin { animation-duration: 1.6s; }
+    }
+
+    /* ── Entrar con la seguridad del dispositivo ── */
+    .bio-hola { margin-bottom: 12px; color: var(--avba-texto-sub); font-size: 14px; text-align: center; }
+    .bio-hola strong { color: var(--avba-texto); }
+    .btn-bio { min-height: 52px; font-size: 15.5px; }
+    .btn-bio .ico { width: 22px; height: 22px; }
+    /* Mientras el sensor responde: el mismo azul, sin atenuar (blanco sobre
+       azul, 6.5:1), con el giro de la capa (aria-busy) en lugar del ícono,
+       como «Verificando...» del botón Entrar. */
+    .btn-bio:disabled, .btn-bio:disabled:hover { background: var(--avba-azul); border-color: var(--avba-azul); color: #fff; cursor: progress; }
+    .btn-bio[aria-busy="true"] .ico { display: none; }
+    .bio-otra { display: grid; margin: 8px auto 0; }
+    .bio-sep { display: flex; align-items: center; margin: 14px 0 16px; color: var(--avba-texto-hint); font-size: 12.5px; }
+    .bio-sep::before, .bio-sep::after { content: ""; flex: 1; height: 1px; background: var(--avba-borde); }
+    .bio-sep::before { margin-right: 10px; }
+    .bio-sep::after { margin-left: 10px; }
+    .bio-quitar {
+      margin-top: 6px;
+      padding: 6px;
+      border: 0;
+      background: none;
+      color: var(--avba-texto-sub);
+      font-size: 12px;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    .bio-quitar:hover { color: var(--avba-azul); }
+
+    /* ── Herramientas de izaje (sin cuenta) ── */
+    .herr-link {
+      display: flex;
+      align-items: center;
+      min-height: 64px;
+      margin-top: 14px;
+      padding: 12px 14px;
+      border: 1px solid var(--avba-borde);
+      border-radius: var(--avba-radio);
+      background: var(--avba-superficie);
+      box-shadow: var(--avba-sombra-1);
+      color: var(--avba-texto);
+      text-decoration: none;
+      transition: border-color .15s ease, box-shadow .15s ease;
+    }
+    .herr-link:hover { border-color: var(--avba-hover-borde); box-shadow: var(--avba-sombra-2); }
+    .herr-ico {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      margin-right: 12px;
+      border-radius: 10px;
+      background: var(--avba-azul-claro);
+      color: var(--avba-azul-osc);
+    }
     .herr-ico svg { width: 22px; height: 22px; }
     .herr-txt { flex: 1; min-width: 0; }
-    .herr-txt b { display: block; font-size: 14px; }
-    .herr-txt small { display: block; font-size: 12px; color: var(--texto-sub); margin-top: 1px; line-height: 1.35; }
-    .herr-ir { font-size: 22px; color: var(--azul); font-weight: 700; }
+    .herr-txt b { display: block; color: var(--avba-navy); font-size: 14px; font-weight: 700; }
+    .herr-txt small { display: block; margin-top: 2px; color: var(--avba-texto-sub); font-size: 12.5px; line-height: 1.4; }
+    .herr-ir { flex: none; margin-left: 10px; color: var(--avba-azul); }
+    .herr-ir .ico { width: 18px; height: 18px; }
 
-    /* Footer */
-    .login-footer {
-      text-align: center; margin-top: 20px;
-      font-size: 12px; color: var(--texto-sub);
+    /* ── Pie ── */
+    .login-footer { margin-top: 20px; color: var(--avba-texto-hint); font-size: 12px; line-height: 1.5; text-align: center; }
+
+    /* Teléfonos angostos */
+    @media (max-width: 400px) {
+      .login-lado { padding: 16px 14px; }
+      .login-card { padding: 22px 18px 20px; }
+      .card-title { font-size: 20px; }
     }
   </style>
   <link rel="stylesheet" href="css/movil.css">
 </head>
 <body>
 
-<div class="login-wrap">
-  <div class="login-brand">
-    <div class="brand-logo"><img src="assets/logos/avba.png" alt="AVBA Certifications"></div>
-    <span class="solo-lectores">AVBA Certifications</span>
-    <div class="brand-sub">Sistema de Gestión de Certificaciones</div>
-  </div>
+<div class="login-pantalla">
 
-  <div class="login-card">
-    <div class="card-title">Iniciar sesión</div>
-    <div class="card-sub" id="card-sub">Ingresa tus credenciales para continuar</div>
+  <!-- Panel de marca: sólo en pantallas anchas (en teléfono va el logo arriba de la tarjeta) -->
+  <aside class="login-arte">
+    <div class="arte-contenido">
+      <div class="arte-marca"><img src="assets/logos/avba.png" alt="AVBA Certifications"></div>
+      <p class="arte-titulo">Sistema de Gestión de Certificaciones</p>
+      <p class="arte-texto">Inspecciones, dictámenes y certificados de maquinaria, accesorios de izaje, arneses, personal y PND.</p>
+      <ul class="arte-lista">
+        <li><span class="arte-ico"><span class="ico ico-clipboard-check" aria-hidden="true"></span></span>Inspección, dictamen y certificado en un mismo sistema</li>
+        <li><span class="arte-ico"><span class="ico ico-qr-code" aria-hidden="true"></span></span>Cada certificado se valida con su código QR</li>
+        <li><span class="arte-ico"><span class="ico ico-wifi-off" aria-hidden="true"></span></span>En la app, el inspector trabaja aunque no haya señal</li>
+      </ul>
+    </div>
+    <svg class="arte-grua" viewBox="0 0 600 420" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+      <path d="M330 420V110M360 420V110"/>
+      <path d="M330 420L360 390L330 360L360 330L330 300L360 270L330 240L360 210L330 180L360 150L330 120"/>
+      <path d="M332 110L345 50L358 110M345 50L206 110M345 50L596 110"/>
+      <path d="M360 110H600M360 128H600"/>
+      <path d="M360 128L378 110L396 128L414 110L432 128L450 110L468 128L486 110L504 128L522 110L540 128L558 110L576 128L594 110"/>
+      <path d="M200 110H330M200 124H330M200 110V124"/>
+      <rect x="206" y="124" width="44" height="36" rx="3"/>
+      <rect x="362" y="130" width="24" height="20" rx="3"/>
+      <path d="M486 128h22v8h-22z"/>
+      <path d="M497 136V258"/>
+      <path d="M497 258v10a7 7 0 1 1-7 7"/>
+      <path d="M497 270L452 300M497 270L542 300"/>
+      <rect x="440" y="300" width="114" height="22" rx="3"/>
+    </svg>
+  </aside>
 
-    <!-- Banner para participantes (visible solo cuando viene ?sesion=) -->
-    <div id="participante-banner" style="display:none;background:#E6F1FB;border:1px solid #85B7EB;border-radius:8px;padding:10px 13px;font-size:13px;color:#0C447C;margin-bottom:16px;align-items:center;gap:8px">
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" style="width:15px;height:15px;flex-shrink:0">
-        <circle cx="8" cy="5" r="3"/><path d="M2 14c0-3.3 2.7-6 6-6s6 2.7 6 6"/>
-      </svg>
-      <span>Acceso de participantes — ingresa la contraseña de tu curso</span>
+  <main class="login-lado">
+  <div class="login-wrap">
+    <div class="login-brand">
+      <div class="brand-logo"><img src="assets/logos/avba.png" alt="AVBA Certifications"></div>
+      <span class="solo-lectores">AVBA Certifications</span>
+      <div class="brand-sub">Sistema de Gestión de Certificaciones</div>
     </div>
 
-    <!-- Sin conexión (ver mostrarSinConexion): avisa SIN borrar la sesión guardada -->
-    <div id="sin-conexion" role="status" style="display:none;background:#fff7e6;border:1px solid #f5c26b;border-radius:8px;padding:10px 13px;font-size:13px;color:#7a4b00;margin-bottom:16px;line-height:1.45">
-      <div id="sin-conexion-msg"></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:9px">
-        <button type="button" id="sin-conexion-seguir" style="display:none;border:0;border-radius:8px;padding:9px 14px;font-size:13px;font-weight:600;cursor:pointer;background:#0B2545;color:#fff"></button>
-        <button type="button" onclick="location.reload()" style="border:1px solid #f5c26b;border-radius:8px;padding:9px 14px;font-size:13px;font-weight:600;cursor:pointer;background:#fff;color:#7a4b00">Reintentar</button>
+    <div class="login-card">
+      <h1 class="card-title">Iniciar sesión</h1>
+      <div class="card-sub" id="card-sub">Ingresa tus credenciales para continuar</div>
+
+      <!-- Banner para participantes (visible solo cuando viene ?sesion=) -->
+      <div id="participante-banner" class="avba-aviso avba-estado-info" style="display:none">
+        <span class="ico ico-user" aria-hidden="true"></span>
+        <div>Acceso de participantes — ingresa la contraseña de tu curso</div>
       </div>
-    </div>
 
-    <div class="error-box" id="error-box">
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
-        <circle cx="8" cy="8" r="6"/><path d="M8 5v3M8 10v.5"/>
-      </svg>
-      <span id="error-msg">Error</span>
-    </div>
-
-    <!-- Entrar con huella, rostro o Windows Hello (js/acceso-dispositivo.js).
-         Sólo aparece si ya se activó en este dispositivo. -->
-    <div id="bio-bloque" style="display:none">
-      <div class="bio-hola">Hola, <strong id="bio-nombre"></strong></div>
-      <button class="btn-bio" id="btn-bio" type="button" onclick="entrarConDispositivo()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-          <path d="M12 11c0 3.5-.6 6.5-2 9"/><path d="M8.5 8.8A4 4 0 0116 11c0 2.2-.2 4.3-.7 6.2"/>
-          <path d="M5.6 6.4A7.6 7.6 0 0119.6 11c0 1.4-.1 2.8-.3 4.1"/><path d="M4.4 15.2c.4-1.4.6-2.8.6-4.2 0-.9.2-1.8.5-2.6"/>
-          <path d="M12.2 14.8c-.2 2-.7 3.9-1.5 5.6"/>
-        </svg>
-        <span id="bio-texto">Entrar</span>
-      </button>
-      <button class="bio-otra" type="button" onclick="usarOtraCuenta()">Usar otra cuenta</button>
-      <div class="bio-sep">o con tu contraseña</div>
-    </div>
-
-    <div class="field">
-      <label>Usuario</label>
-      <div class="input-wrap">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
-          <path d="M8 8a3 3 0 100-6 3 3 0 000 6zM2 14c0-3.3 2.7-6 6-6s6 2.7 6 6"/>
-        </svg>
-        <input type="text" id="usuario" placeholder="Tu nombre de usuario"
-          autocomplete="username" onkeydown="if(event.key==='Enter')focusPass()">
+      <!-- Sin conexión (ver mostrarSinConexion): avisa SIN borrar la sesión guardada -->
+      <div id="sin-conexion" role="status" style="display:none">
+        <div class="avba-aviso avba-estado-warn">
+          <span class="ico ico-wifi-off" aria-hidden="true"></span>
+          <div>
+            <div id="sin-conexion-msg"></div>
+            <div class="sin-senal-botones">
+              <button type="button" id="sin-conexion-seguir" class="avba-btn avba-btn-primary avba-btn-sm" style="display:none"></button>
+              <button type="button" class="avba-btn avba-btn-sm" onclick="location.reload()">Reintentar</button>
+            </div>
+          </div>
+        </div>
       </div>
-    </div>
 
-    <div class="field">
-      <label>Contraseña</label>
-      <div class="input-wrap">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
-          <rect x="3" y="7" width="10" height="8" rx="2"/>
-          <path d="M5 7V5a3 3 0 016 0v2"/>
-        </svg>
-        <input type="password" id="password" placeholder="Tu contraseña"
-          autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
-        <button class="toggle-pass" type="button" onclick="togglePass()" title="Mostrar contraseña">
-          <svg id="eye-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
-            <path d="M1 8s3-5 7-5 7 5 7 5-3 5-7 5-7-5-7-5z"/>
-            <circle cx="8" cy="8" r="2"/>
-          </svg>
+      <div class="error-box avba-aviso avba-estado-bad" id="error-box" role="alert">
+        <span class="ico ico-circle-alert" aria-hidden="true"></span>
+        <div id="error-msg">Error</div>
+      </div>
+
+      <!-- Entrar con huella, rostro o Windows Hello (js/acceso-dispositivo.js).
+           Sólo aparece si ya se activó en este dispositivo. -->
+      <div id="bio-bloque" style="display:none">
+        <div class="bio-hola">Hola, <strong id="bio-nombre"></strong></div>
+        <button class="btn-bio avba-btn avba-btn-primary avba-btn-lg avba-btn-block" id="btn-bio" type="button" onclick="entrarConDispositivo()">
+          <span class="ico ico-fingerprint" id="bio-icono" aria-hidden="true"></span>
+          <span id="bio-texto">Entrar</span>
         </button>
+        <button class="bio-otra avba-btn avba-btn-ghost" type="button" onclick="usarOtraCuenta()">Usar otra cuenta</button>
+        <div class="bio-sep">o con tu contraseña</div>
       </div>
+
+      <div class="field">
+        <label class="avba-campo-etq" for="usuario">Usuario</label>
+        <div class="input-wrap">
+          <input type="text" id="usuario" class="avba-input" placeholder="Tu nombre de usuario"
+            autocomplete="username" onkeydown="if(event.key==='Enter')focusPass()">
+          <span class="ico ico-user" aria-hidden="true"></span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="avba-campo-etq" for="password">Contraseña</label>
+        <div class="input-wrap">
+          <input type="password" id="password" class="avba-input" placeholder="Tu contraseña"
+            autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
+          <span class="ico ico-lock" aria-hidden="true"></span>
+          <button class="toggle-pass" type="button" onclick="togglePass()" title="Mostrar contraseña" aria-label="Mostrar contraseña" aria-pressed="false">
+            <span class="ico ico-eye" id="eye-icon" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+
+      <button class="btn-login avba-btn avba-btn-primary avba-btn-lg avba-btn-block" id="btn-login" onclick="login()">
+        <span class="ico ico-log-in" aria-hidden="true"></span>Entrar
+      </button>
     </div>
 
-    <button class="btn-login" id="btn-login" onclick="login()">
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M6 3H3v10h10v-3M9 8h6M12 5l3 3-3 3"/>
-      </svg>
-      Entrar
-    </button>
-  </div>
+    <!-- Consulta libre: calculadoras y tablas de izaje, sin cuenta -->
+    <a class="herr-link" href="herramientas.html">
+      <span class="herr-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="4" r="1.8"/><path d="M12 6L5 15M12 6l7 9"/><rect x="3" y="15" width="18" height="5" rx="1"/></svg></span>
+      <span class="herr-txt"><b>Herramientas de izaje</b><small>Tensión en eslingas, capacidades, ángulos y grúas · sin registro</small></span>
+      <span class="herr-ir"><span class="ico ico-chevron-right" aria-hidden="true"></span></span>
+    </a>
 
-  <!-- Consulta libre: calculadoras y tablas de izaje, sin cuenta -->
-  <a class="herr-link" href="herramientas.html">
-    <span class="herr-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4" r="1.8"/><path d="M12 6L5 15M12 6l7 9"/><rect x="3" y="15" width="18" height="5" rx="1"/></svg></span>
-    <span class="herr-txt"><b>Herramientas de izaje</b><small>Tensión en eslingas, capacidades, ángulos y grúas · sin registro</small></span>
-    <span class="herr-ir">›</span>
-  </a>
-
-  <div class="login-footer">
-    AVBA Inspections, Certifications and Maintenance S.A.S. de C.V.
-    <div><button class="bio-quitar" id="bio-quitar" type="button" style="display:none" onclick="quitarDeEsteDispositivo()"></button></div>
+    <div class="login-footer">
+      AVBA Inspections, Certifications and Maintenance S.A.S. de C.V.
+      <div><button class="bio-quitar" id="bio-quitar" type="button" style="display:none" onclick="quitarDeEsteDispositivo()"></button></div>
+    </div>
   </div>
+  </main>
 </div>
 
 <script src="js/destinos.js"></script>
@@ -312,16 +458,22 @@ function focusPass() { document.getElementById("password").focus(); }
 function togglePass() {
   const inp  = document.getElementById("password");
   const icon = document.getElementById("eye-icon");
+  const btn  = icon.parentNode;
+  // El ícono cambia de ojo abierto a ojo tachado; el botón dice si está activo.
   if (inp.type === "password") {
     inp.type = "text";
-    icon.innerHTML = `<path d="M2 2l12 12M6.7 6.7A3 3 0 0011 11M1 8s3-5 7-5c1.4 0 2.7.4 3.8 1M15 8s-1.2 2-3.2 3.5" stroke="currentColor" stroke-width="1.5" fill="none"/>`;
+    icon.className = "ico ico-eye-off";
+    btn.setAttribute("aria-pressed", "true");
+    btn.title = "Ocultar contraseña";
   } else {
     inp.type = "password";
-    icon.innerHTML = `<path d="M1 8s3-5 7-5 7 5 7 5-3 5-7 5-7-5-7-5z"/><circle cx="8" cy="8" r="2"/>`;
+    icon.className = "ico ico-eye";
+    btn.setAttribute("aria-pressed", "false");
+    btn.title = "Mostrar contraseña";
   }
 }
 
-const BTN_ENTRAR = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3H3v10h10v-3M9 8h6M12 5l3 3-3 3"/></svg> Entrar`;
+const BTN_ENTRAR = `<span class="ico ico-log-in" aria-hidden="true"></span>Entrar`;
 
 function mostrarError(msg) {
   const box = document.getElementById("error-box");
@@ -330,7 +482,9 @@ function mostrarError(msg) {
 }
 
 function ocultarError() {
-  document.getElementById("error-box").classList.remove("show");
+  const box = document.getElementById("error-box");
+  box.classList.remove("show");
+  box.setAttribute("role", "alert");   // la cuenta regresiva se lo quita (ver iniciarEspera)
   detenerEspera();
 }
 
@@ -351,20 +505,28 @@ function iniciarEspera(segundos, mensaje) {
   let restan = Math.max(1, Math.ceil(Number(segundos) || 0));
   const btn = document.getElementById("btn-login");
   const msg = document.getElementById("error-msg");
+  const box = document.getElementById("error-box");
 
   const pintar = () => {
     btn.disabled  = true;
     btn.innerHTML = `Espera ${restan}s`;
     msg.textContent = `${mensaje} Podrás intentar de nuevo en ${restan} segundo${restan === 1 ? '' : 's'}.`;
   };
-  pintar();
+  box.setAttribute("role", "alert");
+  pintar();   // con role="alert": el lector de pantalla lo anuncia una vez
 
   _esperaTimer = setInterval(() => {
     restan--;
+    // La cuenta se ve cada segundo, pero sin el rol de alerta el lector de
+    // pantalla no repite el aviso con cada segundo (hasta 15 minutos). Se le
+    // quita aquí, un segundo después del primer aviso, y no junto con él:
+    // en el mismo momento el aviso ya no se anunciaría.
+    box.removeAttribute("role");
     if (restan > 0) { pintar(); return; }
     detenerEspera();
     btn.disabled  = false;
     btn.innerHTML = BTN_ENTRAR;
+    box.setAttribute("role", "alert");   // el final de la espera sí se anuncia
     msg.textContent = 'Ya puedes intentar de nuevo.';
     document.getElementById("password").focus();
   }, 1000);
@@ -382,7 +544,7 @@ async function login() {
 
   const btn = document.getElementById("btn-login");
   btn.disabled = true;
-  btn.innerHTML = `<div class="spin"></div> Verificando...`;
+  btn.innerHTML = `<span class="spin" aria-hidden="true"></span>Verificando...`;
 
   try {
     const res  = await fetch(API, {
@@ -459,7 +621,7 @@ async function completarAcceso(data, origen, clave) {
     if (origen === 'contraseña') await AVBAAcceso.ofrecer(sesion, clave);
   }
 
-  btn.innerHTML = `<div class="spin"></div> Entrando...`;
+  btn.innerHTML = `<span class="spin" aria-hidden="true"></span>Entrando...`;
   window.location.href = destino;
 }
 
@@ -473,6 +635,7 @@ async function entrarConDispositivo() {
   const btn = document.getElementById("btn-bio");
   const txt = document.getElementById("bio-texto");
   btn.disabled = true;
+  btn.setAttribute("aria-busy", "true");
   txt.textContent = 'Verificando…';
   try {
     const data = await AVBAAcceso.entrar();
@@ -492,6 +655,7 @@ async function entrarConDispositivo() {
     await completarAcceso(data, 'dispositivo');
   } catch (e) {
     btn.disabled = false;
+    btn.removeAttribute("aria-busy");
     txt.textContent = _bioTexto;
     if (!e.cancelado) mostrarError(e.message || 'No se pudo entrar con el dispositivo.');
     if (!AVBAAcceso.activado()) mostrarBio(null);   // el acceso se retiró
@@ -511,6 +675,9 @@ function mostrarBio(l, info) {
   const et = l.etiqueta || (info && info.etiqueta) || 'la seguridad del dispositivo';
   _bioTexto = 'Entrar con ' + et;
   document.getElementById("bio-texto").textContent = _bioTexto;
+  // Rostro (Face ID) o huella: el ícono del botón dice cuál se va a usar.
+  const icono = document.getElementById("bio-icono");
+  if (icono) icono.className = 'ico ' + (/^(Face ID|tu rostro)$/.test(et) ? 'ico-scan-face' : 'ico-fingerprint');
   document.getElementById("bio-nombre").textContent = l.nombre || l.usuario;
   quitar.textContent = 'Dejar de usar ' + et + ' en este dispositivo';
   quitar.style.display = "inline-block";
@@ -530,8 +697,13 @@ function usarOtraCuenta() {
 async function quitarDeEsteDispositivo() {
   const l = AVBAAcceso.activado();
   if (!l) return;
-  if (!confirm('¿Dejar de entrar con ' + (l.etiqueta || 'la seguridad del dispositivo') +
-               ' en este dispositivo?\n\nTu contraseña sigue funcionando y puedes volver a activarlo cuando quieras.')) return;
+  const pregunta = '¿Dejar de entrar con ' + (l.etiqueta || 'la seguridad del dispositivo') +
+                   ' en este dispositivo?\n\nTu contraseña sigue funcionando y puedes volver a activarlo cuando quieras.';
+  // Diálogo de la capa común (js/movil.js); el nativo queda de respaldo.
+  const ok = window.avbaConfirmar
+    ? await avbaConfirmar(pregunta, { peligro: true, aceptar: 'Dejar de usarlo', cancelar: 'Conservar' })
+    : confirm(pregunta);
+  if (!ok) return;
   await AVBAAcceso.olvidar();
   mostrarBio(null);
   document.getElementById("usuario").focus();

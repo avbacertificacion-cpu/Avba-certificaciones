@@ -19,6 +19,8 @@
    7. Que la tecla Escape cierre la ventana de hasta arriba (sección 9).
    8. Que el teclado del teléfono no tape los botones de una ventana
       (sección 10).
+   9. En teléfono, el nombre de quien está en sesión bajo el título del
+      encabezado (sección 11).
 
    Más abajo, en este mismo archivo: cerrar sesión en el servidor y abrir
    descargas sin el token en la URL, y los diálogos propios (avbaDialogo,
@@ -56,8 +58,9 @@
 
   /* ── 2. La pestaña elegida, a la vista ── */
   // La activa se marca como cada pantalla acostumbra: con una clase o con
-  // aria-selected / aria-current (las pestañas avba-tab aceptan cualquiera).
-  const ACTIVA = '.active, .activo, .on, [aria-selected="true"], [aria-current]:not([aria-current="false"])';
+  // aria-selected / aria-current (las pestañas avba-tab aceptan cualquiera;
+  // las píldoras que son filtros de alternar, también aria-pressed).
+  const ACTIVA = '.active, .activo, .on, [aria-selected="true"], [aria-current]:not([aria-current="false"]), .avba-tabs-pildora .avba-tab[aria-pressed="true"]';
   function centrarActiva(barra) {
     const activa = barra.querySelector(ACTIVA);
     if (!activa) return;
@@ -136,7 +139,9 @@
     b.type = 'button';
     b.className = 'avba-ir-menu';
     b.setAttribute('aria-label', 'Volver al menú');
-    b.innerHTML = '<span aria-hidden="true">☰</span> Menú';
+    // Ícono de la capa y no «☰»: ese glifo no viene en la letra y cada
+    // teléfono lo dibujaba con otra (css/avba-ui.css, íconos).
+    b.innerHTML = '<span class="ico ico-menu" aria-hidden="true"></span>Menú';
     b.addEventListener('click', () => {
       window.scrollTo({ top: Math.max(0, window.scrollY + menu.getBoundingClientRect().top - encabezadoFijo() - 12), behavior: 'smooth' });
     });
@@ -310,6 +315,7 @@
         abiertas.forEach(agrandarCerrar);
         abiertas.forEach(nombrarCerrar);
         prepararTarjetas();
+        prepararAvisos();
         atras.sincronizar();
       });
     };
@@ -336,6 +342,10 @@
   const CONT_TABLAS = '.tabla-wrap, .table-scroll, .table-wrap, .tbl-wrap, .avba-tabla';
   const CON_CONTROL = 'img, svg, button, a, input, select, textarea, canvas';
   const CON_BLOQUE = 'div, p, ul, ol, table, textarea, select, input:not([type=checkbox]):not([type=radio]):not([type=hidden])';
+  // Campos donde se escribe o se elige: un renglón que los tiene es de captura.
+  const CAMPOS = 'input:not([type=hidden]), select, textarea, [contenteditable]:not([contenteditable="false"])';
+  // Acciones que borran o deshacen: nunca se pulsan con un toque en la tarjeta.
+  const PELIGROSA = /^(eliminar|borrar|quitar|dar de baja|baja|rechazar|cancelar|anular|desactivar|revocar)\b/i;
 
   function poner(el, nombre, si) {
     if (el.classList.contains(nombre) !== si) el.classList.toggle(nombre, si);
@@ -372,6 +382,14 @@
     let texto = td.textContent || '';
     td.querySelectorAll('select').forEach(s => { texto = texto.replace(s.textContent || '', ''); });
     return texto.replace(/\s+/g, ' ').trim();
+  }
+
+  // ¿La acción de la tarjeta borra, quita o rechaza? (por su clase o su nombre)
+  function esPeligrosa(b) {
+    const clase = typeof b.className === 'string' ? b.className : '';
+    if (/(^|\s)(avba-btn-danger|avba-btn-danger-outline|btn-danger|danger)(\s|$)/.test(clase)) return true;
+    const nombre = (b.getAttribute('aria-label') || b.getAttribute('title') || b.textContent || '').replace(/\s+/g, ' ').trim();
+    return PELIGROSA.test(nombre);
   }
 
   function tarjetas(t) {
@@ -417,15 +435,26 @@
         poner(td, 'avba-ancha', !titulo && !accion && !vacia
           && (texto.length > 18 || listaLarga || sinPartir || (!compacta && td.querySelector(CON_BLOQUE) !== null)));
       });
-      // Con una sola acción («Ver detalle»), tocar la tarjeta la ejecuta.
-      poner(tr, 'avba-toca', acciones === 1 && typeof tr.onclick !== 'function');
+      // Con una sola acción («Ver detalle»), tocar la tarjeta la ejecuta. Nunca
+      // en una tabla de captura ni en un renglón con campos, ni si la acción
+      // borra: en las partidas de Presupuestos, un toque junto a un campo
+      // pulsaba «Quitar» y la partida desaparecía sin preguntar.
+      let toca = acciones === 1 && typeof tr.onclick !== 'function' && !compacta && tr.querySelector(CAMPOS) === null;
+      if (toca) {
+        const b = tr.querySelector('td.avba-acciones button, td.avba-acciones a');
+        toca = !!b && !esPeligrosa(b);
+      }
+      poner(tr, 'avba-toca', toca);
     }));
     ordenMovil(t);
   }
 
   /* Los encabezados no se ven en las tarjetas, y con ellos se elegía el
      orden: se ofrece en un selector encima de la lista. Sólo para las tablas
-     que ya se ordenaban tocando el encabezado (js/tabla-clientes.js). */
+     que ya se ordenaban tocando el encabezado (js/tabla-clientes.js).
+     Selector y botón son de la capa (avba-input, avba-btn avba-btn-icon):
+     44 px al dedo, flecha propia del selector y la del orden como ícono,
+     no con «▲/▼», que no vienen en la letra. */
   function ordenMovil(t) {
     const ths = t.tHead ? [...t.tHead.querySelectorAll('th.tc-th')] : [];
     let ctl = t._avbaOrden;
@@ -433,8 +462,10 @@
     if (!ctl) {
       ctl = document.createElement('div');
       ctl.className = 'avba-orden';
-      ctl.innerHTML = '<span>Ordenar por</span><select aria-label="Ordenar por"></select>'
-                    + '<button type="button" aria-label="Invertir el orden"></button>';
+      ctl.innerHTML = '<span class="avba-orden-etq">Ordenar por</span>'
+                    + '<select class="avba-input" aria-label="Ordenar por"></select>'
+                    + '<button type="button" class="avba-btn avba-btn-icon" aria-label="Invertir el orden">'
+                    + '<span class="ico ico-arrow-down" aria-hidden="true"></span></button>';
       const cont = t.closest(CONT_TABLAS) || t;
       cont.parentNode.insertBefore(ctl, cont);
       t._avbaOrden = ctl;
@@ -458,8 +489,15 @@
     const act = ths.find(th => th.classList.contains('tc-act'));
     if (act) {
       if (sel.value !== act.dataset.k) sel.value = act.dataset.k;
-      const flecha = /▲/.test(act.textContent) ? '▲' : '▼';
-      if (btn.textContent !== flecha) btn.textContent = flecha;
+      // La dirección sale de aria-sort; el ▲/▼ oculto del encabezado queda de
+      // respaldo para una tabla que no lo ponga.
+      const sort = act.getAttribute('aria-sort');
+      const asc = sort ? sort === 'ascending' : /▲/.test(act.textContent);
+      const ico = btn.querySelector('.ico');
+      const clase = 'ico ico-' + (asc ? 'arrow-up' : 'arrow-down');
+      if (ico && ico.className !== clase) ico.className = clase;
+      const etq = (asc ? 'Orden ascendente' : 'Orden descendente') + ': invertir';
+      if (btn.getAttribute('aria-label') !== etq) btn.setAttribute('aria-label', etq);
     }
   }
 
@@ -473,13 +511,29 @@
     document.querySelectorAll('table[data-avba-tabla="tarjetas"]').forEach(tarjetas);
   }
 
+  /* Avisos de la capa (.avba-aviso) con un botón al final: en teléfono
+     angosto el botón baja a su propio renglón (css/avba-ui.css, sección 13).
+     El CSS no puede saber cuáles traen botón sin :has(), que el WebView viejo
+     no conoce: aquí se marcan con avba-aviso-accion. */
+  const AVISOS = document.getElementsByClassName('avba-aviso');
+  function prepararAvisos() {
+    for (let i = 0; i < AVISOS.length; i++) {
+      const a = AVISOS[i];
+      let con = false;
+      for (let j = 0; j < a.children.length && !con; j++) con = a.children[j].classList.contains('avba-btn');
+      poner(a, 'avba-aviso-accion', con);
+    }
+  }
+
   // Tocar la tarjeta = tocar su única acción.
   document.addEventListener('click', e => {
     if (!TEL.matches || !e.target.closest) return;
     const tr = e.target.closest('tr.avba-toca');
-    if (!tr || e.target.closest('a, button, input, select, textarea, label, summary')) return;
+    if (!tr || e.target.closest('a, button, input, select, textarea, label, summary, [contenteditable]')) return;
+    // Por si el renglón cambió (le pusieron un campo) y todavía no se revisa.
+    if (tr.querySelector(CAMPOS) || tr.closest('table[data-avba-compacta]')) return;
     const b = tr.querySelector('td.avba-acciones button, td.avba-acciones a');
-    if (b) b.click();
+    if (b && !esPeligrosa(b)) b.click();
   });
 
   /* ── 8. El botón «atrás» del teléfono ──
@@ -497,7 +551,16 @@
      o, si no hay, lo que la pantalla diga. En el nivel cero, «atrás» hace lo
      de siempre.
 
-     Sólo en teléfono y tablet: con mouse nadie cierra ventanas con «atrás». */
+     Sólo en teléfono y tablet: con mouse nadie cierra ventanas con «atrás».
+
+     Un cuidado con los retrocesos que pide esta sección (history.go): el
+     navegador los hace un instante después y avisa con un popstate que, en
+     un teléfono lento o con la página ocupada, puede tardar segundos. Antes,
+     si no llegaba en 700 ms se pedía otro, los dos se cumplían y la persona
+     salía de la pantalla con lo que tenía capturado. Ahora nunca hay dos en
+     camino: se espera el aviso hasta ESPERA_MAX y, si no llega, se deja de
+     esperar sin pedir otro; si llega después, se toma como nuestro y no
+     cierra nada. */
 
   /* Qué hace el onclick de un botón: ¿quita o borra algo?, ¿cierra la
      ventana? Lo usan «atrás» (aquí abajo), Escape (sección 9) y el nombre
@@ -508,11 +571,17 @@
 
   const atras = (function () {
     let H = 0;              // niveles que el historial cree que hay
-    let ocupado = false;    // hay un retroceso nuestro en camino
-    let propio = false;     // el próximo popstate lo provocamos nosotros
+    let enCamino = null;    // retroceso nuestro sin su popstate todavía: { destino, inicio }
+    let tardio = null;      // uno que se dejó de esperar y quizá todavía llegue: { destino }
+    let reloj = 0;          // temporizador de esa espera
     let pantalla = null;    // { nivel(): número, retroceder(): void }
     let activo = false;
     let esperan = [];       // funciones que esperan a que el historial quede en paz (alAsentar)
+
+    // Cada cuánto se revisa si llegó el popstate de nuestro retroceso, y
+    // cuánto se le espera en total antes de darlo por perdido.
+    const ESPERA_PASO = 700;
+    const ESPERA_MAX = 3500;
 
     const nivelPantalla = () => {
       try { return pantalla ? Math.max(0, pantalla.nivel() | 0) : 0; } catch (e) { return 0; }
@@ -521,33 +590,59 @@
     const marca = () => (history.state && history.state.avbaNivel) | 0;
 
     function sincronizar() {
-      if (!activo || ocupado) return;
+      // Con un retroceso nuestro en camino no se toca nada: al llegar su
+      // popstate se vuelve a emparejar (alRetroceder).
+      if (!activo || enCamino) return;
       const D = profundidad();
       if (D > H) {
         for (let i = H + 1; i <= D; i++) history.pushState({ avbaNivel: i }, '');
         H = D;
       } else if (D < H) {
+        // Un retroceso que se dejó de esperar todavía puede llegar: pedir
+        // otro ahora retrocedería dos veces y sacaría de la pantalla. Las
+        // entradas de más se quedan (la siguiente ventana las vuelve a usar)
+        // hasta el próximo popstate.
+        if (tardio) return;
         // Se salió con los botones de la pantalla: sobran entradas. Sólo se
         // retrocede sobre las nuestras: si la entrada actual es de otro (la
         // página cambió el #hash, por ejemplo), el historial no se toca y las
         // nuestras se recogen cuando la persona pase por ellas.
-        const sobran = Math.min(H, marca()) - D;
+        const actual = marca();
+        const sobran = Math.min(H, actual) - D;
         H = D;
         if (sobran > 0) {
-          ocupado = true; propio = true;
+          enCamino = { destino: actual - sobran, inicio: Date.now() };
+          clearTimeout(reloj);
+          reloj = setTimeout(revisarEspera, ESPERA_PASO);
           history.go(-sobran);
-          setTimeout(() => {
-            if (ocupado) { ocupado = false; propio = false; H = marca(); sincronizar(); }
-            avisarAsentado();
-          }, 700);
         }
       }
+    }
+
+    /* Nuestro retroceso todavía no avisa. Mientras no pase ESPERA_MAX se
+       sigue esperando, y su popstate, cuando llegue, se reconoce como
+       nuestro. Si se agota, se deja de esperar SIN pedir otro history.go:
+       el historial se queda como está (H = la entrada actual) y, si el
+       retroceso llega después, se absorbe sin cerrar nada (tardio). Quien
+       espera (alAsentar) sigue su camino a más tardar aquí. */
+    function revisarEspera() {
+      if (!enCamino) return;
+      const falta = ESPERA_MAX - (Date.now() - enCamino.inicio);
+      if (falta > 20) {
+        reloj = setTimeout(revisarEspera, Math.min(ESPERA_PASO, falta));
+        return;
+      }
+      tardio = { destino: enCamino.destino };
+      enCamino = null;
+      H = marca();
+      sincronizar();                      // sólo agrega entradas si faltan: con tardio no retrocede
+      avisarAsentado();
     }
 
     /* Avisa a quien espera (alAsentar) cuando ya no hay un retroceso nuestro
        en camino. */
     function avisarAsentado() {
-      if (ocupado || !esperan.length) return;
+      if (enCamino || !esperan.length) return;
       const fs = esperan;
       esperan = [];
       fs.forEach(f => { try { f(); } catch (e) {} });
@@ -557,12 +652,14 @@
        (avbaDialogo): al cerrarse, aquí se quita su entrada del historial con
        history.go(-1), que tarda un instante; si la pantalla navegara justo
        después de la respuesta —location.href = …—, ese retroceso podía
-       cancelar la navegación. La promesa del diálogo se resuelve hasta aquí. */
+       cancelar la navegación. La promesa del diálogo se resuelve hasta aquí:
+       cuando llega el popstate o, a más tardar, al agotarse la espera
+       (ESPERA_MAX). */
     function alAsentar(fn) {
       if (!activo) { setTimeout(fn, 0); return; }
       requestAnimationFrame(() => {
         sincronizar();                    // por si el observador todavía no lo hizo
-        if (ocupado) esperan.push(fn); else fn();
+        if (enCamino) esperan.push(fn); else fn();
       });
     }
 
@@ -618,10 +715,22 @@
 
     function alRetroceder() {
       const nuevo = marca();
-      if (propio) {                       // lo pedimos nosotros: sólo ponerse al día
-        propio = false; ocupado = false;
+      const nuestro = enCamino || tardio;
+      if (nuestro) {
+        // Lo pedimos nosotros (o es el que se dejó de esperar, que llegó
+        // tarde): sólo ponerse al día, sin cerrar nada. Si quedó más abajo de
+        // adonde iba, la persona también retrocedió en ese momento (el
+        // navegador junta los dos en uno): eso sí es su «atrás».
+        enCamino = null; tardio = null;
+        clearTimeout(reloj);
         H = nuevo;
-        setTimeout(() => { sincronizar(); avisarAsentado(); }, 0);
+        if (nuevo < nuestro.destino && profundidad() > nuevo) {
+          bajarUnNivel();
+          setTimeout(sincronizar, 450);   // como abajo: cuando la ventana ya cerró
+          setTimeout(avisarAsentado, 0);
+        } else {
+          setTimeout(() => { sincronizar(); avisarAsentado(); }, 0);
+        }
         return;
       }
       if (nuevo < H) {                    // la persona retrocedió: un nivel menos en pantalla
@@ -640,6 +749,18 @@
       if (!pantalla && window.AVBA_ATRAS) pantalla = window.AVBA_ATRAS;   // la pantalla declaró sus niveles
       H = marca();                        // tras recargar pueden quedar entradas nuestras
       window.addEventListener('popstate', alRetroceder);
+      // Al regresar con «atrás» desde otra página, el navegador puede devolver
+      // ésta tal como estaba (caché de ida y vuelta). Un retroceso nuestro que
+      // seguía en camino al salir ya no va a llegar (se cumplió o lo canceló
+      // la navegación): se deja de esperar y se empareja con la entrada
+      // actual, para que el siguiente «atrás» de la persona no se tome por él.
+      window.addEventListener('pageshow', e => {
+        if (!e.persisted) return;
+        enCamino = null; tardio = null;
+        clearTimeout(reloj);
+        H = marca();
+        setTimeout(() => { sincronizar(); avisarAsentado(); }, 0);
+      });
       setTimeout(sincronizar, 300);
     }
 
@@ -803,6 +924,42 @@
     requestAnimationFrame(() => { tecladoPendiente = false; medirTeclado(); });
   }
 
+  /* ── 11. Quién está en sesión, también en el teléfono ──
+     En 640 px o menos el chip de usuario de la derecha (.avba-header-usuario)
+     no cabe y se oculta. Aquí se copia, con su ícono, a un renglón bajo el
+     título (.avba-header-sub-usuario) que en teléfono toma el lugar del
+     subtítulo descriptivo (css/avba-ui.css, sección 6).
+     Si el chip está vacío o todavía en «—», se queda el subtítulo. Y si la
+     pantalla cambia su subtítulo mientras se usa —el paso de la inspección,
+     el módulo abierto—, ése es contexto y también se queda; el usuario vuelve
+     cuando el subtítulo regresa a su texto de inicio. La copia sigue al chip:
+     un nombre que llega después del servidor aparece solo. */
+  function usuarioEncabezado() {
+    const chip = document.querySelector('.avba-header-usuario');
+    const tx = document.querySelector('.avba-header-texto');
+    if (!chip || !tx || tx.querySelector('.avba-header-sub-usuario')) return;
+    const limpio = el => (el.textContent || '').replace(/\s+/g, ' ').trim();
+    const sub = tx.querySelector('.avba-header-sub');
+    const subInicio = sub ? limpio(sub) : '';
+    const p = document.createElement('p');
+    p.className = 'avba-header-sub avba-header-sub-usuario';
+    p.innerHTML = '<span class="ico ico-user" aria-hidden="true"></span><span></span>';
+    const texto = p.lastChild;
+    tx.appendChild(p);
+    const copiar = () => {
+      const t = limpio(chip);
+      if (texto.textContent !== t) texto.textContent = t;
+      const subAhora = sub ? limpio(sub) : '';
+      const conNombre = t !== '' && t.charAt(0) !== '—';
+      tx.classList.toggle('avba-con-usuario', conNombre && (subAhora === subInicio || subAhora === ''));
+    };
+    copiar();
+    const obs = new MutationObserver(copiar);
+    const que = { childList: true, characterData: true, subtree: true };
+    obs.observe(chip, que);
+    if (sub) obs.observe(sub, que);
+  }
+
   function arrancar() {
     prepararBarras();
     envolver();
@@ -828,6 +985,9 @@
     if (!alCambiarTamano) {
       window.addEventListener('resize', () => document.querySelectorAll(BARRAS).forEach(marcar), { passive: true });
     }
+    // Al final y aparte: es sólo de aspecto, y un error aquí no debe dejar
+    // sin «atrás» ni tarjetas a la pantalla.
+    try { usuarioEncabezado(); } catch (e) { if (window.console) console.warn('avba: usuario en el encabezado', e); }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arrancar);
@@ -1204,6 +1364,13 @@
      await avbaAviso('El correo se envió.', { estado: 'ok' });
      avbaToast('Guardado', { estado: 'ok' });
 
+   Un campo puede ajustar otro mientras el diálogo está abierto (al elegir
+   el folio, proponer su fecha):
+     { nombre: 'folio', tipo: 'select', opciones: folios,
+       alCambiar: (v, todo, ctl) => ctl.poner('fecha', fechaDe(v)) }
+   Y varios correos en un campo: { nombre: 'para', tipo: 'correos' } valida
+   cada uno y devuelve 'a@x.com, b@y.com'.
+
    Accesibles: role="dialog" con su título, el foco entra y no sale
    mientras están abiertos, Escape cancela, Enter acepta (salvo en un área
    de texto), los campos obligatorios avisan en el propio campo y al cerrar
@@ -1275,6 +1442,9 @@
     '.avba-toasts{font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:100050;display:flex;flex-direction:column;align-items:center;width:calc(100% - 24px);max-width:520px;-webkit-transform:translateX(-50%);transform:translateX(-50%);pointer-events:none}',
     '.avba-toast{display:flex;align-items:center;max-width:100%;margin:8px 0 0;padding:11px 16px;border-radius:12px;background:#0B2545;color:#fff;box-shadow:0 12px 32px rgba(11,37,69,.3);font-size:14px;font-weight:500;line-height:1.4;pointer-events:auto}',
     '.avba-toast-sale{opacity:0;transition:opacity .2s}',
+    // Teléfono: arriba del teclado y, con una ventana u hoja abierta, arriba de la pantalla (no tapa su pie).
+    '@media (max-width:640px){.avba-toasts{bottom:calc(20px + var(--avba-vv-abajo,0px) + env(safe-area-inset-bottom,0px))}'
+      + 'html.avba-ventana-abierta .avba-toasts{top:calc(12px + var(--avba-vv-arriba,0px) + env(safe-area-inset-top,0px));bottom:auto}}',
   ].join('\n');
 
   function asegurarEstilo() {
@@ -1322,8 +1492,44 @@
     });
   }
 
-  const TIPOS = ['text', 'email', 'number', 'date', 'tel', 'password', 'select', 'textarea', 'checkbox'];
+  const TIPOS = ['text', 'email', 'correos', 'number', 'date', 'tel', 'password', 'select', 'textarea', 'checkbox'];
   const de = (c, ...nombres) => { for (const n of nombres) if (c[n] !== undefined && c[n] !== null) return c[n]; return undefined; };
+  const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+  /* Varios correos en un campo (tipo 'correos'): se separan con coma, punto y
+     coma, espacio o renglón; se devuelven sin repetir y unidos con «, », que es
+     como los lee el servidor (PRES_ENVIAR y los demás envíos). */
+  function listaCorreos(texto) {
+    const vistos = {}, out = [];
+    String(texto == null ? '' : texto).split(/[\s,;]+/).forEach(t => {
+      const k = t.toLowerCase();
+      if (t && !vistos[k]) { vistos[k] = true; out.push(t); }
+    });
+    return out;
+  }
+
+  // Llena un select con sus opciones y deja elegido «valor» si existe. La
+  // primera opción vacía («Selecciona…» o el placeholder) va si hay
+  // placeholder o si el valor no está entre las opciones.
+  function llenarSelect(el, c, lista, valor) {
+    const ops = opcionesDe(lista);
+    const v = String(valor == null ? '' : valor);
+    while (el.firstChild) el.removeChild(el.firstChild);
+    if (c.placeholder || !ops.some(o => o.valor === v)) {
+      const o = document.createElement('option');
+      o.value = '';
+      o.textContent = c.placeholder || 'Selecciona…';
+      el.appendChild(o);
+    }
+    ops.forEach(op => {
+      const o = document.createElement('option');
+      o.value = op.valor;
+      o.textContent = op.etiqueta;
+      if (op.deshabilitada) o.disabled = true;
+      el.appendChild(o);
+    });
+    el.value = ops.some(o => o.valor === v) ? v : '';
+  }
 
   function crearCampo(c, i, id) {
     const tipo = TIPOS.indexOf(c.tipo) >= 0 ? c.tipo : 'text';
@@ -1358,22 +1564,7 @@
       caja.appendChild(lab);
       if (tipo === 'select') {
         el = document.createElement('select');
-        const ops = opcionesDe(c.opciones);
-        const v = String(valor);
-        if (c.placeholder || !ops.some(o => o.valor === v)) {
-          const o = document.createElement('option');
-          o.value = '';
-          o.textContent = c.placeholder || 'Selecciona…';
-          el.appendChild(o);
-        }
-        ops.forEach(op => {
-          const o = document.createElement('option');
-          o.value = op.valor;
-          o.textContent = op.etiqueta;
-          if (op.deshabilitada) o.disabled = true;
-          el.appendChild(o);
-        });
-        el.value = ops.some(o => o.valor === v) ? v : '';
+        llenarSelect(el, c, c.opciones, valor);
       } else if (tipo === 'textarea') {
         el = document.createElement('textarea');
         el.rows = +c.filas > 0 ? +c.filas : 3;
@@ -1381,7 +1572,7 @@
       } else {
         el = document.createElement('input');
         const fecha = tipo === 'date';
-        el.type = fecha && !FECHA_NATIVA ? 'text' : tipo;
+        el.type = (fecha && !FECHA_NATIVA) || tipo === 'correos' ? 'text' : tipo;
         if (fecha && !FECHA_NATIVA) {
           el.placeholder = 'dd/mm/aaaa';
           el.setAttribute('inputmode', 'numeric');
@@ -1401,12 +1592,26 @@
           if (min !== undefined) el.min = String(min);
           if (max !== undefined) el.max = String(max);
         }
-        if (tipo === 'email') {
+        if (tipo === 'email' || tipo === 'correos') {
+          // Sin mayúscula automática ni corrector; en 'correos' el teclado de
+          // correo (con @) aunque el campo sea de texto: lleva comas.
+          if (tipo === 'correos') el.setAttribute('inputmode', 'email');
           el.setAttribute('autocapitalize', 'off');
           el.setAttribute('autocorrect', 'off');
           el.spellcheck = false;
         }
       }
+      // El teclado del teléfono, campo por campo: inputmode ('numeric' para
+      // enteros, 'email', 'tel', 'url', 'decimal'…), autocapitalize ('off',
+      // 'characters' para placas y folios, 'words'…; false = 'off'),
+      // spellcheck y autocorrect (true / false). Mandan sobre lo del tipo.
+      const modo = de(c, 'inputmode', 'inputMode');
+      if (modo) el.setAttribute('inputmode', String(modo));
+      const mayus = de(c, 'autocapitalize');
+      if (mayus !== undefined) el.setAttribute('autocapitalize', mayus === false ? 'off' : mayus === true ? 'on' : String(mayus));
+      const corrige = de(c, 'autocorrect');
+      if (corrige !== undefined) el.setAttribute('autocorrect', corrige === false || corrige === 'off' ? 'off' : 'on');
+      if (c.spellcheck !== undefined && c.spellcheck !== null) el.spellcheck = !!c.spellcheck && c.spellcheck !== 'false';
       el.id = idCampo;
       el.className = 'avba-input';
       if (c.placeholder && tipo !== 'select' && !(tipo === 'date' && !FECHA_NATIVA)) el.placeholder = c.placeholder;
@@ -1434,9 +1639,31 @@
   function valorDe(f) {
     if (f.tipo === 'checkbox') return f.el.checked;
     if (f.tipo === 'password') return f.el.value;
+    if (f.tipo === 'correos') return listaCorreos(f.el.value).join(', ');
     const t = f.el.value.trim();
     if (f.tipo === 'date') return t === '' ? '' : (aIso(t) || t);
     return t;
+  }
+
+  // Pone el valor de un campo como si lo hubiera escrito la persona: fechas
+  // en aaaa-mm-dd o dd/mm/aaaa, casillas true/false; en una lista, sólo un
+  // valor que esté entre sus opciones ('' la deja en «Selecciona…» si la
+  // tiene). Devuelve false si no pudo.
+  function ponerValor(f, v) {
+    if (f.tipo === 'checkbox') { f.el.checked = !!v && v !== 'false' && v !== '0'; return true; }
+    const t = v == null ? '' : String(v);
+    if (f.tipo === 'select') {
+      if (![...f.el.options].some(o => o.value === t)) return false;
+      f.el.value = t;
+      return true;
+    }
+    if (f.tipo === 'date') {
+      if (FECHA_NATIVA) f.el.value = t ? (aIso(t) || '') : '';
+      else f.el.value = t ? aDma(aIso(t) || t) : '';
+      return t === '' || !!aIso(t);
+    }
+    f.el.value = t;
+    return true;
   }
 
   function errorDe(f, valores) {
@@ -1449,7 +1676,15 @@
       if (malo && f.tipo === 'date') return 'Completa la fecha: día, mes y año.';
       if (v === '' && c.requerido) return 'Este campo es obligatorio.';
       if (v !== '') {
-        if (f.tipo === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) return 'Escribe un correo válido, como nombre@empresa.com.';
+        if (f.tipo === 'email' && !CORREO.test(v)) return 'Escribe un correo válido, como nombre@empresa.com.';
+        if (f.tipo === 'correos') {
+          const lista = listaCorreos(v), malos = lista.filter(t => !CORREO.test(t));
+          const max = de(c, 'max', 'maximo');
+          const como = ' Escribe cada uno como nombre@empresa.com, separados por comas.';
+          if (malos.length === 1) return '«' + malos[0] + '» no es un correo válido.' + como;
+          if (malos.length > 1) return 'No son correos válidos: ' + malos.map(t => '«' + t + '»').join(', ') + '.' + como;
+          if (max !== undefined && lista.length > Number(max)) return 'Escribe como máximo ' + max + (Number(max) === 1 ? ' correo.' : ' correos.');
+        }
         if (f.tipo === 'number') {
           const n = Number(v), min = de(c, 'min', 'minimo'), max = de(c, 'max', 'maximo');
           if (!isFinite(n)) return 'Escribe un número válido.';
@@ -1553,14 +1788,18 @@
   /* La respuesta sale cuando el historial quedó en paz: en teléfono el
      diálogo cuenta como ventana para el botón «atrás» (js/movil.js,
      sección 8), y al cerrarse se quita su entrada con history.go(-1). Si la
-     pantalla navega justo después del await, ese retroceso ya no la estorba. */
+     pantalla navega justo después del await, ese retroceso ya no la estorba.
+     alAsentar avisa cuando llega el popstate o, a más tardar, a los 3.5 s
+     (ESPERA_MAX de la sección 8, en un teléfono muy lento); los 4.5 s de aquí
+     son sólo por si algo fallara y nunca avisara: la promesa no se queda
+     colgada. */
   function cuandoAsiente(fn) {
     let hecho = false;
     const una = () => { if (!hecho) { hecho = true; fn(); } };
     const a = window.AVBAMovil && window.AVBAMovil.atras;
     if (a && typeof a.alAsentar === 'function') {
       try { a.alAsentar(una); } catch (e) { una(); }
-      setTimeout(una, 1200);
+      setTimeout(una, 4500);
     } else {
       setTimeout(una, 0);
     }
@@ -1575,10 +1814,14 @@
    *   mensaje    texto (respeta los saltos de renglón) o un nodo del DOM
    *   campos     [{ nombre, etiqueta, tipo, valor, opciones, requerido, ayuda,
    *                placeholder, min, max, longitud, filas, autocompletar,
-   *                validar(valor, valores) → 'mensaje de error' | '' }]
+   *                inputmode, autocapitalize, spellcheck, autocorrect,
+   *                validar(valor, valores) → 'mensaje de error' | '',
+   *                alCambiar(valor, valores, ctl) }]
    *              (validar también recibe el vacío de un campo opcional)
-   *              tipo: text, email, number, date, tel, password, select,
-   *              textarea o checkbox
+   *              tipo: text, email, correos (varios, separados por coma),
+   *              number, date, tel, password, select, textarea o checkbox
+   *              ctl: poner(nombre, valor), opciones(nombre, lista[, valor]),
+   *              valor(nombre), valores(), elemento(nombre)
    *   aceptar    texto del botón principal ('Aceptar')
    *   cancelar   texto del botón de cancelar ('Cancelar'); false lo quita
    *   peligro    true: botón principal rojo y el foco empieza en Cancelar
@@ -1697,6 +1940,36 @@
         filas.forEach(f => { v[f.c.nombre] = valorDe(f); });
         return v;
       }
+      /* Lo que alCambiar(valor, valores, ctl) puede hacer con el diálogo
+         abierto: poner el valor de otro campo, cambiar las opciones de una
+         lista, leer valores o llegar al elemento. Poner un valor desde aquí
+         no vuelve a llamar al alCambiar de ese campo (así dos campos que se
+         ajustan entre sí no se persiguen sin fin). */
+      const porNombre = {};
+      filas.forEach(f => { porNombre[f.c.nombre] = f; });
+      function tras(f) {
+        f.ultimo = valorDe(f);
+        if (f.error) marcarError(f, errorDe(f, valores()));
+      }
+      const ctl = {
+        valores: valores,
+        valor: n => (porNombre[n] ? valorDe(porNombre[n]) : undefined),
+        elemento: n => (porNombre[n] ? porNombre[n].el : null),
+        poner: (n, v) => {
+          const f = porNombre[n];
+          if (!f) return false;
+          const ok = ponerValor(f, v);
+          tras(f);
+          return ok;
+        },
+        opciones: (n, lista, v) => {
+          const f = porNombre[n];
+          if (!f || f.tipo !== 'select') return false;
+          llenarSelect(f.el, f.c, lista, v === undefined ? f.el.value : v);
+          tras(f);
+          return true;
+        },
+      };
       function enviar() {
         if (cerrado) return;
         const v = valores();
@@ -1713,9 +1986,23 @@
       x.addEventListener('click', () => cerrar(null));
       if (bCancelar) bCancelar.addEventListener('click', () => cerrar(null));
       bAceptar.addEventListener('click', enviar);
-      // Al corregir un campo marcado, el aviso se actualiza ahí mismo.
+      // Al corregir un campo marcado, el aviso se actualiza ahí mismo. Y si
+      // el campo trae alCambiar, se le avisa del valor nuevo (una vez por
+      // cambio: 'input' y 'change' del mismo cambio cuentan como uno; en un
+      // campo de texto, con cada letra).
       filas.forEach(f => {
-        const re = () => { if (f.error) marcarError(f, errorDe(f, valores())); };
+        f.ultimo = valorDe(f);
+        const alCambiar = typeof f.c.alCambiar === 'function' ? f.c.alCambiar : null;
+        const re = () => {
+          if (cerrado) return;
+          if (f.error) marcarError(f, errorDe(f, valores()));
+          if (!alCambiar) return;
+          const v = valorDe(f);
+          if (v === f.ultimo) return;
+          f.ultimo = v;
+          try { alCambiar(v, valores(), ctl); }
+          catch (e) { if (window.console) console.error(e); }
+        };
         f.el.addEventListener('input', re);
         f.el.addEventListener('change', re);
       });
@@ -1741,7 +2028,7 @@
       // campo de texto: una fecha o una lista abrirían su selector solas.
       const tactil = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
       const primero = filas[0];
-      if (primero && (!tactil || /^(text|email|number|tel|password|textarea)$/.test(primero.tipo))) enfocar(primero.el);
+      if (primero && (!tactil || /^(text|email|correos|number|tel|password|textarea)$/.test(primero.tipo))) enfocar(primero.el);
       else if (primero) enfocar(caja);
       else enfocar(op.peligro && bCancelar ? bCancelar : bAceptar);
     });

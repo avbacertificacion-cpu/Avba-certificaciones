@@ -66,7 +66,9 @@ for (const p of PANTALLAS) {
   const de = join(RAIZ, p);
   if (!existsSync(de)) { console.warn('  · no existe, se omite:', p); continue; }
   let html = readFileSync(de, 'utf8');
-  if (!html.includes('js/app-shell.js')) {
+  // Sólo cuenta la etiqueta real: un comentario que nombre js/app-shell.js no
+  // basta (así salieron cuatro pantallas sin la capa de la app).
+  if (!/<script[^>]*\bsrc\s*=\s*["'](?:\.\/)?js\/app-shell\.js["']/i.test(html)) {
     // Primero que todo: antes de que cualquier otro script haga una petición
     html = /<head[^>]*>/i.test(html)
       ? html.replace(/<head[^>]*>/i, m => m + '\n  ' + ETIQUETA)

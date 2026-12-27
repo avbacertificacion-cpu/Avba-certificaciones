@@ -17,162 +17,239 @@
   por las normas y la industria; cada resultado lo dice, y el pie de página
   recuerda que mandan la etiqueta del accesorio y la tabla de carga de la grúa.
 -->
+<link rel="stylesheet" href="css/avba-ui.css">
 <style>
+  /* La capa común (css/avba-ui.css) trae la letra, los colores, el
+     encabezado y los íconos; aquí sólo va lo propio de las herramientas.
+     Las variables de siempre apuntan a las de la capa. */
   :root{
-    --azul:#185FA5; --azul-dark:#0C447C; --azul-light:#E6F1FB; --marino:#0B2545; --oro:#C49A28;
-    --texto:#1a1a2e; --texto-sub:#5a6072; --texto-hint:#8b91a0; --borde:#dfe5ef;
-    --gris-bg:#f0f4f9; --blanco:#fff;
-    --verde:#2F6B1E; --verde-light:#E8F3E1; --ambar:#8A5A00; --ambar-light:#FFF3D6;
-    --rojo:#A32D2D; --rojo-light:#FCEBEB;
-    --radio:14px;
+    --azul:var(--avba-azul); --azul-dark:var(--avba-azul-osc); --azul-light:var(--avba-azul-claro);
+    --marino:var(--avba-navy); --oro:var(--avba-oro);
+    --texto:var(--avba-texto); --texto-sub:var(--avba-texto-sub); --texto-hint:var(--avba-texto-hint); --borde:var(--avba-borde);
+    --gris-bg:var(--avba-fondo); --blanco:var(--avba-superficie);
+    --verde:var(--avba-ok-txt); --verde-light:var(--avba-ok-fondo); --ambar:var(--avba-warn-txt); --ambar-light:var(--avba-warn-fondo);
+    --rojo:var(--avba-bad-txt); --rojo-light:var(--avba-bad-fondo);
+    --radio:var(--avba-radio);
   }
   *{box-sizing:border-box;margin:0;padding:0}
   [hidden]{display:none!important}
   html,body{overflow-x:hidden;overflow-x:clip}
-  body{font-family:'Segoe UI',system-ui,-apple-system,Roboto,sans-serif;background:var(--gris-bg);color:var(--texto);
+  body{font-family:var(--avba-fuente, 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif);background:var(--gris-bg);color:var(--texto);
        min-height:100vh;display:flex;flex-direction:column;-webkit-tap-highlight-color:transparent}
   a{color:var(--azul)}
 
-  /* ── Barra superior ── */
-  .barra{position:sticky;top:0;z-index:20;color:#fff;
-    background:linear-gradient(160deg,var(--marino) 0%,var(--azul-dark) 100%);
-    padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;align-items:center;gap:10px;
-    box-shadow:0 2px 12px rgba(11,37,69,.25)}
-  .barra .atras{width:40px;height:40px;border-radius:10px;border:0;background:rgba(255,255,255,.12);color:#fff;
-    display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
-  .barra .atras svg{width:20px;height:20px}
-  .barra .titulos{flex:1;min-width:0}
-  .barra h1{font-size:16.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .barra .sub{font-size:11.5px;color:rgba(255,255,255,.75);margin-top:1px}
-  .barra .entrar{color:#fff;text-decoration:none;font-size:12.5px;font-weight:700;padding:9px 12px;border-radius:10px;
-    border:1px solid rgba(255,255,255,.35);white-space:nowrap}
+  /* ── Encabezado: el común (.avba-header) ── */
+  .barra .entrar .ico{width:16px;height:16px}
+  /* El visitante necesita la palabra, no sólo el ícono: «Iniciar sesión» o
+     «Mi panel» también se lee en teléfono (la capa deja los botones del
+     encabezado sólo con ícono en 640 px o menos). */
+  @media (max-width:640px){
+    .barra #entrar .avba-header-btn-txt{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto}
+    /* Con la palabra en el botón queda poco ancho: el título se parte en dos
+       renglones en lugar de cortarse con «…» («Capacidad según l…»). Sin el
+       tope de dos renglones de la capa (display:block): en 280 px el título
+       corto de una herramienta necesita un tercero y se lee completo. */
+    .barra .avba-header-titulo{display:block;white-space:normal;line-height:1.2;overflow-wrap:break-word;word-wrap:break-word}
+    /* El subtítulo, corto en la portada («Consulta libre · sin registro»; que
+       funciona sin señal lo dicen las etiquetas de abajo) y ninguno dentro de
+       una herramienta: ese renglón es para el título. */
+    .barra .sub-mas{display:none}
+    .en-herramienta .barra .avba-header-sub{display:none}
+  }
+  /* Teléfonos angostos: sin el logo, para que quepan el título y la palabra
+     del botón (a 360 px el título quedaba en «Herramientas de iz…»). */
+  @media (max-width:400px){ .barra .avba-header-logo{display:none} }
+  /* Menos de 360 px (teléfono chico o con la pantalla ampliada): tampoco hay
+     subtítulo en la portada, y los títulos más largos cambian a su versión
+     corta (data-titulo-corto) para no pasar de dos renglones. */
+  .barra .tit-corto{display:none}
+  @media (max-width:359px){
+    .barra .avba-header-sub{display:none}
+    .barra .tit-largo{display:none}
+    .barra .tit-corto{display:inline}
+  }
 
-  main{flex:1;width:100%;max-width:1080px;margin:0 auto;padding:16px 16px 28px}
+  main{flex:1;width:100%;max-width:1080px;margin:0 auto;padding:18px 16px 32px}
 
   /* ── Inicio ── */
-  .intro{background:var(--blanco);border-radius:var(--radio);padding:16px 18px;margin-bottom:14px;
-    border:1px solid rgba(0,0,0,.05);box-shadow:0 3px 14px rgba(12,68,124,.06)}
-  .intro b{color:var(--azul-dark)}
-  .intro p{font-size:13.5px;color:var(--texto-sub);line-height:1.55}
-  .etiquetas{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-  .etq{font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;background:var(--azul-light);color:var(--azul-dark)}
-  .etq.v{background:var(--verde-light);color:var(--verde)}
+  .intro{background:var(--blanco);border-radius:var(--avba-radio-lg);padding:18px 20px;margin-bottom:16px;
+    border:1px solid var(--borde);box-shadow:var(--avba-sombra-1);position:relative;overflow:hidden}
+  .intro::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--avba-oro)}
+  .intro b{color:var(--avba-navy)}
+  .intro p{font-size:14px;color:var(--texto-sub);line-height:1.55}
+  .etiquetas{display:flex;flex-wrap:wrap;margin:8px -3px -3px}
+  .etq{font-size:12px;font-weight:600;padding:4px 10px;border-radius:var(--avba-radio-pill);margin:3px;
+    background:var(--avba-info-fondo);color:var(--avba-info-txt);border:1px solid var(--avba-info-borde)}
+  .etq.v{background:var(--avba-ok-fondo);color:var(--avba-ok-txt);border-color:var(--avba-ok-borde)}
   .menu{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
-  .herr{display:flex;gap:13px;align-items:flex-start;text-decoration:none;color:inherit;background:var(--blanco);
-    border-radius:var(--radio);padding:16px;border:1px solid rgba(0,0,0,.06);box-shadow:0 3px 14px rgba(12,68,124,.06);
+  .herr{display:flex;align-items:flex-start;text-decoration:none;color:inherit;background:var(--blanco);
+    border-radius:var(--radio);padding:16px;border:1px solid var(--borde);box-shadow:var(--avba-sombra-1);
     transition:transform .15s,box-shadow .15s,border-color .15s;min-height:92px}
-  .herr:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(12,68,124,.14);border-color:rgba(24,95,165,.3)}
+  .herr:hover{transform:translateY(-2px);box-shadow:var(--avba-sombra-2);border-color:var(--avba-hover-borde)}
   .herr:active{transform:scale(.98)}
   .herr .ico{width:44px;height:44px;border-radius:12px;background:var(--azul-light);color:var(--azul-dark);
-    display:flex;align-items:center;justify-content:center;flex-shrink:0}
+    display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-right:13px}
   .herr .ico svg{width:24px;height:24px}
-  .herr h3{font-size:15px;font-weight:800;line-height:1.25}
-  .herr p{font-size:12.5px;color:var(--texto-sub);line-height:1.45;margin-top:3px}
+  .herr h3{font-family:var(--avba-fuente-titulos);font-size:15px;font-weight:700;line-height:1.3;color:var(--avba-navy)}
+  .herr p{font-size:13px;color:var(--texto-sub);line-height:1.45;margin-top:3px}
 
   /* ── Vistas de cada herramienta ── */
-  .cab{margin:2px 0 12px}
-  .cab h2{font-size:19px;font-weight:800;color:var(--azul-dark)}
-  .cab p{font-size:13.5px;color:var(--texto-sub);margin-top:3px;line-height:1.5}
+  .cab{margin:2px 0 14px}
+  .cab h2{font-family:var(--avba-fuente-titulos);font-size:var(--avba-txt-lg);font-weight:700;color:var(--avba-navy);letter-spacing:-.01em}
+  .cab p{font-size:14px;color:var(--texto-sub);margin-top:4px;line-height:1.5}
   .dos{display:grid;grid-template-columns:1fr;gap:12px;align-items:start}
   @media(min-width:860px){ .dos{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} .res{position:sticky;top:78px} }
-  .tarjeta{background:var(--blanco);border-radius:var(--radio);padding:16px;border:1px solid rgba(0,0,0,.06);
-    box-shadow:0 3px 14px rgba(12,68,124,.06);min-width:0}
+  .tarjeta{background:var(--blanco);border-radius:var(--radio);padding:18px;border:1px solid var(--borde);
+    box-shadow:var(--avba-sombra-1);min-width:0}
   .campo{margin-bottom:14px}
   .campo:last-child{margin-bottom:0}
-  .campo>label,.campo .lbl{display:block;font-size:12.5px;font-weight:700;color:var(--texto-sub);margin-bottom:6px}
-  .campo small,.ayuda{display:block;font-size:12px;color:var(--texto-hint);margin-top:5px;line-height:1.45}
-  .fila{display:flex;gap:8px;align-items:stretch}
+  .campo>label,.campo .lbl{display:block;font-size:13px;font-weight:600;color:var(--avba-texto-etiqueta);margin-bottom:6px;line-height:1.3}
+  .campo small,.ayuda{display:block;font-size:12.5px;color:var(--texto-hint);margin-top:5px;line-height:1.45}
+  .fila{display:flex;align-items:stretch}
+  .fila > * + *{margin-left:8px}
   .fila input{flex:1;min-width:0}
-  input[type=number],select{width:100%;padding:11px 12px;border:1.5px solid var(--borde);border-radius:10px;font-size:15px;
-    color:var(--texto);background:var(--blanco);outline:none;font-family:inherit;min-height:46px}
-  input[type=number]:focus,select:focus{border-color:var(--azul);box-shadow:0 0 0 3px rgba(24,95,165,.12)}
+  /* Campos: el borde de la capa (3:1 sobre blanco) y su halo azul al enfocar */
+  input[type=number],select{width:100%;padding:10px 12px;border:1.5px solid var(--avba-borde-campo);border-radius:var(--avba-radio-sm);font-size:15px;
+    color:var(--texto);background-color:var(--blanco);outline:none;font-family:inherit;min-height:46px;
+    transition:border-color .15s ease,box-shadow .15s ease}
+  input[type=number]:hover,select:hover{border-color:var(--avba-borde-campo-hover)}
+  input[type=number]:focus,select:focus{border-color:var(--azul);box-shadow:0 0 0 3px rgba(24,95,165,.22)}
+  /* En teléfono y pantallas táctiles, 16 px: el iPhone no acerca la página al tocar el campo */
+  @media (max-width:640px),(pointer:coarse){ input[type=number],select{font-size:16px} }
   .fila select{width:auto;flex:0 0 auto;max-width:46%}
-  .sufijo{display:flex;align-items:center;padding:0 12px;border:1.5px solid var(--borde);border-radius:10px;
-    color:var(--texto-sub);font-weight:700;background:#f7f9fc}
-  .seg{display:flex;flex-wrap:wrap;gap:6px}
-  .seg button{flex:1 1 auto;min-height:44px;padding:9px 12px;border:1.5px solid var(--borde);border-radius:10px;background:var(--blanco);
-    color:var(--texto);font-size:14px;font-weight:600;cursor:pointer;font-family:inherit}
-  .seg button[aria-pressed=true]{background:var(--azul);border-color:var(--azul);color:#fff}
-  .seg.chico{margin-top:8px}
+  /* Selectores con la flecha de la capa (la de select.avba-input) en lugar de
+     la del sistema, que cambia entre Android, iPhone y Windows. Mismo alto;
+     el texto que no cabe (la unidad más larga en un teléfono) acaba en «…». */
+  select{-webkit-appearance:none;-moz-appearance:none;appearance:none;padding-right:36px;cursor:pointer;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:right 12px center;background-size:16px 16px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  select::-ms-expand{display:none}
+  /* Las unidades junto a su campo siguen compactas: la flecha, más pegada */
+  .fila select{padding-right:32px;background-position:right 10px center}
+  /* 46 px como los campos de número también con el dedo (la regla táctil de
+     css/movil.css, 44 px como mínimo, los dejaba 2 px más bajos) */
+  .campo select{min-height:46px}
+  .sufijo{display:flex;align-items:center;padding:0 12px;border:1.5px solid var(--avba-borde-fuerte);border-radius:var(--avba-radio-sm);
+    color:var(--texto-sub);font-weight:700;background:var(--avba-superficie-2)}
+  /* Botones de opción (segmentos) */
+  .seg{display:flex;flex-wrap:wrap;margin:-3px}
+  .seg button{flex:1 1 auto;min-height:44px;padding:9px 12px;margin:3px;border:1.5px solid var(--avba-borde-fuerte);border-radius:var(--avba-radio-sm);background:var(--blanco);
+    color:var(--texto);font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;line-height:1.25;
+    transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+  .seg button:hover{border-color:var(--avba-hover-borde);background:var(--avba-hover-fondo)}
+  .seg button[aria-pressed=true]{background:var(--azul);border-color:var(--azul);color:#fff;box-shadow:0 1px 2px rgba(12,68,124,.25)}
+  .seg.chico{margin-top:5px}
   .seg.chico button{min-height:38px;font-size:12.5px;padding:6px 10px}
-  .seg.num button{flex:1 1 0;font-size:17px;font-weight:800}
-  .check{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;font-weight:600;cursor:pointer;padding:10px 12px;
-    border-radius:10px;background:#f7f9fc;border:1px solid var(--borde)}
-  .check input{width:20px;height:20px;margin-top:1px;flex-shrink:0;accent-color:var(--azul)}
+  .seg.num button{flex:1 1 0;font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}
+  .check{display:flex;align-items:flex-start;font-size:13.5px;font-weight:600;cursor:pointer;padding:10px 12px;
+    border-radius:var(--avba-radio-sm);background:var(--avba-superficie-2);border:1px solid var(--borde)}
+  .check input{width:20px;height:20px;margin:1px 10px 0 0;flex-shrink:0;accent-color:var(--azul)}
   .check small{display:block;font-weight:400;color:var(--texto-hint);margin-top:2px}
   .rej{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   @media(max-width:380px){ .rej{grid-template-columns:1fr} }
 
   /* ── Resultados ── */
-  .res h3{font-size:12.5px;font-weight:700;color:var(--texto-sub);text-transform:uppercase;letter-spacing:.4px}
-  .grande{font-size:32px;font-weight:800;color:var(--azul-dark);line-height:1.15;margin-top:4px;overflow-wrap:anywhere}
-  .equiv{font-size:13px;color:var(--texto-sub);margin-top:2px}
-  .lista{list-style:none;margin-top:12px;border-top:1px solid var(--borde)}
-  .lista li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--borde);font-size:13.5px}
-  .lista li span:first-child{color:var(--texto-sub)}
-  .lista li span:last-child{font-weight:700;text-align:right}
-  .pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;padding:6px 12px;border-radius:20px;margin-top:12px;line-height:1.35}
-  .pill.ok{background:var(--verde-light);color:var(--verde)}
-  .pill.aviso{background:var(--ambar-light);color:var(--ambar)}
-  .pill.mal{background:var(--rojo-light);color:var(--rojo)}
-  .nota{font-size:12.5px;color:var(--texto-sub);line-height:1.5;margin-top:10px;background:#f7f9fc;border-radius:10px;padding:10px 12px}
+  .res{border-top:3px solid var(--azul)}
+  .res h3{font-size:12px;font-weight:700;color:var(--texto-hint);text-transform:uppercase;letter-spacing:.05em}
+  .grande{font-family:var(--avba-fuente-titulos);font-size:32px;font-weight:800;color:var(--avba-navy);line-height:1.15;margin-top:4px;
+    overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+  .equiv{font-size:13px;color:var(--texto-sub);margin-top:3px}
+  .lista{list-style:none;margin-top:12px;border-top:1px solid var(--avba-borde-suave)}
+  .lista li{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--avba-borde-suave);font-size:13.5px}
+  .lista li span:first-child{color:var(--texto-sub);margin-right:12px}
+  .lista li span:last-child{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+  /* Avisos del resultado: la paleta de estados de la capa, con su ícono */
+  .pill{display:flex;align-items:flex-start;font-size:13px;font-weight:600;padding:8px 12px;border-radius:10px;margin-top:12px;line-height:1.4;
+    border:1px solid var(--avba-info-borde);background:var(--avba-info-fondo);color:var(--avba-info-txt)}
+  .pill > .ico{width:16px;height:16px;margin:1px 8px 0 0;flex-shrink:0}
+  .pill > span:last-child{min-width:0}
+  .pill.ok{background:var(--avba-ok-fondo);color:var(--avba-ok-txt);border-color:var(--avba-ok-borde)}
+  .pill.aviso{background:var(--avba-warn-fondo);color:var(--avba-warn-txt);border-color:var(--avba-warn-borde)}
+  .pill.mal{background:var(--avba-bad-fondo);color:var(--avba-bad-txt);border-color:var(--avba-bad-borde)}
+  .nota{font-size:12.5px;color:var(--texto-sub);line-height:1.5;margin-top:10px;background:var(--avba-superficie-2);
+    border:1px solid var(--avba-borde-suave);border-radius:10px;padding:10px 12px}
   .formula{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;color:var(--texto-sub);margin-top:10px;overflow-wrap:anywhere}
   .dib{display:block;width:100%;max-width:340px;margin:12px auto 0;height:auto}
   .par{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
-  .par>div{background:#f7f9fc;border-radius:10px;padding:10px 12px}
+  .par>div{background:var(--avba-superficie-2);border:1px solid var(--avba-borde-suave);border-radius:10px;padding:10px 12px}
   .par b{display:block;font-size:12px;color:var(--texto-sub);margin-bottom:4px}
-  .par .v{font-size:18px;font-weight:800;color:var(--azul-dark)}
+  .par .v{font-family:var(--avba-fuente-titulos);font-size:18px;font-weight:800;color:var(--avba-navy);font-variant-numeric:tabular-nums}
   .par small{display:block;font-size:12px;color:var(--texto-sub);margin-top:2px}
-  .medidor{height:14px;border-radius:7px;background:#e8edf4;overflow:hidden;margin-top:12px;position:relative}
+  .medidor{height:14px;border-radius:7px;background:var(--avba-superficie-3);overflow:hidden;margin-top:12px;position:relative}
   .medidor i{display:block;height:100%;border-radius:7px;transition:width .2s}
-  .marcas{display:flex;justify-content:space-between;font-size:11px;color:var(--texto-hint);margin-top:4px}
+  .marcas{display:flex;justify-content:space-between;font-size:11.5px;color:var(--texto-hint);margin-top:4px}
 
   /* ── Tablas ── */
   .tabla-env{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:10px;border:1px solid var(--borde);border-radius:10px}
-  table{width:100%;border-collapse:collapse;font-size:13px;min-width:420px}
-  th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--borde);white-space:nowrap}
+  table{width:100%;border-collapse:collapse;font-size:13px;min-width:420px;font-variant-numeric:tabular-nums}
+  th,td{padding:9px 10px;text-align:right;border-bottom:1px solid var(--avba-borde-suave);white-space:nowrap}
   th:first-child,td:first-child{text-align:left}
-  thead th{background:#f3f6fa;color:var(--texto-sub);font-size:11.5px;font-weight:700;position:sticky;top:0}
+  thead th{background:var(--avba-superficie-2);color:var(--texto-hint);font-size:11.5px;font-weight:700;position:sticky;top:0;
+    text-transform:uppercase;letter-spacing:.04em;border-bottom-color:var(--borde)}
   tbody tr:last-child td{border-bottom:0}
-  tr.sel td{background:var(--azul-light);font-weight:700}
+  tbody tr:hover td{background:#F7FAFD}
+  tr.sel td,tbody tr.sel:hover td{background:var(--azul-light);font-weight:700}
   .muestra{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:7px;border:1px solid rgba(0,0,0,.15)}
   .bajo td{color:var(--rojo)}
 
   /* ── Información ── */
-  details{background:var(--blanco);border-radius:var(--radio);border:1px solid rgba(0,0,0,.06);margin-bottom:10px;
-    box-shadow:0 3px 14px rgba(12,68,124,.05)}
-  summary{list-style:none;cursor:pointer;padding:14px 16px;font-weight:800;font-size:14.5px;color:var(--azul-dark);
-    display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:50px}
+  details{background:var(--blanco);border-radius:var(--radio);border:1px solid var(--borde);margin-bottom:10px;
+    box-shadow:var(--avba-sombra-1)}
+  summary{list-style:none;cursor:pointer;padding:14px 16px;font-weight:700;font-size:14.5px;color:var(--avba-navy);
+    display:flex;justify-content:space-between;align-items:center;min-height:50px;border-radius:var(--radio)}
   summary::-webkit-details-marker{display:none}
-  summary::after{content:'+';font-size:20px;font-weight:600;color:var(--azul)}
-  details[open] summary::after{content:'–'}
+  summary:hover{background:#F7FAFD}
+  /* Flecha de desplegar: el ícono chevron-down de la capa (máscara) */
+  summary::after{content:'';flex:none;width:18px;height:18px;margin-left:10px;background:var(--azul);
+    -webkit-mask:url('assets/iconos/chevron-down.svg') center / 100% 100% no-repeat;
+            mask:url('assets/iconos/chevron-down.svg') center / 100% 100% no-repeat;
+    transition:transform .15s ease}
+  details[open] summary::after{-webkit-transform:rotate(180deg);transform:rotate(180deg)}
   .det{padding:0 16px 14px;font-size:13.5px;line-height:1.6;color:var(--texto)}
   .det p{margin-bottom:8px}
   .det ul{padding-left:18px;margin-bottom:8px}
   .det li{margin-bottom:4px}
-  .det h4{font-size:13.5px;margin:10px 0 4px;color:var(--azul-dark)}
+  .det li::marker{color:var(--azul)}
+  .det h4{font-size:13.5px;margin:10px 0 4px;color:var(--avba-navy)}
 
-  footer{background:var(--blanco);border-top:1px solid var(--borde);padding:18px 16px calc(22px + env(safe-area-inset-bottom));
-    text-align:center;font-size:12px;color:var(--texto-sub);line-height:1.55}
-  footer .aviso{max-width:720px;margin:0 auto 10px}
-  footer .cta{display:inline-block;margin-top:4px;font-weight:700;color:var(--azul-dark);background:var(--azul-light);
-    border-radius:20px;padding:7px 14px;text-decoration:none}
-  footer .links{margin-top:10px}
-  footer .links a{margin:0 8px}
+  footer{background:var(--blanco);border-top:1px solid var(--borde);padding:20px 16px calc(24px + env(safe-area-inset-bottom));
+    text-align:center;font-size:12.5px;color:var(--texto-sub);line-height:1.55}
+  footer .aviso{max-width:720px;margin:0 auto 12px}
+  footer .aviso b{color:var(--avba-navy)}
+  footer .cta{display:inline-flex;align-items:center;margin-top:4px;font-weight:600;color:var(--azul-dark);background:var(--azul-light);
+    border:1px solid var(--avba-info-borde);border-radius:var(--avba-radio-pill);padding:7px 14px;text-decoration:none;text-align:left}
+  footer .cta:hover{background:#DCEAF8}
+  footer .cta .ico{width:15px;height:15px;margin-right:8px;flex-shrink:0}
+  /* Enlaces del pie: 44 px de alto para el dedo (medían 15) */
+  footer .links{margin-top:0}
+  footer .links a{display:inline-block;margin:0 4px;padding:12px 4px;line-height:20px}
+  /* Con el dedo, 44 px también en el selector chico («Desde la horizontal»)
+     y en el enlace de correo del pie cuando cabe en un renglón (tableta). */
+  @media (pointer:coarse){
+    .seg.chico button{min-height:44px}
+    footer .cta{min-height:44px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .herr:hover,.herr:active{transform:none}
+  }
 </style>
 <link rel="stylesheet" href="css/movil.css">
 </head>
 <body>
 
-<header class="barra">
-  <button class="atras" id="atras" type="button" aria-label="Regresar" hidden>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+<header class="barra avba-header">
+  <button class="atras avba-header-volver" id="atras" type="button" aria-label="Regresar" hidden>
+    <span class="ico ico-arrow-left" aria-hidden="true"></span>
   </button>
-  <div class="titulos">
-    <h1 id="titulo">Herramientas de izaje</h1>
-    <div class="sub">Consulta libre · sin registro · funciona sin señal</div>
+  <span class="avba-header-logo"><img src="assets/logos/avba_icono.png" alt="AVBA"></span>
+  <div class="titulos avba-header-texto">
+    <h1 class="avba-header-titulo" id="titulo">Herramientas de izaje</h1>
+    <div class="sub avba-header-sub">Consulta libre · sin registro<span class="sub-mas"> · funciona sin señal</span></div>
   </div>
-  <a class="entrar" id="entrar" href="login.html">Iniciar sesión</a>
+  <div class="avba-header-acciones">
+    <a class="entrar avba-header-btn" id="entrar" href="login.html"><span class="ico ico-log-in" aria-hidden="true"></span><span class="avba-header-btn-txt" id="entrar-txt">Iniciar sesión</span></a>
+  </div>
 </header>
 
 <main>
@@ -255,7 +332,7 @@
 </section>
 
 <!-- ════════════ CAPACIDAD SEGÚN FORMA DE USO ════════════ -->
-<section class="vista" id="v-capacidad" data-titulo="Capacidad según la forma de uso" hidden>
+<section class="vista" id="v-capacidad" data-titulo="Capacidad según la forma de uso" data-titulo-corto="Capacidad según el uso" hidden>
   <div class="cab"><h2>Capacidad según la forma de uso</h2><p>La capacidad de la etiqueta es en vertical. Ahorcada o en canasta cambia: aquí ves cuánto.</p></div>
   <div class="dos">
     <div class="tarjeta" data-calc="capacidad">
@@ -277,7 +354,8 @@
         <div class="fila"><input id="c-ang" type="number" inputmode="decimal" min="1" max="90" step="any" value="90"><span class="sufijo">°</span></div>
         <small>90° = los dos lados verticales.</small></div>
       <div class="campo"><label for="c-carga">Carga a izar (opcional)</label>
-        <div class="fila"><input id="c-carga" type="number" inputmode="decimal" min="0" step="any" placeholder="Para saber el % de uso"><select id="c-carga-u" class="u-peso" aria-label="Unidad"></select></div></div>
+        <div class="fila"><input id="c-carga" type="number" inputmode="decimal" min="0" step="any" aria-describedby="c-carga-ayuda"><select id="c-carga-u" class="u-peso" aria-label="Unidad"></select></div>
+        <small id="c-carga-ayuda">Para saber qué % de la capacidad usa la carga.</small></div>
     </div>
     <div class="tarjeta res" id="c-res" aria-live="polite"></div>
   </div>
@@ -304,7 +382,7 @@
 </section>
 
 <!-- ════════════ ALCANCE Y ALTURA DE LA GRÚA ════════════ -->
-<section class="vista" id="v-alcance" data-titulo="Alcance y altura de la grúa" hidden>
+<section class="vista" id="v-alcance" data-titulo="Alcance y altura de la grúa" data-titulo-corto="Alcance y altura" hidden>
   <div class="cab"><h2>Alcance y altura de la grúa</h2><p>Geometría de una grúa de pluma: radio de operación, altura de la punta y largo de pluma necesario.</p></div>
   <div class="dos">
     <div class="tarjeta" data-calc="alcance">
@@ -376,7 +454,7 @@
 </section>
 
 <!-- ════════════ INFORMACIÓN ════════════ -->
-<section class="vista" id="v-info" data-titulo="Eslingas, grilletes y buenas prácticas" hidden>
+<section class="vista" id="v-info" data-titulo="Eslingas, grilletes y buenas prácticas" data-titulo-corto="Eslingas y grilletes" hidden>
   <div class="cab"><h2>Eslingas, grilletes y buenas prácticas</h2><p>Lo esencial para elegir y usar bien los accesorios de izaje.</p></div>
 
   <details open><summary>Tipos de eslinga</summary><div class="det">
@@ -511,9 +589,9 @@
 
 <footer>
   <p class="aviso"><b>Herramienta de consulta.</b> Los resultados son de referencia: no sustituyen el plan de izaje, la tabla de carga de la grúa ni la etiqueta o el marcado de cada accesorio, que siempre mandan. Ante cualquier duda, consulta a una persona calificada.</p>
-  <a class="cta" href="mailto:certificaciones@avba.com.mx?subject=Inspecci%C3%B3n%20de%20accesorios%20y%20equipos%20de%20izaje">¿Necesitas inspeccionar o certificar tus equipos y accesorios? certificaciones@avba.com.mx</a>
+  <a class="cta" href="mailto:certificaciones@avba.com.mx?subject=Inspecci%C3%B3n%20de%20accesorios%20y%20equipos%20de%20izaje"><span class="ico ico-mail" aria-hidden="true"></span>¿Necesitas inspeccionar o certificar tus equipos y accesorios? certificaciones@avba.com.mx</a>
   <div class="links"><a href="validar.html">Validar un certificado</a> · <a href="login.html">Iniciar sesión</a></div>
-  <div style="margin-top:8px;color:var(--texto-hint)">AVBA Inspections, Certifications and Maintenance S.A.S. de C.V.</div>
+  <div style="color:var(--texto-hint)">AVBA Inspections, Certifications and Maintenance S.A.S. de C.V.</div>
 </footer>
 
 <script src="js/destinos.js"></script>
@@ -588,7 +666,17 @@
     });
   });
 
-  function pill(tipo, txt) { return '<div class="pill ' + tipo + '">' + txt + '</div>'; }
+  /* Aviso del resultado. El signo con que empieza el texto (⛔ ⚠ ✓) se dibuja
+     como ícono de la capa común (las letras no traen esos signos); sin signo,
+     el ícono va según el tipo. El texto es el mismo. */
+  var PILL_ICO = { ok: 'circle-check', aviso: 'triangle-alert', mal: 'circle-alert' };
+  var SIGNO_ICO = { '\u26D4': 'ban', '\u26A0': 'triangle-alert', '\u2713': 'circle-check' };
+  function pill(tipo, txt) {
+    var ico = PILL_ICO[tipo] || 'info';
+    var m = /^([\u26D4\u26A0\u2713])\uFE0F?\s*/.exec(txt);
+    if (m) { ico = SIGNO_ICO[m[1]]; txt = txt.slice(m[0].length); }
+    return '<div class="pill ' + tipo + '"><span class="ico ico-' + ico + '" aria-hidden="true"></span><span>' + txt + '</span></div>';
+  }
   function li(a, b) { return '<li><span>' + a + '</span><span>' + b + '</span></li>'; }
   var SIN_DATOS = '<h3>Resultado</h3><p class="nota">Captura los datos para ver el resultado.</p>';
 
@@ -786,9 +874,12 @@
         otras = (valor('p-otras') || 0) * m, cap = valor('p-cap') * m;
     if (!(carga > 0 && cap > 0)) { $('p-res').innerHTML = SIN_DATOS; return; }
     var total = carga + block + apar + otras, pct = total / cap * 100, libre = cap - total;
-    var color = pct > 100 ? '#A32D2D' : pct > 90 ? '#C0392B' : pct > 75 ? '#C49A28' : '#2F6B1E';
+    // Paleta de estados de la capa: rojo arriba de 90 %, ámbar arriba de 75 %, verde abajo.
+    // La cifra va en el tono de texto (legible) y la barra en el tono sólido.
+    var est = pct > 90 ? 'bad' : pct > 75 ? 'warn' : 'ok';
+    var color = 'var(--avba-' + est + '-txt)', relleno = 'var(--avba-' + est + '-solido)';
     var out = '<h3>Porcentaje de la capacidad</h3><div class="grande" style="color:' + color + '">' + fmt(pct, 1) + ' %</div>' +
-      '<div class="medidor"><i style="width:' + Math.min(pct, 100) + '%;background:' + color + '"></i></div>' +
+      '<div class="medidor"><i style="width:' + Math.min(pct, 100) + '%;background:' + relleno + '"></i></div>' +
       '<div class="marcas"><span>0</span><span>75 %</span><span>90 %</span><span>100 %</span></div>' +
       '<ul class="lista">' + li('Carga bruta (todo lo que cuelga)', txtPeso(total, u)) + li('Capacidad de la tabla', txtPeso(cap, u)) +
       li(libre >= 0 ? 'Margen restante' : 'Exceso', txtPeso(Math.abs(libre), u)) + '</ul>';
@@ -972,15 +1063,32 @@
   $('tb-sel').addEventListener('click', function () { setTimeout(recalcular, 0); });
 
   var vinoDelMenu = false;
+  /* Título del encabezado. Si la vista trae versión corta (data-titulo-corto)
+     van las dos, y el CSS muestra la corta en teléfonos de menos de 360 px. */
+  function ponerTitulo(largo, corto) {
+    var t = $('titulo');
+    t.textContent = corto ? '' : largo;
+    if (!corto) return;
+    [['tit-largo', largo], ['tit-corto', corto]].forEach(function (x) {
+      var s = document.createElement('span');
+      s.className = x[0];
+      s.textContent = x[1];
+      t.appendChild(s);
+    });
+  }
   function mostrar() {
     var id = (location.hash || '').replace('#', '') || 'inicio';
     if (!$('v-' + id)) id = 'inicio';
     actual = id;
     document.querySelectorAll('.vista').forEach(function (v) { v.hidden = v.id !== 'v-' + id; });
     var v = $('v-' + id);
-    $('titulo').textContent = id === 'inicio' ? 'Herramientas de izaje' : (v.dataset.titulo || 'Herramientas de izaje');
+    ponerTitulo(id === 'inicio' ? 'Herramientas de izaje' : (v.dataset.titulo || 'Herramientas de izaje'),
+                id === 'inicio' ? '' : (v.dataset.tituloCorto || ''));
     document.title = (id === 'inicio' ? 'Herramientas de izaje' : v.dataset.titulo) + ' · AVBA';
     $('atras').hidden = id === 'inicio';
+    /* Dentro de una herramienta, en teléfono, el encabezado deja el renglón
+       del subtítulo para el título (ver el CSS del encabezado) */
+    document.body.classList.toggle('en-herramienta', id !== 'inicio');
     recalcular();
     window.scrollTo(0, 0);
   }
@@ -995,7 +1103,11 @@
   try {
     var s = JSON.parse(localStorage.getItem('avba_session') || '{}') || {};
     var destino = s.token && window.AVBA_DESTINOS && window.AVBA_DESTINOS[s.rol];
-    if (destino) { $('entrar').href = destino; $('entrar').textContent = 'Mi panel'; }
+    if (destino) {
+      $('entrar').href = destino;
+      $('entrar-txt').textContent = 'Mi panel';
+      $('entrar').firstChild.className = 'ico ico-layout-dashboard';
+    }
   } catch (e) {}
 
   mostrar();

@@ -3,95 +3,78 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Validar Certificado — AVBA</title>
+  <title>Validación de certificados — AVBA</title>
   <!-- Escáner QR servido desde el propio dominio: en redes donde el CDN no se
        alcanza, el botón de cámara dejaba de funcionar. -->
   <script src="js/html5-qrcode/html5-qrcode.min.js"></script>
+  <link rel="stylesheet" href="css/avba-ui.css">
   <style>
+    /* Validación pública de certificados. La apariencia viene de la capa
+       común (css/avba-ui.css): encabezado navy, tarjeta blanca y una sola
+       paleta de estados. Aquí sólo va lo propio de esta página. */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-    :root {
-      --azul:      #185FA5;
-      --azul-dark: #0C447C;
-      --verde:     #00c87a;
-      --rojo:      #e64646;
-      --gris:      #9999cc;
-      --fondo:     #080f1e;
-    }
-
-    html, body {
-      min-height: 100%;
-      font-family: 'Segoe UI', system-ui, sans-serif;
-    }
+    html, body { min-height: 100%; }
 
     body {
-      background: var(--fondo);
-      color: white;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 32px 16px 48px;
-      transition: background 0.6s ease;
+      font-family: var(--avba-fuente);
+      background: var(--avba-fondo);
+      color: var(--avba-texto);
+      transition: background-color 0.6s ease;
     }
 
-    body.bg-vigente  { background: #071a10; }
-    body.bg-vencido  { background: #1a0707; }
-    body.bg-noenc    { background: #0d0d18; }
-    body.bg-revision { background: #1a1307; }
-    body.bg-neutro   { background: var(--fondo); }
+    /* El fondo toma el color del veredicto (en obra se decide con el color):
+       tintes claros de la paleta de estados. JS sólo cambia estas clases. */
+    body.bg-vigente  { background: var(--avba-ok-fondo); }
+    body.bg-vencido  { background: var(--avba-bad-fondo); }
+    body.bg-noenc    { background: var(--avba-neutral-fondo); }
+    body.bg-revision { background: var(--avba-warn-fondo); }
+    body.bg-neutro   { background: var(--avba-fondo); }
 
-    /* ── BRAND ── */
-    .brand {
+    .val-main {
       display: flex; flex-direction: column; align-items: center;
-      margin-bottom: 28px;
+      padding: 28px 16px 40px;
     }
-    .brand-logo {
-      padding: 14px 22px; border-radius: 16px;
-      background: #fff;
-      display: flex; align-items: center; justify-content: center;
-      margin-bottom: 12px;
-      box-shadow: 0 8px 28px rgba(24,95,165,0.35);
-    }
-    /* El logo lleva letras azul marino: va sobre placa blanca para contrastar
-       con el fondo oscuro de la página. */
-    .brand-logo img { display: block; width: 190px; max-width: 62vw; height: auto; }
-    .brand-name { font-size: 20px; font-weight: 800; color: white; letter-spacing: -.3px; }
-    .brand-sub  { font-size: 12px; color: rgba(255,255,255,0.4); margin-top: 4px; }
 
-    /* ── CARD ── */
+    /* ── TARJETA ── */
     .card {
-      width: 100%; max-width: 420px;
-      background: rgba(255,255,255,0.05);
-      border: 1px solid rgba(255,255,255,0.1);
-      border-radius: 22px;
+      width: 100%; max-width: 440px;
+      background: var(--avba-superficie);
+      border: 1px solid var(--avba-borde);
+      border-radius: var(--avba-radio-lg);
       padding: 24px;
-      backdrop-filter: blur(12px);
-      box-shadow: 0 20px 50px rgba(0,0,0,0.4);
+      box-shadow: var(--avba-sombra-2);
     }
-
-    .card-title {
-      font-size: 18px; font-weight: 800; color: white;
-      text-align: center; margin-bottom: 4px;
-    }
-    .card-sub {
-      font-size: 12px; color: rgba(255,255,255,0.4);
-      text-align: center; margin-bottom: 20px;
-    }
-
-    /* ── SCANNER ── */
-    .scanner-wrap {
-      position: relative; border-radius: 14px; overflow: hidden;
-      background: rgba(0,0,0,0.35);
-      border: 1.5px dashed rgba(255,255,255,0.12);
-      margin-bottom: 16px; min-height: 160px;
+    .card-cabeza { text-align: center; margin-bottom: 18px; }
+    .card-sello {
       display: flex; align-items: center; justify-content: center;
-      cursor: pointer; transition: border-color .2s;
+      width: 48px; height: 48px; margin: 0 auto 10px;
+      border-radius: 50%;
+      background: var(--avba-azul-claro); color: var(--avba-azul);
     }
-    .scanner-wrap:hover { border-color: rgba(0,198,255,0.35); }
-    .scanner-wrap.activo { border-style: solid; border-color: rgba(0,198,255,0.4); }
+    .card-sello .ico { width: 24px; height: 24px; }
+    .card-title {
+      font-family: var(--avba-fuente-titulos);
+      font-size: 20px; font-weight: 700; line-height: 1.25;
+      color: var(--avba-navy);
+      margin-bottom: 4px;
+    }
+    .card-sub { font-size: 13.5px; line-height: 1.45; color: var(--avba-texto-sub); }
+
+    /* ── ESCÁNER ── */
+    .scanner-wrap {
+      position: relative; border-radius: var(--avba-radio); overflow: hidden;
+      background: var(--avba-superficie-2);
+      border: 1.5px dashed var(--avba-borde-fuerte);
+      margin-bottom: 14px; min-height: 150px;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; transition: border-color .2s, background-color .2s;
+    }
+    .scanner-wrap:hover { border-color: var(--avba-azul); background: var(--avba-hover-fondo); }
+    .scanner-wrap.activo { border-style: solid; border-color: var(--avba-azul); background: var(--avba-navy); }
 
     #reader { width: 100% !important; }
-    #reader video { border-radius: 12px; }
+    #reader video { border-radius: 10px; }
     #reader img { display: none !important; }
     /* Con la cámara apagada el lector vacío ocupaba el ancho completo y
        empujaba el aviso de "Toca para activar" contra la orilla izquierda. */
@@ -100,19 +83,21 @@
     /* Todo el recuadro responde al toque, no sólo el botón de la esquina. */
     .scanner-placeholder {
       display: flex; flex-direction: column; align-items: center; justify-content: center;
-      align-self: stretch; flex: 1; min-height: 160px;
-      padding: 28px 20px 52px; gap: 8px; text-align: center;
+      align-self: stretch; flex: 1; min-height: 150px;
+      padding: 24px 20px 56px; text-align: center;
+      border-radius: 10px;
     }
-    .scanner-placeholder:focus-visible { outline: 2px solid #00c6ff; outline-offset: -4px; border-radius: 12px; }
-    .scanner-placeholder svg { width: 38px; height: 38px; color: rgba(255,255,255,0.25); }
-    .scanner-placeholder span { font-size: 12px; color: rgba(255,255,255,0.35); }
+    .scanner-placeholder:focus-visible { outline: 3px solid var(--avba-foco); outline-offset: -4px; }
+    .scanner-placeholder svg { width: 40px; height: 40px; color: var(--avba-azul); margin-bottom: 8px; }
+    .scanner-placeholder span { font-size: 13.5px; font-weight: 500; color: var(--avba-texto-sub); }
 
     .scan-line {
       position: absolute; left: 0; right: 0; height: 2px;
-      background: linear-gradient(90deg, transparent, #00c6ff, transparent);
+      background: linear-gradient(90deg, transparent, rgba(24,95,165,0.5), transparent);
       animation: scanLine 2.5s ease-in-out infinite;
       pointer-events: none; z-index: 2;
     }
+    .scanner-wrap.activo .scan-line { background: linear-gradient(90deg, transparent, var(--avba-info-claro), transparent); }
     @keyframes scanLine {
       0%   { top: 10%; opacity: 0; }
       10%  { opacity: 1; }
@@ -121,172 +106,165 @@
     }
 
     .btn-camara {
-      position: absolute; bottom: 10px; right: 10px;
-      padding: 6px 12px; border-radius: 20px;
-      border: 1px solid rgba(255,255,255,0.2);
-      background: rgba(0,0,0,0.5); color: rgba(255,255,255,0.7);
-      font-size: 11px; font-weight: 600; cursor: pointer;
-      display: flex; align-items: center; gap: 5px; z-index: 3;
-      transition: all .15s;
+      position: absolute; bottom: 10px; right: 10px; z-index: 3;
+      display: flex; align-items: center;
+      min-height: 32px; padding: 0 12px;
+      border-radius: var(--avba-radio-pill);
+      border: 1px solid var(--avba-borde-fuerte);
+      background: var(--avba-superficie); color: var(--avba-azul-osc);
+      box-shadow: var(--avba-sombra-1);
+      font-size: 12.5px; font-weight: 600; cursor: pointer;
+      transition: background-color .15s, border-color .15s, color .15s;
     }
-    .btn-camara:hover { background: rgba(0,0,0,0.8); color: white; }
-    .btn-camara svg { width: 12px; height: 12px; }
-    .btn-camara.activo { background: rgba(200,0,0,0.6); border-color: rgba(255,0,0,0.3); }
+    .btn-camara:hover { background: var(--avba-hover-fondo); border-color: var(--avba-hover-borde); }
+    .btn-camara .ico { width: 14px; height: 14px; margin-right: 6px; }
+    .btn-camara.activo { background: var(--avba-bad-fondo); border-color: var(--avba-bad-borde); color: var(--avba-bad-txt); }
     @media (pointer: coarse) {
-      .btn-camara { padding: 10px 16px; font-size: 13px; min-height: 40px; }
-      .btn-camara svg { width: 14px; height: 14px; }
+      .btn-camara { min-height: 44px; padding: 0 16px; font-size: 13.5px; }
+      .btn-camara .ico { width: 16px; height: 16px; }
     }
 
-    /* En teléfono el logo ocupaba casi media pantalla y el recuadro para
-       validar quedaba abajo del pliegue. */
-    @media (max-width: 480px) {
-      .brand { margin-bottom: 18px; }
-      .brand-logo { padding: 10px 16px; border-radius: 14px; }
-      .brand-logo img { width: 132px; }
-    }
+    /* ── SEPARADOR ── */
+    .divider { display: flex; align-items: center; margin: 2px 0 14px; }
+    .divider-line { flex: 1; height: 1px; background: var(--avba-borde); }
+    .divider span { margin: 0 10px; font-size: 12.5px; color: var(--avba-texto-hint); }
 
-    /* ── DIVIDER ── */
-    .divider {
-      display: flex; align-items: center; gap: 10px; margin: 4px 0 14px;
-    }
-    .divider-line { flex: 1; height: 1px; background: rgba(255,255,255,0.08); }
-    .divider span { font-size: 11px; color: rgba(255,255,255,0.3); }
-
-    /* ── INPUT ── */
-    .input-wrap { position: relative; margin-bottom: 12px; }
+    /* ── CAMPO DEL CÓDIGO ── */
+    .input-wrap { position: relative; margin-bottom: 14px; }
     .input-wrap .ico {
-      position: absolute; left: 13px; top: 50%;
+      position: absolute; left: 14px; top: 50%;
       transform: translateY(-50%);
-      width: 16px; height: 16px; color: rgba(0,0,0,0.35);
+      width: 17px; height: 17px; color: var(--avba-texto-hint);
       pointer-events: none;
     }
     .inp {
-      width: 100%; padding: 13px 13px 13px 38px;
-      border-radius: 11px; border: none; outline: none;
-      background: rgba(255,255,255,0.92); color: #1a1a2e;
-      font-size: 15px; font-family: monospace; font-weight: 600;
-      letter-spacing: .08em;
-      transition: all .2s;
+      width: 100%; min-height: 48px; padding: 12px 14px 12px 40px;
+      border-radius: 10px; border: 1px solid var(--avba-borde-campo); outline: none;
+      background: var(--avba-superficie); color: var(--avba-texto);
+      font-size: 16px; font-weight: 600; letter-spacing: .06em;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+      transition: border-color .15s, box-shadow .15s;
     }
-    .inp:focus {
-      box-shadow: 0 0 0 2.5px #00c6ff;
-      background: white;
-    }
-    .inp.err { box-shadow: 0 0 0 2.5px var(--rojo); }
+    .inp:hover { border-color: var(--avba-borde-campo-hover); }
+    .inp:focus { border-color: var(--avba-azul); box-shadow: 0 0 0 3px rgba(24,95,165,0.18); }
+    .inp.err { border-color: var(--avba-bad-solido); box-shadow: 0 0 0 3px rgba(201,58,58,0.15); }
     /* El ejemplo de folio no cabía y se cortaba a la mitad del código. */
-    .inp::placeholder { font-size: 13px; letter-spacing: 0; font-weight: 500; }
+    .inp::placeholder { font-family: var(--avba-fuente); font-size: 13.5px; letter-spacing: 0; font-weight: 500; color: var(--avba-texto-hint); opacity: 1; }
     @media (max-width: 400px) { .inp::placeholder { font-size: 12px; } }
 
-    /* ── CAPTCHA ── */
-    .captcha-section { margin-bottom: 12px; }
+    /* ── VERIFICACIÓN DE SEGURIDAD ── */
+    .captcha-section { margin-bottom: 14px; }
     .captcha-label {
-      font-size: 10px; font-weight: 700; color: rgba(255,255,255,0.35);
-      text-transform: uppercase; letter-spacing: .07em; margin-bottom: 6px;
+      font-size: 12px; font-weight: 700; color: var(--avba-texto-sub);
+      text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px;
     }
     .captcha-box {
       display: flex; align-items: center; justify-content: space-between;
-      background: rgba(0,0,0,0.3);
-      border: 1px solid rgba(255,255,255,0.1);
-      border-radius: 11px; padding: 11px 14px;
+      background: var(--avba-superficie-2);
+      border: 1px solid var(--avba-borde);
+      border-radius: 10px; padding: 8px 8px 8px 14px;
     }
+    .captcha-izq { display: flex; align-items: center; min-width: 0; }
+    .captcha-izq .ico { width: 18px; height: 18px; margin-right: 10px; color: var(--avba-texto-hint); }
     .captcha-eq {
-      font-family: monospace; font-size: 17px; font-weight: 800;
-      color: white; letter-spacing: 3px;
-      text-shadow: 2px 1px 0 rgba(0,198,255,0.3), -1px -1px 0 rgba(255,100,100,0.2);
-      user-select: none;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+      font-size: 18px; font-weight: 800;
+      color: var(--avba-navy); letter-spacing: 3px; white-space: nowrap;
+      text-shadow: 2px 1px 0 rgba(24,95,165,0.22), -1px -1px 0 rgba(201,58,58,0.16);
+      -webkit-user-select: none; user-select: none;
     }
-    .captcha-right { display: flex; align-items: center; gap: 8px; }
+    .captcha-right { display: flex; align-items: center; flex: none; }
     .captcha-inp {
-      width: 64px; padding: 8px 10px;
+      width: 72px; min-height: 40px; padding: 6px 10px; margin-right: 8px;
       border-radius: 8px;
-      border: 1px solid rgba(255,255,255,0.2);
-      background: rgba(255,255,255,0.9);
-      font-size: 15px; font-weight: 700;
-      text-align: center; color: #1a1a2e; outline: none;
+      border: 1px solid var(--avba-borde-campo);
+      background: var(--avba-superficie);
+      font-size: 16px; font-weight: 700;
+      text-align: center; color: var(--avba-texto); outline: none;
+      transition: border-color .15s, box-shadow .15s;
     }
-    .captcha-inp:focus { box-shadow: 0 0 0 2px #00c6ff; }
+    .captcha-inp:focus { border-color: var(--avba-azul); box-shadow: 0 0 0 3px rgba(24,95,165,0.18); }
     .btn-refresh {
-      width: 30px; height: 30px; border-radius: 7px;
-      border: 1px solid rgba(255,255,255,0.15);
-      background: rgba(255,255,255,0.07);
-      color: rgba(255,255,255,0.5); cursor: pointer;
+      width: 40px; height: 40px; border-radius: 8px;
+      border: 1px solid var(--avba-borde-fuerte);
+      background: var(--avba-superficie);
+      color: var(--avba-azul-osc); cursor: pointer;
       display: flex; align-items: center; justify-content: center;
-      transition: all .15s;
+      transition: background-color .15s, border-color .15s;
     }
-    .btn-refresh:hover { background: rgba(255,255,255,0.15); color: white; }
-    .btn-refresh svg { width: 14px; height: 14px; }
+    .btn-refresh:hover { background: var(--avba-hover-fondo); border-color: var(--avba-hover-borde); }
+    .btn-refresh .ico { width: 17px; height: 17px; }
+    /* Con el dedo: la respuesta y «Nuevo desafío» de 44 px */
+    @media (pointer: coarse) {
+      .captcha-inp { min-height: 44px; }
+      .btn-refresh { width: 44px; height: 44px; }
+    }
 
-    /* ── RATE LIMIT ── */
+    /* ── CONSULTAS DISPONIBLES ── */
     .rate-wrap {
       display: flex; flex-direction: column; align-items: center;
-      margin-bottom: 14px; gap: 5px;
+      margin-bottom: 14px;
     }
-    .rate-dots { display: flex; gap: 5px; }
+    .rate-dots { display: flex; margin-bottom: 6px; }
     .rate-dot {
-      width: 8px; height: 8px; border-radius: 50%;
-      background: rgba(255,255,255,0.12);
-      transition: background .3s;
+      width: 8px; height: 8px; border-radius: 50%; margin: 0 3px;
+      background: var(--avba-borde-fuerte);
+      transition: background-color .3s;
     }
-    .rate-dot.used { background: #00c6ff; }
-    .rate-dot.warn { background: #EF9F27; }
-    .rate-dot.gone { background: var(--rojo); }
-    .rate-label { font-size: 10px; color: rgba(255,255,255,0.3); }
+    .rate-dot.used { background: var(--avba-azul); }
+    .rate-dot.warn { background: var(--avba-warn-solido); }
+    .rate-dot.gone { background: var(--avba-bad-solido); }
+    .rate-label { font-size: 12px; color: var(--avba-texto-hint); }
 
     /* ── BLOQUEO ── */
     .bloqueo-box {
-      background: rgba(163,45,45,0.15);
-      border: 1px solid rgba(230,70,70,0.3);
-      border-radius: 11px; padding: 14px 16px;
+      background: var(--avba-bad-fondo);
+      border: 1px solid var(--avba-bad-borde);
+      border-radius: 10px; padding: 12px 16px;
       text-align: center; margin-bottom: 12px;
+      color: var(--avba-bad-txt);
       display: none;
     }
     .bloqueo-box.show { display: block; }
-    .bloqueo-timer { font-size: 22px; font-weight: 800; color: var(--rojo); margin: 4px 0; }
-    .bloqueo-sub { font-size: 12px; color: rgba(255,255,255,0.45); }
+    .bloqueo-tit { font-size: 13.5px; font-weight: 700; margin-bottom: 2px; }
+    .bloqueo-tit .ico { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
+    .bloqueo-timer { font-size: 24px; font-weight: 800; margin: 2px 0; font-variant-numeric: tabular-nums; }
+    .bloqueo-sub { font-size: 12.5px; color: var(--avba-texto-sub); }
 
-    /* ── ERROR MSG ── */
+    /* ── MENSAJE DE ERROR ── */
     .error-msg {
-      font-size: 12px; color: #ff8080;
+      font-size: 13px; font-weight: 500; line-height: 1.45;
+      color: var(--avba-bad-txt);
       text-align: center; margin-bottom: 10px;
-      min-height: 16px;
+      min-height: 18px;
     }
 
-    /* ── BTN PRINCIPAL ── */
-    .btn-validar {
-      width: 100%; padding: 14px;
-      border-radius: 12px; border: none;
-      background: var(--azul); color: white;
-      font-size: 15px; font-weight: 700;
-      cursor: pointer; transition: all .2s;
-      display: flex; align-items: center; justify-content: center; gap: 8px;
-    }
-    .btn-validar:hover:not(:disabled) {
-      background: var(--azul-dark); transform: translateY(-1px);
-      box-shadow: 0 6px 20px rgba(24,95,165,0.4);
-    }
-    .btn-validar:active:not(:disabled) { transform: scale(0.98); }
-    .btn-validar:disabled { background: rgba(255,255,255,0.1); cursor: not-allowed; }
-    .btn-validar svg { width: 16px; height: 16px; }
-    /* Scan confirmation banner */
+    /* ── BOTÓN PRINCIPAL (avba-btn avba-btn-primary) ── */
+    .btn-validar { min-height: 48px; border-radius: 10px; font-size: 15.5px; font-weight: 700; }
+    .btn-validar .ico { width: 18px; height: 18px; }
+
+    /* Aviso de código capturado con la cámara */
     .scan-ok {
       display: none;
-      align-items: center; gap: 10px;
-      background: rgba(0,200,120,0.18);
-      border: 1.5px solid rgba(0,200,120,0.4);
+      align-items: flex-start;
+      background: var(--avba-ok-fondo);
+      border: 1px solid var(--avba-ok-borde);
       border-radius: 10px;
       padding: 10px 14px;
-      font-size: 13px; font-weight: 600;
-      color: #00e896;
-      margin-top: 2px;
+      font-size: 13.5px; font-weight: 600; line-height: 1.45;
+      color: var(--avba-ok-txt);
+      margin: -2px 0 14px;
     }
     .scan-ok.show { display: flex; }
-    .scan-ok svg  { width: 18px; height: 18px; flex-shrink: 0; }
+    .scan-ok .ico { width: 18px; height: 18px; flex-shrink: 0; margin: 1px 10px 0 0; }
+    /* Giro del botón mientras se consulta: toma el color del texto, que cambia
+       cuando el botón queda deshabilitado. */
     .spin-btn {
       width: 16px; height: 16px;
-      border: 2px solid rgba(255,255,255,0.3);
-      border-top-color: white;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
       border-radius: 50%;
-      animation: spin .6s linear infinite;
+      animation: spin .7s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -294,180 +272,213 @@
     .ad-banner {
       position: relative;
       margin-top: 18px;
-      border-radius: 16px;
+      border-radius: var(--avba-radio);
       overflow: hidden;
-      border: 1px solid rgba(255,255,255,0.10);
-      background: #0b1a33;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+      border: 1px solid var(--avba-borde);
+      background: var(--avba-superficie-2);
       animation: adFade .5s ease;
     }
     @keyframes adFade { from { opacity: 0; } to { opacity: 1; } }
     .ad-banner img { width: 100%; display: block; }
     .ad-tag {
       position: absolute; top: 8px; right: 8px;
-      font-size: 9px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
-      padding: 3px 8px; border-radius: 20px;
-      background: rgba(0,0,0,0.45); color: rgba(255,255,255,0.7);
-      backdrop-filter: blur(2px);
+      font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+      padding: 3px 8px; border-radius: var(--avba-radio-pill);
+      background: rgba(11,37,69,0.7); color: #fff;
     }
 
-    /* ── LISTA DE ACCESORIOS ── */
+    /* ── LISTA DE PIEZAS (accesorios y arneses) ── */
     .acc-lista { margin-top: 8px; }
     .acc-item {
-      border-top: 1px dashed rgba(255,255,255,0.14);
+      border-top: 1px dashed var(--avba-borde-fuerte);
       padding-top: 8px; margin-top: 8px;
     }
     .acc-item:first-child { border-top: none; margin-top: 4px; }
     .acc-item-hdr {
-      font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
-      color: rgba(255,255,255,0.55); margin-bottom: 3px;
+      font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+      color: var(--avba-texto-sub); margin-bottom: 2px;
     }
 
     /* ── RESULTADO ── */
+    /* Cada caso toma su color de la paleta única de estados. */
+    .res-vigente  { --res-txt: var(--avba-ok-txt);      --res-fondo: var(--avba-ok-fondo);      --res-borde: var(--avba-ok-borde);      --res-solido: var(--avba-ok-solido); }
+    .res-vencido  { --res-txt: var(--avba-bad-txt);     --res-fondo: var(--avba-bad-fondo);     --res-borde: var(--avba-bad-borde);     --res-solido: var(--avba-bad-solido); }
+    .res-noenc    { --res-txt: var(--avba-neutral-txt); --res-fondo: var(--avba-neutral-fondo); --res-borde: var(--avba-neutral-borde); --res-solido: var(--avba-neutral-solido); }
+    /* Sin certificado emitido todavía: ni vigente ni rechazado. Ámbar, para que
+       no se confunda con el verde de vigente ni con el rojo de no apto. */
+    .res-revision { --res-txt: var(--avba-warn-txt);    --res-fondo: var(--avba-warn-fondo);    --res-borde: var(--avba-warn-borde);    --res-solido: var(--avba-warn-solido); }
+
     .resultado {
       margin-top: 18px;
-      border-radius: 16px;
+      border-radius: 14px;
       overflow: hidden;
+      background: var(--avba-superficie);
+      border: 1px solid var(--res-borde, var(--avba-borde));
+      box-shadow: var(--avba-sombra-1);
       animation: popIn .35s ease;
     }
     @keyframes popIn {
-      from { opacity: 0; transform: scale(0.95) translateY(8px); }
+      from { opacity: 0; transform: scale(0.97) translateY(8px); }
       to   { opacity: 1; transform: scale(1)    translateY(0); }
     }
 
     .res-header {
-      padding: 22px 20px;
+      padding: 20px 18px 18px;
       display: flex; flex-direction: column; align-items: center; text-align: center;
+      background: var(--res-fondo);
+      border-bottom: 1px solid var(--res-borde);
     }
     .res-icon {
       width: 56px; height: 56px; border-radius: 50%;
       display: flex; align-items: center; justify-content: center;
       margin-bottom: 12px;
+      background: var(--res-solido); color: #fff;
+      box-shadow: 0 0 0 6px rgba(255,255,255,0.7);
     }
-    .res-icon svg { width: 28px; height: 28px; }
-    .res-title { font-size: 20px; font-weight: 800; margin-bottom: 4px; }
-    .res-sub   { font-size: 12px; opacity: .65; }
+    .res-icon .ico { width: 28px; height: 28px; }
+    .res-modulo {
+      display: inline-block; margin-bottom: 6px; padding: 2px 10px;
+      border-radius: var(--avba-radio-pill);
+      background: rgba(255,255,255,0.75);
+      box-shadow: inset 0 0 0 1px var(--res-borde);
+      color: var(--res-txt);
+      font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+    }
+    .res-modulo:empty { display: none; }
+    .res-title {
+      font-family: var(--avba-fuente-titulos);
+      font-size: 20px; font-weight: 800; line-height: 1.2; letter-spacing: .01em;
+      color: var(--res-txt); margin-bottom: 4px;
+    }
+    .res-title[tabindex="-1"]:focus { outline: none; }
+    .res-sub { font-size: 13px; line-height: 1.4; color: var(--avba-texto-sub); }
 
-    .res-body { padding: 16px 20px 20px; }
+    .res-body { padding: 10px 18px 18px; }
+    .res-body-centro { text-align: center; padding-top: 16px; }
+    .res-texto { font-size: 13.5px; line-height: 1.6; color: var(--avba-texto-sub); }
     .res-row {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.07);
-      font-size: 13px;
+      display: flex; justify-content: space-between; align-items: baseline;
+      padding: 9px 0; border-bottom: 1px solid var(--avba-borde-suave);
+      font-size: 13.5px;
     }
     .res-row:last-child { border-bottom: none; }
-    .res-key { color: rgba(255,255,255,0.55); }
-    .res-val { font-weight: 700; text-align: right; }
+    .res-key { flex: 0 0 auto; margin-right: 14px; color: var(--avba-texto-sub); }
+    .res-val {
+      flex: 1 1 auto; min-width: 0;
+      font-weight: 600; text-align: right; color: var(--avba-texto);
+      word-break: break-word; overflow-wrap: anywhere;
+    }
 
-    /* Vigencia barra */
+    /* Vigencia */
     .vig-wrap { margin-top: 14px; }
     .vig-header {
       display: flex; justify-content: space-between; align-items: center;
-      margin-bottom: 6px; font-size: 11px;
+      margin-bottom: 6px; font-size: 12.5px;
     }
-    .vig-label { color: rgba(255,255,255,0.5); font-weight: 600; }
-    .vig-dias  { font-weight: 800; }
+    .vig-label { color: var(--avba-texto-sub); font-weight: 600; }
+    .vig-dias  { font-weight: 700; }
     .vig-track {
-      height: 7px; background: rgba(255,255,255,0.1);
-      border-radius: 4px; overflow: hidden; margin-bottom: 5px;
+      height: 8px; background: var(--avba-superficie-3);
+      border-radius: 4px; overflow: hidden; margin-bottom: 6px;
     }
     .vig-fill { height: 100%; border-radius: 4px; transition: width .6s ease; }
     .vig-fechas {
       display: flex; justify-content: space-between;
-      font-size: 10px; color: rgba(255,255,255,0.35);
+      font-size: 12px; color: var(--avba-texto-hint);
     }
+    .vig-ok   .vig-dias { color: var(--avba-ok-txt); }
+    .vig-ok   .vig-fill { background: var(--avba-ok-solido); }
+    .vig-warn .vig-dias { color: var(--avba-warn-txt); }
+    .vig-warn .vig-fill { background: var(--avba-warn-solido); }
+    .vig-bad  .vig-dias { color: var(--avba-bad-txt); }
+    .vig-bad  .vig-fill { background: var(--avba-bad-solido); }
 
-    /* Leyenda */
+    /* Leyenda: cotejar con el documento físico */
     .leyenda {
-      margin-top: 14px; padding: 10px 14px;
-      background: rgba(255,200,0,0.08);
-      border: 1px solid rgba(255,200,0,0.18);
-      border-radius: 9px;
-      display: flex; gap: 8px; align-items: flex-start;
-      font-size: 11px; color: rgba(255,220,100,0.75); line-height: 1.5;
+      margin-top: 14px; padding: 10px 12px;
+      background: var(--avba-info-fondo);
+      border: 1px solid var(--avba-info-borde);
+      border-radius: 10px;
+      display: flex; align-items: flex-start;
+      font-size: 12.5px; line-height: 1.5; color: var(--avba-info-txt);
     }
-    .leyenda svg { width: 13px; height: 13px; flex-shrink: 0; margin-top: 1px; color: rgba(255,200,0,0.6); }
-
-    /* Colores por estado */
-    .res-vigente {
-      background: linear-gradient(160deg, #071d10, #0b2e18);
-      border: 1px solid rgba(0,200,120,0.25);
-    }
-    .res-vigente .res-icon { background: rgba(0,200,120,0.18); }
-    .res-vigente .res-icon svg { color: var(--verde); }
-    .res-vigente .res-title { color: var(--verde); }
-    .res-vigente .vig-dias  { color: var(--verde); }
-
-    .res-vencido {
-      background: linear-gradient(160deg, #1d0707, #2e0b0b);
-      border: 1px solid rgba(230,70,70,0.25);
-    }
-    .res-vencido .res-icon { background: rgba(230,70,70,0.18); }
-    .res-vencido .res-icon svg { color: var(--rojo); }
-    .res-vencido .res-title { color: var(--rojo); }
-    .res-vencido .vig-dias  { color: var(--rojo); }
-
-    .res-noenc {
-      background: linear-gradient(160deg, #0f0f1c, #161626);
-      border: 1px solid rgba(150,150,200,0.18);
-    }
-    .res-noenc .res-icon { background: rgba(150,150,200,0.12); }
-    .res-noenc .res-icon svg { color: var(--gris); }
-    .res-noenc .res-title { color: var(--gris); }
-
-    /* Sin certificado emitido todavía: ni vigente ni rechazado. Ámbar, para que
-       no se confunda con el verde de vigente ni con el rojo de no apto. */
-    .res-revision {
-      background: linear-gradient(160deg, #1d1505, #2e220b);
-      border: 1px solid rgba(239,159,39,0.3);
-    }
-    .res-revision .res-icon { background: rgba(239,159,39,0.18); }
-    .res-revision .res-icon svg { color: #EF9F27; }
-    .res-revision .res-title { color: #EF9F27; }
+    .leyenda .ico { width: 16px; height: 16px; flex-shrink: 0; margin: 1px 8px 0 0; }
 
     /* Por qué el registro no ampara nada hoy, con las palabras del servidor. */
     .aviso-estado {
-      margin-bottom: 10px; padding: 10px 12px; border-radius: 9px;
-      font-size: 13px; font-weight: 600; line-height: 1.5;
+      margin: 6px 0 10px; padding: 10px 12px; border-radius: 10px;
+      font-size: 13.5px; font-weight: 600; line-height: 1.5;
+      background: var(--res-fondo); border: 1px solid var(--res-borde); color: var(--res-txt);
     }
-    .res-vencido .aviso-estado  { background: rgba(230,70,70,0.14); border: 1px solid rgba(230,70,70,0.3); color: #ffb3b3; }
-    .res-revision .aviso-estado { background: rgba(239,159,39,0.12); border: 1px solid rgba(239,159,39,0.3); color: #ffd699; }
     /* Piezas de la inspección que no ampara el documento. */
     .aviso-piezas {
-      margin: 8px 0; padding: 9px 11px; border-radius: 8px;
-      background: #fff8e1; color: #92400e; font-size: 13px;
+      margin: 8px 0; padding: 9px 12px; border-radius: 8px;
+      background: var(--avba-warn-fondo); border: 1px solid var(--avba-warn-borde);
+      color: var(--avba-warn-txt); font-size: 13px; line-height: 1.45;
     }
-    .res-val.res-mal { color: #ff8080; }
-    .btn-contacto {
-      display: inline-block; margin-top: 14px; padding: 8px 20px; border-radius: 20px;
-      border: 1px solid rgba(255,255,255,0.15); color: rgba(255,255,255,0.6);
-      font-size: 12px; text-decoration: none;
-    }
+    .res-val.res-mal { color: var(--avba-bad-txt); }
+    .btn-contacto { margin-top: 14px; }
 
-    /* ── FOOTER ── */
+    /* ── PIE ── */
     .page-footer {
-      margin-top: 24px;
-      font-size: 11px; color: rgba(255,255,255,0.2);
+      max-width: 560px; margin-top: 24px;
+      font-size: 12px; color: var(--avba-texto-hint);
       text-align: center; line-height: 1.7;
     }
-    .page-footer a { color: rgba(255,255,255,0.35); text-decoration: none; }
-    .page-footer a:hover { color: rgba(255,255,255,0.6); }
+    .page-footer a { color: var(--avba-azul-osc); font-weight: 600; text-decoration: none; }
+    .page-footer a:hover { text-decoration: underline; }
+    /* El enlace medía 15 px de alto: con el dedo, 44 px de zona táctil sin mover el texto */
+    @media (pointer: coarse) {
+      .page-footer a { display: inline-block; padding: 15px 6px; margin: -15px -6px; }
+    }
+
+    /* En teléfono el recuadro para validar queda arriba del pliegue. */
+    @media (max-width: 640px) {
+      .val-main { padding: 16px 12px 32px; }
+      .card { padding: 18px 16px; border-radius: 14px; }
+      .card-cabeza { margin-bottom: 14px; }
+      .card-sello { width: 40px; height: 40px; margin-bottom: 8px; }
+      .card-sello .ico { width: 20px; height: 20px; }
+      .card-title { font-size: 18px; }
+      .scanner-wrap, .scanner-placeholder { min-height: 136px; }
+      .inp { padding-left: 38px; padding-right: 12px; }
+      .res-body { padding: 10px 14px 16px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .scan-line { animation: none; opacity: 0; }
+      .resultado, .ad-banner { animation: none; }
+    }
   </style>
   <link rel="stylesheet" href="css/movil.css">
 </head>
 <body class="bg-neutro">
 
-<!-- BRAND -->
-<div class="brand">
-  <div class="brand-logo">
-    <img src="assets/logos/avba.png" alt="AVBA Certifications" width="440" height="321">
+<!-- ENCABEZADO -->
+<header class="avba-header">
+  <div class="avba-header-logo">
+    <img src="assets/logos/avba_icono.png" alt="AVBA" width="30" height="30">
   </div>
-  <div class="brand-sub">Verificación oficial de certificados</div>
-</div>
+  <div class="avba-header-texto">
+    <p class="avba-header-titulo">Validación de certificados</p>
+    <p class="avba-header-sub">AVBA Certifications · Verificación oficial</p>
+  </div>
+  <div class="avba-header-acciones">
+    <a class="avba-header-btn" href="https://avba.com.mx" aria-label="Sitio oficial avba.com.mx">
+      <span class="ico ico-globe" aria-hidden="true"></span>
+      <span class="avba-header-btn-txt">avba.com.mx</span>
+    </a>
+  </div>
+</header>
 
+<main class="val-main">
 <!-- CARD -->
 <div class="card">
-  <div class="card-title">Validar certificado</div>
-  <div class="card-sub">Escanea el código QR o ingresa el código de la placa</div>
+  <div class="card-cabeza">
+    <div class="card-sello"><span class="ico ico-shield-check" aria-hidden="true"></span></div>
+    <h1 class="card-title">Validar certificado</h1>
+    <p class="card-sub">Escanea el código QR o ingresa el código de la placa</p>
+  </div>
 
   <!-- SCANNER -->
   <div class="scanner-wrap" id="scanner-wrap">
@@ -475,7 +486,7 @@
     <div class="scanner-placeholder" id="scanner-placeholder" role="button" tabindex="0"
          aria-label="Activar la cámara para escanear el código QR"
          onclick="iniciarCamara()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();iniciarCamara();}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
         <rect x="3" y="3" width="7" height="7"/>
         <rect x="14" y="3" width="7" height="7"/>
         <rect x="3" y="14" width="7" height="7"/>
@@ -484,21 +495,12 @@
       <span id="scanner-msg">Toca para activar la cámara</span>
     </div>
     <div id="reader"></div>
-    <button class="btn-camara" id="btn-camara" onclick="toggleCamara()">
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
-        <rect x="1.5" y="3.5" width="13" height="10" rx="2"/>
-        <circle cx="8" cy="8.5" r="2.5"/>
-        <path d="M6 3.5V2.5a1 1 0 011-1h2a1 1 0 011 1v1"/>
-      </svg>
-      Activar cámara
-    </button>
+    <button class="btn-camara" id="btn-camara" onclick="toggleCamara()"><span class="ico ico-camera" aria-hidden="true"></span>Activar cámara</button>
   </div>
 
   <!-- Confirmación de escaneo exitoso -->
   <div class="scan-ok" id="scan-ok">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-      <path d="M20 6L9 17l-5-5"/>
-    </svg>
+    <span class="ico ico-circle-check" aria-hidden="true"></span>
     <span id="scan-ok-msg">Código capturado — completa la verificación de seguridad para continuar.</span>
   </div>
 
@@ -510,13 +512,10 @@
 
   <!-- INPUT -->
   <div class="input-wrap">
-    <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
-      <rect x="2" y="2" width="5" height="5"/>
-      <rect x="9" y="2" width="5" height="5"/>
-      <rect x="2" y="9" width="5" height="5"/>
-    </svg>
+    <span class="ico ico-qr-code" aria-hidden="true"></span>
     <input class="inp" type="text" id="qr-input"
       placeholder="Ej: 012871 ó AB.12345-67890-2026MX"
+      aria-label="Código de la placa o número de certificado"
       maxlength="30"
       autocomplete="off"
       onkeydown="if(event.key==='Enter') validar()"
@@ -525,23 +524,19 @@
 
   <!-- CAPTCHA -->
   <div class="captcha-section">
-    <div class="captcha-label">Verificación de seguridad</div>
+    <div class="captcha-label" id="cap-etq">Verificación de seguridad</div>
     <div class="captcha-box">
-      <div style="display:flex;align-items:center;gap:10px">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="1.5">
-          <path d="M8 2a6 6 0 100 12A6 6 0 008 2zM8 6v2.5L10 10"/>
-        </svg>
+      <div class="captcha-izq">
+        <span class="ico ico-calculator" aria-hidden="true"></span>
         <span class="captcha-eq" id="cap-eq">? + ? = ?</span>
       </div>
       <div class="captcha-right">
         <input class="captcha-inp" type="number" id="cap-inp"
           placeholder="?" min="0" max="20"
+          aria-labelledby="cap-etq cap-eq"
           onkeydown="if(event.key==='Enter') validar()">
-        <button class="btn-refresh" onclick="nuevoCaptcha()" title="Nuevo desafío">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
-            <path d="M2 8a6 6 0 0110.5-4M14 2v4h-4"/>
-            <path d="M14 8a6 6 0 01-10.5 4M2 14v-4h4"/>
-          </svg>
+        <button class="btn-refresh" onclick="nuevoCaptcha()" title="Nuevo desafío" aria-label="Nuevo desafío">
+          <span class="ico ico-refresh-cw" aria-hidden="true"></span>
         </button>
       </div>
     </div>
@@ -555,20 +550,17 @@
 
   <!-- BLOQUEO TEMPORAL -->
   <div class="bloqueo-box" id="bloqueo-box">
-    <div style="font-size:13px;color:rgba(255,255,255,0.6);margin-bottom:4px">Demasiados intentos</div>
+    <div class="bloqueo-tit"><span class="ico ico-hourglass" aria-hidden="true"></span>Demasiados intentos</div>
     <div class="bloqueo-timer" id="bloqueo-timer">10:00</div>
     <div class="bloqueo-sub">Espera para continuar realizando consultas</div>
   </div>
 
   <!-- ERROR -->
-  <div class="error-msg" id="error-msg"></div>
+  <div class="error-msg" id="error-msg" aria-live="polite"></div>
 
   <!-- BOTÓN -->
-  <button class="btn-validar" id="btn-validar" onclick="validar()">
-    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
-      <path d="M3 8l3 3 7-7"/>
-    </svg>
-    Verificar certificado
+  <button class="btn-validar avba-btn avba-btn-primary avba-btn-lg avba-btn-block" id="btn-validar" onclick="validar()">
+    <span class="ico ico-shield-check" aria-hidden="true"></span> Verificar certificado
   </button>
 
   <!-- RESULTADO -->
@@ -588,6 +580,7 @@
   <a href="https://avba.com.mx">avba.com.mx</a> · AVBA Inspections, Certifications and Maintenance S.A.S. de C.V.<br>
   Este portal es de uso exclusivo para verificación de certificados emitidos por AVBA.
 </div>
+</main>
 
 <script>
 /* ═══════════════════════════════════════
@@ -895,6 +888,7 @@ async function validar() {
 
     mostrarResultado(data);
     nuevoCaptcha();
+    verResultado();
 
   } catch(e) {
     limpiarResultado(); // ni un veredicto a medias si falló al pintarlo
@@ -905,7 +899,7 @@ async function validar() {
     console.error("validar:", e);
   } finally {
     btn.disabled = false;
-    btn.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8l3 3 7-7"/></svg> Verificar certificado`;
+    btn.innerHTML = `<span class="ico ico-shield-check" aria-hidden="true"></span> Verificar certificado`;
     verificarBloqueo();
   }
 }
@@ -931,20 +925,16 @@ function mostrarResultado(data) {
     div.innerHTML = `
       <div class="resultado res-noenc">
         <div class="res-header">
-          <div class="res-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-              <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35M11 8v3M11 14v.5"/>
-            </svg>
-          </div>
+          <div class="res-icon"><span class="ico ico-search" aria-hidden="true"></span></div>
           <div class="res-title">NO ENCONTRADO</div>
           <div class="res-sub">El código no corresponde a ningún certificado registrado</div>
         </div>
-        <div class="res-body" style="text-align:center;padding-bottom:20px">
-          <p style="font-size:13px;color:rgba(255,255,255,0.5);line-height:1.7">
+        <div class="res-body res-body-centro">
+          <p class="res-texto">
             Verifica que el código esté escrito correctamente.<br>
             Si el documento parece auténtico, contacta a AVBA.
           </p>
-          <a href="https://avba.com.mx" style="display:inline-block;margin-top:14px;padding:8px 20px;border-radius:20px;border:1px solid rgba(255,255,255,0.15);color:rgba(255,255,255,0.5);font-size:12px;text-decoration:none">
+          <a class="btn-contacto avba-btn" href="https://avba.com.mx">
             Contactar a AVBA
           </a>
         </div>
@@ -966,21 +956,17 @@ function mostrarResultado(data) {
     div.innerHTML = `
       <div class="resultado res-noenc">
         <div class="res-header">
-          <div class="res-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-              <path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>
-            </svg>
-          </div>
+          <div class="res-icon"><span class="ico ico-triangle-alert" aria-hidden="true"></span></div>
           <div class="res-title">CÓDIGO DUPLICADO</div>
           <div class="res-sub">Este código está asignado a más de un registro</div>
         </div>
-        <div class="res-body" style="text-align:center;padding-bottom:20px">
-          <p style="font-size:13px;color:rgba(255,255,255,0.5);line-height:1.7">
+        <div class="res-body res-body-centro">
+          <p class="res-texto">
             Aparece en ${lista||'más de un registro'}, así que no podemos confirmar
             a cuál corresponde esta etiqueta.<br>
             Contacta a AVBA para que lo aclare.
           </p>
-          <a href="https://avba.com.mx" style="display:inline-block;margin-top:14px;padding:8px 20px;border-radius:20px;border:1px solid rgba(255,255,255,0.15);color:rgba(255,255,255,0.5);font-size:12px;text-decoration:none">
+          <a class="btn-contacto avba-btn" href="https://avba.com.mx">
             Contactar a AVBA
           </a>
         </div>
@@ -992,25 +978,25 @@ function mostrarResultado(data) {
   const d      = data.datos || {};
   const modulo = data.modulo || 'equipo';
 
-  let vigPct = 0, vigColor = "#00c87a", vigLabel = "", vigHTML = "";
+  let vigPct = 0, vigTono = "ok", vigLabel = "", vigHTML = "";
   const dias = Number(data.dias);
   if (data.dias !== undefined && data.dias !== null && Number.isFinite(dias)) {
     vigPct  = Math.max(0, Math.min(100, Math.round((dias / 365) * 100)));
     if (!data.vigente) {
-      vigColor = "#e64646"; vigLabel = "Vencido"; vigPct = 100;
+      vigTono = "bad"; vigLabel = "Vencido"; vigPct = 100;
     } else if (dias <= 30) {
-      vigColor = "#EF9F27"; vigLabel = `Vence en ${dias} día${dias===1?"":"s"}`;
+      vigTono = "warn"; vigLabel = `Vence en ${dias} día${dias===1?"":"s"}`;
     } else {
-      vigColor = "#00c87a"; vigLabel = `${dias} días restantes`;
+      vigTono = "ok"; vigLabel = `${dias} días restantes`;
     }
     vigHTML = `
-      <div class="vig-wrap">
+      <div class="vig-wrap vig-${vigTono}">
         <div class="vig-header">
           <span class="vig-label">Vigencia</span>
-          <span class="vig-dias" style="color:${vigColor}">${vigLabel}</span>
+          <span class="vig-dias">${vigLabel}</span>
         </div>
         <div class="vig-track">
-          <div class="vig-fill" style="width:${data.vigente ? (100-vigPct) : 100}%;background:${vigColor}"></div>
+          <div class="vig-fill" style="width:${data.vigente ? (100-vigPct) : 100}%"></div>
         </div>
         <div class="vig-fechas">
           <span>${esc(d.fecha||"")}</span>
@@ -1161,7 +1147,7 @@ function mostrarResultado(data) {
 
   const subTitulo = { equipo:'Maquinaria', accesorio:'Accesorio de Izaje', arnes:'Equipo contra caídas',
                       personal:'Personal / Capacitación' };
-  const badge = `<div style="font-size:10px;font-weight:700;letter-spacing:.08em;opacity:.55;text-transform:uppercase;margin-bottom:6px">${esc(propia(subTitulo, modulo))}</div>`;
+  const badge = `<div class="res-modulo">${esc(propia(subTitulo, modulo))}</div>`;
 
   // Existe pero hoy no ampara nada: no conforme, no apto, fuera de vida útil
   // o sin certificado emitido. El servidor dice cuál es el caso
@@ -1182,8 +1168,8 @@ function mostrarResultado(data) {
         <div class="res-body">
           ${data.aviso ? `<div class="aviso-estado">${esc(data.aviso)}</div>` : ""}
           ${basicas ? filasBasicas() : filasModulo()}
-          <div style="text-align:center">
-            <a class="btn-contacto" href="https://avba.com.mx">Contactar a AVBA</a>
+          <div class="res-body-centro">
+            <a class="btn-contacto avba-btn" href="https://avba.com.mx">Contactar a AVBA</a>
           </div>
         </div>
       </div>`;
@@ -1196,9 +1182,7 @@ function mostrarResultado(data) {
     div.innerHTML = `
       <div class="resultado res-vigente">
         <div class="res-header">
-          <div class="res-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>
-          </div>
+          <div class="res-icon"><span class="ico ico-check" aria-hidden="true"></span></div>
           ${badge}
           <div class="res-title">${modulo==='personal' ? 'CONSTANCIA VÁLIDA' : 'CERTIFICADO VIGENTE'}</div>
           <div class="res-sub">Documento verificado y autenticado por AVBA</div>
@@ -1207,8 +1191,8 @@ function mostrarResultado(data) {
           ${filasModulo()}
           ${vigHTML}
           <div class="leyenda">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2l6 12H2L8 2z"/><path d="M8 7v3M8 11.5v.5"/></svg>
-            Los datos mostrados deben coincidir con el documento físico presentado. En caso de discrepancia, el documento no es auténtico.
+            <span class="ico ico-info" aria-hidden="true"></span>
+            <span>Los datos mostrados deben coincidir con el documento físico presentado. En caso de discrepancia, el documento no es auténtico.</span>
           </div>
         </div>
       </div>`;
@@ -1219,9 +1203,7 @@ function mostrarResultado(data) {
     div.innerHTML = `
       <div class="resultado res-vencido">
         <div class="res-header">
-          <div class="res-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2l9 16H3L12 2z"/><path d="M12 10v4M12 16v.5"/></svg>
-          </div>
+          <div class="res-icon"><span class="ico ico-triangle-alert" aria-hidden="true"></span></div>
           ${badge}
           <div class="res-title">CERTIFICADO VENCIDO</div>
           <div class="res-sub">Este certificado ya no está vigente</div>
@@ -1254,8 +1236,8 @@ function propia(obj, clave) {
 }
 
 /* Cómo se ve cada caso en que el registro existe pero no ampara nada hoy. */
-const ICONO_ALERTA = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2l9 16H3L12 2z"/><path d="M12 10v4M12 16v.5"/></svg>`;
-const ICONO_REVISION = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
+const ICONO_ALERTA = `<span class="ico ico-triangle-alert" aria-hidden="true"></span>`;
+const ICONO_REVISION = `<span class="ico ico-clock" aria-hidden="true"></span>`;
 const SITUACIONES = {
   NO_CONFORME:    { clase: 'res-vencido',  fondo: 'bg-vencido',  icono: ICONO_ALERTA,
                     titulo: 'NO CONFORME',        sub: 'Sin certificado vigente' },
@@ -1348,6 +1330,26 @@ function programarReset(ms) {
   timerReset = setTimeout(resetBg, ms);
 }
 
+/** Lleva el veredicto a la vista, abajo del encabezado fijo, y le pasa el
+ *  foco a su título (un lector de pantalla lo anuncia). En teléfono quedaba
+ *  abajo de la pantalla y parecía que no había pasado nada. */
+function verResultado() {
+  try {
+    const res = document.getElementById("resultado");
+    if (!res || !res.firstElementChild) return;
+    const cab  = document.querySelector(".avba-header");
+    const alto = cab ? cab.getBoundingClientRect().height : 0;
+    const y    = res.getBoundingClientRect().top + window.pageYOffset - alto - 12;
+    const quieto = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: Math.max(0, y), behavior: quieto ? "auto" : "smooth" });
+    const titulo = res.querySelector(".res-title");
+    if (titulo) {
+      titulo.setAttribute("tabindex", "-1");
+      try { titulo.focus({ preventScroll: true }); } catch (e) { titulo.focus(); }
+    }
+  } catch (e) { /* sólo es comodidad: el veredicto ya está en pantalla */ }
+}
+
 /** Quita el veredicto en pantalla sin tocar el campo ni el aviso de escaneo. */
 function limpiarResultado() {
   clearTimeout(timerReset);
@@ -1388,10 +1390,7 @@ async function abrirCamara() {
   placeholder.style.display = "none";
   wrap.classList.add("activo");
   btnCam.classList.add("activo");
-  btnCam.innerHTML = `
-    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" width="12" height="12">
-      <path d="M3 3l10 10M13 3L3 13"/>
-    </svg> Detener`;
+  btnCam.innerHTML = `<span class="ico ico-x" aria-hidden="true"></span>Detener`;
 
   try {
     html5QrCode = new Html5Qrcode("reader");
@@ -1420,7 +1419,7 @@ async function abrirCamara() {
         // Mostrar confirmación de escaneo
         const scanOk = document.getElementById("scan-ok");
         document.getElementById("scan-ok-msg").textContent =
-          `✓ Código capturado: ${codigo} — completa la verificación para continuar.`;
+          `Código capturado: ${codigo} — completa la verificación para continuar.`;
         scanOk.classList.add("show");
         // Enfocar captcha para que el usuario solo tenga que responderlo y validar
         setTimeout(() => {
@@ -1435,11 +1434,7 @@ async function abrirCamara() {
     placeholder.style.display = "flex";
     wrap.classList.remove("activo");
     btnCam.classList.remove("activo");
-    btnCam.innerHTML = `
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" width="12" height="12">
-        <rect x="1.5" y="3.5" width="13" height="10" rx="2"/>
-        <circle cx="8" cy="8.5" r="2.5"/>
-      </svg> Activar cámara`;
+    btnCam.innerHTML = `<span class="ico ico-camera" aria-hidden="true"></span>Activar cámara`;
     document.getElementById("scanner-msg").textContent = "Cámara no disponible — usa el código manual";
     scannerActivo = false;
   }
@@ -1457,11 +1452,7 @@ async function detenerCamara() {
   placeholder.style.display = "flex";
   wrap.classList.remove("activo");
   btnCam.classList.remove("activo");
-  btnCam.innerHTML = `
-    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" width="12" height="12">
-      <rect x="1.5" y="3.5" width="13" height="10" rx="2"/>
-      <circle cx="8" cy="8.5" r="2.5"/>
-    </svg> Activar cámara`;
+  btnCam.innerHTML = `<span class="ico ico-camera" aria-hidden="true"></span>Activar cámara`;
   document.getElementById("scanner-msg").textContent = "Toca para activar la cámara";
 }
 

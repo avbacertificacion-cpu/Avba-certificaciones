@@ -380,6 +380,88 @@
       '<path d="M12.2 14.8c-.2 2-.7 3.9-1.5 5.6"/></svg>';
   }
 
+  /* ¿La pantalla enlaza la capa de diseño común (css/avba-ui.css)? Esa hoja
+     define --avba-ui: 1. Con ella, la ventana usa sus clases (avba-modal);
+     sin ella (una pantalla vieja guardada en el teléfono), la de siempre,
+     con su estilo escrito aquí. */
+  function conCapa() {
+    try { return global.getComputedStyle(document.documentElement).getPropertyValue('--avba-ui').trim() === '1'; }
+    catch (e) { return false; }
+  }
+
+  /* Llama a fn cuando el historial quede en paz. En teléfono, js/movil.js
+     cuenta la ventana de la capa como un nivel del botón «atrás» y, al
+     cerrarla, quita su entrada con history.go(-1), que tarda un instante: la
+     pantalla de entrada navega justo después y ese retroceso no debe
+     estorbarla (igual que en los diálogos de js/movil.js). */
+  function cuandoAsiente(fn) {
+    var hecho = false;
+    function una() { if (!hecho) { hecho = true; fn(); } }
+    var a = global.AVBAMovil && global.AVBAMovil.atras;
+    if (a && typeof a.alAsentar === 'function') {
+      try { a.alAsentar(una); } catch (e) { una(); }
+      setTimeout(una, 1200);
+    } else {
+      setTimeout(una, 0);
+    }
+  }
+
+  /* Contenido de la ventana con las clases de la capa: cabecera con la ×,
+     cuerpo (texto, contraseña y mensaje) y pie con los dos botones. Los
+     atributos data-* y el id del campo son los mismos que en la de siempre.
+     Sin subtítulo: «sin escribir tu contraseña» ya lo dice el texto. */
+  function ventanaCapa(info) {
+    var rostro = /^(Face ID|tu rostro)$/.test(info.etiqueta);
+    return '<div class="avba-modal avba-modal-sm avba-acceso-ventana" role="dialog" aria-modal="true" aria-labelledby="avba-acceso-titulo">' +
+        '<div class="avba-modal-cabecera">' +
+          '<span class="avba-modal-icono"><span class="ico ' + (rostro ? 'ico-scan-face' : 'ico-fingerprint') + '" aria-hidden="true"></span></span>' +
+          '<div class="avba-modal-encabezado">' +
+            '<h2 class="avba-modal-titulo" id="avba-acceso-titulo">Entra más rápido</h2>' +
+          '</div>' +
+          '<button type="button" class="avba-modal-cerrar" data-x aria-label="Cerrar"></button>' +
+        '</div>' +
+        '<div class="avba-modal-cuerpo">' +
+          '<p style="margin:0;color:var(--avba-texto-sub);font-size:14px;line-height:1.5">' +
+            'La próxima vez entra con <strong style="color:var(--avba-texto)">' + esc(info.etiqueta) + '</strong> en este dispositivo, ' +
+            'sin escribir tu contraseña.' + (esApp ? ' También funciona sin señal.' : '') + '</p>' +
+          '<div data-clave class="avba-campo" style="display:none;margin:16px 0 0">' +
+            '<label class="avba-campo-etq" for="avba-acceso-clave">Confirma tu contraseña para activarlo</label>' +
+            '<input id="avba-acceso-clave" class="avba-input" type="password" autocomplete="current-password">' +
+          '</div>' +
+          '<div data-msg class="avba-aviso" role="status" style="display:none;margin:16px 0 0"></div>' +
+        '</div>' +
+        '<div class="avba-modal-pie">' +
+          '<button data-no type="button" class="avba-btn">Ahora no</button>' +
+          '<button data-si type="button" class="avba-btn avba-btn-primary">Activar ' + esc(info.etiqueta) + '</button>' +
+        '</div>' +
+      '</div>';
+  }
+
+  /* La ventana de siempre (sin la capa común): estilo escrito aquí. */
+  function ventanaSimple(info) {
+    return '<div style="background:#fff;border-radius:18px;max-width:400px;width:100%;padding:24px 22px 18px;' +
+      'box-shadow:0 20px 60px rgba(0,0,0,.25);text-align:center;color:#1a1a2e">' +
+        '<div style="width:58px;height:58px;border-radius:50%;background:#E6F1FB;color:#185FA5;display:flex;' +
+        'align-items:center;justify-content:center;margin:0 auto 12px">' + icono() + '</div>' +
+        '<div style="font-size:17px;font-weight:700;margin-bottom:6px">Entra más rápido</div>' +
+        '<div style="font-size:14px;color:#5a6072;line-height:1.5;margin-bottom:18px">' +
+          'La próxima vez entra con <strong>' + esc(info.etiqueta) + '</strong> en este dispositivo, ' +
+          'sin escribir tu contraseña.' + (esApp ? ' También funciona sin señal.' : '') + '</div>' +
+        '<div data-clave style="display:none;text-align:left;margin:-6px 0 14px">' +
+          '<label for="avba-acceso-clave" style="display:block;font-size:13px;color:#5a6072;margin-bottom:6px">' +
+          'Confirma tu contraseña para activarlo</label>' +
+          '<input id="avba-acceso-clave" type="password" autocomplete="current-password" ' +
+          'style="width:100%;box-sizing:border-box;padding:12px;border:1px solid #cdd3df;border-radius:10px;' +
+          'font-size:16px;min-height:46px;font-family:inherit">' +
+        '</div>' +
+        '<div data-msg style="display:none;font-size:13px;margin:-6px 0 12px;line-height:1.45"></div>' +
+        '<button data-si type="button" style="width:100%;padding:13px;border:none;border-radius:10px;background:#185FA5;' +
+        'color:#fff;font-size:15px;font-weight:600;cursor:pointer;min-height:48px">Activar ' + esc(info.etiqueta) + '</button>' +
+        '<button data-no type="button" style="width:100%;padding:11px;border:none;background:none;color:#5a6072;' +
+        'font-size:14px;cursor:pointer;margin-top:6px;min-height:44px">Ahora no</button>' +
+      '</div>';
+  }
+
   /**
    * La contraseña que se acaba de escribir en la pantalla de entrada
    * (login.html, campo «password»), para no pedirla dos veces seguidas.
@@ -407,71 +489,116 @@
     return disponible().then(function (info) {
       if (!info.ok) return false;
       return new Promise(function (listo) {
+        var capa = conCapa();
         var fondo = document.createElement('div');
-        fondo.setAttribute('role', 'dialog');
-        fondo.setAttribute('aria-modal', 'true');
-        fondo.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(11,37,69,.55);display:flex;' +
-          'align-items:flex-end;justify-content:center;padding:16px;padding-bottom:max(16px,env(safe-area-inset-bottom));' +
-          'font-family:inherit;-webkit-tap-highlight-color:transparent';
-        var ancho = global.matchMedia && global.matchMedia('(min-width: 600px)').matches;
-        if (ancho) fondo.style.alignItems = 'center';
-        fondo.innerHTML =
-          '<div style="background:#fff;border-radius:18px;max-width:400px;width:100%;padding:24px 22px 18px;' +
-          'box-shadow:0 20px 60px rgba(0,0,0,.25);text-align:center;color:#1a1a2e">' +
-            '<div style="width:58px;height:58px;border-radius:50%;background:#E6F1FB;color:#185FA5;display:flex;' +
-            'align-items:center;justify-content:center;margin:0 auto 12px">' + icono() + '</div>' +
-            '<div style="font-size:17px;font-weight:700;margin-bottom:6px">Entra más rápido</div>' +
-            '<div style="font-size:14px;color:#5a6072;line-height:1.5;margin-bottom:18px">' +
-              'La próxima vez entra con <strong>' + esc(info.etiqueta) + '</strong> en este dispositivo, ' +
-              'sin escribir tu contraseña.' + (esApp ? ' También funciona sin señal.' : '') + '</div>' +
-            '<div data-clave style="display:none;text-align:left;margin:-6px 0 14px">' +
-              '<label for="avba-acceso-clave" style="display:block;font-size:13px;color:#5a6072;margin-bottom:6px">' +
-              'Confirma tu contraseña para activarlo</label>' +
-              '<input id="avba-acceso-clave" type="password" autocomplete="current-password" ' +
-              'style="width:100%;box-sizing:border-box;padding:12px;border:1px solid #cdd3df;border-radius:10px;' +
-              'font-size:16px;min-height:46px;font-family:inherit">' +
-            '</div>' +
-            '<div data-msg style="display:none;font-size:13px;margin:-6px 0 12px;line-height:1.45"></div>' +
-            '<button data-si type="button" style="width:100%;padding:13px;border:none;border-radius:10px;background:#185FA5;' +
-            'color:#fff;font-size:15px;font-weight:600;cursor:pointer;min-height:48px">Activar ' + esc(info.etiqueta) + '</button>' +
-            '<button data-no type="button" style="width:100%;padding:11px;border:none;background:none;color:#5a6072;' +
-            'font-size:14px;cursor:pointer;margin-top:6px;min-height:44px">Ahora no</button>' +
-          '</div>';
+        if (capa) {
+          // Ventana de la capa común: en teléfono, hoja desde abajo; Escape y
+          // «atrás» pulsan su × (js/movil.js), que hace lo mismo que «Ahora no».
+          fondo.className = 'avba-modal-fondo avba-acceso-fondo';
+          fondo.style.zIndex = '99999';
+          fondo.innerHTML = ventanaCapa(info);
+        } else {
+          fondo.setAttribute('role', 'dialog');
+          fondo.setAttribute('aria-modal', 'true');
+          // top/right/bottom/left además de inset: el WebView viejo de Android no conoce inset.
+          fondo.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:99999;background:rgba(11,37,69,.55);display:flex;' +
+            'align-items:flex-end;justify-content:center;padding:16px;padding-bottom:max(16px,env(safe-area-inset-bottom));' +
+            'font-family:inherit;-webkit-tap-highlight-color:transparent';
+          var ancho = global.matchMedia && global.matchMedia('(min-width: 600px)').matches;
+          if (ancho) fondo.style.alignItems = 'center';
+          fondo.innerHTML = ventanaSimple(info);
+        }
         document.body.appendChild(fondo);
         var si = fondo.querySelector('[data-si]'), no = fondo.querySelector('[data-no]'), msg = fondo.querySelector('[data-msg]');
         var cajaClave = fondo.querySelector('[data-clave]'), campo = fondo.querySelector('#avba-acceso-clave');
-        function cerrar(r) { clave = ''; if (fondo.parentNode) fondo.parentNode.removeChild(fondo); listo(r); }
+        var equis = fondo.querySelector('[data-x]');     // sólo en la ventana de la capa
+
+        /* El foco no sale de la ventana: Tab y Shift+Tab dan la vuelta dentro
+           de ella y, si el foco cae en la pantalla de atrás, regresa. Sin
+           esto, Tab llegaba a la contraseña del login de atrás y Enter volvía
+           a entrar: otra sesión en el servidor y otra ventana encima. */
+        function enfocables() {
+          return [].filter.call(fondo.querySelectorAll('button, input'), function (el) {
+            return !el.disabled && el.getClientRects().length > 0;
+          });
+        }
+        function alTab(ev) {
+          if (ev.key !== 'Tab') return;
+          var f = enfocables();
+          // Mientras se activa todo está deshabilitado: Tab no va a ningún lado.
+          if (!f.length) { ev.preventDefault(); return; }
+          var i = f.indexOf(document.activeElement);
+          if (ev.shiftKey ? i <= 0 : (i < 0 || i === f.length - 1)) {
+            ev.preventDefault();
+            f[ev.shiftKey ? f.length - 1 : 0].focus();
+          }
+        }
+        function alEnfocar(ev) {
+          var t = ev.target;
+          if (!t || t === document || t === global || fondo.contains(t)) return;
+          var destino = !si.disabled ? si : enfocables()[0];
+          if (destino) destino.focus();
+        }
+        document.addEventListener('keydown', alTab, true);
+        document.addEventListener('focusin', alEnfocar, true);
+
+        function cerrar(r) {
+          clave = '';
+          document.removeEventListener('keydown', alTab, true);
+          document.removeEventListener('focusin', alEnfocar, true);
+          if (fondo.parentNode) fondo.parentNode.removeChild(fondo);
+          cuandoAsiente(function () { listo(r); });
+        }
         function pedirClave() {
           clave = '';
           campo.value = '';
           cajaClave.style.display = 'block';
           campo.focus();
         }
+        // Mensaje bajo el texto. tipo: 'bad' (error), 'ok' (listo), 'neutral' (canceló).
+        var COLOR = { bad: '#A32D2D', ok: '#3B6D11', neutral: '#5a6072' };
+        var ICONO = { bad: 'circle-alert', ok: 'circle-check', neutral: 'info' };
+        function mensaje(tipo, texto) {
+          msg.style.display = capa ? 'flex' : 'block';
+          if (capa) {
+            msg.className = 'avba-aviso avba-estado-' + tipo;
+            msg.innerHTML = '<span class="ico ico-' + ICONO[tipo] + '" aria-hidden="true"></span><div>' + esc(texto) + '</div>';
+          } else {
+            msg.style.color = COLOR[tipo];
+            msg.textContent = texto;
+          }
+        }
+        function bloquear(b) {
+          si.disabled = no.disabled = campo.disabled = b;
+          if (equis) equis.disabled = b;
+        }
         no.onclick = function () { anotarNo(ses.usuario); cerrar(false); };
+        if (equis) equis.onclick = function () { no.onclick(); };
         si.onclick = function () {
           if (cajaClave.style.display !== 'none') {
             clave = campo.value.trim();
             if (!clave) {
-              msg.style.display = 'block'; msg.style.color = '#A32D2D';
-              msg.textContent = 'Escribe tu contraseña.';
+              mensaje('bad', 'Escribe tu contraseña.');
               campo.focus();
               return;
             }
           }
-          si.disabled = no.disabled = campo.disabled = true;
+          bloquear(true);
           si.textContent = 'Activando…';
+          if (capa) si.setAttribute('aria-busy', 'true');
           activar(ses, clave).then(function () {
-            msg.style.display = 'block'; msg.style.color = '#3B6D11';
-            msg.textContent = '¡Listo! La próxima vez entra con ' + info.etiqueta + '.';
+            mensaje('ok', '¡Listo! La próxima vez entra con ' + info.etiqueta + '.');
             si.textContent = 'Entrando…';
             setTimeout(function () { cerrar(true); }, 900);
           }, function (e) {
-            si.disabled = no.disabled = campo.disabled = false;
+            bloquear(false);
+            si.removeAttribute('aria-busy');
             si.textContent = 'Intentar de nuevo';
-            msg.style.display = 'block'; msg.style.color = e.cancelado ? '#5a6072' : '#A32D2D';
-            msg.textContent = e.message;
+            mensaje(e.cancelado ? 'neutral' : 'bad', e.message);
             no.textContent = 'Seguir sin activarlo';
             if (e.requiereClave) pedirClave();
+            // Al deshabilitarse, «Activar» soltó el foco: vuelve a la ventana.
+            else if (!fondo.contains(document.activeElement)) si.focus();
           });
         };
         campo.onkeydown = function (ev) {

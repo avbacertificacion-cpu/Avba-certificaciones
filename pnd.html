@@ -3,261 +3,176 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>PND — Líquidos Penetrantes | AVBA</title>
+  <title>PND · Líquidos penetrantes — AVBA</title>
+  <link rel="stylesheet" href="css/avba-ui.css">
   <style>
+    /* Colores de la pantalla con las variables de la capa común (css/avba-ui.css).
+       El verde azulado (#0d9488) no era de la marca ni pasaba contraste con
+       texto blanco (3.7:1): los acentos son ahora el azul AVBA. */
     :root {
-      --azul:        #0B2545;
-      --azul-dark:   #091c36;
-      --texto:       #1a1a2e;
-      --texto-sub:   #4b5563;
-      --texto-hint:  #9ca3af;
-      --borde:       #dde3ec;
-      --gris-bg:     #f3f6fb;
-      --blanco:      #ffffff;
-      --teal:        #0d9488;
-      --teal-dark:   #0b7a70;
-      --teal-light:  #e6f7f5;
-      --rojo:        #dc2626;
-      --rojo-light:  #fee2e2;
-      --radio:       10px;
-      --radio-lg:    16px;
-      --sombra:      0 2px 16px rgba(0,0,0,0.07);
+      --azul:        var(--avba-navy);
+      --azul-dark:   #071a31;
+      --texto:       var(--avba-texto);
+      --texto-sub:   var(--avba-texto-sub);
+      --texto-hint:  var(--avba-texto-hint);
+      --borde:       var(--avba-borde);
+      --gris-bg:     var(--avba-fondo);
+      --blanco:      var(--avba-superficie);
+      --teal:        var(--avba-azul);
+      --teal-dark:   var(--avba-azul-osc);
+      --teal-light:  var(--avba-azul-claro);
+      --rojo:        var(--avba-bad-solido);
+      --rojo-light:  var(--avba-bad-fondo);
+      --radio:       var(--avba-radio-sm);
+      --radio-lg:    var(--avba-radio);
+      --sombra:      var(--avba-sombra-1);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
-      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      font-family: var(--avba-fuente);
       background: var(--gris-bg);
+      color: var(--texto);
       min-height: 100vh;
       padding-bottom: 60px;
     }
 
-    /* ─── HEADER ─── */
-    .header {
-      background: var(--azul);
-      padding: 0 16px;
-      height: 60px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      z-index: 100;
-      box-shadow: 0 2px 12px rgba(0,0,0,0.3);
-    }
+    /* ─── TÍTULO DEL ENCABEZADO ───
+       «PND · Líquidos penetrantes» se parte en dos renglones hasta 760 px:
+       lo hace la capa común (css/avba-ui.css). */
 
-    .header-back {
-      background: rgba(255,255,255,0.12);
-      border: 1.5px solid rgba(255,255,255,0.22);
-      color: white;
-      border-radius: 8px;
-      padding: 7px 12px;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      white-space: nowrap;
-      flex-shrink: 0;
-      transition: background 0.15s;
-    }
-    .header-back:hover { background: rgba(255,255,255,0.22); }
-    .header-back svg { width: 13px; height: 13px; }
-
-    .header-title {
-      font-size: 15px;
-      font-weight: 700;
-      color: white;
-      text-align: center;
-      flex: 1;
-      line-height: 1.3;
-    }
-    @media (max-width: 480px) {
-      .header-title { font-size: 13px; }
-    }
-
-    .header-user {
-      font-size: 12px;
-      color: rgba(255,255,255,0.78);
-      white-space: nowrap;
-      flex-shrink: 0;
-      max-width: 110px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      text-align: right;
-    }
-
-    /* ─── CONTENT WRAPPER ─── */
+    /* ─── CONTENIDO (el encabezado .avba-header ya ocupa su lugar arriba) ─── */
     .content {
-      max-width: 680px;
+      max-width: 720px;
       margin: 0 auto;
-      padding: 80px 16px 40px;
+      padding: 20px 16px 40px;
     }
 
-    /* ─── SECTION CARD ─── */
+    /* ─── TARJETA DE SECCIÓN ─── */
     .section-card {
       background: var(--blanco);
+      border: 1px solid var(--borde);
       border-radius: var(--radio-lg);
       box-shadow: var(--sombra);
-      border: 1px solid rgba(0,0,0,0.05);
       margin-bottom: 16px;
-      overflow: hidden;
+      /* Sin overflow:hidden: la lista del buscador de empresas y la tabla de
+         indicaciones nunca quedan recortadas por la tarjeta. */
     }
 
     .section-header {
-      padding: 14px 20px 12px;
-      border-bottom: 1px solid var(--borde);
       display: flex;
       align-items: center;
-      gap: 10px;
-      border-left: 4px solid var(--teal);
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--avba-borde-suave);
     }
 
     .section-icon {
-      width: 32px;
-      height: 32px;
-      background: var(--teal-light);
-      border-radius: 8px;
+      flex: none;
       display: flex;
       align-items: center;
       justify-content: center;
-      flex-shrink: 0;
+      width: 36px;
+      height: 36px;
+      margin-right: 12px;
+      border-radius: 10px;
+      background: var(--avba-info-fondo);
+      color: var(--avba-azul);
     }
-    .section-icon svg { width: 16px; height: 16px; color: var(--teal); }
+    .section-icon .ico { width: 18px; height: 18px; }
 
-    .section-title {
-      font-size: 13px;
+    .section-num {
+      display: block;
+      color: var(--texto-hint);
+      font-size: 11.5px;
       font-weight: 700;
-      color: var(--azul);
+      letter-spacing: .06em;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
+      line-height: 1.3;
+    }
+    .section-title {
+      display: block;
+      margin: 0;
+      color: var(--avba-navy);
+      font-family: var(--avba-fuente-titulos);
+      font-size: var(--avba-txt-md);
+      font-weight: 700;
+      line-height: 1.3;
     }
 
     .section-body {
-      padding: 20px 20px 16px;
+      padding: 18px 20px 18px;
     }
 
-    /* ─── FIELDS ─── */
+    /* ─── CAMPOS (aspecto: .avba-campo-etq y .avba-input de la capa) ─── */
     .field {
       margin-bottom: 14px;
     }
     .field:last-child { margin-bottom: 0; }
-
-    .field label {
-      display: block;
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--texto);
-      margin-bottom: 6px;
-    }
-    .field label .req {
-      color: var(--rojo);
-      margin-left: 2px;
-      font-size: 11px;
-    }
-
-    .field input,
-    .field select,
-    .field textarea {
-      width: 100%;
-      padding: 10px 13px;
-      border: 1.5px solid var(--borde);
-      border-radius: var(--radio);
-      font-size: 14px;
-      color: var(--texto);
-      background: var(--blanco);
-      outline: none;
-      transition: border-color 0.15s, box-shadow 0.15s;
-      -webkit-appearance: none;
-      appearance: none;
-      font-family: inherit;
-    }
-    .field input:focus,
-    .field select:focus,
-    .field textarea:focus {
-      border-color: var(--teal);
-      box-shadow: 0 0 0 3px rgba(13,148,136,0.12);
-    }
-    .field input.err,
-    .field select.err,
-    .field textarea.err {
-      border-color: var(--rojo);
-      box-shadow: 0 0 0 3px rgba(220,38,38,0.1);
-    }
-    .field select {
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-      background-repeat: no-repeat;
-      background-position: right 12px center;
-      padding-right: 34px;
-    }
-    .field textarea { resize: vertical; }
-
-    .field .hint {
-      font-size: 11px;
-      color: var(--texto-hint);
-      margin-top: 4px;
+    /* Marca de error que pone la validación (clase .err) */
+    .avba-input.err {
+      border-color: var(--avba-bad-solido);
+      box-shadow: 0 0 0 3px rgba(201, 58, 58, .16);
     }
 
     .row2 {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px 14px;
     }
-    @media (max-width: 440px) {
-      .row2 { grid-template-columns: 1fr; gap: 0; }
-      .row2 .field { margin-bottom: 14px; }
+    /* Dentro de la rejilla el espacio vertical lo da el gap */
+    .row2 > .field { margin-bottom: 0; }
+    .row2 + .field, .field + .row2, .row2 + .row2 { margin-top: 14px; }
+    @media (max-width: 600px) {
+      .row2 { grid-template-columns: minmax(0, 1fr); gap: 14px; }
     }
 
-    /* Inline input+label row */
+    /* Campo con su unidad al lado (temperatura) */
     .inline-field {
       display: flex;
       align-items: center;
-      gap: 10px;
     }
     .inline-field input {
       width: 120px;
       flex-shrink: 0;
+      margin-right: 10px;
     }
     .inline-field .inline-label {
-      font-size: 13px;
+      font-size: 13.5px;
       color: var(--texto-sub);
       font-weight: 500;
     }
 
-    /* ─── CHECKBOX ─── */
+    /* ─── CASILLA «SIN INDICACIONES» ─── */
     .checkbox-row {
       display: flex;
       align-items: center;
-      gap: 10px;
       padding: 12px 14px;
-      background: var(--teal-light);
-      border: 1.5px solid #a7e8e3;
+      background: var(--avba-info-fondo);
+      border: 1px solid var(--avba-info-borde);
       border-radius: var(--radio);
       cursor: pointer;
+      -webkit-user-select: none;
       user-select: none;
       margin-bottom: 14px;
     }
     .checkbox-row input[type="checkbox"] {
       width: 18px;
       height: 18px;
-      accent-color: var(--teal);
+      margin-right: 10px;
+      accent-color: var(--avba-azul);
       cursor: pointer;
       flex-shrink: 0;
     }
     .checkbox-row span {
-      font-size: 13px;
+      font-size: 13.5px;
       font-weight: 600;
-      color: var(--teal-dark);
+      color: var(--avba-azul-osc);
       cursor: pointer;
       margin: 0;
     }
 
-    /* ─── INDICACIONES TABLE ─── */
+    /* ─── TABLA DE INDICACIONES ─── */
     .ind-subtitle {
       font-size: 12px;
       font-weight: 700;
@@ -270,7 +185,7 @@
     .ind-table-wrap {
       overflow-x: auto;
       border-radius: var(--radio);
-      border: 1.5px solid var(--borde);
+      border: 1px solid var(--borde);
       margin-bottom: 12px;
     }
 
@@ -282,21 +197,21 @@
     }
 
     .ind-table thead tr {
-      background: var(--gris-bg);
+      background: var(--avba-superficie-2);
     }
     .ind-table thead th {
       padding: 9px 10px;
       text-align: left;
-      font-size: 11px;
+      font-size: 11.5px;
       font-weight: 700;
       color: var(--texto-sub);
       text-transform: uppercase;
       letter-spacing: 0.04em;
-      border-bottom: 1.5px solid var(--borde);
+      border-bottom: 1px solid var(--borde);
       white-space: nowrap;
     }
     .ind-table tbody tr {
-      border-bottom: 1px solid var(--borde);
+      border-bottom: 1px solid var(--avba-borde-suave);
     }
     .ind-table tbody tr:last-child { border-bottom: none; }
     .ind-table tbody td {
@@ -305,56 +220,62 @@
     }
     .ind-table tbody td:first-child {
       padding-left: 10px;
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 700;
       color: var(--texto-hint);
       width: 30px;
     }
-    .ind-table tbody td:last-child { width: 36px; }
+    .ind-table tbody td:last-child { width: 40px; }
 
     .ind-table input,
     .ind-table select {
       width: 100%;
+      min-height: 36px;
       padding: 7px 8px;
-      border: 1.5px solid var(--borde);
-      border-radius: 7px;
-      font-size: 12px;
+      border: 1.5px solid var(--avba-borde-campo);
+      border-radius: 6px;
+      font-size: 13px;
       color: var(--texto);
       background: var(--blanco);
       outline: none;
       font-family: inherit;
-      transition: border-color 0.15s;
+      transition: border-color 0.15s, box-shadow 0.15s;
       -webkit-appearance: none;
       appearance: none;
     }
     .ind-table select {
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
       background-repeat: no-repeat;
       background-position: right 7px center;
-      padding-right: 24px;
+      background-size: 14px 14px;
+      padding-right: 26px;
     }
+    .ind-table input:hover,
+    .ind-table select:hover { border-color: var(--avba-borde-campo-hover); }
     .ind-table input:focus,
     .ind-table select:focus {
-      border-color: var(--teal);
-      box-shadow: 0 0 0 2px rgba(13,148,136,0.1);
+      border-color: var(--avba-azul);
+      box-shadow: 0 0 0 3px rgba(24, 95, 165, .2);
     }
 
+    /* Quitar una indicación: botón de ícono, rojo de contorno */
     .btn-rm-row {
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      border: 1.5px solid #fca5a5;
-      background: #fff5f5;
-      color: var(--rojo);
-      font-size: 14px;
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radio);
+      border: 1px solid var(--avba-bad-borde);
+      background: var(--blanco);
+      color: var(--avba-bad-txt);
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
+      padding: 0;
       transition: background 0.12s;
     }
-    .btn-rm-row:hover { background: var(--rojo-light); }
+    .btn-rm-row:hover { background: var(--avba-bad-fondo); }
+    .btn-rm-row .ico { width: 16px; height: 16px; }
 
     /* Teléfono: cada indicación es una tarjeta. Arriba «Indicación N» y, a su
        derecha, el botón de quitarla; abajo sus campos de dos en dos. */
@@ -364,7 +285,7 @@
       table.ind-table.avba-tarjetas > tbody > tr { border-color: var(--borde); margin-bottom: 10px; }
       #ind-tbody > tr > td.avba-titulo {
         grid-column: 1; grid-row: 1; align-self: center;
-        font-size: 14px !important; font-weight: 700 !important; color: var(--teal-dark) !important;
+        font-size: 14px !important; font-weight: 700 !important; color: var(--avba-azul-osc) !important;
       }
       #ind-tbody > tr > td.avba-titulo::before {
         content: 'Indicación ' !important; display: inline;
@@ -375,29 +296,31 @@
         margin: 0; padding-top: 0 !important; border-top: 0 !important;
       }
       #ind-tbody > tr > td.avba-acciones > .btn-rm-row {
-        flex: 0 0 auto; width: 36px; height: 36px; min-height: 36px;
+        flex: 0 0 auto; width: 44px; height: 44px; min-height: 44px;
       }
       /* La ubicación suele ser una frase: a todo lo ancho. Debajo, de dos en dos. */
       #ind-tbody > tr > td:nth-child(2) { grid-column: 1 / -1; }
-      .ind-table input, .ind-table select { font-size: 16px; min-width: 0 !important; }
-      .btn-add-ind { width: 100%; justify-content: center; min-height: 44px; }
+      .ind-table input, .ind-table select { font-size: 16px; min-height: 44px; min-width: 0 !important; }
+      /* button. sube la especificidad: la regla base (más abajo) fija 38px. */
+      button.btn-add-ind { width: 100%; justify-content: center; min-height: 44px; }
     }
 
     .btn-add-ind {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
       padding: 8px 14px;
+      min-height: 38px;
       border-radius: var(--radio);
-      border: 1.5px dashed var(--teal);
-      background: var(--teal-light);
-      color: var(--teal-dark);
-      font-size: 13px;
+      border: 1.5px dashed var(--avba-azul);
+      background: var(--avba-azul-claro);
+      color: var(--avba-azul-osc);
+      font-size: 13.5px;
       font-weight: 600;
       cursor: pointer;
       transition: background 0.12s;
     }
-    .btn-add-ind:hover { background: #c8f0ec; }
+    .btn-add-ind .ico { width: 16px; height: 16px; margin-right: 6px; }
+    .btn-add-ind:hover { background: var(--avba-info-borde); }
 
     /* ─── RESULTADO GENERAL ─── */
     .resultado-field {
@@ -406,46 +329,66 @@
 
     /* ─── FOTOS ─── */
     .fotos-drop {
-      border: 2px dashed var(--borde);
-      border-radius: var(--radio);
-      padding: 20px 16px;
+      border: 2px dashed var(--avba-borde-fuerte);
+      border-radius: var(--radio-lg);
+      padding: 22px 16px;
       text-align: center;
       cursor: pointer;
       transition: border-color 0.15s, background 0.15s;
       margin-bottom: 12px;
+      background: var(--avba-superficie-2);
     }
     .fotos-drop:hover {
-      border-color: var(--teal);
-      background: var(--teal-light);
+      border-color: var(--avba-azul);
+      background: var(--avba-azul-claro);
+    }
+    /* La zona también se usa con el teclado (Tab y Enter o Espacio) */
+    .fotos-drop:focus-visible {
+      border-color: var(--avba-azul);
+      background: var(--avba-azul-claro);
     }
     .fotos-drop input[type="file"] { display: none; }
     .fotos-drop-icon {
-      font-size: 28px;
-      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 48px;
+      height: 48px;
+      margin: 0 auto 8px;
+      border-radius: 50%;
+      background: var(--avba-info-fondo);
+      color: var(--avba-azul);
     }
+    .fotos-drop-icon .ico { width: 24px; height: 24px; }
     .fotos-drop-text {
-      font-size: 13px;
+      font-size: 14px;
       font-weight: 600;
-      color: var(--texto-sub);
+      color: var(--avba-azul-osc);
       margin-bottom: 2px;
     }
     .fotos-drop-hint {
-      font-size: 11px;
+      font-size: 12px;
       color: var(--texto-hint);
     }
 
     .fotos-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 8px;
     }
 
     .foto-thumb {
       aspect-ratio: 1;
       border-radius: var(--radio);
-      border: 1.5px solid var(--borde);
+      border: 1px solid var(--borde);
       overflow: hidden;
       position: relative;
+      background: var(--avba-superficie-3);
+    }
+    /* Sin aspect-ratio (WebView de Android viejo, Safari 13): cuadro por relleno */
+    @supports not (aspect-ratio: 1) {
+      .foto-thumb { height: 0; padding-top: 100%; }
+      .foto-thumb img { position: absolute; top: 0; left: 0; }
     }
     .foto-thumb img {
       width: 100%;
@@ -457,85 +400,74 @@
       position: absolute;
       top: 4px;
       right: 4px;
-      width: 22px;
-      height: 22px;
+      width: 28px;
+      height: 28px;
       border-radius: 50%;
-      background: rgba(0,0,0,0.6);
+      background: rgba(11, 37, 69, 0.72);
       border: none;
       color: white;
-      font-size: 13px;
-      line-height: 1;
+      padding: 0;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
     }
+    .foto-thumb .foto-rm .ico { width: 16px; height: 16px; }
     .foto-thumb .foto-name {
       position: absolute;
       bottom: 0;
       left: 0;
       right: 0;
-      background: rgba(0,0,0,0.5);
+      background: rgba(11, 37, 69, 0.6);
       color: white;
-      font-size: 9px;
-      padding: 3px 5px;
+      font-size: 10.5px;
+      padding: 3px 6px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
-    /* ─── SUBMIT BUTTON ─── */
+    /* ─── BOTÓN ENVIAR (aspecto: .avba-btn-primary de la capa) ─── */
     .btn-submit {
-      width: 100%;
-      padding: 14px;
-      background: var(--teal);
-      color: white;
-      border: none;
+      margin-top: 8px;
+      min-height: 50px;
       border-radius: var(--radio-lg);
       font-size: 15px;
       font-weight: 700;
-      cursor: pointer;
-      margin-top: 8px;
-      transition: background 0.15s, transform 0.1s;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      font-family: inherit;
     }
-    .btn-submit:hover { background: var(--teal-dark); }
-    .btn-submit:active { transform: scale(0.99); }
-    .btn-submit:disabled {
-      background: var(--texto-hint);
-      cursor: not-allowed;
-      transform: none;
-    }
+    .btn-submit .ico { width: 18px; height: 18px; }
 
-    /* ─── SUCCESS SCREEN ─── */
+    /* ─── PANTALLA DE ÉXITO ─── */
     #pantalla-exito {
       display: none;
     }
     .exito-wrap {
       max-width: 480px;
-      margin: 100px auto 0;
-      padding: 0 16px;
+      margin: 48px auto 0;
+      padding: 32px 20px;
       text-align: center;
+      background: var(--blanco);
+      border: 1px solid var(--borde);
+      border-radius: var(--radio-lg);
+      box-shadow: var(--sombra);
     }
     .exito-icon {
       width: 72px;
       height: 72px;
-      background: var(--teal-light);
+      background: var(--avba-ok-fondo);
+      color: var(--avba-ok-solido);
       border-radius: 50%;
       display: flex;
       align-items: center;
       justify-content: center;
       margin: 0 auto 20px;
     }
-    .exito-icon svg { width: 36px; height: 36px; color: var(--teal); }
+    .exito-icon .ico { width: 36px; height: 36px; }
     .exito-title {
-      font-size: 20px;
+      font-family: var(--avba-fuente-titulos);
+      font-size: 21px;
       font-weight: 700;
-      color: var(--texto);
+      color: var(--avba-navy);
       margin-bottom: 8px;
     }
     .exito-sub {
@@ -546,55 +478,61 @@
     }
     .exito-folio {
       display: inline-block;
-      background: var(--teal-light);
-      color: var(--teal-dark);
-      border: 1.5px solid #a7e8e3;
+      background: var(--avba-info-fondo);
+      color: var(--avba-azul-osc);
+      border: 1px solid var(--avba-info-borde);
       border-radius: var(--radio);
       padding: 8px 20px;
       font-size: 16px;
       font-weight: 700;
-      font-family: monospace;
-      letter-spacing: 0.05em;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      letter-spacing: 0.04em;
       margin: 12px 0 24px;
     }
-    .btn-volver {
-      padding: 12px 28px;
-      background: var(--azul);
-      color: white;
-      border: none;
-      border-radius: var(--radio);
-      font-size: 14px;
-      font-weight: 700;
-      cursor: pointer;
-      font-family: inherit;
-      transition: background 0.15s;
-    }
-    .btn-volver:hover { background: var(--azul-dark); }
 
-    /* ─── ERROR BANNER ─── */
+    /* ─── AVISO ARRIBA DEL FORMULARIO (errores y avisos) ───
+       El texto lo pone el script; el ícono va en ::before. */
     .error-banner {
       display: none;
-      background: var(--rojo-light);
-      border: 1.5px solid #fca5a5;
-      border-radius: var(--radio);
-      padding: 12px 16px;
-      font-size: 13px;
-      color: #991b1b;
+      position: relative;
+      background: var(--avba-bad-fondo);
+      border: 1px solid var(--avba-bad-borde);
+      border-radius: var(--radio-lg);
+      padding: 12px 16px 12px 44px;
+      font-size: 13.5px;
+      line-height: 1.45;
+      color: var(--avba-bad-txt);
       margin-bottom: 14px;
       font-weight: 500;
     }
+    .error-banner::before {
+      content: '';
+      position: absolute;
+      left: 15px;
+      top: 13px;
+      width: 18px;
+      height: 18px;
+      background: currentColor;
+      -webkit-mask: url('assets/iconos/triangle-alert.svg') center / 100% 100% no-repeat;
+              mask: url('assets/iconos/triangle-alert.svg') center / 100% 100% no-repeat;
+    }
     .error-banner.show { display: block; }
     /* Aviso informativo en el mismo lugar (p. ej. «se recuperó lo capturado») */
-    .error-banner.info { background: #ecfdf5; border-color: #6ee7b7; color: #065f46; }
+    .error-banner.info { background: var(--avba-ok-fondo); border-color: var(--avba-ok-borde); color: var(--avba-ok-txt); }
+    .error-banner.info::before {
+      -webkit-mask-image: url('assets/iconos/circle-check.svg');
+              mask-image: url('assets/iconos/circle-check.svg');
+    }
+    .error-banner a { color: inherit; font-weight: 700; }
     .error-banner .banner-btn {
       border: 0;
-      border-radius: 8px;
+      border-radius: var(--radio);
       padding: 8px 14px;
-      margin: 6px 6px 6px 0;
-      font-size: 13px;
+      margin: 8px 6px 2px 0;
+      font-size: 13.5px;
       font-weight: 700;
-      background: #991b1b;
-      color: #fff;
+      background: var(--avba-bad-solido);
+      color: var(--avba-superficie);
       cursor: pointer;
       min-height: 40px;
     }
@@ -603,32 +541,33 @@
     /* Empresa que no está en el catálogo: elegir una parecida o confirmar el alta */
     .cliente-confirmar {
       margin-top: 8px;
-      border: 1.5px solid #fcd34d;
-      background: #fffbeb;
+      border: 1px solid var(--avba-warn-borde);
+      background: var(--avba-warn-fondo);
       border-radius: var(--radio);
       padding: 10px 12px;
-      font-size: 13px;
-      color: #78350f;
+      font-size: 13.5px;
+      color: var(--avba-warn-txt);
     }
     .cliente-confirmar[hidden] { display: none; }
-    .cliente-confirmar p { margin: 0 0 8px; line-height: 1.45; }
-    .cliente-confirmar .opciones { display: flex; flex-direction: column; gap: 6px; }
+    .cliente-confirmar p { margin: 0 0 8px; line-height: 1.45; font-weight: 600; }
+    .cliente-confirmar .opciones { display: flex; flex-direction: column; }
+    .cliente-confirmar .opciones > button + button { margin-top: 6px; }
     .cliente-confirmar button {
       text-align: left;
-      border: 1.5px solid var(--borde);
+      border: 1px solid var(--avba-borde-fuerte);
       background: var(--blanco);
       color: var(--texto);
-      border-radius: 8px;
+      border-radius: var(--radio);
       padding: 9px 12px;
-      font-size: 13px;
+      font-size: 13.5px;
       cursor: pointer;
       min-height: 40px;
     }
-    .cliente-confirmar button:hover { border-color: var(--teal); }
-    .cliente-confirmar button.alta { border-color: #f59e0b; font-weight: 600; }
-    .cliente-confirmar button .id { color: var(--texto-sub); font-size: 11px; margin-left: 6px; }
+    .cliente-confirmar button:hover { border-color: var(--avba-azul); background: var(--avba-superficie-2); }
+    .cliente-confirmar button.alta { border-color: var(--avba-warn-solido); font-weight: 600; }
+    .cliente-confirmar button .id { color: var(--texto-sub); font-size: 12px; margin-left: 6px; }
 
-    /* ─── SPINNER ─── */
+    /* ─── INDICADOR DE ENVÍO (dentro del botón) ─── */
     .spinner {
       width: 18px;
       height: 18px;
@@ -638,29 +577,53 @@
       animation: spin 0.7s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 1.6s; } }
 
-    /* ─── RESPONSIVE ─── */
+    /* ─── PANTALLAS TÁCTILES: 44 px en lo que se toca con el dedo (DISENO 6.4) ─── */
+    @media (pointer: coarse) {
+      .btn-rm-row { width: 44px; height: 44px; }
+      .ind-table input, .ind-table select { min-height: 44px; font-size: 16px; }
+      .cliente-confirmar button, .error-banner .banner-btn { min-height: 44px; }
+      /* La × de la foto se ve de 36 px y su zona de toque llega a 44 (::after) */
+      .foto-thumb .foto-rm { width: 36px; height: 36px; }
+      .foto-thumb .foto-rm::after {
+        content: '';
+        position: absolute;
+        top: -4px; right: -4px; bottom: -4px; left: -4px;
+      }
+    }
+
+    /* ─── TELÉFONO ─── */
     @media (max-width: 420px) {
-      .content { padding: 72px 12px 40px; }
-      .section-body { padding: 16px 14px 12px; }
-      .section-header { padding: 12px 14px 10px; }
+      .content { padding: 14px 12px 40px; }
+      .section-body { padding: 16px 14px 14px; }
+      .section-header { padding: 12px 14px; }
+      .exito-wrap { margin-top: 24px; }
     }
   </style>
   <link rel="stylesheet" href="css/movil.css">
 </head>
 <body>
 
-<!-- FIXED HEADER -->
-<div class="header">
-  <button class="header-back" onclick="history.back()">
-    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2">
-      <path d="M10 3L5 8l5 5"/>
-    </svg>
-    Volver
-  </button>
-  <div class="header-title">🔬 Nueva PND — Líquidos Penetrantes</div>
-  <div class="header-user" id="header-user">—</div>
-</div>
+<!-- ENCABEZADO (capa común: .avba-header, fijo arriba al desplazar) -->
+<header class="avba-header">
+  <!-- «Volver» al panel del rol: el script le pone la dirección al cargar
+       (volverAtras regresa con el historial si se llegó desde AVBA) -->
+  <a class="avba-header-volver" id="lnk-volver" href="inspector.html" onclick="return volverAtras(event)" aria-label="Volver al panel" title="Volver al panel">
+    <span class="ico ico-arrow-left" aria-hidden="true"></span>
+  </a>
+  <span class="avba-header-logo"><img src="assets/logos/avba_icono.png" alt="AVBA"></span>
+  <div class="avba-header-texto">
+    <h1 class="avba-header-titulo">PND · Líquidos penetrantes</h1>
+    <p class="avba-header-sub">Prueba no destructiva · Registro de inspección</p>
+  </div>
+  <div class="avba-header-acciones">
+    <span class="avba-header-usuario"><span class="ico ico-user" aria-hidden="true"></span><span id="header-user">—</span></span>
+    <button type="button" class="avba-header-btn" onclick="logout()" aria-label="Cerrar sesión">
+      <span class="ico ico-log-out" aria-hidden="true"></span><span class="avba-header-btn-txt">Salir</span>
+    </button>
+  </div>
+</header>
 
 <!-- FORM CONTENT -->
 <div class="content" id="pantalla-form">
@@ -671,38 +634,32 @@
     <!-- ════ SECCIÓN 1: DATOS DEL CLIENTE ════ -->
     <div class="section-card">
       <div class="section-header">
-        <div class="section-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
-            <circle cx="9" cy="7" r="4"/>
-            <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>
-          </svg>
-        </div>
-        <span class="section-title">1 — Datos del Cliente</span>
+        <span class="section-icon"><span class="ico ico-users" aria-hidden="true"></span></span>
+        <div><span class="section-num">Sección 1 de 6</span><h2 class="section-title">Datos del cliente</h2></div>
       </div>
       <div class="section-body">
         <div class="field">
-          <label>Cliente <span class="req">*</span></label>
+          <label class="avba-campo-etq" for="cliente">Cliente <span class="avba-req" aria-hidden="true">*</span></label>
           <!-- Contenedor propio: la lista del buscador (js/utils.js) se abre justo debajo del campo -->
           <div style="position:relative">
-            <input type="text" id="cliente" name="cliente" required maxlength="150" autocomplete="off" placeholder="Escribe y elige la empresa de la lista">
+            <input type="text" class="avba-input" id="cliente" name="cliente" required maxlength="150" autocomplete="off" placeholder="Escribe y elige la empresa de la lista">
             <input type="hidden" id="cliente-id" value="">
           </div>
-          <div class="hint">Elige la empresa de la lista: así la PND llega al portal de ese cliente. Si no aparece, se te pedirá confirmar el alta de una empresa nueva.</div>
+          <div class="avba-campo-ayuda">Elige la empresa de la lista: así la PND llega al portal de ese cliente. Si no aparece, se te pedirá confirmar el alta de una empresa nueva.</div>
           <div id="cliente-confirmar" class="cliente-confirmar" hidden></div>
         </div>
         <div class="field">
-          <label>Planta / Ubicación <span class="req">*</span></label>
-          <input type="text" id="planta" name="planta" required placeholder="Planta / Ubicación">
+          <label class="avba-campo-etq" for="planta">Planta / Ubicación <span class="avba-req" aria-hidden="true">*</span></label>
+          <input type="text" class="avba-input" id="planta" name="planta" required placeholder="Planta / Ubicación">
         </div>
         <div class="row2">
           <div class="field">
-            <label>Correo electrónico</label>
-            <input type="email" id="correo" name="correo" maxlength="300" placeholder="contacto@empresa.com">
+            <label class="avba-campo-etq" for="correo">Correo electrónico</label>
+            <input type="email" class="avba-input" id="correo" name="correo" maxlength="300" placeholder="contacto@empresa.com">
           </div>
           <div class="field">
-            <label>Fecha de inspección <span class="req">*</span></label>
-            <input type="date" id="fecha_inspeccion" name="fecha_inspeccion" required>
+            <label class="avba-campo-etq" for="fecha_inspeccion">Fecha de inspección <span class="avba-req" aria-hidden="true">*</span></label>
+            <input type="date" class="avba-input" id="fecha_inspeccion" name="fecha_inspeccion" required>
           </div>
         </div>
       </div>
@@ -711,32 +668,28 @@
     <!-- ════ SECCIÓN 2: COMPONENTE ════ -->
     <div class="section-card">
       <div class="section-header">
-        <div class="section-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/>
-          </svg>
-        </div>
-        <span class="section-title">2 — Componente a Inspeccionar</span>
+        <span class="section-icon"><span class="ico ico-wrench" aria-hidden="true"></span></span>
+        <div><span class="section-num">Sección 2 de 6</span><h2 class="section-title">Componente a inspeccionar</h2></div>
       </div>
       <div class="section-body">
         <div class="field">
-          <label>Descripción del componente <span class="req">*</span></label>
-          <textarea id="componente" name="componente" rows="3" required placeholder="Descripción del componente o soldadura a inspeccionar"></textarea>
+          <label class="avba-campo-etq" for="componente">Descripción del componente <span class="avba-req" aria-hidden="true">*</span></label>
+          <textarea class="avba-input" id="componente" name="componente" rows="3" required placeholder="Descripción del componente o soldadura a inspeccionar"></textarea>
         </div>
         <div class="row2">
           <div class="field">
-            <label>ID / TAG del componente</label>
-            <input type="text" id="identificacion" name="identificacion" maxlength="200" placeholder="ID / TAG del componente">
+            <label class="avba-campo-etq" for="identificacion">ID / TAG del componente</label>
+            <input type="text" class="avba-input" id="identificacion" name="identificacion" maxlength="200" placeholder="ID / TAG del componente">
           </div>
           <div class="field">
-            <label>Material</label>
-            <input type="text" id="material" name="material" maxlength="200" placeholder="Ej: Acero al carbono ASTM A36">
+            <label class="avba-campo-etq" for="material">Material</label>
+            <input type="text" class="avba-input" id="material" name="material" maxlength="200" placeholder="Ej: Acero al carbono ASTM A36">
           </div>
         </div>
         <div class="row2">
           <div class="field">
-            <label>Proceso de fabricación</label>
-            <select id="proceso" name="proceso">
+            <label class="avba-campo-etq" for="proceso">Proceso de fabricación</label>
+            <select class="avba-input" id="proceso" name="proceso">
               <option value="">— Seleccionar —</option>
               <option value="Soldadura">Soldadura</option>
               <option value="Fundición">Fundición</option>
@@ -746,13 +699,13 @@
             </select>
           </div>
           <div class="field">
-            <label>Longitud / Área</label>
-            <input type="text" id="longitud_area" name="longitud_area" maxlength="200" placeholder="Ej: 2.5 m de longitud / 0.8 m² de área">
+            <label class="avba-campo-etq" for="longitud_area">Longitud / Área</label>
+            <input type="text" class="avba-input" id="longitud_area" name="longitud_area" maxlength="200" placeholder="Ej: 2.5 m de longitud / 0.8 m² de área">
           </div>
         </div>
         <div class="field">
-          <label>Condición de la superficie</label>
-          <select id="condicion_superficie" name="condicion_superficie">
+          <label class="avba-campo-etq" for="condicion_superficie">Condición de la superficie</label>
+          <select class="avba-input" id="condicion_superficie" name="condicion_superficie">
             <option value="">— Seleccionar —</option>
             <option value="Maquinada">Maquinada</option>
             <option value="Rectificada">Rectificada</option>
@@ -769,28 +722,24 @@
     <!-- ════ SECCIÓN 3: PARÁMETROS DEL ENSAYO ════ -->
     <div class="section-card">
       <div class="section-header">
-        <div class="section-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18"/>
-          </svg>
-        </div>
-        <span class="section-title">3 — Parámetros del Ensayo</span>
+        <span class="section-icon"><span class="ico ico-flask-conical" aria-hidden="true"></span></span>
+        <div><span class="section-num">Sección 3 de 6</span><h2 class="section-title">Parámetros del ensayo</h2></div>
       </div>
       <div class="section-body">
         <div class="row2">
           <div class="field">
-            <label>Norma / Procedimiento <span class="req">*</span></label>
-            <input type="text" id="norma" name="norma" required maxlength="300" value="ASME Section V Article 6" placeholder="Norma / Procedimiento aplicado">
+            <label class="avba-campo-etq" for="norma">Norma / Procedimiento <span class="avba-req" aria-hidden="true">*</span></label>
+            <input type="text" class="avba-input" id="norma" name="norma" required maxlength="300" value="ASME Section V Article 6" placeholder="Norma / Procedimiento aplicado">
           </div>
           <div class="field">
-            <label>Criterio de aceptación</label>
-            <input type="text" id="criterio_aceptacion" name="criterio_aceptacion" maxlength="300" placeholder="Ej: ASME Section VIII Div. 1, AWS D1.1">
+            <label class="avba-campo-etq" for="criterio_aceptacion">Criterio de aceptación</label>
+            <input type="text" class="avba-input" id="criterio_aceptacion" name="criterio_aceptacion" maxlength="300" placeholder="Ej: ASME Section VIII Div. 1, AWS D1.1">
           </div>
         </div>
         <div class="row2">
           <div class="field">
-            <label>Técnica de penetrante</label>
-            <select id="tecnica" name="tecnica">
+            <label class="avba-campo-etq" for="tecnica">Técnica de penetrante</label>
+            <select class="avba-input" id="tecnica" name="tecnica">
               <option value="">— Seleccionar —</option>
               <option value="Tipo I — Lavable con agua">Tipo I — Lavable con agua</option>
               <option value="Tipo II — Solvente removible">Tipo II — Solvente removible</option>
@@ -798,8 +747,8 @@
             </select>
           </div>
           <div class="field">
-            <label>Tipo de penetrante</label>
-            <select id="tipo_penetrante" name="tipo_penetrante">
+            <label class="avba-campo-etq" for="tipo_penetrante">Tipo de penetrante</label>
+            <select class="avba-input" id="tipo_penetrante" name="tipo_penetrante">
               <option value="">— Seleccionar —</option>
               <option value="Visible (color rojo/fluorescente)">Visible (color rojo/fluorescente)</option>
               <option value="Fluorescente (UV)">Fluorescente (UV)</option>
@@ -807,24 +756,24 @@
           </div>
         </div>
         <div class="field">
-          <label>Temperatura superficial</label>
+          <label class="avba-campo-etq" for="temperatura">Temperatura superficial</label>
           <div class="inline-field">
-            <input type="text" id="temperatura" name="temperatura" maxlength="20" placeholder="°C" style="width:120px">
+            <input type="text" class="avba-input" id="temperatura" name="temperatura" maxlength="20" placeholder="°C" style="width:120px">
             <span class="inline-label">°C temperatura superficial</span>
           </div>
         </div>
         <div class="field">
-          <label>Penetrante — producto</label>
-          <input type="text" id="penetrante_producto" name="penetrante_producto" maxlength="300" placeholder="Marca y nombre del penetrante">
+          <label class="avba-campo-etq" for="penetrante_producto">Penetrante — producto</label>
+          <input type="text" class="avba-input" id="penetrante_producto" name="penetrante_producto" maxlength="300" placeholder="Marca y nombre del penetrante">
         </div>
         <div class="field">
-          <label>Removedor / Limpiador — producto</label>
-          <input type="text" id="removedor_producto" name="removedor_producto" maxlength="300" placeholder="Marca y nombre del removedor / limpiador">
+          <label class="avba-campo-etq" for="removedor_producto">Removedor / Limpiador — producto</label>
+          <input type="text" class="avba-input" id="removedor_producto" name="removedor_producto" maxlength="300" placeholder="Marca y nombre del removedor / limpiador">
         </div>
         <div class="row2">
           <div class="field">
-            <label>Tipo de revelador</label>
-            <select id="tipo_revelador" name="tipo_revelador">
+            <label class="avba-campo-etq" for="tipo_revelador">Tipo de revelador</label>
+            <select class="avba-input" id="tipo_revelador" name="tipo_revelador">
               <option value="">— Seleccionar —</option>
               <option value="Seco (polvo)">Seco (polvo)</option>
               <option value="Acuoso">Acuoso</option>
@@ -832,8 +781,8 @@
             </select>
           </div>
           <div class="field">
-            <label>Revelador — producto</label>
-            <input type="text" id="revelador_producto" name="revelador_producto" maxlength="300" placeholder="Marca y nombre del revelador">
+            <label class="avba-campo-etq" for="revelador_producto">Revelador — producto</label>
+            <input type="text" class="avba-input" id="revelador_producto" name="revelador_producto" maxlength="300" placeholder="Marca y nombre del revelador">
           </div>
         </div>
       </div>
@@ -842,30 +791,25 @@
     <!-- ════ SECCIÓN 4: TIEMPOS Y CONDICIONES ════ -->
     <div class="section-card">
       <div class="section-header">
-        <div class="section-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <circle cx="12" cy="12" r="10"/>
-            <polyline points="12 6 12 12 16 14"/>
-          </svg>
-        </div>
-        <span class="section-title">4 — Tiempos y Condiciones</span>
+        <span class="section-icon"><span class="ico ico-clock" aria-hidden="true"></span></span>
+        <div><span class="section-num">Sección 4 de 6</span><h2 class="section-title">Tiempos y condiciones</h2></div>
       </div>
       <div class="section-body">
         <div class="row2">
           <div class="field">
-            <label>Tiempo de penetración</label>
-            <input type="number" id="tiempo_penetracion" name="tiempo_penetracion" min="5" max="60" placeholder="min">
-            <div class="hint">Mín. 5 min — Máx. 60 min</div>
+            <label class="avba-campo-etq" for="tiempo_penetracion">Tiempo de penetración</label>
+            <input type="number" class="avba-input" id="tiempo_penetracion" name="tiempo_penetracion" min="5" max="60" placeholder="min">
+            <div class="avba-campo-ayuda">Mín. 5 min — Máx. 60 min</div>
           </div>
           <div class="field">
-            <label>Tiempo de revelado</label>
-            <input type="number" id="tiempo_revelado" name="tiempo_revelado" min="7" max="30" placeholder="min">
-            <div class="hint">Mín. 7 min — Máx. 30 min</div>
+            <label class="avba-campo-etq" for="tiempo_revelado">Tiempo de revelado</label>
+            <input type="number" class="avba-input" id="tiempo_revelado" name="tiempo_revelado" min="7" max="30" placeholder="min">
+            <div class="avba-campo-ayuda">Mín. 7 min — Máx. 30 min</div>
           </div>
         </div>
         <div class="field">
-          <label>Condición de iluminación</label>
-          <input type="text" id="condicion_iluminacion" name="condicion_iluminacion" maxlength="200"
+          <label class="avba-campo-etq" for="condicion_iluminacion">Condición de iluminación</label>
+          <input type="text" class="avba-input" id="condicion_iluminacion" name="condicion_iluminacion" maxlength="200"
                  placeholder="Ej: ≥ 1000 lux (luz visible) / ≥ 1000 µW/cm² (UV)">
         </div>
       </div>
@@ -874,13 +818,8 @@
     <!-- ════ SECCIÓN 5: RESULTADOS ════ -->
     <div class="section-card">
       <div class="section-header">
-        <div class="section-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M9 11l3 3L22 4"/>
-            <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>
-          </svg>
-        </div>
-        <span class="section-title">5 — Resultados</span>
+        <span class="section-icon"><span class="ico ico-clipboard-check" aria-hidden="true"></span></span>
+        <div><span class="section-num">Sección 5 de 6</span><h2 class="section-title">Resultados</h2></div>
       </div>
       <div class="section-body">
 
@@ -907,7 +846,7 @@
                   <th>Dimensión</th>
                   <th>¿Relevante?</th>
                   <th>Disposición</th>
-                  <th></th>
+                  <th data-etq=""><span class="avba-sr">Quitar</span></th>
                 </tr>
               </thead>
               <tbody id="ind-tbody">
@@ -916,14 +855,14 @@
             </table>
           </div>
           <button type="button" class="btn-add-ind" onclick="addIndicacion()">
-            ＋ Agregar indicación
+            <span class="ico ico-plus" aria-hidden="true"></span>Agregar indicación
           </button>
         </div>
 
         <!-- Resultado general -->
         <div class="field resultado-field">
-          <label>Resultado general <span class="req">*</span></label>
-          <select id="resultado" name="resultado" required>
+          <label class="avba-campo-etq" for="resultado">Resultado general <span class="avba-req" aria-hidden="true">*</span></label>
+          <select class="avba-input" id="resultado" name="resultado" required>
             <option value="">— Seleccionar —</option>
             <option value="CONFORME">CONFORME</option>
             <option value="NO CONFORME">NO CONFORME</option>
@@ -932,8 +871,8 @@
 
         <!-- Observaciones -->
         <div class="field">
-          <label>Observaciones</label>
-          <textarea id="observaciones" name="observaciones" rows="3"
+          <label class="avba-campo-etq" for="observaciones">Observaciones</label>
+          <textarea class="avba-input" id="observaciones" name="observaciones" rows="3"
                     placeholder="Notas adicionales, condiciones especiales, recomendaciones…"></textarea>
         </div>
 
@@ -943,18 +882,13 @@
     <!-- ════ SECCIÓN 6: EVIDENCIA FOTOGRÁFICA ════ -->
     <div class="section-card">
       <div class="section-header">
-        <div class="section-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/>
-            <circle cx="12" cy="13" r="4"/>
-          </svg>
-        </div>
-        <span class="section-title">6 — Evidencia Fotográfica</span>
+        <span class="section-icon"><span class="ico ico-camera" aria-hidden="true"></span></span>
+        <div><span class="section-num">Sección 6 de 6</span><h2 class="section-title">Evidencia fotográfica</h2></div>
       </div>
       <div class="section-body">
-        <div class="fotos-drop" onclick="document.getElementById('input-fotos').click()">
+        <div class="fotos-drop" role="button" tabindex="0" onclick="document.getElementById('input-fotos').click()" onkeydown="teclaFotos(event)">
           <input type="file" id="input-fotos" accept="image/*" multiple onchange="handleFotos(this)">
-          <div class="fotos-drop-icon">📷</div>
+          <div class="fotos-drop-icon"><span class="ico ico-camera" aria-hidden="true"></span></div>
           <div class="fotos-drop-text">Toca para agregar fotos</div>
           <div class="fotos-drop-hint">Máximo 20 fotos · JPG, PNG, WEBP</div>
         </div>
@@ -963,8 +897,8 @@
     </div>
 
     <!-- BOTÓN ENVIAR -->
-    <button type="button" class="btn-submit" id="btn-submit" onclick="enviar()">
-      Registrar Inspección PND
+    <button type="button" class="btn-submit avba-btn avba-btn-primary avba-btn-lg avba-btn-block" id="btn-submit" onclick="enviar()">
+      <span class="ico ico-send" aria-hidden="true"></span>Registrar Inspección PND
     </button>
 
   </form>
@@ -973,17 +907,12 @@
 <!-- PANTALLA ÉXITO -->
 <div id="pantalla-exito">
   <div class="exito-wrap">
-    <div class="exito-icon">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/>
-        <polyline points="22 4 12 14.01 9 11.01"/>
-      </svg>
-    </div>
+    <div class="exito-icon"><span class="ico ico-circle-check" aria-hidden="true"></span></div>
     <div class="exito-title">¡Inspección registrada!</div>
     <div class="exito-sub">La PND de Líquidos Penetrantes ha sido guardada correctamente.</div>
     <div class="exito-folio" id="exito-folio">—</div>
     <div class="exito-sub" id="exito-msg" style="margin-bottom:24px"></div>
-    <button class="btn-volver" onclick="history.back()">← Volver al menú</button>
+    <button type="button" class="avba-btn avba-btn-primary avba-btn-lg" onclick="irAlPanel()"><span class="ico ico-arrow-left" aria-hidden="true"></span>Volver al menú</button>
   </div>
 </div>
 
@@ -1032,7 +961,7 @@ function avisarSesionVencida() {
     // En la app no hay otra pestaña: el inicio de sesión se abre en esta misma
     // vista y lo capturado se perdía. Antes de ir se guarda en el teléfono
     // (guardarBorrador) y, al entrar de nuevo, vuelve a aparecer aquí.
-    banner.textContent = '⚠ Tu sesión venció. Lo capturado, fotos incluidas, se guarda en el teléfono y vuelve a aparecer aquí al entrar.';
+    banner.textContent = 'Tu sesión venció. Lo capturado, fotos incluidas, se guarda en el teléfono y vuelve a aparecer aquí al entrar.';
     const fila = document.createElement('div');
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'banner-btn'; b.textContent = 'Iniciar sesión';
@@ -1041,13 +970,15 @@ function avisarSesionVencida() {
       const ir = function () { location.href = 'login.html?volver=pnd.html'; };
       guardarBorrador().then(ir, function () {
         b.disabled = false; b.textContent = 'Iniciar sesión';
-        if (confirm('No se pudo guardar lo capturado en el teléfono: si inicias sesión ahora, se pierde.\n\n¿Ir de todos modos?')) ir();
+        preguntar('No se pudo guardar lo capturado en el teléfono: si inicias sesión ahora, se pierde.\n\n¿Ir de todos modos?',
+          { titulo: 'No se pudo guardar lo capturado', aceptar: 'Ir de todos modos', peligro: true })
+          .then(function (si) { if (si) ir(); });
       });
     });
     fila.appendChild(b);
     banner.appendChild(fila);
   } else {
-    banner.textContent = '⚠ Tu sesión venció. Lo capturado sigue en este formulario: entra de nuevo en otra pestaña (';
+    banner.textContent = 'Tu sesión venció. Lo capturado sigue en este formulario: entra de nuevo en otra pestaña (';
     const a = document.createElement('a');
     a.href = 'login.html'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'iniciar sesión';
     banner.appendChild(a);
@@ -1126,7 +1057,7 @@ function recuperarBorrador() {
       fotosData.forEach(function (f, i) { renderFotoThumb(f.base64, f.nombre || 'foto', i); });
       altaClienteConfirmada = String(b.alta || '');
       const banner = document.getElementById('error-banner');
-      banner.textContent = '✓ Se recuperó lo que habías capturado antes de volver a iniciar sesión. Revísalo y toca «Registrar Inspección PND».';
+      banner.textContent = 'Se recuperó lo que habías capturado antes de volver a iniciar sesión. Revísalo y toca «Registrar Inspección PND».';
       banner.classList.add('show', 'info');
     });
   }).catch(function () {});
@@ -1141,6 +1072,91 @@ let enviando     = false;
 let altaClienteConfirmada = '';   // nombre de la empresa nueva que el inspector confirmó dar de alta
 
 /* ════════════════════════════════════════
+   ENCABEZADO: VOLVER, SALIR Y USUARIO
+════════════════════════════════════════ */
+// «Nombre · Rol», con el rol en formato oración (el mismo mapa que
+// js/cambio-rol.js; DISENO 6.1).
+const ROL_ETQ = { ADMIN: 'Administración', CALIDAD: 'Calidad', CERTIFICACIONES: 'Certificaciones',
+                  INSPECTOR: 'Inspector', ADMINISTRATIVO: 'Administrativo', ACCESOS: 'Accesos', CLIENTE: 'Cliente' };
+const PANEL_ROL = { INSPECTOR: 'inspector.html', ADMIN: 'admin.html', CALIDAD: 'calidad.html' };
+
+/* «Volver» y «Volver al menú». Si se llegó desde otra pantalla de AVBA (el
+   menú del inspector), se regresa con el historial, como siempre. Si la PND
+   se abrió directo (marcador, pestaña nueva, la app que restaura la vista),
+   history.back() no hacía nada o sacaba de AVBA: ahí se va al panel del rol. */
+function vieneDeAvba() {
+  if (history.length < 2 || !document.referrer) return false;
+  try {
+    const r = new URL(document.referrer);
+    return r.origin === location.origin && !/\/login\.html$/i.test(r.pathname);
+  } catch (e) { return false; }
+}
+function volverAtras(e) {
+  // Ctrl/Cmd/Mayús/clic medio: el navegador abre el panel en otra pestaña.
+  if (e && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button > 0)) return true;
+  if (vieneDeAvba()) { history.back(); return false; }
+  return true;                       // sigue el enlace: el panel del rol
+}
+function irAlPanel() {
+  if (vieneDeAvba()) { history.back(); return; }
+  location.href = document.getElementById('lnk-volver').href;
+}
+
+/* ¿Hay algo capturado que se perdería al salir? Se compara con el formulario
+   recién abierto (la fecha de hoy y la norma ya vienen llenas). */
+let formInicial = '';
+function estadoForm() {
+  const v = [];
+  document.querySelectorAll('#pnd-form input[id], #pnd-form select[id], #pnd-form textarea[id]').forEach(function (el) {
+    if (el.type === 'file') return;
+    v.push(el.id + '=' + (el.type === 'checkbox' ? el.checked : el.value));
+  });
+  return v.join('\n');
+}
+function hayCaptura() {
+  if (document.getElementById('pantalla-exito').style.display === 'block') return false;   // ya se registró
+  const conDatos = [...document.querySelectorAll('#ind-tbody tr')]
+    .some(tr => [...tr.querySelectorAll('input')].some(i => i.value.trim() !== ''));
+  return fotosData.length > 0 || conDatos || estadoForm() !== formInicial;
+}
+
+// Salir: cierra la sesión en el servidor (el token deja de servir) y la local.
+// Con algo capturado se pregunta antes: un toque sin querer en el encabezado
+// se llevaba la inspección, fotos incluidas.
+async function logout() {
+  if (hayCaptura() && !(await preguntar('Lo que capturaste en este formulario, fotos incluidas, se pierde al salir.',
+        { titulo: '¿Salir sin registrar la inspección?', aceptar: 'Salir', peligro: true }))) return;
+  if (window.avbaLogoutServidor) await window.avbaLogoutServidor();
+  localStorage.removeItem('avba_session');
+  location.href = 'login.html';
+}
+
+/* Confirmación con el diálogo de js/movil.js. Si esa hoja no cargó (copia
+   vieja en caché, falla de red), el cuadro del navegador: sin esto la casilla
+   o el botón tronaban con un error. Cancelar sigue cancelando. */
+function preguntar(msg, op) {
+  if (typeof window.avbaConfirmar === 'function') return window.avbaConfirmar(msg, op || {});
+  return Promise.resolve(window.confirm(((op && op.titulo) ? op.titulo + '\n\n' : '') + msg));
+}
+
+// Zona de fotos con el teclado: Enter o Espacio abren el selector, como el clic.
+function teclaFotos(e) {
+  if (e.target !== e.currentTarget) return;
+  if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+    e.preventDefault();
+    document.getElementById('input-fotos').click();
+  }
+}
+
+/* Marca de error de un campo: el borde rojo (.err) y aria-invalid, para que
+   el lector de pantalla diga que el campo está mal (DISENO 6.11). */
+function marcarErr(el, si) {
+  if (!el) return;
+  if (si) { el.classList.add('err'); el.setAttribute('aria-invalid', 'true'); }
+  else { el.classList.remove('err'); el.removeAttribute('aria-invalid'); }
+}
+
+/* ════════════════════════════════════════
    AUTH + INIT
 ════════════════════════════════════════ */
 window.onload = function () {
@@ -1150,9 +1166,10 @@ window.onload = function () {
   const rolesPermitidos = ['INSPECTOR', 'ADMIN', 'CALIDAD'];
   if (!rolesPermitidos.includes(s.rol)) { location.href = 'login.html'; return; }
 
-  // Show user name
+  // Nombre y rol en el encabezado; «Volver» lleva al panel del rol.
   const nombre = s.nombre || s.usuario || 'Inspector';
-  document.getElementById('header-user').textContent = nombre;
+  document.getElementById('header-user').textContent = nombre + ' · ' + (ROL_ETQ[s.rol] || s.rol);
+  document.getElementById('lnk-volver').href = PANEL_ROL[s.rol] || 'inspector.html';
 
   // Default date to today
   const hoy = new Date();
@@ -1175,6 +1192,9 @@ window.onload = function () {
     altaClienteConfirmada = '';
     ocultarConfirmarCliente();
   });
+
+  // Cómo está el formulario recién abierto (para saber si hay algo capturado al salir)
+  formInicial = estadoForm();
 
   // Lo que quedó guardado al ir a iniciar sesión otra vez (sesión vencida en la app)
   recuperarBorrador();
@@ -1253,7 +1273,7 @@ function ocultarConfirmarCliente() {
 /* ════════════════════════════════════════
    SIN INDICACIONES TOGGLE
 ════════════════════════════════════════ */
-function toggleSinInd() {
+async function toggleSinInd() {
   const chk  = document.getElementById('chk-sin-ind');
   const wrap = document.getElementById('ind-tabla-wrap');
   if (chk.checked) {
@@ -1261,9 +1281,10 @@ function toggleSinInd() {
     // se pregunta antes (un toque sin querer se llevaba lo capturado).
     const capturadas = [...document.querySelectorAll('#ind-tbody tr')]
       .filter(tr => [...tr.querySelectorAll('input')].some(i => i.value.trim() !== '')).length;
-    if (capturadas && !confirm(capturadas === 1
-          ? 'Ya capturaste una indicación. Si marcas «Sin indicaciones» se borra.\n\n¿Continuar?'
-          : 'Ya capturaste ' + capturadas + ' indicaciones. Si marcas «Sin indicaciones» se borran.\n\n¿Continuar?')) {
+    if (capturadas && !(await preguntar(capturadas === 1
+          ? 'Ya capturaste una indicación. Si marcas «Sin indicaciones» se borra.'
+          : 'Ya capturaste ' + capturadas + ' indicaciones. Si marcas «Sin indicaciones» se borran.',
+          { titulo: '¿Borrar las indicaciones?', aceptar: 'Sí, borrar', peligro: true }))) {
       chk.checked = false;
       return;
     }
@@ -1306,7 +1327,7 @@ function addIndicacion() {
         <option value="Rechazada">Rechazada</option>
       </select>
     </td>
-    <td><button type="button" class="btn-rm-row" onclick="removeIndicacion(this)" title="Eliminar fila">✕</button></td>
+    <td><button type="button" class="btn-rm-row" onclick="removeIndicacion(this)" title="Eliminar fila" aria-label="Eliminar fila"><span class="ico ico-trash-2" aria-hidden="true"></span></button></td>
   `;
   tbody.appendChild(tr);
 }
@@ -1379,7 +1400,7 @@ function renderFotoThumb(src, nombre, idx) {
   div.dataset.idx = idx;
   div.innerHTML = `
     <img src="${escHtml(src)}" alt="${escHtml(nombre)}">
-    <button type="button" class="foto-rm" onclick="removeFoto(this)" title="Eliminar foto">✕</button>
+    <button type="button" class="foto-rm" onclick="removeFoto(this)" title="Eliminar foto" aria-label="Eliminar foto"><span class="ico ico-x" aria-hidden="true"></span></button>
     <div class="foto-name">${escHtml(nombre)}</div>
   `;
   grid.appendChild(div);
@@ -1416,8 +1437,7 @@ function validateForm() {
 
   // Clear previous errors
   required.forEach(function (r) {
-    const el = document.getElementById(r.id);
-    if (el) el.classList.remove('err');
+    marcarErr(document.getElementById(r.id), false);
   });
 
   required.forEach(function (r) {
@@ -1425,7 +1445,7 @@ function validateForm() {
     if (!el) return;
     const val = el.value.trim();
     if (!val) {
-      el.classList.add('err');
+      marcarErr(el, true);
       if (!firstErr) firstErr = el;
     }
   });
@@ -1449,7 +1469,7 @@ async function enviar() {
   banner.classList.remove('show');
   banner.textContent = '';
   // y las marcas que dejó una respuesta anterior del servidor (p. ej. temperatura)
-  document.querySelectorAll('#pnd-form .err').forEach(function (el) { el.classList.remove('err'); });
+  document.querySelectorAll('#pnd-form .err').forEach(function (el) { marcarErr(el, false); });
 
   if (!validateForm()) {
     banner.textContent = 'Por favor completa los campos obligatorios marcados en rojo.';
@@ -1521,8 +1541,8 @@ async function enviar() {
     // La empresa no está en el catálogo: elegir una parecida o confirmar el alta.
     if (data.requiere_confirmar_cliente) {
       mostrarConfirmarCliente(data);
-      document.getElementById('cliente').classList.add('err');
-      banner.textContent = '⚠ ' + (data.message || 'La empresa no está registrada.') + ' Elige una de la lista o confirma el alta.';
+      marcarErr(document.getElementById('cliente'), true);
+      banner.textContent = (data.message || 'La empresa no está registrada.') + ' Elige una de la lista o confirma el alta.';
       banner.classList.add('show');
       document.getElementById('cliente-confirmar').scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
@@ -1538,7 +1558,7 @@ async function enviar() {
       return;
     }
     if (!res.ok || data.status !== 'success' || !data.control) {
-      if (data.campo && document.getElementById(data.campo)) document.getElementById(data.campo).classList.add('err');
+      if (data.campo && document.getElementById(data.campo)) marcarErr(document.getElementById(data.campo), true);
       throw new Error(data.message || data.error || ('Error del servidor: ' + res.status));
     }
 
@@ -1553,13 +1573,13 @@ async function enviar() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
   } catch (err) {
-    banner.textContent = '⚠ ' + (err.message || 'Error al enviar. Intenta de nuevo.');
+    banner.textContent = (err.message || 'Error al enviar. Intenta de nuevo.');
     banner.classList.add('show');
     banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
   } finally {
     enviando     = false;
     btn.disabled = false;
-    btn.innerHTML = 'Registrar Inspección PND';
+    btn.innerHTML = '<span class="ico ico-send" aria-hidden="true"></span>Registrar Inspección PND';
   }
 }
 </script>

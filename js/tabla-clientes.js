@@ -47,6 +47,14 @@
     return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   }
 
+  // ¿La pantalla enlaza la capa común (css/avba-ui.css)? Con ella van sus
+  // íconos y su aviso de «sin resultados»; sin ella, los signos de siempre.
+  function conCapa() {
+    try { return getComputedStyle(document.documentElement).getPropertyValue('--avba-ui').trim() === '1'; }
+    catch (e) { return false; }
+  }
+  function ico(nombre) { return '<span class="ico ico-' + nombre + '" aria-hidden="true"></span>'; }
+
   let _n = 0;
 
   /**
@@ -61,7 +69,33 @@
    * @param op.orden    {campo, dir} inicial
    * @param op.contador id del elemento donde va "N registros"
    */
+  /* Teclado: los encabezados que ordenan y la cabecera de cada grupo se
+     alcanzan con Tab y responden a Enter y Espacio, igual que al clic. Su
+     anillo de foco va por dentro: el contenedor de la tabla (que se desliza
+     de lado) y la tarjeta del teléfono recortan lo que sobresale. Una sola
+     hoja para cada pantalla que use este módulo. (El resumen del grupo en
+     las tarjetas del teléfono ya lo acomoda css/movil.css.) */
+  function estiloTeclado() {
+    if (document.getElementById('tc-estilo')) return;
+    const st = document.createElement('style');
+    st.id = 'tc-estilo';
+    st.textContent = '.tc-th:focus-visible,.tc-grupo-in:focus-visible{outline-offset:-3px}';
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  /** Enter o Espacio sobre un control hecho de un elemento que no es botón. */
+  function alPulsar(el, fn) {
+    el.addEventListener('keydown', e => {
+      if (e.target !== el) return;
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); fn(); }
+    });
+  }
+  function enfocar(el) {
+    try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
+  }
+
   function crear(op) {
+    estiloTeclado();
     const id = 'tc' + (++_n);
     const est = {
       campo: (op.orden && op.orden.campo) || 'fecha',
@@ -88,22 +122,37 @@
     function pintarEncabezado() {
       const tr = document.getElementById(op.thead);
       if (!tr) return;
+      const capa = conCapa();
       tr.innerHTML = cols.map(c => {
         const act = c.key === est.campo;
-        const flecha = act ? (est.dir === 'asc' ? ' ▲' : ' ▼') : '';
-        return `<th${c.ancho ? ` style="width:${c.ancho}"` : ''}
-            class="tc-th${act ? ' tc-act' : ''}" data-k="${esc(c.key)}"
+        const asc = est.dir === 'asc';
+        // Con la capa la flecha es un ícono; el ▲/▼ sigue en el texto del
+        // encabezado (oculto) porque js/movil.js lo lee para el botón de
+        // «Invertir el orden» del teléfono.
+        const flecha = !act ? ''
+          : capa ? ico(asc ? 'chevron-up' : 'chevron-down') + `<span class="avba-sr" aria-hidden="true">${asc ? '▲' : '▼'}</span>`
+          : (asc ? ' ▲' : ' ▼');
+        return `<th${c.ancho ? ` style="width:${c.ancho}"` : ''} tabindex="0"
+            class="tc-th${act ? ' tc-act' : ''}" data-k="${esc(c.key)}"${act ? ` aria-sort="${asc ? 'ascending' : 'descending'}"` : ''}
             title="Ordenar por ${esc(c.label)}">${esc(c.label)}<span class="tc-flecha">${flecha}</span></th>`;
-      }).join('') + '<th></th>';
+      }).join('') + '<th data-etq="">' + (capa ? '<span class="avba-sr">Acciones</span>' : '') + '</th>';
       tr.querySelectorAll('.tc-th').forEach(th => {
         th.onclick = () => {
           const k = th.dataset.k;
+          const conFoco = document.activeElement === th;
           // Misma columna: se invierte. Columna nueva: arranca ascendente,
           // salvo las fechas, donde lo útil es ver primero lo más reciente.
           if (est.campo === k) est.dir = est.dir === 'asc' ? 'desc' : 'asc';
           else { est.campo = k; est.dir = (cols.find(c => c.key === k) || {}).tipo === 'fecha' ? 'desc' : 'asc'; }
           pintar();
+          // El encabezado se vuelve a pintar: el foco pasa al nuevo de la
+          // misma columna (si no, se iba al principio de la página).
+          if (conFoco) {
+            const nuevo = Array.prototype.find.call(tr.querySelectorAll('.tc-th'), x => x.dataset.k === k);
+            if (nuevo) enfocar(nuevo);
+          }
         };
+        alPulsar(th, () => th.click());
       });
     }
 
@@ -117,8 +166,16 @@
         if (el) el.textContent = est.datos.length + ' registro' + (est.datos.length !== 1 ? 's' : '');
       }
 
+      const capa = conCapa();
       if (!est.datos.length) {
-        tbody.innerHTML = `<tr><td colspan="${cols.length + 1}"
+        tbody.innerHTML = capa
+          ? `<tr><td colspan="${cols.length + 1}" style="padding:0">
+              <div class="avba-vacio avba-vacio-compacto">
+                <span class="avba-vacio-icono">${ico('search')}</span>
+                <p class="avba-vacio-titulo">No hay registros que coincidan</p>
+                <p class="avba-vacio-texto">Prueba con otro filtro o con la otra bandeja.</p>
+              </div></td></tr>`
+          : `<tr><td colspan="${cols.length + 1}"
           style="text-align:center;padding:36px;color:var(--texto-hint)">No hay registros que coincidan.</td></tr>`;
         return;
       }
@@ -148,10 +205,13 @@
       tbody.innerHTML = lista.map(g => {
         const abierto = est.abiertos.has(g.nombre);
         const resumen = op.resumen ? op.resumen(g.filas) : '';
+        // La cabecera del grupo es el control que lo abre y lo cierra: se
+        // alcanza con Tab y dice si está abierto (el renglón sigue
+        // respondiendo al clic en cualquier parte, como antes).
         return `<tr class="tc-grupo${abierto ? ' tc-abierto' : ''}" data-g="${esc(g.nombre)}">
             <td colspan="${cols.length + 1}">
-              <div class="tc-grupo-in">
-                <span class="tc-chev">${abierto ? '▾' : '▸'}</span>
+              <div class="tc-grupo-in" role="button" tabindex="0" aria-expanded="${abierto}">
+                <span class="tc-chev" aria-hidden="true">${capa ? ico(abierto ? 'chevron-down' : 'chevron-right') : (abierto ? '▾' : '▸')}</span>
                 <span class="tc-nombre">${esc(g.nombre)}</span>
                 <span class="tc-cuenta">${g.filas.length}</span>
                 <span class="tc-resumen">${resumen}</span>
@@ -164,9 +224,18 @@
       tbody.querySelectorAll('.tc-grupo').forEach(tr => {
         tr.onclick = () => {
           const g = tr.dataset.g;
+          const conFoco = tr.contains(document.activeElement);
           if (est.abiertos.has(g)) est.abiertos.delete(g); else est.abiertos.add(g);
           pintar();
+          // La lista se vuelve a pintar: el foco sigue en el mismo grupo.
+          if (conFoco) {
+            const nuevo = Array.prototype.find.call(tbody.querySelectorAll('.tc-grupo'), x => x.dataset.g === g);
+            const ctl = nuevo && nuevo.querySelector('.tc-grupo-in');
+            if (ctl) enfocar(ctl);
+          }
         };
+        const ctl = tr.querySelector('.tc-grupo-in');
+        if (ctl) alPulsar(ctl, () => tr.click());
       });
     }
 
