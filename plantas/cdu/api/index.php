@@ -254,7 +254,7 @@ try {
             'ASIS_CUENTAS', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA', 'ASIS_SEMANA_EXCEL', 'ASIS_TURNOS',
             'ASIS_PLANTILLA', 'ASIS_SEMANA_CARGAR',          // la plantilla de la semana en Excel: descargarla y cargarla llena
             'ASIS_APOYO_GUARDAR',                            // el apoyo por día laborado a los foráneos
-            'ASIS_PAGOS', 'ASIS_SUELDO_GUARDAR', 'ASIS_PAGO_REGISTRAR', 'ASIS_PAGO_QUITAR',   // los pagos de nómina (api/Pagos.php)
+            'ASIS_PAGOS', 'ASIS_SUELDO_GUARDAR', 'ASIS_PAGO_REGISTRAR', 'ASIS_PAGO_COMPROBANTE', 'ASIS_PAGO_QUITAR',   // los pagos de nómina (api/Pagos.php)
             'ASIS_PAGOS_EXCEL',                              // el reporte semanal de asistencias y pagos, por turno
             'ASIS_CUENTA_PAGO', 'ASIS_CUENTA_PAGO_GUARDAR',  // los datos de pago de cada persona (tarjeta, CLABE o cuenta)
             'QR_ETIQUETAS',                      // sólo los QR de su personal (Personal::etiquetasQr): en CDU les da su credencial
@@ -333,7 +333,7 @@ try {
                  'MED_REPORTE_ENVIAR', 'MED_REPORTE_ARCHIVO', 'MED_REPORTE_QUITAR', 'IND_REPORTE_ENVIAR', 'IND_REPORTE_ARCHIVO', 'IND_REPORTE_QUITAR',
                  'REG_ENLACE_NUEVO', 'REG_ENLACE_QUITAR', 'REG_APROBAR', 'REG_RECHAZAR',
                  'ASIS_MARCAR', 'ASIS_PLANTA_GUARDAR', 'ASIS_COLABORADOR_GUARDAR', 'ASIS_IMPORTAR', 'ASIS_CREDENCIALES_GUARDAR', 'ASIS_CREDENCIAL_NUEVA', 'ASIS_CARNETS_APAGAR', 'ASIS_CUENTA_CREAR', 'ASIS_CUENTA_EDITAR', 'ASIS_SEMANA_EXCEL',
-                 'ASIS_PLANTILLA', 'ASIS_SEMANA_CARGAR', 'ASIS_APOYO_GUARDAR', 'ASIS_SUELDO_GUARDAR', 'ASIS_PAGO_REGISTRAR', 'ASIS_PAGO_QUITAR', 'ASIS_PAGOS_EXCEL', 'ASIS_CUENTA_PAGO_GUARDAR', 'APP_DIAGNOSTICO',
+                 'ASIS_PLANTILLA', 'ASIS_SEMANA_CARGAR', 'ASIS_APOYO_GUARDAR', 'ASIS_SUELDO_GUARDAR', 'ASIS_PAGO_REGISTRAR', 'ASIS_PAGO_COMPROBANTE', 'ASIS_PAGO_QUITAR', 'ASIS_PAGOS_EXCEL', 'ASIS_CUENTA_PAGO_GUARDAR', 'APP_DIAGNOSTICO',
                  'DESCANSO_AGREGAR', 'DESCANSO_QUITAR', 'DOCOF_LIGAR', 'DOCOF_BUSCAR', 'DOCOF_QUITAR',
                  'CORREO_DESTINO_GUARDAR', 'CORREO_DESTINO_QUITAR', 'CORREO_PRUEBA', 'INC_CORREO', 'CARNETS_CORREO', 'CARNETS_PDF'];
     $soloPost = array_merge($soloPost, Documental::SOLO_POST);
@@ -612,6 +612,7 @@ try {
         case 'ASIS_PAGOS_EXCEL':         respuesta((new PagosNomina($pdo))->excel($datos, $usr));        // el reporte semanal por turno (Excel)
         case 'ASIS_SUELDO_GUARDAR':      respuesta((new PagosNomina($pdo))->sueldoGuardar($datos, $usr));
         case 'ASIS_PAGO_REGISTRAR':      respuesta((new PagosNomina($pdo))->registrar($datos, $_FILES['comprobante'] ?? [], $usr));
+        case 'ASIS_PAGO_COMPROBANTE':    respuesta((new PagosNomina($pdo))->adjuntar($datos, $_FILES['comprobante'] ?? [], $usr));
         case 'ASIS_PAGO_QUITAR':         respuesta((new PagosNomina($pdo))->quitar($datos, $usr));
         case 'ASIS_CUENTA_PAGO':         respuesta((new PagosNomina($pdo))->cuentaPago($datos, $usr));          // el número completo
         case 'ASIS_CUENTA_PAGO_GUARDAR': respuesta((new PagosNomina($pdo))->cuentaPagoGuardar($datos, $usr));

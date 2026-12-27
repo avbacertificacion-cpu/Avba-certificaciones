@@ -20,7 +20,7 @@
      titular; pedido del usuario, con la foto de la tarjeta de un supervisor: no todos tienen CLABE); vale el más reciente de los
      dos. En la lista sólo el banco, el tipo y los últimos 4 números; el número completo, con ASIS_CUENTA_PAGO {colaborador_id}.
    · Pagos (tabla asis_pagos): uno vigente por persona y semana, con lo que se pagó, lo que daba el cálculo y su desglose en ese
-     momento (si después cambia la semana, se avisa), la fecha, una referencia y el COMPROBANTE (PDF o foto) en
+     momento (si después cambia la semana, se avisa), la fecha, una referencia y el COMPROBANTE (PDF o foto; opcional) en
      uploads/accesos/pagos/AAAA/MM/ (cerrada al acceso directo: descargar.php?tipo=pago_comprobante, sólo Nómina y ADMIN).
      Quitar un pago lo deja en el historial (vigente NULL) con quién y por qué; su archivo se queda.
    Sólo Nómina y Administración AVBA (Asistencia::puedeAdministrar), en las dos plantas.
@@ -454,7 +454,11 @@ class PagosNomina {
             $grupos[$g][] = $x;
         }
         $orden = $conTurno ? array_values(array_filter(array_keys(self::GRUPOS), fn($g) => isset($grupos[$g]))) : [''];
-        $estado = fn(array $x) => $x['pago'] ? (!empty($x['pago']['cambio']) ? 'PAGADO (cambió el cálculo)' : 'PAGADO') : ($x['total'] > 0 ? 'POR PAGAR' : 'NADA QUE PAGAR');
+        $estado = function (array $x) {
+            if (!$x['pago']) return $x['total'] > 0 ? 'POR PAGAR' : 'NADA QUE PAGAR';
+            $ojo = array_filter([!empty($x['pago']['cambio']) ? 'cambió el cálculo' : '', $x['pago']['con_comprobante'] ? '' : 'sin comprobante']);
+            return 'PAGADO' . ($ojo ? ' (' . implode(', ', $ojo) . ')' : '');
+        };
         // El resumen
         $suma = fn(array $l, string $k) => array_sum(array_map(fn($x) => (float)$x[$k], $l));
         $res = [];
@@ -531,7 +535,9 @@ class PagosNomina {
 
     /**
      * ASIS_PAGO_REGISTRAR (POST multipart) {semana, colaborador_id, monto (en blanco: el total calculado), fecha (en blanco: hoy),
-     * referencia} con el archivo «comprobante». Un pago vigente por persona y semana.
+     * referencia} con el archivo «comprobante», o con sin_comprobante = 1 para marcarlo pagado sin él (pedido del usuario, 26/12/2026: «que en la
+     * plataforma se pueda poner como pagado sin subir el comprobante también»); se adjunta después con ASIS_PAGO_COMPROBANTE. Sin archivo y sin esa
+     * marca no se registra: así, un archivo que no llegó no pasa por «sin comprobante». Un pago vigente por persona y semana.
      */
     public function registrar(array $p, array $archivo, array $usr): array {
         if (!Asistencia::puedeAdministrar($usr)) return self::sinPermiso();
@@ -552,18 +558,9 @@ class PagosNomina {
         $fecha = trim((string)($p['fecha'] ?? ''));
         if ($fecha === '') $fecha = $hoy;
         if (!self::fechaValida($fecha) || $fecha > $hoy) return self::error('La fecha del pago no puede ser después de hoy.');
-        [$tipo, $mal] = self::revisarComprobante($archivo);
-        if ($mal !== '') return self::error($mal);
-
-        // El comprobante: uploads/accesos/pagos/AAAA/MM/ (cerrada al acceso directo)
-        ControlAccesos::protegerCarpeta();
-        $sub = self::CARPETA . '/' . substr($hoy, 0, 4) . '/' . substr($hoy, 5, 2) . '/';
-        $dir = ControlAccesos::carpeta() . $sub;
-        if (!is_dir($dir) && !@mkdir($dir, 0755, true)) return self::error('No se pudo guardar el comprobante en el servidor.');
-        $nombre = $semana . '_' . $cid . '_' . bin2hex(random_bytes(8)) . '.' . $tipo;
-        if (!@move_uploaded_file($archivo['tmp_name'], $dir . $nombre) && !@copy($archivo['tmp_name'], $dir . $nombre))
-            return self::error('No se pudo guardar el comprobante en el servidor.');
-        $original = mb_substr((string)preg_replace('/[^\w.\- áéíóúÁÉÍÓÚñÑ()]/u', '_', basename((string)($archivo['name'] ?? ''))), 0, 200);
+        $sin = !empty($p['sin_comprobante']) && (int)($archivo['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE;
+        $c = $sin ? ['ruta' => '', 'original' => '', 'tipo' => ''] : self::guardarComprobante($archivo, $semana, $cid);
+        if (isset($c['mal'])) return self::error($c['mal']);
 
         $detalle = ['dias' => $fila['dias'], 'sueldo_dia' => $fila['sueldo_dia'], 'sueldo_de' => $fila['sueldo_de'], 'sueldo' => $fila['sueldo'],
                     'apoyo' => $fila['apoyo'], 'bonos' => $fila['bonos'], 'descuentos' => $fila['descuentos'], 'concepto' => $fila['concepto'],
@@ -573,15 +570,48 @@ class PagosNomina {
             $this->pdo->prepare("INSERT INTO asis_pagos (semana, colaborador_id, vigente, monto, calculado, detalle, fecha_pago, referencia, comprobante, comprobante_nombre,
                                  comprobante_tipo, registrado, usuario, usuario_nombre) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                       ->execute([$semana, $cid, $m, $fila['total'], json_encode($detalle, JSON_UNESCAPED_UNICODE), $fecha, textoLibre($p['referencia'] ?? '', 150),
-                                 $sub . $nombre, $original, $tipo, self::ahoraTexto(), (string)($usr['usuario'] ?? ''), (string)($usr['nombre'] ?? '')]);
+                                 $c['ruta'], $c['original'], $c['tipo'], self::ahoraTexto(), (string)($usr['usuario'] ?? ''), (string)($usr['nombre'] ?? '')]);
         } catch (\PDOException $e) {
-            @unlink($dir . $nombre);
+            if ($c['ruta'] !== '') @unlink(ControlAccesos::carpeta() . $c['ruta']);
             if ($e->getCode() === '23000') return self::error($fila['nombre'] . ' ya tiene un pago registrado en esta semana: si quieres cambiarlo, quítalo primero.');
             throw $e;
         }
         return ['status' => 'success', 'id' => (int)$this->pdo->lastInsertId(),
-                'message' => 'Pago de ' . self::pesos((float)$m) . ' a ' . $fila['nombre'] . ' registrado con su comprobante (semana del ' . self::fechaTexto($semana) . ').'
+                'message' => 'Pago de ' . self::pesos((float)$m) . ' a ' . $fila['nombre'] . ' registrado ' . ($sin ? 'sin comprobante' : 'con su comprobante') . ' (semana del ' . self::fechaTexto($semana) . ').'
                              . (abs($m - $fila['total']) > 0.004 ? ' Ojo: el cálculo da ' . self::pesos($fila['total']) . '.' : '')];
+    }
+
+    /** Guarda el archivo en uploads/accesos/pagos/AAAA/MM/ (cerrada al acceso directo). ['ruta', 'original', 'tipo'] o ['mal' => el mensaje]. */
+    private static function guardarComprobante(array $archivo, string $semana, int $cid): array {
+        [$tipo, $mal] = self::revisarComprobante($archivo);
+        if ($mal !== '') return ['mal' => $mal];
+        ControlAccesos::protegerCarpeta();
+        $hoy = self::hoy();
+        $sub = self::CARPETA . '/' . substr($hoy, 0, 4) . '/' . substr($hoy, 5, 2) . '/';
+        $dir = ControlAccesos::carpeta() . $sub;
+        if (!is_dir($dir) && !@mkdir($dir, 0755, true)) return ['mal' => 'No se pudo guardar el comprobante en el servidor.'];
+        $nombre = $semana . '_' . $cid . '_' . bin2hex(random_bytes(8)) . '.' . $tipo;
+        if (!@move_uploaded_file($archivo['tmp_name'], $dir . $nombre) && !@copy($archivo['tmp_name'], $dir . $nombre))
+            return ['mal' => 'No se pudo guardar el comprobante en el servidor.'];
+        $original = mb_substr((string)preg_replace('/[^\w.\- áéíóúÁÉÍÓÚñÑ()]/u', '_', basename((string)($archivo['name'] ?? ''))), 0, 200);
+        return ['ruta' => $sub . $nombre, 'original' => $original, 'tipo' => $tipo];
+    }
+
+    /** ASIS_PAGO_COMPROBANTE (POST multipart) {id} con el archivo «comprobante»: se lo adjunta a un pago que se marcó sin él (el que ya tiene no se cambia). */
+    public function adjuntar(array $p, array $archivo, array $usr): array {
+        if (!Asistencia::puedeAdministrar($usr)) return self::sinPermiso();
+        $st = $this->pdo->prepare("SELECT p.id, p.semana, p.colaborador_id, p.comprobante, c.nombre FROM asis_pagos p LEFT JOIN asis_colaboradores c ON c.id = p.colaborador_id WHERE p.id = ? AND p.vigente = 1");
+        $st->execute([(int)($p['id'] ?? 0)]);
+        $f = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$f) return self::error('Ese pago ya no está registrado (¿ya se quitó?).');
+        $ya = 'Ese pago ya tiene su comprobante: si es otro, quita el pago y regístralo de nuevo.';
+        if ((string)$f['comprobante'] !== '') return self::error($ya);
+        $c = self::guardarComprobante($archivo, (string)$f['semana'], (int)$f['colaborador_id']);
+        if (isset($c['mal'])) return self::error($c['mal']);
+        $up = $this->pdo->prepare("UPDATE asis_pagos SET comprobante = ?, comprobante_nombre = ?, comprobante_tipo = ? WHERE id = ? AND vigente = 1 AND comprobante = ''");
+        $up->execute([$c['ruta'], $c['original'], $c['tipo'], (int)$f['id']]);
+        if (!$up->rowCount()) { @unlink(ControlAccesos::carpeta() . $c['ruta']); return self::error($ya); }      // (otra pantalla lo adjuntó un instante antes)
+        return ['status' => 'success', 'id' => (int)$f['id'], 'message' => 'Se adjuntó el comprobante del pago de ' . ($f['nombre'] ?? 'esa persona') . '.'];
     }
 
     /** ASIS_PAGO_QUITAR {id, motivo}: el pago deja de contar (queda en el historial con quién y por qué; su comprobante se queda). */
@@ -595,7 +625,7 @@ class PagosNomina {
         $this->pdo->prepare("UPDATE asis_pagos SET vigente = NULL, quitado = ?, quitado_por = ?, quitado_motivo = ? WHERE id = ? AND vigente = 1")
                   ->execute([self::ahoraTexto(), (string)($usr['nombre'] ?? $usr['usuario'] ?? ''), textoLibre($p['motivo'] ?? '', 300), $id]);
         return ['status' => 'success', 'message' => 'Se quitó el pago de ' . self::pesos((float)$f['monto']) . ' a ' . ($f['nombre'] ?? 'esa persona')
-                . ' (semana del ' . self::fechaTexto((string)$f['semana']) . '). Puedes registrarlo otra vez con el comprobante correcto.'];
+                . ' (semana del ' . self::fechaTexto((string)$f['semana']) . '). Puedes registrarlo otra vez' . ((string)$f['comprobante'] !== '' ? ' con el comprobante correcto' : '') . '.'];
     }
 
     /** El comprobante de un pago (descargar.php): Nómina y Administración AVBA. [ruta absoluta, tipo, nombre] o null. */

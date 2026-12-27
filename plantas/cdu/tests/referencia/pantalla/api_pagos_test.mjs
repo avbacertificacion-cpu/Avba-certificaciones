@@ -171,7 +171,7 @@ const cerca = (a, b) => Math.abs(a - b) < 0.005;
     r = await pide(CDU, 'ASIS_PAGO_REGISTRAR', 'tok-nomina', { semana: D0, colaborador_id: RAMIRO }, 'GET');
     ok(r._http === 405, 'un pago sólo se registra por POST');
     r = await pagar({ semana: D0, colaborador_id: RAMIRO }, null);
-    ok(r.status === 'error' && /Adjunta el comprobante/.test(r.message), 'sin comprobante no se registra: ' + r.message);
+    ok(r.status === 'error' && /Adjunta el comprobante/.test(r.message), 'sin comprobante y sin decirlo no se registra (pudo ser un archivo que no llegó): ' + r.message);
     r = await pagar({ semana: D0, colaborador_id: RAMIRO }, { datos: Buffer.from('hola, no soy un comprobante'), tipo: 'text/plain', nombre: 'nota.txt' });
     ok(r.status === 'error' && /PDF o una foto/.test(r.message), 'un archivo que no es PDF ni foto no: ' + r.message);
     r = await pagar({ semana: dia(domingoDe(hoy), 7), colaborador_id: RAMIRO }, { datos: PDF, tipo: 'application/pdf', nombre: 'c.pdf' });
@@ -376,6 +376,45 @@ print(json.dumps({ws.title: [[str(c) if c is not None else '' for c in r] for r 
 "`).toString());
     const fS = XL2['Sin turno asignado'] || [], cS = fS.find(f => f[0] === 'N.º') || [], ern = fS.find(f => f[1] === 'ERNESTO FABIAN QUINTERO LUGO') || [];
     ok(ern[cS.indexOf('Banco')] === 'BBVA MÉXICO' && ern[cS.indexOf('Cuenta')] === 'Tarjeta ···· ' + T2.slice(-4), 'en el reporte: «Tarjeta ···· ' + T2.slice(-4) + '»: ' + ern[cS.indexOf('Cuenta')]);
+
+    // ── Pagado sin comprobante, y adjuntarlo después (pedido del usuario, 26/12/2026: «que en la plataforma se pueda poner como pagado sin subir
+    //    el comprobante también») ──
+    r = await pagar({ semana: D0, colaborador_id: LUCIA, sin_comprobante: '1' }, { datos: Buffer.from('no soy un comprobante'), tipo: 'text/plain', nombre: 'nota.txt' });
+    ok(r.status === 'error' && /PDF o una foto/.test(r.message), 'si manda un archivo que no sirve, se dice: no pasa por «sin comprobante»');
+    r = await pagar({ semana: D0, colaborador_id: LUCIA, sin_comprobante: '1' }, null, { tok: 'tok-lista1' });
+    ok(r._http === 403, 'quien pasa lista tampoco puede sin comprobante');
+    r = await pagar({ semana: D0, colaborador_id: LUCIA, sin_comprobante: '1' }, null);
+    const P3 = r.id;
+    ok(r.status === 'success' && /Pago de \$[\d,.]+ a LUCIA MENDEZ RIOS registrado sin comprobante/.test(r.message), 'LUCIA queda pagada sin comprobante: ' + r.message);
+    r = await pide(CDU, 'ASIS_PAGOS', 'tok-nomina', { desde: D0 }, 'GET');
+    ok(de(r, LUCIA).pago.id === P3 && de(r, LUCIA).pago.con_comprobante === false && de(r, LUCIA).pago.monto === de(r, LUCIA).total && de(r, RAMIRO).pago.con_comprobante === true && r.totales.pendientes === 0,
+       'cuenta como pagada, y la lista dice que le falta el comprobante');
+    ok((await baja(P3, 'tok-nomina')).http === 404, 'no hay nada que bajar');
+    r = await pide(CDU, 'ASIS_PAGOS_EXCEL', 'tok-nomina', { desde: D0 });
+    writeFileSync('/tmp/ca_pagos_reporte3.xlsx', Buffer.from(await (await fetch(B + 'controlaccesos-cdu/' + r.url + '&token=tok-nomina')).arrayBuffer()));
+    const est = execSync(`python3 -c "
+import openpyxl
+wb = openpyxl.load_workbook('/tmp/ca_pagos_reporte3.xlsx', data_only=True)
+print('|'.join(str(c.value) for ws in wb for f in ws.iter_rows() for c in f if str(c.value).startswith('PAGADO')))"`).toString().trim();
+    ok(/PAGADO \(sin comprobante\)/.test(est) && /(^|\|)PAGADO(\||$)/.test(est), 'el Excel lo distingue: ' + est);
+    const adjuntar = async (id, archivo, tok = 'tok-nomina', extra = {}) => {
+      const fd = new FormData(); fd.append('action', 'ASIS_PAGO_COMPROBANTE'); fd.append('id', id);
+      if (archivo) fd.append('comprobante', new Blob([archivo.datos], { type: archivo.tipo }), archivo.nombre);
+      const x = await fetch(CDU, { method: 'POST', headers: Object.assign({}, H, { Authorization: 'Bearer ' + tok }, extra), body: fd }), tx = await x.text();
+      try { return Object.assign(JSON.parse(tx), { _http: x.status }); } catch (e) { return { _http: x.status, _texto: tx.slice(0, 300) }; }
+    };
+    const FOTO = { datos: PNG, tipo: 'image/png', nombre: 'transferencia.png' };
+    ok((await pide(CDU, 'ASIS_PAGO_COMPROBANTE', 'tok-nomina', { id: P3 }, 'GET'))._http === 405, 'adjuntarlo, sólo por POST');
+    ok((await adjuntar(P3, FOTO, 'tok-lista1'))._http === 403, 'quien pasa lista no adjunta comprobantes');
+    r = await adjuntar(P3, FOTO, 'tok-admin', { 'X-Vista-Previa': 'rol:NOMINA' });
+    ok(r._http === 403 && r.codigo === 'VISTA_PREVIA', 'la vista previa tampoco');
+    r = await adjuntar(P3, null); ok(r.status === 'error' && /Adjunta el comprobante/.test(r.message), 'sin archivo no: ' + r.message);
+    r = await adjuntar(P3, FOTO); ok(r.status === 'success' && /Se adjuntó el comprobante del pago de LUCIA/.test(r.message), 'Nómina lo adjunta después: ' + r.message);
+    let c3 = await baja(P3, 'tok-nomina'); ok(c3.http === 200 && c3.datos.equals(PNG), 'y ya se puede ver');
+    r = await adjuntar(P3, { datos: PDF, tipo: 'application/pdf', nombre: 'otro.pdf' });
+    ok(r.status === 'error' && /ya tiene su comprobante/.test(r.message) && (await baja(P3, 'tok-nomina')).datos.equals(PNG), 'el que ya tiene no se cambia: ' + r.message);
+    await pide(CDU, 'ASIS_PAGO_QUITAR', 'tok-nomina', { id: P3 });
+    r = await adjuntar(P3, FOTO); ok(r.status === 'error' && /ya no está registrado/.test(r.message), 'a un pago que se quitó, no');
 
     // ── Las vistas previas: sólo ver ──
     r = await pide(CDU, 'ASIS_CUENTA_PAGO', 'tok-admin', { colaborador_id: ERNESTO }, 'GET', { 'X-Vista-Previa': 'rol:NOMINA' });

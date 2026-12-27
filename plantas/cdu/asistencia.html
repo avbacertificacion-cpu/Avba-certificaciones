@@ -434,7 +434,7 @@
           <div class="barra-h"><h3 id="p-pto-tit"></h3><button class="btn sec chico" type="button" id="p-excel-pto" title="Sólo la gente de este puesto, con una hoja por turno">📥 Excel de este puesto</button></div>
           <div class="resumen" id="p-pto-cifras"></div>
         </div>
-        <!-- Pedido del usuario: en «Por pagar» sólo los que de verdad faltan; al registrar el pago con su comprobante, la tarjeta (en verde) pasa a «Pagados» -->
+        <!-- Pedido del usuario: en «Por pagar» sólo los que de verdad faltan; al registrar el pago, la tarjeta (en verde) pasa a «Pagados» -->
         <div class="ptabs" id="p-filtro" role="tablist" aria-label="Pagos de la semana">
           <button type="button" role="tab" data-f="pend" aria-selected="true">⏳ Por pagar <span class="n" data-n="pend"></span></button>
           <button type="button" role="tab" data-f="pag" aria-selected="false">✔ Pagados <span class="n" data-n="pag"></span></button>
@@ -2695,8 +2695,8 @@
     });
     var np = el.querySelector('[data-n=pag]');
     if (PAG.recien && n.pag > antes) { np.classList.remove('salta'); void np.offsetWidth; np.classList.add('salta'); }
-    $('p-tab-nota').textContent = PAG.filtro === 'pend' ? 'Al guardar el pago con su comprobante, la persona pasa a la pestaña «Pagados».'
-      : PAG.filtro === 'pag' ? 'Los que ya tienen su pago registrado con su comprobante. «Quitar el pago» la regresa a «Por pagar».'
+    $('p-tab-nota').textContent = PAG.filtro === 'pend' ? 'Al guardar el pago, con su comprobante o sin él, la persona pasa a la pestaña «Pagados».'
+      : PAG.filtro === 'pag' ? 'Los que ya tienen su pago registrado. Si alguno dice «Sin comprobante», se lo puedes adjuntar aquí. «Quitar el pago» lo regresa a «Por pagar».'
       : 'Sin días laborados ni nada que pagar esta semana.';
     return n;
   }
@@ -2708,17 +2708,19 @@
     var dePto = PAG.puesto && PAG.datos ? ' de «' + esc(tituloPuestoSel(PAG.datos)) + '»' : '';
     if (PAG.filtro === 'pend') return '<div class="vacio-pagos">' + (n.pag ? '<b>✔ No hay pagos pendientes</b>Todos los' + dePto + ' de esta semana ya están pagados: los ves en la pestaña «Pagados».'
       : 'Nadie' + dePto + ' por pagar esta semana.') + '</div>';
-    if (PAG.filtro === 'pag') return '<div class="vacio-pagos">Todavía no hay pagos registrados esta semana: al guardar el pago de alguien con su comprobante, pasa aquí.</div>';
+    if (PAG.filtro === 'pag') return '<div class="vacio-pagos">Todavía no hay pagos registrados esta semana: al guardar el pago de alguien, pasa aquí.</div>';
     return '<p class="nota">Nadie.</p>';
   }
   function filaDesg(txt, monto, clase) { return '<div class="r' + (clase ? ' ' + clase : '') + '"><span>' + txt + '</span><span>' + monto + '</span></div>'; }
+  // El comprobante es opcional (pedido del usuario, 26/12/2026: «que en la plataforma se pueda poner como pagado sin subir el comprobante también»)
+  var SIN_ARCHIVO = 'Todavía no adjuntas el comprobante (puedes guardar el pago sin él y adjuntarlo después).';
   function formPago(x) {
     return '<form data-form-pago novalidate><b>Registrar el pago de ' + esc(x.nombre) + '</b>' +
       '<div class="fila2" style="margin-top:8px"><div class="campo"><label for="pp-monto">Monto pagado ($)</label><input id="pp-monto" type="number" min="0" step="0.01" inputmode="decimal" name="monto" value="' + (x.total > 0 ? x.total.toFixed(2) : '') + '"></div>' +
       '<div class="campo"><label for="pp-fecha">Fecha del pago</label><input id="pp-fecha" type="date" name="fecha" value="' + hoy() + '" max="' + hoy() + '"></div></div>' +
       '<div class="campo"><label for="pp-ref">Referencia o folio (opcional)</label><input id="pp-ref" type="text" name="referencia" maxlength="150" placeholder="Ej. el folio de la transferencia"></div>' +
       '<label class="btn sec chico" style="display:inline-flex;cursor:pointer">📎 Adjuntar comprobante (PDF o foto)<input type="file" name="comprobante" accept="application/pdf,.pdf,image/*" hidden></label>' +
-      '<div class="archivo" data-archivo>Todavía no adjuntas el comprobante.</div>' +
+      '<div class="archivo" data-archivo>' + SIN_ARCHIVO + '</div>' +
       '<div class="acc"><button class="btn" type="submit">Guardar pago</button><button class="btn sec" type="button" data-cancelar-pago>Cancelar</button></div></form>';
   }
   /* Los datos de pago que captura Nómina (ASIS_CUENTA_PAGO_GUARDAR): una CLABE (18 números, con su dígito de control), una tarjeta de
@@ -2788,11 +2790,13 @@
     if (p) {
       est = '<div class="hecho">✔ Pagado ' + pesos(p.monto) + ' el ' + esc(fechaDMA(p.fecha)) + (p.referencia ? ' · Ref. ' + esc(p.referencia) : '') +
         '<div class="nota">Lo registró ' + esc(p.por || '') + ' el ' + esc(fechaHora(p.registrado)) + (Math.abs(p.monto - p.calculado) > 0.004 ? ' · el cálculo daba ' + pesos(p.calculado) : '') + '</div></div>' +
-        '<div class="acc">' + (p.con_comprobante ? '<a class="btn sec chico" target="_blank" rel="noopener" data-comprobante href="descargar.php?tipo=pago_comprobante&id=' + p.id + '&token=' + encodeURIComponent(ses.token) + '">📎 Ver comprobante' + (p.tipo === 'pdf' ? ' (PDF)' : '') + '</a>' : '') +
+        '<div class="acc">' + (!p.con_comprobante ? '<span class="etq" data-sin-comprobante>Sin comprobante</span>' + (PREVIA ? '' : '<label class="btn sec chico" style="display:inline-flex;cursor:pointer">📎 Adjuntar comprobante<input type="file" data-adjuntar accept="application/pdf,.pdf,image/*" hidden></label>') : '') +
+        (p.con_comprobante ? '<a class="btn sec chico" target="_blank" rel="noopener" data-comprobante href="descargar.php?tipo=pago_comprobante&id=' + p.id + '&token=' + encodeURIComponent(ses.token) + '">📎 Ver comprobante' + (p.tipo === 'pdf' ? ' (PDF)' : '') + '</a>' : '') +
         (PREVIA ? '' : '<button class="btn sec chico" type="button" data-quitar-pago>Quitar el pago</button>') + sueldoBtn + '</div>';
     } else if (PAG.abierto === x.id) est = formPago(x);
     else if (!x.dias && x.total <= 0) est = '<div class="acc"><span class="nota" style="margin:0">Sin días laborados esta semana: nada que pagar.</span>' + sueldoBtn + '</div>';
-    else est = '<div class="acc">' + (PREVIA || r.futura ? '' : '<button class="btn chico" type="button" data-registrar-pago>💸 Registrar pago con comprobante</button>') + sueldoBtn + '</div>';
+    else est = '<div class="acc">' + (PREVIA || r.futura ? '' : '<button class="btn chico" type="button" data-registrar-pago>💸 Registrar pago con comprobante</button>' +
+      (x.total > 0 ? '<button class="btn sec chico" type="button" data-marcar-pagado>✔ Marcar como pagado</button>' : '')) + sueldoBtn + '</div>';
     var sEd = PAG.sueldoDe !== x.id ? '' :
       '<div class="sueldo-ed"><div class="campo"><label for="ps-monto">Su sueldo por día ($)</label><input id="ps-monto" type="number" min="0" step="0.01" inputmode="decimal" data-sueldo-monto value="' +
       (x.sueldo_propio ? x.sueldo_propio.monto : '') + '" placeholder="Ej. 450"></div><button class="btn chico" type="button" data-sueldo-guardar>Guardar</button>' +
@@ -2855,6 +2859,11 @@
     var x = personaPago(ev.target); if (!x) return;
     var b;
     if (ev.target.closest('[data-registrar-pago]')) { PAG.abierto = x.id; PAG.sueldoDe = 0; pintarListaPagos(); var m = $('pp-monto'); if (m) m.focus(); return; }
+    if ((b = ev.target.closest('[data-marcar-pagado]'))) {              // de un toque: el total, con fecha de hoy y sin comprobante
+      if (confirm('¿Marcar como pagado a ' + x.nombre + '?\n\n' + pesos(x.total) + ', con fecha de hoy y sin comprobante.\nEl comprobante se puede adjuntar después, en la pestaña «Pagados».'))
+        mandarPago(x, { monto: x.total.toFixed(2), fecha: hoy(), referencia: '' }, null, b);
+      return;
+    }
     if (ev.target.closest('[data-cancelar-pago]')) { PAG.abierto = 0; pintarListaPagos(); return; }
     if (ev.target.closest('[data-cambiar-sueldo]')) { PAG.sueldoDe = x.id; PAG.abierto = 0; pintarListaPagos(); var s = $('ps-monto'); if (s) s.focus(); return; }
     if (ev.target.closest('[data-sueldo-cancelar]')) { PAG.sueldoDe = 0; pintarListaPagos(); return; }
@@ -2908,7 +2917,7 @@
       return;
     }
     if ((b = ev.target.closest('[data-quitar-pago]'))) {
-      var motivo = prompt('¿Quitar el pago de ' + pesos(x.pago.monto) + ' a ' + x.nombre + '? Queda en el historial con su comprobante.\nEscribe por qué (opcional):', '');
+      var motivo = prompt('¿Quitar el pago de ' + pesos(x.pago.monto) + ' a ' + x.nombre + '? Queda en el historial' + (x.pago.con_comprobante ? ' con su comprobante' : '') + '.\nEscribe por qué (opcional):', '');
       if (motivo === null) return;
       b.disabled = true;
       api('ASIS_PAGO_QUITAR', { id: x.pago.id, motivo: motivo }).then(function (r) {
@@ -2930,9 +2939,19 @@
   $('pg-lista').addEventListener('input', function (ev) { var f = ev.target.closest('form[data-form-cuenta]'); if (f && ev.target.name === 'numero') revisarFormCuenta(f); });
   $('pg-lista').addEventListener('change', function (ev) {
     var fc = ev.target.closest('form[data-form-cuenta]'); if (fc) { if (ev.target.name === 'tipo') revisarFormCuenta(fc); return; }
+    var ad = ev.target.closest('input[data-adjuntar]');
+    if (ad) {                                                         // el comprobante de un pago que se marcó sin él
+      var xa = personaPago(ad), arch = ad.files && ad.files[0]; if (!xa || !xa.pago || !arch) return;
+      if (arch.size > 10 * 1048576) { toast('El comprobante pesa demasiado (máximo 10 MB).', true); ad.value = ''; return; }
+      var fa = new FormData(); fa.append('action', 'ASIS_PAGO_COMPROBANTE'); fa.append('id', xa.pago.id); fa.append('comprobante', arch);
+      ad.disabled = true; toast('Subiendo el comprobante…');
+      subirForma(fa, 'No se pudo adjuntar el comprobante.').then(function (r) { toast(r.message); cargarPagos(); })
+        .catch(function (e) { ad.disabled = false; ad.value = ''; toast(msgError(e), true); });
+      return;
+    }
     var f = ev.target.closest('input[name=comprobante]'); if (!f) return;
     var a = f.files && f.files[0], el = f.closest('form').querySelector('[data-archivo]');
-    el.textContent = a ? '📎 ' + a.name + ' (' + (a.size > 1048576 ? (a.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(a.size / 1024)) + ' KB') + ')' : 'Todavía no adjuntas el comprobante.';
+    el.textContent = a ? '📎 ' + a.name + ' (' + (a.size > 1048576 ? (a.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(a.size / 1024)) + ' KB') + ')' : SIN_ARCHIVO;
   });
   $('pg-lista').addEventListener('submit', function (ev) {
     var fc = ev.target.closest('form[data-form-cuenta]');
@@ -2957,23 +2976,33 @@
     if (PREVIA) { toast(soloVer(), true); return; }
     var archivo = form.comprobante.files && form.comprobante.files[0], monto = form.monto.value.trim();
     if (monto === '' || isNaN(+monto) || +monto <= 0) { toast('Escribe lo que le pagaste en pesos.', true); form.monto.focus(); return; }
-    if (!archivo) { toast('Adjunta el comprobante del pago (PDF o foto).', true); return; }
-    if (archivo.size > 10 * 1048576) { toast('El comprobante pesa demasiado (máximo 10 MB).', true); return; }
-    var b = form.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Guardando…';
+    if (archivo && archivo.size > 10 * 1048576) { toast('El comprobante pesa demasiado (máximo 10 MB).', true); return; }
+    if (!archivo && !confirm('No adjuntaste el comprobante.\n\n¿Guardar el pago de ' + pesos(+monto) + ' a ' + x.nombre + ' sin comprobante? Lo puedes adjuntar después, en la pestaña «Pagados».')) return;
+    mandarPago(x, { monto: monto, fecha: form.fecha.value, referencia: form.referencia.value }, archivo, form.querySelector('[type=submit]'));
+  });
+  /** Un envío con archivo (multipart): la respuesta, o el error que hay que decir */
+  function subirForma(fd, falla) {
+    return fetch(API, { method: 'POST', headers: { Authorization: 'Bearer ' + ses.token }, body: fd }).then(function (r) { return r.json(); }).then(function (r) {
+      if (r && r.codigo === 'SIN_SESION') { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=asistencia.html'); }
+      if (!r || r.status !== 'success') throw errorPropio((r && r.message) || falla);
+      return r;
+    });
+  }
+  /** Registrar el pago (ASIS_PAGO_REGISTRAR), con su comprobante o sin él: la tarjeta se queda un momento en verde (ya con «Pagado») y se va a «Pagados» */
+  function mandarPago(x, d, archivo, b) {
+    var antes = b.textContent; b.disabled = true; b.textContent = 'Guardando…';
     var fd = new FormData();
     fd.append('action', 'ASIS_PAGO_REGISTRAR'); fd.append('semana', PAG.desde); fd.append('colaborador_id', x.id);
-    fd.append('monto', monto); fd.append('fecha', form.fecha.value); fd.append('referencia', form.referencia.value); fd.append('comprobante', archivo);
-    fetch(API, { method: 'POST', headers: { Authorization: 'Bearer ' + ses.token }, body: fd }).then(function (r) { return r.json(); }).then(function (r) {
-      if (r && r.codigo === 'SIN_SESION') { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=asistencia.html'); return; }
-      if (!r || r.status !== 'success') throw errorPropio((r && r.message) || 'No se pudo guardar el pago.');
-      // En «Por pagar» su tarjeta se queda un momento en verde (ya con «Pagado») y se va a «Pagados»
+    fd.append('monto', d.monto); fd.append('fecha', d.fecha); fd.append('referencia', d.referencia);
+    if (archivo) fd.append('comprobante', archivo); else fd.append('sin_comprobante', '1');
+    subirForma(fd, 'No se pudo guardar el pago.').then(function (r) {
       var id = x.id;
       PAG.abierto = 0;
       if (PAG.filtro === 'pend') { clearTimeout(tRecien); PAG.recien = id; }
       toast(r.message + ' Pasó a la pestaña «Pagados».');
       cargarPagos().then(function () { if (PAG.recien === id) despedirPagado(id); });
-    }).catch(function (e) { b.disabled = false; b.textContent = 'Guardar pago'; toast(msgError(e) + (e && e.propio ? '' : ' Revisa en la lista si se alcanzó a guardar antes de intentarlo otra vez.'), true); });
-  });
+    }).catch(function (e) { b.disabled = false; b.textContent = antes; toast(msgError(e) + (e && e.propio ? '' : ' Revisa en la lista si se alcanzó a guardar antes de intentarlo otra vez.'), true); });
+  }
   /* El reporte semanal (ASIS_PAGOS_EXCEL): la asistencia de cada día y el monto de cada quien, con una hoja por turno (día, noche…) y un
      resumen; la semana y la planta que se ven. Pedido del usuario: «descargar un reporte semanal de las asistencias de las personas y el
      monto que hay que pagarle, tanto turno de día como turno de noche». */

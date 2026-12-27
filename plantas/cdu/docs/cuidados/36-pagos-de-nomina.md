@@ -32,8 +32,17 @@ avisos: sin sueldo por día, Infonavit u otro descuento sin monto (no se resta),
 negativo.
 
 **«Registrar pago con comprobante»**: el monto (el total, se puede cambiar: la confirmación dice si no coincide), la
-fecha (hoy; nunca después), una referencia opcional y el **comprobante obligatorio** (PDF o foto JPG, PNG o WEBP, hasta 10 MB); la
+fecha (hoy; nunca después), una referencia opcional y el **comprobante** (PDF o foto JPG, PNG o WEBP, hasta 10 MB); la
 tarjeta pasa a «✔ Pagado $… el …» con «Ver comprobante» y «Quitar el pago».
+
+**El comprobante es opcional** (pedido del usuario, 26/12/2026: «Necesito que en la plataforma se pueda poner como pagado sin subir el
+comprobante también»; sólo en CDU). Dos maneras: **«✔ Marcar como pagado»** (`data-marcar-pagado`) en la tarjeta de quien tiene algo
+por cobrar, de un toque: pregunta y lo registra con el total calculado y la fecha de hoy; o el mismo formulario sin adjuntar nada
+(otro monto, otra fecha o una referencia), que pregunta si se guarda así. En «Pagados» la tarjeta dice **«Sin comprobante»** y trae
+**«📎 Adjuntar comprobante»** (`input[data-adjuntar]` → `ASIS_PAGO_COMPROBANTE` {id} + el archivo): sólo a un pago vigente que no lo
+tiene; el que ya está nunca se cambia (se quita el pago y se registra de nuevo). El servidor sólo acepta un pago sin archivo si la
+pantalla lo dice (`sin_comprobante=1`): un archivo que se perdió en el camino no se guarda como «sin comprobante», da el error. En el
+Excel de la semana, el estado dice «PAGADO (sin comprobante)».
 
 **Las pestañas «Por pagar» y «Pagados»** (pedido del
 usuario: «Cuando voy pagando cambia a color verde como pagado, pero quisiera que sí se mantuviera en color verde, pero se quitara de
@@ -53,8 +62,8 @@ semana (una falta, un bono), la tarjeta lo avisa («Se pagó con el cálculo de 
 pregunta por qué y lo deja en el historial (vigente NULL, con quién y el motivo; su archivo se queda); después se puede registrar
 otra vez.
 
-**Quién:** sólo Nómina y Administración AVBA (`ASIS_PAGOS`, `ASIS_SUELDO_GUARDAR`, `ASIS_PAGO_REGISTRAR` —multipart—,
-`ASIS_PAGO_QUITAR`, `ASIS_CUENTA_PAGO`, `ASIS_CUENTA_PAGO_GUARDAR`; los que guardan, sólo por POST); las vistas previas (la de la
+**Quién:** sólo Nómina y Administración AVBA (`ASIS_PAGOS`, `ASIS_SUELDO_GUARDAR`, `ASIS_PAGO_REGISTRAR` y
+`ASIS_PAGO_COMPROBANTE` —multipart—, `ASIS_PAGO_QUITAR`, `ASIS_CUENTA_PAGO`, `ASIS_CUENTA_PAGO_GUARDAR`; los que guardan, sólo por POST); las vistas previas (la de la
 asistencia y la de los perfiles de CDU) sólo ven (`ASIS_PAGOS`, `ASIS_CUENTA_PAGO`). Pruebas: `api_pagos_test.mjs` y `pagos_pantalla_test.js` (con `plantas.sh`).
 
 **Lo que no se pudo probar aquí:**

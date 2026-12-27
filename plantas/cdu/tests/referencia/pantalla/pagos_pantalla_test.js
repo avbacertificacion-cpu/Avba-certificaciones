@@ -35,7 +35,7 @@ async function pagina(b, s, ancho = 1200) {
   if (s) await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_cdu_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
   const p = await ctx.newPage();
   p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
-  p.on('dialog', d => d.accept(d.type() === 'prompt' ? 'Comprobante equivocado' : undefined));
+  p.on('dialog', d => { p.dijo = d.message(); return p.dice === 'no' ? d.dismiss() : d.accept(d.type() === 'prompt' ? 'Comprobante equivocado' : undefined); });
   return p;
 }
 const tarjeta = nombre => `.pago:has(b:text-is("${nombre}"))`;
@@ -183,8 +183,10 @@ async function toast(p, re) {
     // ── Registrar el pago de RAMIRO con su comprobante ──
     await n.click(tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE') + ' [data-registrar-pago]');
     ok(await n.inputValue('#pp-monto') === '5250.00' && await n.inputValue('#pp-fecha') === hoy, 'el formulario trae el total y la fecha de hoy');
-    await n.click('form[data-form-pago] button[type=submit]');
-    ok(/Adjunta el comprobante/.test(await toast(n, /comprobante/)), 'sin comprobante no se guarda');
+    n.dice = 'no'; await n.click('form[data-form-pago] button[type=submit]');
+    ok(/No adjuntaste el comprobante[^]*sin comprobante\?/.test(n.dijo || '') && cdu('SELECT COUNT(*) FROM asis_pagos') === '0' && await n.isVisible('form[data-form-pago]'),
+       'sin comprobante pregunta antes de guardar; con «Cancelar» no se guarda nada: ' + (n.dijo || '').replace(/\s+/g, ' '));
+    n.dice = '';
     await n.setInputFiles('form[data-form-pago] input[name=comprobante]', { name: 'Comprobante SPEI.pdf', mimeType: 'application/pdf', buffer: PDF });
     ok(/Comprobante SPEI\.pdf/.test(await texto(n, 'form[data-form-pago] [data-archivo]')), 'dice qué archivo se adjuntó');
     await n.fill('#pp-ref', 'SPEI 777');
@@ -293,7 +295,15 @@ print(json.dumps({'hojas': wb.sheetnames, 'titulo': wb['Resumen']['A1'].value, '
     ok(ancho <= 390, 'en el teléfono nada se sale de lado (' + ancho + ' px)');
     await t.screenshot({ path: path.join(__dirname, 'asis_pagos_telefono.png'), fullPage: true });
     for (const nom of ['LUCIA MENDEZ RIOS', 'RAMIRO ESTEBAN VILLARREAL DUARTE']) {
-      if (nom !== 'LUCIA MENDEZ RIOS') await t.click(tarjeta(nom) + ' [data-registrar-pago]');
+      // RAMIRO, de un toque y sin comprobante (pedido del usuario, 26/12/2026: «que se pueda poner como pagado sin subir el comprobante también»)
+      if (nom !== 'LUCIA MENDEZ RIOS') {
+        await t.screenshot({ path: path.join(__dirname, 'asis_pagos_marcar.png'), clip: await t.locator(tarjeta(nom)).boundingBox() });
+        await t.click(tarjeta(nom) + ' [data-marcar-pagado]');
+        ok(/¿Marcar como pagado a RAMIRO[^]*con fecha de hoy y sin comprobante/.test(t.dijo || ''), '«✔ Marcar como pagado» confirma antes: ' + (t.dijo || '').replace(/\s+/g, ' '));
+        ok(/registrado sin comprobante/.test(await toast(t, /sin comprobante/)), '…y queda pagado');
+        await t.waitForSelector(tarjeta(nom), { state: 'detached', timeout: 8000 });
+        continue;
+      }
       await t.setInputFiles('form[data-form-pago] input[name=comprobante]', { name: 'pago.png', mimeType: 'image/png', buffer: PNG });
       await t.click('form[data-form-pago] button[type=submit]');
       await t.waitForSelector(tarjeta(nom), { state: 'detached', timeout: 8000 });
@@ -306,6 +316,18 @@ print(json.dumps({'hojas': wb.sheetnames, 'titulo': wb['Resumen']['A1'].value, '
     await t.click('#p-ptos [data-pto-tab="PARAMEDICOS"]');
     await t.waitForSelector('#p-pto-res:not([hidden])');
     ok(await t.evaluate(() => document.documentElement.scrollWidth) <= 390, 'la pestaña de un puesto, con lo que suma, tampoco se sale de lado');
+    // En «Pagados», a quien le falta el comprobante se le adjunta
+    await t.click('#p-ptos [data-pto-tab=""]'); await t.click('#p-filtro button[data-f=pag]');
+    const TR = tarjeta('RAMIRO ESTEBAN VILLARREAL DUARTE');
+    ok(await texto(t, TR + ' [data-sin-comprobante]') === 'Sin comprobante' && await t.locator('[data-sin-comprobante]').count() === 1 && await t.isVisible(tarjeta('LUCIA MENDEZ RIOS') + ' a[data-comprobante]'),
+       '«Pagados»: RAMIRO dice «Sin comprobante»; LUCIA, «Ver comprobante»');
+    await t.locator(TR).screenshot({ path: path.join(__dirname, 'asis_pagos_sin_comprobante.png') });
+    ok(await t.evaluate(() => document.documentElement.scrollWidth) <= 390, 'sin salirse de lado');
+    await t.setInputFiles(TR + ' input[data-adjuntar]', { name: 'transferencia.png', mimeType: 'image/png', buffer: PNG });
+    ok(/Se adjuntó el comprobante del pago de RAMIRO/.test(await toast(t, /Se adjuntó/)), '«📎 Adjuntar comprobante» lo sube después');
+    await t.waitForSelector(TR + ' a[data-comprobante]');
+    ok(await t.locator('[data-sin-comprobante]').count() === 0, '…y ya sale «Ver comprobante»');
+    await t.click('#p-ptos [data-pto-tab="PARAMEDICOS"]');
     await t.screenshot({ path: path.join(__dirname, 'asis_pagos_puesto_telefono.png'), clip: await t.locator('#p-ptos').locator('xpath=..').boundingBox() });
     await t.context().close();
 
@@ -319,7 +341,7 @@ print(json.dumps({'hojas': wb.sheetnames, 'titulo': wb['Resumen']['A1'].value, '
     await v.waitForFunction(d => (document.getElementById('p-sem').textContent || '').includes(d) && /No hay pagos pendientes/.test(document.getElementById('pg-lista').textContent), dma(D0));
     await v.click('#p-filtro button[data-f=pag]');
     await v.waitForSelector('#pg-lista .pago.pagado');
-    ok(await v.locator('#pg-lista .pago').count() === 2 && await v.locator('[data-registrar-pago], [data-pto-cambiar], [data-cambiar-sueldo], [data-quitar-pago], [data-cuenta-editar]').count() === 0,
+    ok(await v.locator('#pg-lista .pago').count() === 2 && await v.locator('[data-registrar-pago], [data-pto-cambiar], [data-cambiar-sueldo], [data-quitar-pago], [data-cuenta-editar], [data-marcar-pagado], [data-adjuntar]').count() === 0,
        'en la vista previa se ven los pagos (en «Pagados») sin botones para cambiar nada');
     await v.context().close();
   } catch (e) {
