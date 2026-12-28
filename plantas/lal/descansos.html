@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Descansos programados · Control de Accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles (CDU) -->
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<link rel="stylesheet" href="css/ca.css">
+<!--
+  Descansos programados (ATC; api/Descansos.php). Pedido del usuario: «Para ATC, en el perfil de cliente, necesito poder activar
+  un check desde administrador… que ese check permita que ese cliente registre IDs para descanso. Es decir, cuando el cliente
+  agregue un ID y programe un descanso, cuando el usuario pase su ID en el ingreso, mande la leyenda en rojo que diga persona no
+  puede ingresar porque tiene descanso programado. Y ese descanso programado dura 24 horas, desde la hora 0 hasta el final del día.»
+  Lo usan el cliente con la casilla «Puede programar descansos» (Cuentas) y Administración AVBA. Un descanso es un ID y un día; con
+  «hasta», uno por cada día. Ese día la caseta pone la pantalla en rojo al leer su credencial en una ENTRADA y no la registra.
+-->
+<style>
+  .dia-tit{font-size:13px;font-weight:800;color:var(--azul-dark);text-transform:uppercase;letter-spacing:.03em;margin:16px 0 4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .dia-tit:first-child{margin-top:4px}
+  .dia-tit .etq{text-transform:none;letter-spacing:0}
+  .desc{border-top:1px solid var(--borde);padding:11px 0;display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+  .dia-tit + .desc{border-top:0}
+  .desc .datos{flex:1 1 230px;min-width:0}
+  .desc .datos b{font-size:15px;overflow-wrap:anywhere}
+  .desc .datos .m{font-size:12.5px;color:var(--sub);margin-top:3px;line-height:1.45;overflow-wrap:anywhere}
+  .desc.hoy .datos b{color:var(--rojo)}
+  .desc.quitado .datos b{color:var(--sub);text-decoration:line-through}
+  .regla{display:flex;gap:12px;align-items:flex-start;background:var(--rojo-claro);color:var(--rojo);border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:13.5px;line-height:1.45}
+  .regla b.ley{display:block;font-size:14.5px;letter-spacing:.02em}
+  .regla .ico{font-size:22px;line-height:1}
+  textarea.ids{width:100%;padding:11px 12px;border:1.5px solid var(--borde);border-radius:10px;font-size:15px;font-family:inherit;min-height:46px;resize:vertical}
+  textarea.ids:focus{border-color:var(--azul);outline:none;box-shadow:0 0 0 3px rgba(24,95,165,.12)}
+  .buscar{margin-bottom:6px}
+  details.mas{margin-top:14px}
+  details.mas summary{cursor:pointer;font-weight:700;color:var(--azul-dark);font-size:14px;padding:4px 0}
+  .vacio{color:var(--sub);font-size:14px;padding:6px 0}
+</style>
+</head>
+<body>
+<header class="barra">
+  <a class="atras" href="index.html" aria-label="Regresar al menú"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <div><h1>Descansos programados <span data-planta hidden></span></h1><div class="sub">Control de Accesos</div></div>
+</header>
+<main class="ancho">
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal" id="sin-permiso-tx">Tu cuenta no programa descansos: pídeselo a Administración AVBA.</p><a class="btn sec" href="index.html">Regresar</a></div>
+
+  <div id="todo" hidden>
+    <form class="card" id="f-desc" autocomplete="off">
+      <h2>Programar un descanso</h2>
+      <div class="regla" role="note"><span class="ico" aria-hidden="true">⛔</span><div>
+        Ese día, <b>de las 00:00 a las 23:59</b>, al pasar su credencial en la entrada la caseta pone la pantalla en rojo:
+        <b class="ley">«PERSONA NO PUEDE INGRESAR PORQUE TIENE DESCANSO PROGRAMADO»</b>
+        No se registra su entrada y el intento queda en las incidencias. Su salida sí se registra.</div></div>
+      <div class="aviso mal" id="f-err" hidden role="alert"></div>
+      <div class="campo"><label for="d-ids">ID de la persona</label>
+        <textarea class="ids" id="d-ids" rows="1" maxlength="1200" inputmode="numeric" placeholder="Ej. 00287   (varios: 287, 412, 1105)" required></textarea>
+        <small>El número de su credencial. Puedes escribir varios separados por coma o espacio.</small></div>
+      <div class="fila">
+        <div class="campo"><label for="d-desde">Día del descanso</label><input type="date" id="d-desde" required></div>
+        <div class="campo"><label for="d-hasta">Hasta (opcional)</label><input type="date" id="d-hasta">
+          <small>Para varios días seguidos (a lo más <span id="max-dias">31</span>): cada día cuenta completo.</small></div>
+      </div>
+      <div class="campo"><label for="d-motivo">Motivo (opcional)</label><input id="d-motivo" maxlength="200" placeholder="Ej. vacaciones, incapacidad, permiso"></div>
+      <button class="btn" type="submit" id="b-programar">Programar descanso</button>
+    </form>
+
+    <section class="card" aria-labelledby="t-prox">
+      <h2 id="t-prox">Programados</h2>
+      <p id="resumen" style="margin-bottom:8px"></p>
+      <div class="campo buscar" id="c-buscar" hidden><label for="d-buscar">Buscar</label><input id="d-buscar" type="search" placeholder="ID o nombre"></div>
+      <div id="lista"><p class="vacio">Cargando…</p></div>
+      <details class="mas" id="c-pasados" hidden><summary id="t-pasados">Días que ya pasaron</summary><div id="pasados"></div></details>
+      <details class="mas" id="c-quitados" hidden><summary id="t-quitados">Descansos que se quitaron</summary><div id="quitados"></div></details>
+    </section>
+  </div>
+</main>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script src="js/destinos.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion';
+  var ses = null;
+  try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
+  if (!ses || !ses.token) { location.replace('login.html?volver=descansos.html'); return; }
+  var D = null, HOY = '';
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var tToast;
+  function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 6000); }
+  function api(accion, payload, metodo) {
+    var h = { Authorization: 'Bearer ' + ses.token };
+    var p = metodo === 'GET'
+      ? fetch(API + '?action=' + accion, { headers: h })
+      : fetch(API, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ action: accion, payload: payload || {} }) });
+    return p.then(function (r) {
+      if (r.status === 401) { location.replace('login.html?volver=descansos.html'); throw new Error('Tu sesión venció.'); }
+      return r.json().then(function (j) { j.http = r.status; return j; });
+    });
+  }
+  var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  function fechaLarga(f) {
+    var p = String(f).split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]);
+    return DIAS[d.getDay()] + ' ' + p[2] + '/' + p[1] + '/' + p[0];
+  }
+  function fechaHora(t) { return t ? String(t).slice(8, 10) + '/' + String(t).slice(5, 7) + ' ' + String(t).slice(11, 16) : ''; }
+  function manana(f) { var p = f.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + 1); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+
+  function cargar() {
+    return api('DESCANSOS_LISTAR', null, 'GET').then(function (r) {
+      if (!r || r.status !== 'success') {
+        $('todo').hidden = true; $('sin-permiso').hidden = false;
+        $('sin-permiso-tx').textContent = (r && r.message) || 'No se pudieron leer los descansos.';
+        return;
+      }
+      $('sin-permiso').hidden = true; $('todo').hidden = false;
+      D = r;
+      if (HOY !== r.hoy) {                         // el día del servidor: el mínimo que se programa
+        HOY = r.hoy;
+        $('d-desde').min = HOY; $('d-hasta').min = HOY;
+        if (!$('d-desde').value || $('d-desde').value < HOY) $('d-desde').value = manana(HOY);
+      }
+      $('max-dias').textContent = r.max_dias || 31;
+      pintar();
+    }).catch(function (e) { $('lista').innerHTML = '<p class="aviso mal">' + esc(e.message || 'No se pudo conectar con el servidor.') + '</p>'; });
+  }
+
+  function coincide(x, q) {
+    if (!q) return true;
+    var t = (x.codigo + ' ' + String(+x.codigo || '') + ' ' + x.nombre + ' ' + x.empresa).toUpperCase();
+    return q.toUpperCase().split(/\s+/).every(function (p) { return t.indexOf(p) >= 0; });
+  }
+  function htmlFila(x, conQuitar) {
+    var quien = x.nombre ? esc(x.nombre) : 'ID ' + esc(x.codigo) + ' <span class="etq gris">No está en la base del personal</span>';
+    return '<div class="desc' + (x.hoy && x.vigente ? ' hoy' : '') + (x.vigente ? '' : ' quitado') + '" data-desc="' + x.id + '"><div class="datos">' +
+      '<b>' + quien + '</b>' +
+      '<div class="m">ID ' + esc(x.codigo) + (x.empresa ? ' · ' + esc(x.empresa) : '') + (x.motivo ? ' · «' + esc(x.motivo) + '»' : '') + '</div>' +
+      '<div class="m">Programó: ' + esc(x.por || '—') + ' · ' + esc(fechaHora(x.creado)) +
+      (!x.vigente ? ' · Lo quitó: ' + esc(x.quitado_por || '—') + ' · ' + esc(fechaHora(x.quitado)) : '') + '</div></div>' +
+      (conQuitar && x.puede_quitar ? '<div class="acc"><button class="btn peligro chico" type="button" data-quitar="' + x.id + '">Quitar</button></div>' : '') + '</div>';
+  }
+  function porDia(l, conQuitar) {
+    var h = '', dia = '';
+    l.forEach(function (x) {
+      if (x.fecha !== dia) {
+        dia = x.fecha;
+        h += '<div class="dia-tit">' + esc(fechaLarga(x.fecha)) + (x.fecha === HOY ? ' <span class="etq" style="background:var(--rojo-claro);color:var(--rojo)">HOY: no puede entrar</span>' : '') + '</div>';
+      }
+      h += htmlFila(x, conQuitar);
+    });
+    return h;
+  }
+  function pintar() {
+    if (!D) return;
+    var q = $('d-buscar').value.trim();
+    var prox = D.proximos.filter(function (x) { return coincide(x, q); });
+    var personas = {}; D.proximos.forEach(function (x) { personas[x.clave] = 1; });
+    var hoy = D.proximos.filter(function (x) { return x.hoy; }).length;
+    $('resumen').textContent = D.proximos.length
+      ? D.proximos.length + (D.proximos.length === 1 ? ' descanso' : ' descansos') + ' de hoy en adelante, de ' + Object.keys(personas).length +
+        (Object.keys(personas).length === 1 ? ' persona' : ' personas') + (hoy ? ' · hoy: ' + hoy + (hoy === 1 ? ' persona no puede entrar' : ' personas no pueden entrar') : '') + '.'
+      : '';
+    $('c-buscar').hidden = D.proximos.length < 6;
+    $('lista').innerHTML = !D.proximos.length ? '<p class="vacio">No hay descansos programados de hoy en adelante.</p>'
+      : !prox.length ? '<p class="vacio">Ninguno coincide con «' + esc(q) + '».</p>' : porDia(prox, true);
+    var pas = D.pasados.filter(function (x) { return coincide(x, q); });
+    $('c-pasados').hidden = !D.pasados.length;
+    $('t-pasados').textContent = 'Días que ya pasaron (últimos 30): ' + D.pasados.length;
+    $('pasados').innerHTML = porDia(pas, false) || '<p class="vacio">Ninguno coincide.</p>';
+    var qui = D.quitados.filter(function (x) { return coincide(x, q); });
+    $('c-quitados').hidden = !D.quitados.length;
+    $('t-quitados').textContent = 'Descansos que se quitaron: ' + D.quitados.length;
+    $('quitados').innerHTML = qui.map(function (x) { return '<div class="dia-tit">' + esc(fechaLarga(x.fecha)) + '</div>' + htmlFila(x, false); }).join('') || '<p class="vacio">Ninguno coincide.</p>';
+  }
+  $('d-buscar').addEventListener('input', pintar);
+
+  $('f-desc').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var err = $('f-err'); err.hidden = true;
+    var desde = $('d-desde').value, hasta = $('d-hasta').value;
+    if (hasta && hasta < desde) { err.textContent = 'La fecha «hasta» es antes que la del inicio.'; err.hidden = false; $('d-hasta').focus(); return; }
+    $('b-programar').disabled = true;
+    api('DESCANSO_AGREGAR', { ids: $('d-ids').value, desde: desde, hasta: hasta, motivo: $('d-motivo').value }).then(function (r) {
+      $('b-programar').disabled = false;
+      if (!r || r.status !== 'success') { err.textContent = (r && r.message) || 'No se pudo programar.'; err.hidden = false; return; }
+      toast(r.message, false);
+      $('d-ids').value = ''; $('d-motivo').value = ''; $('d-hasta').value = '';
+      cargar();
+    }).catch(function (e) { $('b-programar').disabled = false; err.textContent = e.message || 'No se pudo conectar con el servidor.'; err.hidden = false; });
+  });
+  $('lista').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-quitar]'); if (!b) return;
+    var x = D.proximos.filter(function (y) { return String(y.id) === b.dataset.quitar; })[0]; if (!x) return;
+    if (!confirm('¿Quitar el descanso de ' + (x.nombre || 'ID ' + x.codigo) + ' del ' + fechaLarga(x.fecha) + '? Ese día podrá entrar.')) return;
+    b.disabled = true;
+    api('DESCANSO_QUITAR', { id: x.id }).then(function (r) {
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo quitar.');
+      toast(r.message); cargar();
+    }).catch(function (e) { b.disabled = false; toast(e.message, true); });
+  });
+  cargar();
+})();
+</script>
+</body>
+</html>

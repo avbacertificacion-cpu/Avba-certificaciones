@@ -1,0 +1,6 @@
+Letras de los carnets de ingreso en PDF (api/CarnetsPdf.php: el PDF que se manda por correo). Son las MISMAS de la página
+(css/fuentes/, carnets.html), pasadas a TTF para mPDF:
+- Inter-400.ttf, Inter-600.ttf, Inter-700.ttf e Inter-800.ttf: Inter 4 (de @fontsource/inter 5.3.0), las letras básicas y las
+  latinas extendidas juntas en un archivo, sin las tablas GSUB, GPOS, GDEF y STAT (mPDF no las usa). LICENSE-Inter.txt.
+- JetBrainsMono-800.ttf: JetBrains Mono ExtraBold (2.304), sólo letras básicas, números y signos. LICENSE-JetBrainsMono.txt.
+Las dos con la licencia SIL Open Font License 1.1 (se pueden usar, incluir y repartir con el programa).

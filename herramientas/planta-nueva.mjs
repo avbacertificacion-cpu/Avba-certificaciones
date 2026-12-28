@@ -86,7 +86,9 @@ const enPruebas = (t) => {
   const cambia = [[new RegExp(`(?<![A-Z])${antes[0]}(?=[-\\s]?\\d|['"\`»])`, 'g'), temporal]];
   if (antes[1] !== 'AVBA') cambia.push([new RegExp(`(?<![A-Z])${antes[1]}(?=-\\d)`, 'g'), carnet]);    // «AVBA» también es la empresa: ésas, a mano
   if (ids) cambia.push([new RegExp(`\\b${diez(origen.ids.desde)}(\\d)\\b`, 'g'), `${diez(ids)}$1`]);
+  if (ids) for (const n of [3, 1]) cambia.push([new RegExp(`(?<=\\^)${String(origen.ids.desde).slice(0, n)}(?=\\\\d)`, 'g'), String(ids).slice(0, n)]);    // y en una expresión: /^300\d\d$/, /^3\d{4}$/
   if (propios) cambia.push([new RegExp(`\\b${diez(origen.ids.propios.desde)}(\\d)\\b`, 'g'), `${diez(propios)}$1`]);
+  if (origen.plantaDelPersonal && origen.plantaDelPersonal !== DE) cambia.push([new RegExp(origen.plantaDelPersonal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), nombre]);   // la planta de la nómina: «EL CLÉRIGO» (abajo, r.plantaDelPersonal)
   const Mayus = (x) => x[0].toUpperCase() + x.slice(1);                                               // appMinimaTmz
   cambia.push([new RegExp(`(?<![A-Z])${DE}(?![A-Za-z])`, 'g'), nombre], [new RegExp(`(?<=[a-z])${Mayus(de)}\\b`, 'g'), Mayus(clave)], [new RegExp(`(^|[^a-z0-9])${de}(?![a-z0-9])`, 'gm'), `$1${clave}`]);
   return cambia.reduce((x, [a, b]) => x.replace(a, b), t);

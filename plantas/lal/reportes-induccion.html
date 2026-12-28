@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Reportes de inducción · Control de Accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles (CDU) -->
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<link rel="stylesheet" href="css/ca.css">
+<!--
+  Reportes de inducción (cuidado 49; api/ReportesInduccion.php). Pedido del usuario (19/12/2026): «Vamos a habilitar un perfil para
+  inducciones. En este perfil, la persona, el encargado de dar los cursos de inducción, va a anotar el número de inducciones y va a tomar
+  la evidencia fotográfica de las listas. Es algo similar a lo que se hace en servicio médico.» Lo ven el administrador de accesos de la
+  planta y Administración AVBA (IND_REPORTES): cada reporte con su día, cuántas personas tomaron la inducción, quién lo mandó, su nota y
+  sus listas (se ven en grande aquí mismo; un PDF se abre aparte) y, para comparar, cuántas personas tiene la base de ingreso con su
+  inducción de ese día (si la base trae inducciones: CDU). Administración AVBA quita uno mandado por error. El encargado lo manda desde
+  inducciones.html (js/reporte-induccion.js). Es la misma página de los reportes del servicio médico (reportes-medico.html), por día.
+-->
+<style>
+  .filtros{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:flex-end}
+  .filtros .campo{margin-bottom:0;flex:1 1 140px}
+  .filtros .rapidos{display:flex;gap:6px;flex-wrap:wrap;flex:1 1 100%}
+  .resumen{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 12px}
+  .cifra{background:#fff;border:1px solid var(--borde);border-radius:12px;padding:10px 14px;flex:1 1 120px;min-width:0}
+  .cifra b{display:block;font-size:24px;color:var(--azul-dark);font-variant-numeric:tabular-nums;line-height:1.1}
+  .cifra span{font-size:12.5px;color:var(--sub)}
+  .dia-tit{font-size:13px;font-weight:800;color:var(--azul-dark);text-transform:uppercase;letter-spacing:.03em;margin:18px 2px 8px}
+  .dia-tit:first-child{margin-top:2px}
+  .rep{background:#fff;border:1px solid var(--borde);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+  .rep-cab{display:flex;align-items:flex-start;gap:12px}
+  .rep-cab .t{flex:1;min-width:0;font-weight:800;font-size:15.5px;color:var(--azul-dark);overflow-wrap:anywhere}
+  .rep-cab .ta{flex:none;text-align:right;line-height:1}
+  .rep-cab .ta b{font-size:32px;font-weight:900;color:var(--texto);font-variant-numeric:tabular-nums}
+  .rep-cab .ta small{display:block;font-size:12px;color:var(--sub);font-weight:700;margin-top:2px}
+  .rep .m{font-size:13px;color:var(--sub);margin-top:4px;line-height:1.45;overflow-wrap:anywhere}
+  .rep .m b{color:var(--texto)}
+  .rep .nota{font-size:14px;margin-top:8px;background:#f6f8fb;border-radius:10px;padding:8px 10px;overflow-wrap:anywhere}
+  .hojas{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:10px}
+  .hoja{position:relative;border:1.5px solid var(--borde);border-radius:10px;overflow:hidden;background:#f4f6fa;aspect-ratio:3/4;display:flex;
+    flex-direction:column;align-items:center;justify-content:center;gap:4px;text-decoration:none;cursor:pointer;padding:0;font:inherit;color:var(--texto)}
+  .hoja img{width:100%;height:100%;object-fit:cover}
+  .hoja b{position:absolute;left:0;right:0;bottom:0;background:rgba(11,37,69,.8);color:#fff;font-size:11.5px;text-align:center;padding:3px 2px}
+  .hoja .pdf{font-weight:900;color:var(--rojo);font-size:22px}
+  .hoja small{font-size:11px;color:var(--sub);padding:0 6px 22px;text-align:center;overflow-wrap:anywhere;max-height:5em;overflow:hidden}
+  .falta{font-size:13px;font-weight:700;color:var(--ambar);margin-top:8px}
+  .rep .acc{display:flex;justify-content:flex-end;margin-top:10px}
+  .base-dia{font-size:13px;color:var(--sub);margin:-4px 2px 8px;overflow-wrap:anywhere}
+  .base-dia b{color:var(--texto)} .base-dia span{font-size:12px}
+  .vacio{color:var(--sub);font-size:14px;padding:6px 0}
+  /* Ver una hoja en grande */
+  .visor{position:fixed;inset:0;z-index:50;background:rgba(8,16,28,.94);display:flex;flex-direction:column;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  .visor[hidden]{display:none}
+  .visor .barra-v{display:flex;align-items:center;gap:8px;padding:10px 12px;color:#fff}
+  .visor .barra-v .tx{flex:1;min-width:0;font-size:14px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+  .visor .barra-v .tx small{display:block;font-weight:500;opacity:.8;font-size:12.5px}
+  .visor button,.visor a.ap{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:10px;padding:9px 12px;font:inherit;font-size:14px;
+    font-weight:700;cursor:pointer;text-decoration:none;flex:none}
+  .visor .lienzo{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 8px 8px;position:relative}
+  .visor .lienzo img{max-width:100%;max-height:100%;object-fit:contain;background:#fff;border-radius:4px}
+  .visor .flecha{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:64px;font-size:28px;border-radius:12px;background:rgba(0,0,0,.45)}
+  .visor .flecha.izq{left:8px} .visor .flecha.der{right:8px}
+  .visor .flecha:disabled{opacity:.25}
+  body.visor-abierto{overflow:hidden}
+</style>
+</head>
+<body>
+<header class="barra">
+  <a class="atras" href="index.html" aria-label="Regresar al menú"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <div><h1>Reportes de inducción <span class="planta-nombre" data-planta hidden></span></h1><div class="sub">Cuántas personas tomaron la inducción cada día y la foto de las listas</div></div>
+</header>
+<main class="ancho">
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal" id="sin-permiso-tx">Los reportes de las inducciones los ven el administrador de la planta y Administración AVBA.</p><a class="btn sec" href="index.html">Regresar</a></div>
+
+  <div id="todo" hidden>
+    <form class="card filtros" id="f-filtro" autocomplete="off">
+      <div class="campo"><label for="f-desde">Desde</label><input type="date" id="f-desde"></div>
+      <div class="campo"><label for="f-hasta">Hasta</label><input type="date" id="f-hasta"></div>
+      <div class="rapidos">
+        <button class="btn sec chico" type="button" data-rapido="1">Hoy y ayer</button>
+        <button class="btn sec chico" type="button" data-rapido="7">Últimos 7 días</button>
+        <button class="btn sec chico" type="button" data-rapido="30">Últimos 30 días</button>
+      </div>
+    </form>
+
+    <div class="resumen" id="resumen" hidden>
+      <div class="cifra"><b id="r-reportes">0</b><span>reportes</span></div>
+      <div class="cifra"><b id="r-personas">0</b><span>personas con inducción</span></div>
+      <div class="cifra"><b id="r-dias">0</b><span>días con reporte</span></div>
+      <div class="cifra"><b id="r-hojas">0</b><span>fotos de las listas</span></div>
+    </div>
+    <p class="aviso mal" id="err" hidden role="alert"></p>
+    <div id="lista"><p class="vacio">Cargando…</p></div>
+  </div>
+</main>
+<div class="visor" id="visor" hidden role="dialog" aria-modal="true" aria-labelledby="v-tx">
+  <div class="barra-v"><div class="tx" id="v-tx"></div><a class="ap" id="v-abrir" href="#" target="_blank" rel="noopener">Abrir aparte</a><button type="button" id="v-cerrar" aria-label="Cerrar">✕</button></div>
+  <div class="lienzo"><img id="v-img" alt=""><button class="flecha izq" type="button" id="v-ant" aria-label="Lista anterior">‹</button><button class="flecha der" type="button" id="v-sig" aria-label="Lista siguiente">›</button></div>
+</div>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script src="js/destinos.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion', CLAVE_FILTRO = 'ca_rep_induccion_filtro';
+  var ses = null;
+  try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
+  if (!ses || !ses.token) { location.replace('login.html?volver=reportes-induccion.html'); return; }
+  if (ses.rol !== 'ADMIN' && ses.rol !== 'PLANTA') {
+    // El encargado de las inducciones manda su reporte desde su pantalla; los demás perfiles, a la suya
+    var d = (window.CA_DESTINOS || {})[ses.rol];
+    if (d && d !== 'reportes-induccion.html') { location.replace(d); return; }
+    $('sin-permiso').hidden = false; return;
+  }
+  $('todo').hidden = false;
+  var D = null;
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var tToast;
+  function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 5000); }
+  function api(accion, payload, metodo) {
+    var h = { Authorization: 'Bearer ' + ses.token };
+    var p = metodo === 'GET'
+      ? fetch(API + '?action=' + accion + (payload ? '&' + new URLSearchParams(payload) : ''), { headers: h })
+      : fetch(API, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ action: accion, payload: payload || {} }) });
+    return p.then(function (r) {
+      return r.json().then(function (j) {
+        if (j && j.codigo === 'SIN_SESION') { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=reportes-induccion.html'); throw new Error(j.message); }
+        j.http = r.status; return j;
+      });
+    });
+  }
+  function dos(n) { return (n < 10 ? '0' : '') + n; }
+  function fechaDe(d) { return d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate()); }
+  function sumar(f, n) { var p = String(f).split('-'), d = new Date(+p[0], +p[1] - 1, +p[2], 12); d.setDate(d.getDate() + n); return fechaDe(d); }
+  var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  function fechaLarga(f) { var p = String(f).split('-'), d = new Date(+p[0], +p[1] - 1, +p[2], 12); return DIAS[d.getDay()] + ' ' + p[2] + '/' + p[1] + '/' + p[0]; }
+  function cuando(t) { t = String(t || ''); return t ? t.slice(8, 10) + '/' + t.slice(5, 7) + ' a las ' + t.slice(11, 16) : ''; }
+  function url(a, mini) { return 'descargar.php?tipo=ind_reporte&id=' + a.id + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(ses.token); }
+  function personas(n) { return n + (n === 1 ? ' persona' : ' personas'); }
+
+  /* ── El periodo: por omisión los últimos 7 días (se recuerda en el equipo) ── */
+  function rango(n) { var h = fechaDe(new Date()); return { desde: sumar(h, -(n - 1)), hasta: h }; }
+  (function () {
+    var f = {}; try { f = JSON.parse(localStorage.getItem(CLAVE_FILTRO) || '{}') || {}; } catch (e) {}
+    var r = rango(7);
+    $('f-desde').value = f.desde || r.desde; $('f-hasta').value = f.hasta || r.hasta;
+    $('f-hasta').max = $('f-desde').max = fechaDe(new Date());
+  })();
+  function recordar() { try { localStorage.setItem(CLAVE_FILTRO, JSON.stringify({ desde: $('f-desde').value, hasta: $('f-hasta').value })); } catch (e) {} }
+  ['f-desde', 'f-hasta'].forEach(function (k) { $(k).addEventListener('change', function () { recordar(); cargar(); }); });
+  $('f-filtro').addEventListener('submit', function (ev) { ev.preventDefault(); cargar(); });
+  document.querySelector('.rapidos').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-rapido]'); if (!b) return;
+    var n = +b.dataset.rapido, r = rango(n === 1 ? 2 : n);
+    $('f-desde').value = r.desde; $('f-hasta').value = r.hasta; recordar(); cargar();
+  });
+
+  var cargando = false;
+  function cargar(callado) {
+    if (cargando) return Promise.resolve();
+    cargando = true;
+    var p = { desde: $('f-desde').value, hasta: $('f-hasta').value };
+    return api('IND_REPORTES', p, 'GET').then(function (r) {
+      cargando = false;
+      if (!r || r.status !== 'success') {
+        if (r && r.http === 403) { $('todo').hidden = true; $('sin-permiso').hidden = false; $('sin-permiso-tx').textContent = r.message; return; }
+        $('err').textContent = (r && r.message) || 'No se pudieron leer los reportes.'; $('err').hidden = false; return;
+      }
+      $('err').hidden = true;
+      // El servidor ajusta el periodo (a lo más 93 días, nunca después de hoy)
+      if (r.desde !== $('f-desde').value) $('f-desde').value = r.desde;
+      if (r.hasta !== $('f-hasta').value) $('f-hasta').value = r.hasta;
+      D = r; pintar();
+    }).catch(function (e) {
+      cargando = false;
+      if (!callado) { $('err').textContent = 'No se pudo conectar con el servidor: ' + (e.message || 'revisa la señal') + '.'; $('err').hidden = false; }
+    });
+  }
+
+  function htmlHoja(r, a) {
+    var cont = a.tipo === 'pdf' ? '<span class="pdf">PDF</span><small>' + esc(a.nombre || 'Documento') + '</small>'
+      : a.mini ? '<img src="' + esc(url(a, true)) + '" alt="Lista ' + a.n + '" loading="lazy">' : '<span class="pdf" style="color:var(--azul)">FOTO</span>';
+    // Una foto se ve en grande aquí mismo; un PDF se abre aparte (el navegador lo enseña)
+    return a.tipo === 'pdf'
+      ? '<a class="hoja" href="' + esc(url(a, false)) + '" target="_blank" rel="noopener" data-hoja-pdf="' + a.id + '">' + cont + '<b>Lista ' + a.n + '</b></a>'
+      : '<button class="hoja" type="button" data-ver="' + esc(r.uid) + '" data-n="' + a.n + '" aria-label="Ver la lista ' + a.n + ' en grande">' + cont + '<b>Lista ' + a.n + '</b></button>';
+  }
+  function htmlReporte(r) {
+    var falta = r.esperados - r.recibidos;
+    return '<article class="rep" data-rep="' + esc(r.uid) + '">' +
+      '<div class="rep-cab"><div class="t">📋 Inducciones del ' + esc(fechaLarga(r.fecha)) + '</div>' +
+        '<div class="ta"><b>' + r.cantidad + '</b><small>' + (r.cantidad === 1 ? 'persona' : 'personas') + '</small></div></div>' +
+      '<div class="m">Reportó <b>' + esc(r.reporto || '—') + '</b> · lo mandó el ' + esc(cuando(r.recibido)) + '</div>' +
+      (r.nota ? '<div class="nota">«' + esc(r.nota) + '»</div>' : '') +
+      (r.archivos && r.archivos.length ? '<div class="hojas">' + r.archivos.map(function (a) { return htmlHoja(r, a); }).join('') + '</div>' : '') +
+      (!r.esperados ? '<div class="m">Sin evidencia' + (r.cantidad ? '' : ' (no hubo inducciones)') + '.</div>' : '') +
+      (falta > 0 ? '<div class="falta">⏳ Faltan ' + falta + ' de ' + r.esperados + (r.esperados === 1 ? ' foto' : ' fotos') + ': se están enviando desde el teléfono de quien lo mandó.</div>' : '') +
+      (r.puede_quitar ? '<div class="acc"><button class="btn peligro chico" type="button" data-quitar="' + esc(r.uid) + '">Quitar</button></div>' : '') +
+      '</article>';
+  }
+  /** Lo que dice la base de ingreso de ese día (sólo si la base trae inducciones), debajo del título del día */
+  function htmlBaseDia(f, suma) {
+    if (!D.base_ingreso) return '';
+    var n = (D.base_dia || {})[f] || 0;
+    return '<p class="base-dia">En la base de ingreso: <b>' + personas(n) + '</b> con su inducción de ese día' +
+      (n !== suma ? ' <span>(el cliente puede tardar días en anotarla en su Excel)</span>' : '') + '.</p>';
+  }
+  function pintar() {
+    if (!D) return;
+    var t = D.totales || {};
+    $('resumen').hidden = false;
+    $('r-reportes').textContent = t.reportes || 0; $('r-personas').textContent = t.personas || 0; $('r-dias').textContent = t.dias || 0; $('r-hojas').textContent = t.hojas || 0;
+    var porDia = {};
+    D.reportes.forEach(function (r) { porDia[r.fecha] = (porDia[r.fecha] || 0) + r.cantidad; });
+    var h = '', dia = '';
+    D.reportes.forEach(function (r) {
+      if (r.fecha !== dia) {
+        dia = r.fecha;
+        h += '<div class="dia-tit">' + esc(fechaLarga(r.fecha)) + ' · ' + personas(porDia[r.fecha]) + '</div>' + htmlBaseDia(r.fecha, porDia[r.fecha]);
+      }
+      h += htmlReporte(r);
+    });
+    $('lista').innerHTML = h || '<p class="vacio card">No hay reportes de inducciones de ' + esc(fechaLarga(D.desde)) + (D.desde !== D.hasta ? ' al ' + esc(fechaLarga(D.hasta)) : '') + '.</p>';
+  }
+
+  /* ── Ver una hoja en grande (‹ › entre las fotos del mismo reporte) ── */
+  var V = null;   // { r, fotos: [archivo], i }
+  function abrirVisor(uid, n) {
+    var r = D && D.reportes.filter(function (x) { return x.uid === uid; })[0]; if (!r) return;
+    var fotos = r.archivos.filter(function (a) { return a.tipo !== 'pdf'; });
+    var i = 0; fotos.forEach(function (a, k) { if (a.n === n) i = k; });
+    V = { r: r, fotos: fotos, i: i };
+    $('visor').hidden = false; document.body.classList.add('visor-abierto');
+    pintarVisor();
+    $('v-cerrar').focus();
+  }
+  function pintarVisor() {
+    if (!V) return;
+    var a = V.fotos[V.i];
+    $('v-img').src = url(a, false); $('v-img').alt = 'Lista ' + a.n;
+    $('v-abrir').href = url(a, false);
+    $('v-tx').innerHTML = 'Lista ' + a.n + ' de ' + V.r.esperados + ' · ' + esc(personas(V.r.cantidad)) + '<small>Inducciones del ' + esc(fechaLarga(V.r.fecha)) + ' · ' + esc(V.r.reporto || '') + '</small>';
+    $('v-ant').disabled = V.i === 0; $('v-sig').disabled = V.i >= V.fotos.length - 1;
+    $('v-ant').hidden = $('v-sig').hidden = V.fotos.length < 2;
+  }
+  function cerrarVisor() { V = null; $('visor').hidden = true; $('v-img').removeAttribute('src'); document.body.classList.remove('visor-abierto'); }
+  $('v-cerrar').addEventListener('click', cerrarVisor);
+  $('v-ant').addEventListener('click', function () { if (V && V.i > 0) { V.i--; pintarVisor(); } });
+  $('v-sig').addEventListener('click', function () { if (V && V.i < V.fotos.length - 1) { V.i++; pintarVisor(); } });
+  $('visor').addEventListener('click', function (ev) { if (ev.target === this || ev.target.classList.contains('lienzo')) cerrarVisor(); });
+  document.addEventListener('keydown', function (ev) {
+    if (!V) return;
+    if (ev.key === 'Escape') cerrarVisor();
+    else if (ev.key === 'ArrowLeft') $('v-ant').click();
+    else if (ev.key === 'ArrowRight') $('v-sig').click();
+  });
+
+  $('lista').addEventListener('click', function (ev) {
+    var v = ev.target.closest('[data-ver]');
+    if (v) { abrirVisor(v.dataset.ver, +v.dataset.n); return; }
+    var b = ev.target.closest('button[data-quitar]'); if (!b) return;
+    var r = D.reportes.filter(function (x) { return x.uid === b.dataset.quitar; })[0]; if (!r) return;
+    if (!confirm('¿Quitar el reporte de inducciones del ' + fechaLarga(r.fecha) + ' (' + personas(r.cantidad) + ', de ' + (r.reporto || '—') + ')? Se borran sus fotos.')) return;
+    b.disabled = true;
+    api('IND_REPORTE_QUITAR', { uid: r.uid }).then(function (x) {
+      if (!x || x.status !== 'success') throw new Error((x && x.message) || 'No se pudo quitar.');
+      toast(x.message); cargar();
+    }).catch(function (e) { b.disabled = false; toast(e.message, true); });
+  });
+
+  cargar();
+  // Se pone al día sola (llegan las hojas que faltaban, reportes nuevos), sin molestar si no hay señal
+  setInterval(function () { if (!document.hidden && !V) cargar(true); }, 60000);
+})();
+</script>
+</body>
+</html>

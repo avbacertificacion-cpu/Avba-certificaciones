@@ -1,0 +1,38 @@
+# Cuidado 61 · La Laguna: los documentos deciden quién entra
+
+Pedido del usuario (28/12/2026): «Porque ahí vamos a hacer las pruebas de lectura, de documentación. Vamos a mandar los links a los clientes, a los
+proveedores, para que suban su información, la analicemos y conectemos el servicio de entradas y salidas». **Sólo en LAL**: es lo que la distingue de TMZ, de
+donde se copió. Allá quien decide es «Personal por empresa», un SÍ o NO puesto a mano (cuidado 54); aquí, los documentos (cuidado 51).
+
+**El camino, de punta a punta** (`documentos_deciden_pantalla_test.js` lo recorre completo):
+
+1. **La lista** de lo que se pide, en «Control documental» → «Documentos que se piden». Sin lista no se puede invitar a nadie.
+2. **La invitación**: el nombre y el correo de la empresa. Le llegan la dirección, su usuario y su contraseña; también se pueden mandar por WhatsApp.
+3. **La empresa** entra con esa liga («Portal de proveedores · Planta La Laguna»), registra a su gente, descarga el QR de cada quien y sube los documentos.
+4. **Gemini los lee** y los compara con lo registrado (`gemini.html`: hace falta la clave). Empieza en «Sólo avisa»: es una ayuda, no decide.
+5. **AVBA aprueba**, observa o rechaza; a la empresa le llega el aviso.
+6. **La caseta** lee el QR: con todo aprobado y vigente, verde y su entrada; la siguiente lectura, azul y su salida; si algo falta, está en revisión, se
+   rechazó o venció, toda la pantalla roja con lo que falta (cuidado 59) y no se registra. Aprobar o vencer cambia el color solo, con el mismo QR.
+
+**«Personal por empresa» es aquí para quien no sube documentos**: el personal de AVBA (la nómina lo toma de ahí, cuidado 60) y el de la planta. Por eso:
+
+- a quien ya está activo en el control documental **no se le agrega ahí** (`BaseEmpresas::enDocumental`, respuesta `YA_ESTA`): con un segundo QR entraría sin
+  documentos. Si de verdad es otra persona que se llama igual, la página pregunta y se agrega (`aunque`);
+- la caseta **no autoriza a mano** a quien le faltan documentos: el botón «Autorizar su entrada» (cuidado 57) sólo sale para la gente de «Personal por empresa».
+  Si alguien tiene que entrar sin un archivo, el administrador de la planta o Administración marcan «✔ Sí cumple» en ese documento (cuidado 51);
+- lo dicen el menú y un aviso arriba de `base-empresas.html` (`#sin-docs`).
+
+**El menú** (`index.html`): Administración AVBA empieza por Control documental, Control de accesos, Tablero e Inteligencia artificial (`menuDocumentos`); el
+administrador de la planta, por «Contratistas y sus documentos», «Entradas y salidas» y «Personal por empresa» (`menuPlanta`, cuidado 55; si también es la
+caseta, primero escanear). Con la base vacía el aviso no es rojo ni manda a cargar un Excel: dice que se empiece por invitar a las empresas y abre
+`documental.html#invitaciones`. Si falta la clave de Gemini, el mosaico «Inteligencia artificial» lo dice en rojo (`Gemini::alerta`).
+
+**Lo que ven las empresas dice «La Laguna»**, nunca «LAL» (cuidado 50): `Planta::nombrePublico`. Su inicio de sesión (`login.html?volver=proveedor.html`) dice que
+es su portal, de qué planta y qué hacer si perdieron la contraseña. El QR ya no promete que la caseta les tomará una fotografía: aquí no se toman
+(`fotografias` de `DOC_MIO` y `DOC_EMPRESA`, cuidado 59).
+
+**Antes de invitar a empresas de verdad:** el aviso de privacidad de AVBA tiene que decir que los documentos (INE, altas del IMSS, exámenes médicos) se guardan aquí
+y que los lee Gemini, de Google (cuidado 51); y la clave de Gemini debe tener la facturación activada.
+
+**Lo que no se pudo probar aquí:** la lectura de Gemini de verdad con documentos reales (la prueba usa uno simulado), el correo que llega a la bandeja de una
+empresa, la cámara de la tableta y los teléfonos de los proveedores.

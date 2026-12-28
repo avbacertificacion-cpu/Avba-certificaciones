@@ -8,6 +8,7 @@ dirección, su base de datos, sus cuentas, sus reglas, sus pruebas y sus documen
 | **ATC** | [`plantas/atc`](plantas/atc/CLAUDE.md) | gestion.avba.com.mx/controlaccesos/ | la credencial del cliente (la app lee su ID) |
 | **CDU** | [`plantas/cdu`](plantas/cdu/CLAUDE.md) | gestion.avba.com.mx/controlaccesos-cdu/ | carnet con QR «AVBA-0001» |
 | **TMZ** (Quantum Tamazunchale) | [`plantas/tmz`](plantas/tmz/CLAUDE.md) | gestion.avba.com.mx/controlaccesos-tmz/ | el QR de cada persona (su ID, desde el 30001, o el carnet «TMZ-0001») |
+| **LAL** (La Laguna, Gómez Palacio) | [`plantas/lal`](plantas/lal/CLAUDE.md) | gestion.avba.com.mx/controlaccesos-lal/ | el QR de cada persona («LAL-0001»): entra quien tiene sus documentos aprobados |
 
 **gestion.avba.com.mx/controlaccesos** abre el menú de las plantas ([`plantas.php`](plantas/atc/docs/archivos/plantas.php.md), en la carpeta de ATC): las 12 del cliente; las que
 aún no se instalan abren sólo un inicio de sesión. La entrada de ATC es `controlaccesos/index.html`. **TMZ es la que el cliente llama CLR, El Clérigo** (TMH, Tamazunchale I, es otra).

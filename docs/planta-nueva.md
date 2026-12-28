@@ -4,9 +4,14 @@
 node herramientas/planta-nueva.mjs qro QRO --largo "Quantum Querétaro"
 ```
 
-Copia el proyecto de la planta que más se le parezca (`--de tmz`, por omisión: lee la INE y el QR, trae el control documental y todo lo demás; `--de cdu`, QR;
-`--de atc`, la credencial impresa del cliente, con la app) y le pone su nombre, sus letras y sus números, que ninguna otra usa (diez mil para cada una: los IDs
-que pone el sistema desde 20001 y el QR propio de AVBA desde 25001): así una credencial de otra planta nunca se toma por la de alguien de ésta. Cuando ya no
+Copia el proyecto de la planta que más se le parezca y le pone su nombre, sus letras y sus números:
+
+- `--de tmz` (por omisión): se entra con QR y quien decide es «Personal por empresa», un SÍ o NO puesto a mano; trae todo lo demás.
+- `--de lal`: como TMZ, pero **los documentos deciden** ([cuidado 61](../plantas/lal/docs/cuidados/61-los-documentos-deciden.md)): se invita a las empresas, suben sus documentos, Gemini los lee y
+  AVBA los aprueba. Es la que conviene si la planta va a trabajar con el control documental; cambia sus textos «La Laguna» por los de la nueva (`nombreCompleto` y `lugar`, y las pruebas que los revisan).
+- `--de cdu`, QR con la base del cliente en Excel; `--de atc`, la credencial impresa del cliente, con la app.
+
+Los números, diez mil para cada una (los IDs que pone el sistema desde 20001 y, si la de origen lo tiene, el QR propio de AVBA desde 25001), no los usa ninguna otra: así una credencial de otra planta nunca se toma por la de alguien de ésta. Cuando ya no
 queden libres, la herramienta lo dice y pide escogerlos. Deja lista `plantas/qro` con sus reglas, sus pruebas y su `CLAUDE.md`, y la agrega al índice de la raíz. A las
 otras plantas no les cambia nada.
 
@@ -16,9 +21,9 @@ perfiles va a usar.
 
 **Después:**
 
-1. `bash herramientas/probar.sh qro`. Copiada de TMZ pasan todas desde el principio; de CDU o de ATC, sus pruebas traen las letras y los números de allá: hay que
+1. `bash herramientas/probar.sh qro`. Copiada de TMZ pasan todas desde el principio (si `pantalla/entrada_salida_auto` falla con varias a la vez, correrla sola); de CDU o de ATC, sus pruebas traen las letras y los números de allá: hay que
    ajustarlas a los de aquí.
-2. Lo suyo: las reglas de `plantas/qro/api/plantas/qro.json` (cada una con su nota), los puestos, los logos de los carnets, lo que haya pedido el usuario. Lo que
+2. Lo suyo: las reglas de `plantas/qro/api/plantas/qro.json` (cada una con su nota; `plantaDelPersonal`, la planta de la nómina, queda con las siglas), los puestos, los logos de los carnets, lo que haya pedido el usuario. Lo que
    no use se queda apagado o se quita de su carpeta.
 3. En hPanel, una base de datos MySQL **nueva y vacía** con su usuario (Bases de datos → Administración).
 4. Commit «QRO: planta nueva…» y push: se publica sola en `controlaccesos-qro` (no hay que tocar los flujos).

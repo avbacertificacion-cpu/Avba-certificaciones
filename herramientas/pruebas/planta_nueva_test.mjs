@@ -35,12 +35,15 @@ try {
   const j = JSON.parse(lee('plantas/qro/api/plantas/qro.json'));
   ok(j.nombre === 'QRO' && j.tarjeta.qr.carnet.prefijo === 'QRO' && j.tarjeta.temporal.prefijos.join() === 'VQRO' && new RegExp(j.tarjeta.qr.patron).test('QRO-0001') && !new RegExp(j.tarjeta.qr.patron).test('TMZ-0001'),
      'con sus letras: lee «QRO-0001» y no «TMZ-0001»');
-  ok(j.ids.desde === 20001 && j.ids.propios.desde === 25001, 'y números que ninguna otra usa (20001 y 25001)');
+  ok(j.ids.desde === 20001 && !j.ids.propios, 'y números que ninguna otra usa (desde el 20001; TMZ ya no tiene un QR aparte para AVBA y ésta tampoco)');
   ok(readdirSync(join(D, 'plantas/qro/api/plantas')).join() === 'qro.json', 'sólo trae SUS reglas, no las de las demás');
   ok(!existsSync(join(D, 'plantas/qro/demo')) && !existsSync(join(D, 'plantas/qro/config/config.php')), 'sin la demostración ni ninguna configuración');
   ok(/clave: 'qro'.*carpeta: 'controlaccesos-qro'/.test(lee('plantas/qro/js/planta.js')) && !/clave: 'tmz'/.test(lee('plantas/qro/js/planta.js')), 'js/planta.js con su renglón');
   ok(/^# Planta QRO \(Quantum Querétaro\)/.test(lee('plantas/qro/CLAUDE.md')) && /docs\/cuidados\//.test(lee('plantas/qro/CLAUDE.md')) && /\*\*QRO\*\* \(Quantum Querétaro\).*plantas\/qro/.test(lee('CLAUDE.md')) && /\| QRO \(Quantum Querétaro\) \| .*controlaccesos-qro/.test(lee('README.md')), 'con su CLAUDE.md y en los índices de la raíz');
   ok(existsSync(join(D, 'plantas/qro/tests/referencia/pantalla/qro_planta_test.js')) && !/\bTMZ\b/.test(lee('plantas/qro/tests/referencia/pantalla/qro_planta_test.js')) && /CLAVE=qro/.test(lee('plantas/qro/tests/referencia/planta.env')), 'y sus pruebas, con sus letras y números');
+  const suPrueba = (f) => lee('plantas/qro/tests/referencia/pantalla/' + f);
+  ok(suPrueba('qro_planta_test.js').includes('/^200\\d\\d$/') && suPrueba('caseta_simple_pantalla_test.js').includes('/^2\\d{4}$/') && !/\^3\\d|\^300/.test(suPrueba('qro_planta_test.js') + suPrueba('caseta_simple_pantalla_test.js')), 'también los que van dentro de una expresión (/^200\\d\\d$/)');
+  ok(j.plantaDelPersonal === 'QRO' && /planta === 'QRO'/.test(suPrueba('api_nomina_un_qr_test.mjs')) && !/=== 'EL CLÉRIGO'/.test(suPrueba('api_nomina_un_qr_test.mjs')), 'y la planta de la nómina es ella');
   ok(!/plantas\/(atc|cdu|tmz)\//.test(git('status', '--short', '-uall')), 'a las otras plantas no les cambió nada');
   git('add', '-A'); git('commit', '-qm', 'QRO: planta nueva');
   // La siguiente ya no toma lo de ésta
@@ -55,10 +58,10 @@ try {
     'el menú de las plantas se queda en ATC: la nueva abre su entrada y lleva su nombreCompleto');
 
   // Los números: los de otra planta, sólo a propósito y avisando; cuando se acaben, lo dice
-  r = nodo('herramientas/planta-nueva.mjs', 'mva', 'MVA', '--ids', '30001', '--propios', '35001');
+  r = nodo('herramientas/planta-nueva.mjs', 'mva', 'MVA', '--ids', '30001');
   ok(r.codigo === 0 && /30001: esos números ya los usa TMZ/.test(r.t), 'con --ids se pueden repetir los de otra planta, y lo advierte');
   git('add', '-A'); git('commit', '-qm', 'MTY, GDL y MVA: plantas nuevas');
-  for (const [p, a, b] of [['qro', 20001, 50001], ['mty', 40001, 60001], ['mva', 80001, 85001]]) { const x = `plantas/${p}/api/plantas/${p}.json`, o = JSON.parse(lee(x)); o.ids.desde = a; o.ids.propios.desde = b; pon(x, JSON.stringify(o)); }
+  for (const [p, a, b] of [['qro', 20001, 50001], ['mty', 40001, 60001], ['mva', 70001, 80001]]) { const x = `plantas/${p}/api/plantas/${p}.json`, o = JSON.parse(lee(x)); o.ids.desde = a; o.ids.propios = { ...o.ids.propios, desde: b }; pon(x, JSON.stringify(o)); }
   r = nodo('herramientas/planta-nueva.mjs', 'slp', 'SLP');
   ok(r.codigo === 1 && /Ya no hay 10 000 números/.test(r.t) && !existsSync(join(D, 'plantas/slp')), 'cuando ya no quedan números libres lo dice (y cómo seguir), sin crear nada');
   git('checkout', '-q', '--', 'plantas');

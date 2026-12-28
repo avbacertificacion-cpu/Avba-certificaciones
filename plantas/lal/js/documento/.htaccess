@@ -1,0 +1,17 @@
+AddType application/wasm .wasm
+
+<IfModule mod_headers.c>
+  # El hilo que lee la INE y el pasaporte (documento-worker.js) es WebAssembly (Tesseract): usa SU propia política de seguridad y la de
+  # la raíz del sitio no deja compilarlo. La MISMA política de la raíz más 'wasm-unsafe-eval' (permite WebAssembly; no permite eval de
+  # JavaScript), como la del lector de QR (../../.htaccess). Si la raíz cambia su política, cambiarla también aquí.
+  <FilesMatch "^documento-worker\.js$">
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'self'"
+  </FilesMatch>
+  # El motor y el modelo llevan la versión en su nombre: se quedan guardados en cada equipo (~2.4 MB la primera vez)
+  <FilesMatch "(\.wasm|\.traineddata\.gz|^tesseract-core-.*\.js)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+</IfModule>
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE application/wasm
+</IfModule>

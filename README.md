@@ -8,6 +8,7 @@ reglas:
 | ATC | [`plantas/atc`](plantas/atc) | https://gestion.avba.com.mx/controlaccesos/ |
 | CDU | [`plantas/cdu`](plantas/cdu) | https://gestion.avba.com.mx/controlaccesos-cdu/ |
 | TMZ (Quantum Tamazunchale) | [`plantas/tmz`](plantas/tmz) | https://gestion.avba.com.mx/controlaccesos-tmz/ |
+| LAL (La Laguna) | [`plantas/lal`](plantas/lal) | https://gestion.avba.com.mx/controlaccesos-lal/ |
 
 - **Instrucciones:** [`CLAUDE.md`](CLAUDE.md) (las de cada planta, en su carpeta).
 - **Lo que une a las plantas** (las cuentas de quien ve varias): [`conexion/`](conexion/LEEME.md).
