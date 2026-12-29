@@ -82,7 +82,7 @@ fs.writeFileSync('/tmp/ca-doc-ia.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> e
     };
     const SAT = '.dreq:has-text("Opinión de cumplimiento del SAT")';
     g.respuesta = bien({ que_es: 'Opinión de cumplimiento', titular: 'MONTAJES DEMO', fecha_documento: dia(hoy, -5), resultado: 'favorable', resultado_texto: 'Positiva' });
-    g.espera = 900;
+    g.espera = 3000;      // con la máquina cargada, 900 ms no alcanzaban para ver «Leyendo el documento…»
     await p.locator(SAT).locator('[data-subir]').click();
     await p.waitForSelector('#dsub:not([hidden])');
     ok(/Gemini, de Google/.test(await texto(p, '#dsub-ia')), 'antes de mandarlo se le dice que lo lee Gemini, de Google');
