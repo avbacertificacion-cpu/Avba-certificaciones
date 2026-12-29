@@ -104,10 +104,41 @@
       var ia = d.ia;
       if (!ia || (d.estado !== 'P' && !(d.estado === 'O' && ia.auto === 'O'))) return '';
       if (ia.estado !== 'ok') return o.revisa ? '<div class="dia va" data-ia="error">🤖 No se pudo analizar: ' + esc(ia.error) + '</div>' : '';
-      var l = ia.hallazgos.filter(function (h) { return h[0] !== 'bien'; }), n = ia.pedido ? 'Va a revisarlo una persona de AVBA.' : '';
+      // quién no aparece va con sus nombres en su propio cuadro (htmlPersonal), abajo de éste
+      var l = ia.hallazgos.filter(function (h) { return h[0] !== 'bien' && !(d.personal && d.personal.lista && /^No aparecen? /.test(h[1])); }), n = ia.pedido ? 'Va a revisarlo una persona de AVBA.' : '';
       return '<div class="dia ' + ia.veredicto + '" data-ia="' + ia.veredicto + '"><b>🤖 Lectura automática: ' + esc(ia.texto.toLowerCase()) + '</b>' +
         (l.length ? '<ul>' + l.map(function (h) { return '<li>' + (h[0] === 'mal' ? '✖ ' : '⚠ ') + esc(h[1]) + '</li>'; }).join('') + '</ul>' : '') +
         (n ? '<span>' + n + '</span>' : d.estado === 'P' ? '<span>' + (ia.veredicto === 'mal' ? 'Si tiene razón, sube el correcto; si no, déjalo así: lo revisa AVBA.' : 'Falta que lo apruebe AVBA.') + '</span>' : '') + '</div>';
+    }
+    /* ── El personal que debe venir en un documento de la empresa: el SUA, la carta responsiva (cuidado 64) ── */
+    var ICO = { si: ['✔', 'si'], marca: ['✔', 'si'], duda: ['⚠', 'duda'], no: ['✖', 'no'], '': ['○', ''] };
+    /** Quién viene en el documento y quién no. Con 'marcar' (AVBA y la planta), «Sí está» en quien no aparece y «Quitar» en lo marcado */
+    function htmlPersonal(d, marcar) {
+      var c = d && d.personal; if (!c || !c.total) return '';
+      var no = c.filas.filter(function (f) { return f.e === 'no'; }), ver = c.filas.filter(function (f) { return f.e !== 'si'; }), S = c.modo === 'S';
+      if (c.leida && !c.lista) return S ? '<div class="dlista falta" data-lista="sin"><b>👥 No trae la lista del personal</b><span>' + (o.revisa ? 'No se encontraron nombres en el documento.' : 'Sube el documento donde vienen los nombres de tu personal.') + '</span></div>' : '';
+      if (!c.leida && (!S || !marcar)) return '';
+      var fila = function (f) {
+        var i = ICO[f.e] || ICO[''];
+        return '<li class="' + i[1] + '" data-e="' + f.e + '"><span class="i" aria-hidden="true">' + i[0] + '</span><span class="n"><b>' + esc(f.nombre) + '</b>' + (f.tx ? '<small>' + esc(f.tx) + '</small>' : '') + '</span>' +
+          (marcar && !o.previa && (f.e === 'no' || f.e === 'marca') ? '<button class="btn sec chico" type="button" data-lista-si="' + (f.e === 'no' ? 1 : 0) + '" data-doc="' + d.id + '" data-per="' + f.id + '" data-nom="' + esc(f.nombre) + '">' + (f.e === 'no' ? 'Sí está' : 'Quitar') + '</button>' : '') + '</li>';
+      };
+      if (!c.leida) return '<div class="dlista" data-lista="leer"><b>👥 Busca a su personal en el documento</b><span>Todavía no se lee solo. Compara estos nombres con la hoja:</span><ul>' + c.filas.map(fila).join('') + '</ul>' +
+        (DATOS && DATOS.ia_activa && !o.previa ? '<button class="btn sec chico" type="button" data-lista-leer="' + d.id + '">Leer la lista ahora</button>' : '') + '</div>';
+      var todos = c.estan === c.total;
+      return '<div class="dlista ' + (todos ? 'bien' : 'falta') + '" data-lista="' + (todos ? 'bien' : 'falta') + '"><b>👥 ' + (todos ? (c.total === 1 ? 'Aparece la persona registrada' : 'Aparecen las ' + c.total + ' personas registradas') : 'Aparecen ' + c.estan + ' de ' + c.total + ' personas') + '</b>' +
+        (no.length && S ? '<span>' + (marcar ? 'Quien no aparece no puede entrar. Si la viste en la hoja, o acaba de entrar y trae su alta del IMSS, toca «Sí está».'
+                                             : 'Quien no aparece no puede entrar. Sube uno donde venga o, si acaba de entrar a trabajar, avísale a AVBA.') + '</span>' : '') +
+        (ver.length ? '<ul>' + ver.map(fila).join('') + '</ul>' : '') +
+        (marcar && c.otros ? '<span>El documento trae ' + (c.otros === 1 ? 'a otra persona que no está registrada' : 'a otras ' + c.otros + ' personas que no están registradas') + ' en esta empresa.</span>' : '') + '</div>';
+    }
+    function marcarLista(b) {
+      var si = b.getAttribute('data-lista-si') === '1', nom = b.getAttribute('data-nom');
+      if (si && !confirm('¿Marcar que el documento sí cubre a ' + nom + '? Hazlo si la viste en la hoja o si trae su alta del IMSS. Queda anotado quién lo marcó.')) return Promise.resolve(false);
+      b.disabled = true;
+      return api('DOC_LISTA_MARCA', { id: +b.getAttribute('data-doc'), persona_id: +b.getAttribute('data-per'), si: si ? 1 : 0 }).then(function (r) {
+        toast(r.message || 'Listo.', r.status !== 'success'); if (r.status !== 'success') b.disabled = false; return r.status === 'success';
+      }).catch(function (e) { b.disabled = false; toast(e.message || 'No se pudo conectar.', true); return false; });
     }
     /** Pide el análisis de lo que se acaba de subir (si Gemini está conectado) y enseña lo que encontró */
     function analizar(uidDoc, nombre) {
@@ -152,7 +183,8 @@
       if (!o.previa && nuevo && nuevo.estado === 'O' && nuevo.ia && nuevo.ia.auto === 'O') acc.push('<button class="btn sec chico" type="button" data-pedir="' + nuevo.id + '">Pedir que lo revise AVBA</button>');
       if (!o.previa && nuevo && (nuevo.estado === 'C' || nuevo.estado === 'P')) acc.push('<button class="btn peligro chico" type="button" data-quitar="' + esc(nuevo.uid) + '" data-clave="' + clave + '">Quitar</button>');
       var info = [];
-      if (r.actividad) info.push('Por su actividad: ' + r.actividad);
+      if (r.actividad) info.push('Se le pide por ser o hacer: ' + r.actividad);
+      if (r.lista === 'S') info.push('Debe traer el nombre de cada persona');
       info.push(r.vigencia_texto);
       if (r.paginas > 1) info.push(hojasTxt(r.paginas));
       var hechos = '';
@@ -168,7 +200,7 @@
       }
       return '<div class="dreq ' + color + '" data-req="' + clave + '" data-estado="' + esc(r.estado) + '">' +
         '<div class="dreq-cab"><b>' + dibujo(r.estado) + esc(r.nombre) + '</b>' + chipReq(r) + '</div>' +
-        '<div class="dreq-tx' + (r.texto === (ESTADO[r.estado] || [])[1] ? ' igual' : '') + '">' + esc(r.texto) + '</div>' + htmlIa(nuevo) +
+        '<div class="dreq-tx' + (r.texto === (ESTADO[r.estado] || [])[1] ? ' igual' : '') + '">' + esc(r.texto) + '</div>' + htmlIa(nuevo) + htmlPersonal(nuevo && nuevo.personal ? nuevo : r.cumple ? actual : null, !!o.revisa) +
         (r.accion && r.ayuda ? '<div class="dreq-ayuda">' + esc(r.ayuda) + '</div>' : '') +
         '<div class="dreq-ayuda">' + esc(info.join(' · ')) + (hechos ? '<br>' + esc(hechos) : '') + '</div>' +
         '<div class="dreq-acc">' + acc.join('') + '</div>' + antes + '</div>';
@@ -178,8 +210,9 @@
       // (fase 2) si puede entrar hoy, con la regla de la caseta (sus documentos y los de su empresa)
       if (p.activo && p.acceso && p.acceso.entra) return '<span class="dchip verde">✔ Puede entrar</span>';
       if (!s.total) return chip('falta').replace('Falta', 'Sin documentos que pedir');
-      if (s.completo) return '<span class="dchip verde">Completo</span>' + (p.acceso && !p.acceso.entra ? ' <span class="dchip rojo" title="Faltan documentos de la empresa">Falta lo de la empresa</span>' : '');
-      var t = [];
+      var fuera = p.activo && p.no_viene && p.no_viene.length ? '<span class="dchip rojo" data-no-viene>No viene en ' + esc(p.no_viene.join(' ni en ')) + '</span>' : '';
+      if (s.completo) return '<span class="dchip verde">Completo</span>' + (fuera ? ' ' + fuera : p.acceso && !p.acceso.entra ? ' <span class="dchip rojo" title="Faltan documentos de la empresa">Falta lo de la empresa</span>' : '');
+      var t = fuera ? [fuera] : [];
       if (s.corregir) t.push('<span class="dchip rojo">' + s.corregir + ' por corregir</span>');
       if (s.faltan + s.vencidos) t.push('<span class="dchip gris">' + (s.faltan + s.vencidos) + (s.faltan + s.vencidos === 1 ? ' falta' : ' faltan') + '</span>');
       if (s.revision) t.push('<span class="dchip azul">' + s.revision + ' en revisión</span>');
@@ -195,6 +228,7 @@
       imp = '<div class="fila">' + imp + '</div>';
       if (a.entra) return '<div class="dacceso si" data-acceso="si"><b>✔ Puede entrar a la planta</b><span>' + (OFICIAL ? ENTRA_CON + ' (número <b>' + esc(p.carnet) + '</b>).' : 'Su carnet <b>' + esc(p.carnet) + '</b> ya entra en la caseta.') +
         (a.avisos.length ? ' Vence pronto: ' + esc(a.avisos.join(' · ')) + '.' : '') + '</span>' + imp + '</div>';
+      if (p.no_viene && p.no_viene.length) a = { motivos: a.motivos.slice().sort(function (x, y) { return /SU NOMBRE EN /i.test(y) - /SU NOMBRE EN /i.test(x); }) };  // lo que menos se espera, primero
       var m = a.motivos.slice(0, 4).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + (a.motivos.length > 4 ? '<li>y ' + (a.motivos.length - 4) + ' más</li>' : '');
       return '<div class="dacceso no" data-acceso="no"><b>⛔ Todavía no entra</b><span>' + (OFICIAL ? 'Va a entrar con su INE, su licencia o su pasaporte (número <b>' + esc(p.carnet) + '</b>), pero en la caseta le niegan la entrada hasta que ' : 'Ya tiene su QR <b>' + esc(p.carnet) + '</b> y lo puedes descargar, pero en la caseta le niegan la entrada hasta que ') + (MARCA ? 'se apruebe o se marque' : 'AVBA apruebe') + ' lo que falta:</span>' +
         '<ul>' + m + '</ul>' + imp + '</div>';
@@ -215,7 +249,7 @@
           '<span class="dper-est">' + resumenPersona(p) + '</span><span class="flecha" aria-hidden="true">›</span></button>' +
         '<div class="dper-dentro"' + (abierta ? '' : ' hidden') + '>' +
           '<div class="dper-datos"><span>' + (p.curp ? 'CURP ' + esc(p.curp) : 'Sin CURP: agrégala con «Editar»') + '</span>' + (p.nss ? '<span>NSS ' + esc(p.nss) + '</span>' : '') +
-            (p.actividades.length ? p.actividades.map(function (a) { return '<span class="etq azul">' + esc(a) + '</span>'; }).join(' ') : '<span>Sin actividades de riesgo</span>') +
+            (p.actividades.length ? p.actividades.map(function (a) { return '<span class="etq azul">' + esc(a) + '</span>'; }).join(' ') : '') +
             (o.previa ? '' : '<span class="fila"><button class="btn sec chico" type="button" data-editar="' + p.id + '">Editar</button>' +
               (p.activo ? '<button class="btn peligro chico" type="button" data-baja="' + p.id + '">Dar de baja</button>'
                         : '<button class="btn sec chico" type="button" data-alta="' + p.id + '">Reactivar</button>') + '</span>') +
@@ -292,6 +326,14 @@
       if (qu) { quitarDoc(qu.getAttribute('data-quitar'), qu.getAttribute('data-clave')); return; }
       var pd = t.closest('[data-pedir]');
       if (pd) { pedirRevision(+pd.getAttribute('data-pedir')); return; }
+      var ls = t.closest('[data-lista-si]'), ll = t.closest('[data-lista-leer]');
+      if (ls) { marcarLista(ls).then(function (ok) { if (ok) o.recargar(); }); return; }
+      if (ll) {
+        ll.disabled = true; ll.textContent = 'Leyendo… (puede tardar un minuto)';
+        api('DOC_ANALIZAR', { id: +ll.getAttribute('data-lista-leer'), otra: 1 }).then(function (r) { toast(r.message || (r.ia ? 'Se leyó.' : 'No se pudo leer.'), r.status !== 'success' || !r.ia || r.ia.estado !== 'ok'); return o.recargar(); })
+          .catch(function (e) { toast(e.message || 'No se pudo conectar.', true); o.recargar(); });
+        return;
+      }
       var cu = t.closest('[data-cumple]'), nc = t.closest('[data-nocumple]'), cp = t.closest('[data-cumple-persona]');
       if (cu) { var y = REQS[cu.getAttribute('data-cumple')]; if (y) abrirCumple({ req: y.req, persona: y.persona }); return; }
       if (cp) { abrirCumple({ persona: personaPorId(+cp.getAttribute('data-cumple-persona')), todo: 'persona' }); return; }
@@ -422,11 +464,11 @@
           '<div class="campo"><label for="dper-nombre">Nombre completo</label><input id="dper-nombre" maxlength="150" placeholder="Nombre y apellidos" autocapitalize="characters">' +
             '<small id="dper-nombre-tx" hidden>Completo y como viene en su INE: al enseñarla en la caseta, la tableta lo reconoce por su nombre.</small></div>' +
           '<div class="campo"><label for="dper-puesto">Puesto</label><input id="dper-puesto" maxlength="100" placeholder="Ej. soldador"></div>' +
-          '<details class="dmas" id="dper-mas"><summary>Datos para sus documentos <small>(CURP, NSS y trabajos de riesgo: puedes ponerlos después)</small></summary>' +
+          '<details class="dmas" id="dper-mas"><summary>Datos para sus documentos <small>(CURP, NSS y si es segurista o paramédico: puedes ponerlos después)</small></summary>' +
           '<div class="campo"><label for="dper-curp">CURP</label><input id="dper-curp" maxlength="18" placeholder="18 caracteres" autocapitalize="characters" spellcheck="false">' +
             '<small id="dper-curp-tx"></small></div>' +
           '<div class="campo"><label for="dper-nss">NSS</label><input id="dper-nss" inputmode="numeric" maxlength="11" placeholder="11 números"></div>' +
-          '<div class="campo" id="dper-c-acts"><span class="dlbl">¿Qué trabajos de riesgo hace? (se le piden sus documentos)</span><div class="dacts" id="dper-acts"></div></div></details>' +
+          '<div class="campo" id="dper-c-acts"><span class="dlbl">¿Es o hace algo de esto? (se le piden sus documentos)</span><div class="dacts" id="dper-acts"></div></div></details>' +
           '<p class="aviso info" id="dper-fija" hidden>Ya tiene documentos aprobados: su nombre y su CURP los corrige AVBA.</p>' +
           '<div class="aviso mal" id="dper-err" hidden role="alert"></div>' +
           '<div class="dotra" id="dper-otra" hidden role="alert"><b id="dper-otra-t"></b><p id="dper-otra-tx"></p><div class="fila" id="dper-otra-b"></div></div>' +
@@ -672,7 +714,9 @@
       var n = req.nuevo, mot = n && (n.estado === 'O' || n.estado === 'R') ? n.motivo : '';
       $('dsub-motivo').hidden = !mot;
       $('dsub-motivo').textContent = mot ? (n.estado === 'O' ? 'Se observó: ' : 'Se rechazó: ') + mot : '';
-      var ay = [req.ayuda, req.vigencia_texto, req.paginas > 1 ? 'Trae ' + hojasTxt(req.paginas) + ': toma una foto de cada una.' : ''].filter(Boolean).join(' · ');
+      var nPer = DATOS && DATOS.personas ? DATOS.personas.filter(function (p) { return p.activo; }).length : 0;
+      var ay = [req.ayuda, req.vigencia_texto, req.paginas > 1 ? 'Trae ' + hojasTxt(req.paginas) + ': toma una foto de cada una.' : '',
+                req.lista === 'S' && nPer ? 'Ahí se busca a ' + (nPer === 1 ? 'la persona que registraste' : 'las ' + nPer + ' personas que registraste') + ': quien no venga no puede entrar.' : ''].filter(Boolean).join(' · ');
       $('dsub-ayuda').textContent = ay; $('dsub-ayuda').hidden = !ay;
       $('dsub-c-fecha').hidden = req.vigencia === 'V';
       $('dsub-l-fecha').textContent = req.vigencia === 'D' ? 'Fecha del documento (la que dice)' : 'Fecha del documento (opcional)';
@@ -848,7 +892,7 @@
     document.addEventListener('input', function (ev) {
       if (ev.target && ev.target.id === 'dper-q') { FILTRO = ev.target.value; ev.target.dataset.foco = '1'; var pos = ev.target.selectionStart; pintar(); var q = $('dper-q'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (e) {} } }
     });
-    return { pintar: pintar, subir: subir, ver: ver, htmlIa: htmlIa, qr: function (id) { verQr(personaPorId(id)); }, nuevaPersona: function () { formPersona(null); }, chip: chip, hojaUrl: hojaUrl, cuando: cuando, dmy: dmy, esc: esc,
+    return { pintar: pintar, subir: subir, ver: ver, htmlIa: htmlIa, htmlPersonal: htmlPersonal, marcarLista: marcarLista, qr: function (id) { verQr(personaPorId(id)); }, nuevaPersona: function () { formPersona(null); }, chip: chip, hojaUrl: hojaUrl, cuando: cuando, dmy: dmy, esc: esc,
              irA: function (pestana, personaId) { PESTANA = pestana; if (personaId) ABIERTAS[personaId] = true; pintar(); },
              reqDe: function (personaId, tipoId) { return REQS[(personaId || 0) + ':' + tipoId] || null; } };
   }

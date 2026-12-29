@@ -1,0 +1,139 @@
+// EL PERSONAL EN LOS DOCUMENTOS DE LA EMPRESA, en pantalla (documental.html, proveedor.html, js/documental.js; cuidado 64). Pedido del usuario (29/12/2026): la lista de 8
+// documentos y «vamos a analizar que el nombre de las personas que estén asignadas a esa empresa estén dentro de esos documentos». Con un Gemini de PRUEBA: la lista se pone con
+// un botón; el tipo dice si trae los nombres; la empresa ve al momento a quién le falta; AVBA lo ve junto a las hojas, marca «Sí está» y, si aprueba con alguien fuera, se le pregunta;
+// sin Gemini, los nombres salen para buscarlos a mano. Todo inventado.
+const { chromium } = require('playwright');
+const { execSync } = require('child_process');
+const fs = require('fs');
+const B = 'http://localhost:8796/', LAL = B + 'controlaccesos-lal/';
+let fallas = 0;
+const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
+const sql = q => execSync('mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_lal', { input: q }).toString().trim();
+const texto = async (p, sel) => ((await p.locator(sel).first().textContent()) || '').replace(/\s+/g, ' ').trim();
+const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' });
+const dia = (f, n) => new Date(new Date(f + 'T12:00:00Z').getTime() + n * 86400e3).toISOString().slice(0, 10);
+const ADMIN = { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' };
+const api = async (accion, tok, payload = {}) => (await fetch(LAL + 'api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: accion, payload }) })).json();
+const CAP = process.env.CA_CAPTURAS;
+const foto = async (p, n) => { if (CAP) await p.screenshot({ path: CAP + '/' + n + '.png', fullPage: true }); };
+const deLado = p => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+/** Las preguntas del navegador (confirm) que salieron en una página, para revisarlas; se aceptan salvo p.decirNo */
+async function pagina(b, s, ancho = 390) {
+  const ctx = await b.newContext({ viewport: { width: ancho, height: ancho > 600 ? 900 : 844 }, timezoneId: 'America/Mexico_City' });
+  if (s) await ctx.addInitScript(s => { if (!sessionStorage.getItem('ya')) { localStorage.setItem('ca_lal_sesion', JSON.stringify(s)); sessionStorage.setItem('ya', '1'); } }, s);
+  ctx.setDefaultTimeout(8000);
+  const p = await ctx.newPage();
+  p.preguntas = []; p.decirNo = false;
+  p.on('pageerror', e => { fallas++; console.log('  [error de la página] ' + e.message); });
+  p.on('dialog', d => { p.preguntas.push(d.message()); return p.decirNo ? d.dismiss() : d.accept(); });
+  return p;
+}
+const PUERTO_G = 8796 + 5, CONFIG = '/tmp/ca-plantas/controlaccesos-lal/config/config.php', HOJA = '/tmp/ca-doc-lista.pdf';
+fs.writeFileSync(HOJA, '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
+(async () => {
+  const { geminiFalso, bien } = await import('./gemini_falso.mjs');
+  const orig = fs.readFileSync(CONFIG, 'utf8');
+  fs.writeFileSync(CONFIG, orig + `\ndefine('GEMINI_URL', 'http://127.0.0.1:${PUERTO_G}');\n`);
+  const g = await geminiFalso({ puerto: PUERTO_G });
+  const b = await chromium.launch();
+  try {
+    // ── 1) La lista de La Laguna, con un botón ──
+    const a = await pagina(b, ADMIN, 1280);
+    await a.goto(LAL + 'documental.html'); await a.click('[data-tab=tipos]');
+    await a.waitForSelector('#b-tipicos:visible');
+    await a.click('#b-tipicos');
+    await a.waitForFunction(() => /REPSE/.test(document.getElementById('tipos-E').textContent) && /DC-3/.test(document.getElementById('tipos-P').textContent));
+    const E = await texto(a, '#tipos-E'), Pp = await texto(a, '#tipos-P');
+    ok(/SUA/.test(E) && /Carta responsiva/.test(E) && !/INE|Antidoping/.test(E) && /INE/.test(Pp) && /Certificado médico/.test(Pp) && /Antidoping/.test(Pp) && /CV/.test(Pp), 'un botón pone los 8: SUA, REPSE y carta en la empresa; lo demás en cada persona');
+    await foto(a, 'lista-1-tipos');
+    await a.locator('#tipos-E [data-tipo]', { hasText: 'SUA' }).first().locator('[data-editar-t]').click();
+    await a.waitForSelector('#t-lista:visible');
+    ok((await a.inputValue('#t-lista')) === 'S', 'el SUA: «¿Trae los nombres del personal?», sí');
+    await foto(a, 'lista-2-tipo');
+
+    // ── 2) La empresa, su gente y el SUA sin Gemini ──
+    await api('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Demo', correos: '', usuario: 'montajes.demo', password: 'Montajes2026' });
+    const PT = (await api('LOGIN', '', { usuario: 'montajes.demo', password: 'Montajes2026' })).token;
+    for (const [n, q] of [['Ramiro Esteban Villarreal Duarte', 'Soldador'], ['Lucía Fernanda Ochoa Mireles', 'Ayudante general'], ['Brenda Yamileth Olvera Treviño', 'Paramédica']]) await api('DOC_PERSONA_GUARDAR', PT, { nombre: n, puesto: q });
+    const p = await pagina(b, null);
+    await p.goto(LAL + 'login.html');
+    await p.waitForSelector('#f-login:not([hidden])');
+    await p.fill('#usuario', 'montajes.demo'); await p.fill('#password', 'Montajes2026');
+    await Promise.all([p.waitForURL(/proveedor\.html/), p.click('#b-login')]);
+    const SUA = '[data-dpanel=docs] .dreq:has-text("SUA")';
+    await p.waitForSelector(SUA);
+    ok(/Debe traer el nombre de cada persona/.test(await texto(p, SUA)), 'la empresa lee que el SUA debe traer a cada persona');
+    const subir = async fecha => {
+      await p.locator(SUA).locator('[data-subir]').first().click();
+      await p.waitForSelector('#dsub:not([hidden])');
+      await p.fill('#dsub-fecha', fecha);
+      await p.setInputFiles('#dsub-a', HOJA);
+      await p.waitForSelector('#dsub-hojas .pdf');
+      const t = await texto(p, '#dsub');
+      await p.click('#dsub-enviar');
+      await p.waitForSelector('#dsub', { state: 'hidden' });
+      return t;
+    };
+    ok(/Ahí se busca a las 3 personas que registraste: quien no venga no puede entrar/.test(await subir(dia(hoy, -5))), 'al subirlo se le dice que ahí se busca a sus 3 personas');
+    await a.reload(); await a.click('[data-tab=cola]');
+    await a.locator('#cola .item', { hasText: 'SUA' }).click();
+    await a.waitForSelector('#rev-personal:not([hidden])');
+    ok(/Busca a su personal en el documento/.test(await texto(a, '#rev-personal')) && (await a.locator('#rev-personal li').count()) === 3, 'sin Gemini: los 3 nombres junto a la hoja, para buscarlos a mano');
+    await foto(a, 'lista-3-a-mano');
+    await a.click('#rv-observar'); await a.fill('#rv-motivo', 'Falta una hoja'); await a.click('#rv-confirmar');
+    await a.waitForFunction(() => !document.querySelector('#cola .item'));
+
+    // ── 3) Con Gemini: falta una ──
+    await api('DOC_IA_GUARDAR', 'tok-admin', { clave: g.clave });
+    g.respuesta = bien({ que_es: 'Cédula del SUA', titular: 'MONTAJES DEMO', fecha_documento: dia(hoy, -3), personas: [{ nombre: 'VILLARREAL DUARTE RAMIRO ESTEBAN' }, { nombre: 'OCHOA MIRELES LUCIA FERNANDA' }, { nombre: 'PEREZ SOTO MARTIN' }] });
+    await p.reload(); await p.waitForSelector(SUA);
+    await subir(dia(hoy, -3));
+    await p.waitForSelector(SUA + ' [data-lista=falta]');
+    const tp = await texto(p, SUA + ' [data-lista]');
+    ok(/Aparecen 2 de 3 personas/.test(tp) && /BRENDA YAMILETH OLVERA TREVIÑO/i.test(tp) && !/RAMIRO/i.test(tp) && !/otra persona/.test(tp) && (await p.locator(SUA + ' [data-lista-si]').count()) === 0, 'la empresa lo ve al momento: aparecen 2 de 3 y quién falta (sin el botón de AVBA)');
+    await foto(p, 'lista-4-portal');
+    ok(await deLado(p) <= 0, 'nada se sale de lado en el teléfono');
+
+    // ── 4) AVBA lo revisa: «Sí está», y la pregunta al aprobar ──
+    await a.reload();
+    await a.locator('#cola .item', { hasText: 'SUA' }).click();
+    await a.waitForSelector('#rev-personal [data-lista=falta]');
+    const tr = await texto(a, '#rev-personal');
+    ok(/Hay algo que revisar/.test(await texto(a, '#rev-ia')) && /Aparecen 2 de 3/.test(tr) && /a otra persona que no está registrada/.test(tr), 'junto a las hojas: 2 de 3, y que trae a una persona sin registrar');
+    await foto(a, 'lista-5-revisar');
+    a.preguntas.length = 0; a.decirNo = true;
+    await a.click('#rv-aprobar'); await a.waitForTimeout(300);
+    ok(a.preguntas.some(x => /BRENDA/i.test(x)) && sql("SELECT COUNT(*) FROM doc_documentos WHERE estado='A'") === '0', 'al aprobar sin ella se le pregunta, con su nombre: «' + (a.preguntas[0] || '') + '»');
+    a.decirNo = false;
+    await a.click('#rev-personal [data-lista-si="1"]');
+    await a.waitForSelector('#rev-personal [data-lista=bien]');
+    ok(/3 personas registradas/.test(await texto(a, '#rev-personal')) && (await a.locator('#rev-personal [data-lista-si="0"]').count()) === 1, '«Sí está» (trae su alta del IMSS): ya aparecen las 3, y se puede quitar');
+    await a.click('#rev-personal [data-lista-si="0"]');
+    await a.waitForSelector('#rev-personal [data-lista=falta]');
+    await a.click('#rv-aprobar');
+    await a.waitForFunction(() => !document.querySelector('#cola .item'));
+    ok(sql("SELECT COUNT(*) FROM doc_documentos WHERE estado='A'") === '1', 'se puede aprobar así: los demás entran');
+
+    // ── 5) Lo que ve la empresa en cada persona, y AVBA en la ficha ──
+    const deB = '.dper:has-text("BRENDA")', deR = '.dper:has-text("RAMIRO")';
+    const personal = async () => { await p.reload(); await p.waitForSelector('[data-dtab=personal]'); await p.click('[data-dtab=personal]'); await p.waitForSelector(deB); };
+    await personal();
+    ok(/No viene en SUA/.test(await texto(p, deB + ' .dper-est')) && !/No viene/.test(await texto(p, deR + ' .dper-est')), 'en su personal: «No viene en SUA» en la tarjeta de Brenda; en la de Ramiro no');
+    await p.click(deB + ' .dper-cab');
+    ok(/SU NOMBRE EN SUA/i.test(await texto(p, deB + ' [data-acceso=no] li')), 'y al abrirla, es lo primero que le niega la entrada');
+    await foto(p, 'lista-6-personal');
+    await a.reload(); await a.click('[data-tab=emp]');
+    await a.locator('#emp-lista [data-emp]').first().click();
+    await a.waitForSelector('[data-lista=falta]:visible');
+    await foto(a, 'lista-7-ficha');
+    await a.locator('[data-lista-si="1"]:visible').first().click();
+    await a.waitForSelector('[data-lista=bien]:visible');
+    ok(sql('SELECT COUNT(*) FROM doc_lista_si') === '1', 'desde la ficha de la empresa también: «Sí está»');
+    await personal();
+    ok(!/SU NOMBRE EN|No viene en/i.test(await texto(p, deB)), 'y a la empresa ya no le falta');
+    ok(await deLado(p) <= 0 && await deLado(a) <= 0, 'nada se sale de lado');
+  } catch (e) { for (const [i, c] of b.contexts().entries()) for (const x of c.pages()) await x.screenshot({ path: `/tmp/ca-falla-${process.pid}-${i}.png` }).catch(() => {}); console.log('capturas: /tmp/ca-falla-' + process.pid + '-*.png'); throw e;
+  } finally { await b.close(); await g.cerrar(); fs.writeFileSync(CONFIG, orig); }
+  console.log(fallas ? `\n${fallas} FALLAS` : '\nTodo bien');
+  process.exit(fallas ? 1 : 0);
+})().catch(e => { console.log('FALLA ' + e.stack); process.exit(1); });

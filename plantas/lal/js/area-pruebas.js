@@ -66,7 +66,8 @@
     var c = document.getElementById('area-ej');
     if (!c) { c = document.createElement('div'); c.id = 'area-ej'; f.insertBefore(c, f.firstChild); c.addEventListener('click', usar); }
     c.CA = { tipo_id: req.tipo_id, persona_id: per ? per.id : 0, vigencia: req.vigencia };
-    var l = [['bien', 'Correcto'], ['vencido', 'Vencido'], ['otra', per ? 'De otra persona' : 'De otra empresa'], ['borroso', 'Foto borrosa']].filter(function (x) { return x[0] !== 'vencido' || req.vigencia !== 'N'; });
+    var l = [['bien', 'Correcto'], ['vencido', 'Vencido'], ['otra', per ? 'De otra persona' : 'De otra empresa'], ['falta', 'Falta una persona'], ['borroso', 'Foto borrosa']]
+      .filter(function (x) { return (x[0] !== 'vencido' || req.vigencia !== 'N') && (x[0] !== 'falta' || req.lista === 'S'); });
     c.innerHTML = '<b>¿Sin documento a la mano? Usa uno de ejemplo:</b><div>' + l.map(function (x) { return '<button type="button" data-caso="' + x[0] + '" aria-pressed="false">' + x[1] + '</button>'; }).join('') + '</div><p role="status"></p>';
     PIDE++;
   }

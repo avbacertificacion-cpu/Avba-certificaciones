@@ -1,5 +1,7 @@
 # Cuidado 51 · El control documental de contratistas (Gemini, invitaciones, QR de cada persona)
 
+> **En LAL** la lista que pone el botón es la del cliente, de 8 documentos, y los de la empresa pueden traer a su personal: cuidado 64. Donde abajo dice «la lista típica (16)», es la de TMZ.
+
 **El control documental de contratistas (TMZ, fase 1): las empresas suben sus documentos y AVBA los revisa** (pedido del usuario,
 21/12/2026: «todo lo que ya tenemos inclusive el control documental»; sus respuestas: un **módulo real, por fases**, la **revisión la hace
 AVBA**, la base del personal **saldrá del control documental** y la lista de documentos la pasará el cliente; «Adelante» para empezar la fase 1

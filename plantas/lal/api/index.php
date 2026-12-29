@@ -598,7 +598,7 @@ try {
         // …el QR de cada persona (la imagen para descargarla) y los datos que completa la empresa
         case 'DOC_QR': case 'DOC_MI_EMPRESA':
         // …el análisis automático de cada documento con Gemini y su conexión (Administración AVBA)
-        case 'DOC_ANALIZAR': case 'DOC_PEDIR_REVISION': case 'DOC_IA': case 'DOC_IA_GUARDAR': case 'DOC_IA_MODELOS': case 'DOC_IA_PROBAR':
+        case 'DOC_ANALIZAR': case 'DOC_PEDIR_REVISION': case 'DOC_LISTA_MARCA': case 'DOC_IA': case 'DOC_IA_GUARDAR': case 'DOC_IA_MODELOS': case 'DOC_IA_PROBAR':
         // …y las invitaciones: el administrador de la planta (y Administración AVBA) escribe el nombre y el correo de la empresa y le
         // llegan su usuario y su contraseña para subir sus documentos (pedido del usuario, 21/12/2026). El administrador de la planta también da de alta a las
         // empresas, registra a su personal y sube por ellas (Documental::ACCIONES_PLANTA); no revisa ni cambia la lista de documentos.

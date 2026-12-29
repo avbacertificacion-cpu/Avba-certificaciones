@@ -4,6 +4,7 @@
 // marca «Sí cumple» un documento, todo lo de una persona y lo de la empresa, sube un archivo y quita una marca. Con las TRES plantas
 // (plantas.sh). Todo inventado.
 const { chromium } = require('playwright');
+const { listaTipica } = require('./lista_tipica.js');
 const { execSync } = require('child_process');
 const fs = require('fs');
 const B = 'http://localhost:8796/', LAL = B + 'controlaccesos-lal/';
@@ -44,7 +45,7 @@ async function toast(p, re) {
 }
 fs.writeFileSync('/tmp/ca-doc-planta.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
 (async () => {
-  await api('DOC_TIPOS_TIPICOS', 'tok-admin');
+  await listaTipica(LAL);
   const b = await chromium.launch();
   try {
     const a = await pagina(b, PLANTA, 1200);

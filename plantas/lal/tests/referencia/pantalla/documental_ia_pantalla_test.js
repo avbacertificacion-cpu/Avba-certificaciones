@@ -4,6 +4,7 @@
 // junto a las hojas, con «Usar» esa fecha; lo que llegó sin leerse se lee en la fila; y con «Regresa lo que está mal», la empresa pide que lo
 // revise AVBA. Con las TRES plantas (plantas.sh). Todo inventado.
 const { chromium } = require('playwright');
+const { listaTipica } = require('./lista_tipica.js');
 const { execSync } = require('child_process');
 const fs = require('fs');
 const B = 'http://localhost:8796/', LAL = B + 'controlaccesos-lal/';
@@ -49,7 +50,7 @@ fs.writeFileSync('/tmp/ca-doc-ia.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> e
   const orig = fs.readFileSync(CONFIG, 'utf8');
   fs.writeFileSync(CONFIG, orig + `\ndefine('GEMINI_URL', 'http://127.0.0.1:${PUERTO_G}');\n`);
   const g = await geminiFalso({ puerto: PUERTO_G });
-  await api('DOC_TIPOS_TIPICOS', 'tok-admin');
+  await listaTipica(LAL);
   await api('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Demo', correos: '', usuario: 'montajes.demo', password: 'Montajes2026' });
   const b = await chromium.launch();
   try {

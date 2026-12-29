@@ -25,6 +25,7 @@ final class AreaPruebas {
         'caseta'  => ['usuario' => 'prueba.caseta',  'rol' => 'ACCESOS',   'nombre' => 'CASETA DE EJEMPLO',          'ir' => 'accesos.html'],
         'admin'   => ['usuario' => 'prueba.admin',   'rol' => 'ADMIN',     'nombre' => 'ADMINISTRACIÓN AVBA',        'ir' => 'gemini.html'],
     ];
+    private const SIEMBRA = '2';                 // al cambiar lo que se siembra o la lista de documentos, súbelo: la portada empieza de nuevo sola
     private const SENAL = 'area_pruebas';        // en ca_ajustes: esta base es de un área de pruebas (sin ella no se vacía nada)
 
     private PDO $pdo;
@@ -60,7 +61,7 @@ final class AreaPruebas {
     public function estado(string $quien): array {
         if (!$this->esMia()) return self::error('Esta base no es del área de pruebas.');
         $creada = $this->ajuste('area_creada');
-        $r = ['status' => 'success', 'avba' => $quien === 'avba', 'preparada' => $creada !== '', 'vencida' => $creada !== '' && $creada < date('Y-m-d H:i:s', time() - self::DIAS * 86400), 'dias' => self::DIAS,
+        $r = ['status' => 'success', 'avba' => $quien === 'avba', 'preparada' => $creada !== '', 'vencida' => $creada !== '' && ($creada < date('Y-m-d H:i:s', time() - self::DIAS * 86400) || $this->ajuste('area_siembra') !== self::SIEMBRA), 'dias' => self::DIAS,
               'ia' => (new Gemini($this->pdo))->activo(), 'personas' => [], 'por_revisar' => 0, 'empresa' => ''];
         if (!$r['preparada']) return $r;
         $r['por_revisar'] = (int)$this->pdo->query("SELECT COUNT(*) FROM doc_documentos d JOIN doc_empresas e ON e.id = d.empresa_id WHERE d.estado = 'P' AND e.activo = 1")->fetchColumn();
@@ -110,9 +111,16 @@ final class AreaPruebas {
         }
         $st = $this->pdo->prepare("SELECT nombre, rfc FROM doc_empresas WHERE id = ?"); $st->execute([$eid]); $e = $st->fetch(PDO::FETCH_ASSOC);
         if (!$e) return self::error('Esa empresa ya no está.');
-        $r = AreaEjemplos::hacer($t, $e, $p, $caso, date('Y-m-d', ControlAccesos::ahora()));
+        $t['lista'] = ListaPersonal::modos($this->pdo)[$tipoId] ?? '';
+        $r = AreaEjemplos::hacer($t, $e, $p, $caso, date('Y-m-d', ControlAccesos::ahora()), $p ? [] : $this->gente($eid));
         $r['hojas'] = array_map(fn($h) => ['nombre' => $h[0], 'jpg' => base64_encode($h[1])], $r['hojas']);
         return ['status' => 'success'] + $r;
+    }
+
+    /** El personal activo de una empresa, para los documentos que traen su lista */
+    private function gente(int $empresaId): array {
+        $st = $this->pdo->prepare("SELECT nombre, nss, curp FROM doc_personas WHERE empresa_id = ? AND activo = 1 ORDER BY id"); $st->execute([$empresaId]);
+        return $st->fetchAll(PDO::FETCH_ASSOC);
     }
 
     /* ── Empezar de nuevo: se vacía TODO y se vuelve a sembrar ── */
@@ -125,6 +133,7 @@ final class AreaPruebas {
             $this->pdo->prepare("DELETE FROM ca_ajustes WHERE clave = 'area_creada'")->execute();
             $this->vaciar();
             $this->sembrar();
+            $this->poner('area_siembra', self::SIEMBRA);
             $this->poner('area_creada', date('Y-m-d H:i:s'));
         } finally { $this->pdo->query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), '.area'))"); }
         return ['status' => 'success', 'message' => 'El área de pruebas quedó como al principio.'];
@@ -154,21 +163,22 @@ final class AreaPruebas {
 
     /**
      * Dos empresas inventadas, a medias, para que haya algo que hacer en cada papel:
-     *   Montajes Ejemplo del Nazas (la del papel «La empresa»): sus documentos, completos. RAMIRO ya puede entrar; a LUCÍA le falta su curso de alturas
-     *   (súbelo y apruébalo: entra); el certificado de OMAR espera revisión (apruébalo: entra); BRENDA acaba de llegar, sin nada.
-     *   Andamios Ejemplo de la Comarca: en la fila de AVBA, una opinión correcta, una identificación que es de otra persona y un certificado que no se lee.
+     *   Montajes Ejemplo del Nazas (la del papel «La empresa»): su SUA, su REPSE y su carta responsiva, aprobados. RAMIRO ya puede entrar; a LUCÍA le falta su DC-3
+     *   (súbelo y apruébalo: entra); el certificado de OMAR espera revisión (apruébalo: entra); BRENDA, la paramédica, acaba de llegar, sin nada (se le pide su CV).
+     *   Andamios Ejemplo de la Comarca: en la fila de AVBA, un SUA correcto, una INE que es de otra persona y un certificado que no se lee.
      */
     private function sembrar(): void {
         $doc = new Documental($this->pdo); $adm = $this->usuario('admin'); $rev = $this->usuario('avba');
         foreach (['planta', 'caseta', 'empresa'] as $x) $this->cuenta($x);
         $bien = function (array $r): array { if (($r['status'] ?? '') !== 'success') throw new \RuntimeException('[area] ' . ($r['message'] ?? 'no se pudo sembrar')); return $r; };
         $bien($doc->tiposTipicos($adm));
-        $T = []; foreach ($this->pdo->query("SELECT * FROM doc_tipos WHERE activo = 1 ORDER BY orden")->fetchAll(PDO::FETCH_ASSOC) as $t) $T[$t['nombre']] = $t;
+        $T = []; $mo = ListaPersonal::modos($this->pdo);
+        foreach ($this->pdo->query("SELECT * FROM doc_tipos WHERE activo = 1 ORDER BY orden")->fetchAll(PDO::FETCH_ASSOC) as $t) $T[$t['nombre']] = $t + ['lista' => $mo[(int)$t['id']] ?? ''];
         $hoy = date('Y-m-d', ControlAccesos::ahora()); $tmp = tempnam(sys_get_temp_dir(), 'area');
         /** Sube un documento de ejemplo y lo deja: '' en revisión | aprobar | observar | rechazar */
         $pon = function (string $tipo, array $e, ?array $p, string $caso, string $accion, string $motivo = '', int $hace = 3) use ($doc, $adm, $rev, $bien, &$T, $hoy, $tmp) {
-            $t = $T[$tipo]; $x = AreaEjemplos::hacer($t, $e, $p, $caso, $hoy);
-            if ($t['vigencia'] === 'D' && $hace !== 3) { $h2 = date('Y-m-d', strtotime($hoy . ' 12:00:00 -' . ($hace - 3) . ' days')); $x = AreaEjemplos::hacer($t, $e, $p, $caso, $h2); }
+            $t = $T[$tipo]; $g = $p ? [] : $this->gente((int)$e['id']); $x = AreaEjemplos::hacer($t, $e, $p, $caso, $hoy, $g);
+            if ($t['vigencia'] === 'D' && $hace !== 3) { $h2 = date('Y-m-d', strtotime($hoy . ' 12:00:00 -' . ($hace - 3) . ' days')); $x = AreaEjemplos::hacer($t, $e, $p, $caso, $h2, $g); }
             $uid = 'area-' . bin2hex(random_bytes(12));
             $bien($doc->subir(['uid' => $uid, 'empresa_id' => (int)$e['id'], 'persona_id' => $p ? (int)$p['id'] : 0, 'tipo_id' => (int)$t['id'], 'fecha' => $x['fecha'], 'vence' => $x['vence'], 'archivos' => count($x['hojas'])], $adm));
             foreach ($x['hojas'] as $i => [$nom, $jpg]) { file_put_contents($tmp, $jpg); $bien($doc->archivo(['uid' => $uid, 'n' => $i + 1], ['tmp_name' => $tmp, 'size' => strlen($jpg), 'error' => 0, 'name' => $nom], $adm)); }
@@ -191,22 +201,25 @@ final class AreaPruebas {
             $this->poner('area_empresa', (string)$A['id']);
             $this->pdo->prepare("DELETE FROM doc_cuentas WHERE usuario_id = ?")->execute([$this->cuenta('empresa')]);
             $this->pdo->prepare("INSERT INTO doc_cuentas (usuario_id, empresa_id, creado, creado_por) VALUES (?, ?, NOW(), ?)")->execute([$this->cuenta('empresa'), $A['id'], $adm['nombre']]);
-            foreach ($T as $n => $t) if ($t['ambito'] === 'E') $pon($n, $A, null, 'bien', 'aprobar', '', $n === 'Opinión de cumplimiento del IMSS' ? 25 : 3);      // una por vencer: el aviso en amarillo
-            $ramiro = $persona($A, 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'VIDR850916HDGLRM0', '3108851190', 'SOLDADOR', ['Trabajos en caliente']);
-            $lucia = $persona($A, 'LUCÍA FERNANDA OCHOA MIRELES', 'OOML910722MDGCRC0', '3109915520', 'SUPERVISORA DE OBRA', ['Trabajos en altura']);
+            $ramiro = $persona($A, 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'VIDR850916HDGLRM0', '3108851190', 'SOLDADOR', []);
+            $lucia = $persona($A, 'LUCÍA FERNANDA OCHOA MIRELES', 'OOML910722MDGCRC0', '3109915520', 'SUPERVISORA DE OBRA', []);
             $omar = $persona($A, 'OMAR ALEJANDRO SIFUENTES CARRANZA', 'SICO870403HCLFRM0', '3105870431', 'ELECTRICISTA', []);
-            $persona($A, 'BRENDA YAMILETH OLVERA TREVIÑO', 'OETB960211MDGLRR0', '3112960218', 'AYUDANTE GENERAL', []);
-            $base = ['Identificación oficial (INE)', 'Alta en el IMSS', 'Certificado médico', 'Constancia de inducción de seguridad'];
-            foreach ($base as $n) { $pon($n, $A, $ramiro, 'bien', 'aprobar'); $pon($n, $A, $lucia, 'bien', 'aprobar'); if ($n !== 'Certificado médico') $pon($n, $A, $omar, 'bien', 'aprobar'); }
-            $pon('DC-3 Trabajos en caliente (soldadura y corte)', $A, $ramiro, 'bien', 'aprobar');
+            $persona($A, 'BRENDA YAMILETH OLVERA TREVIÑO', 'OETB960211MDGLRR0', '3112960218', 'PARAMÉDICA', []);
+            // Los de la empresa, con su personal ya registrado (vienen sus nombres). El SUA, por vencer: el aviso en amarillo
+            foreach (['SUA', 'REPSE', 'Carta responsiva'] as $n) $pon($n, $A, null, 'bien', 'aprobar', '', $n === 'SUA' ? 38 : 3);
+            foreach (['INE', 'Certificado médico', 'Antidoping', 'DC-3'] as $n) {
+                $pon($n, $A, $ramiro, 'bien', 'aprobar');
+                if ($n !== 'DC-3') $pon($n, $A, $lucia, 'bien', 'aprobar');
+                if ($n !== 'Certificado médico') $pon($n, $A, $omar, 'bien', 'aprobar');
+            }
             $pon('Certificado médico', $A, $omar, 'bien', '');
 
             $B = $empresa('Andamios Ejemplo de la Comarca, S.A. de C.V.', 'AEC190508BT6', 'Contacto de ejemplo');
-            foreach (['Constancia de situación fiscal', 'Registro REPSE', 'Acta constitutiva'] as $n) $pon($n, $B, null, 'bien', 'aprobar');
-            $pon('Póliza de responsabilidad civil', $B, null, 'otra', 'rechazar', 'La póliza está a nombre de otra empresa.');
-            $pon('Opinión de cumplimiento del SAT (32-D)', $B, null, 'bien', '');
-            $hector = $persona($B, 'HÉCTOR IVÁN BARRIENTOS QUIÑONES', 'BAQH830627HDGRXC0', '3103830622', 'ANDAMIERO', ['Trabajos en altura']);
-            $pon('Identificación oficial (INE)', $B, $hector, 'otra', '');
+            $hector = $persona($B, 'HÉCTOR IVÁN BARRIENTOS QUIÑONES', 'BAQH830627HDGRXC0', '3103830622', 'ANDAMIERO', []);
+            $pon('REPSE', $B, null, 'bien', 'aprobar');
+            $pon('Carta responsiva', $B, null, 'otra', 'rechazar', 'La carta es de otra empresa.');
+            $pon('SUA', $B, null, 'bien', '');
+            $pon('INE', $B, $hector, 'otra', '');
             $pon('Certificado médico', $B, $hector, 'borroso', '');
             // Lo ya revisado, de hace dos días; lo que espera, de hace un rato: así «hoy revisaste…» cuenta sólo lo que haga quien prueba
             $f = fn(int $s) => date('Y-m-d H:i:s', ControlAccesos::ahora() - $s);

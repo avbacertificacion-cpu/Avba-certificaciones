@@ -5,6 +5,8 @@
 // para siempre: corregir su nombre lo conserva; el nombre de OTRA persona apaga el QR de antes y le da uno nuevo a la nueva.
 // Con las TRES plantas (plantas.sh). Personas inventadas.
 import { execSync } from 'node:child_process';
+import listas from './lista_tipica.js';
+const { listaTipica } = listas;
 
 const B = 'http://localhost:8796/', LAL = B + 'controlaccesos-lal/';
 let fallas = 0;
@@ -21,7 +23,7 @@ const caseta = async c => { const r = await pedir('PERSONA_EN_LINEA', 'tok-punto
 
 try {
   let r;
-  await pedir('DOC_TIPOS_TIPICOS', 'tok-admin', {});
+  await listaTipica(LAL);
   r = await pedir('DOC_EMPRESA_GUARDAR', 'tok-planta', { nombre: 'Montajes Demo', usuario: 'montajes.demo', password: 'Montajes2026' });
   const E = r.id, P = (await pedir('LOGIN', '', { usuario: 'montajes.demo', password: 'Montajes2026' })).token;
   r = await pedir('DOC_EMPRESA_GUARDAR', 'tok-planta', { nombre: 'Golfo Demo', usuario: 'golfo.demo', password: 'GolfoDemo2026' });

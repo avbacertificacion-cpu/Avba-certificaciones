@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#120824">
 <link rel="preload" href="css/fuentes/inter-latin-800.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/ca.css">
-<link rel="stylesheet" href="css/documental.css">
+<link rel="stylesheet" href="css/documental.css?v=2">
 <!--
   EL CONTROL DOCUMENTAL (Administración AVBA, la revisión documental —REVISOR— y el administrador de la planta —PLANTA—; sólo la planta
   con la regla documental: TMZ; cuidado 51; api/Documental.php). Pedidos del usuario (21/12/2026): «todo lo que ya tenemos inclusive el
@@ -124,7 +124,7 @@
     .item .pie{display:block}.item .pie .dchip{margin-right:6px}.item .arriba{flex:1;min-width:0}.item .gente{flex:0 0 190px}.item.emp .der{flex:0 0 100px}}
 </style>
 <link rel="stylesheet" href="css/noche.css?v=1" media="screen">  <!-- el aspecto de La Laguna (cuidado 62): va al final, sobre lo de arriba -->
-<link rel="stylesheet" href="css/documental-noche.css?v=1" media="screen">  <!-- lo mismo para lo que dibuja js/documental.js (también en proveedor.html) -->
+<link rel="stylesheet" href="css/documental-noche.css?v=2" media="screen">  <!-- lo mismo para lo que dibuja js/documental.js (también en proveedor.html) -->
 <style media="screen">
   /* ── La portada: más baja que la del menú, porque aquí se trabaja ── */
   .portada{--alto:clamp(344px,26vw,440px)}
@@ -480,7 +480,7 @@
         <p id="tipos-tx">La lista de lo que cada empresa sube: de la empresa y de cada persona (también sólo para quien hace un trabajo de riesgo).</p>
         <div class="fila" style="margin-top:10px" id="tipos-herr" hidden>
           <button class="btn" type="button" id="b-tipo-nuevo">+ Agregar documento</button>
-          <button class="btn sec" type="button" id="b-tipicos">Agregar la lista típica de un contratista</button>
+          <button class="btn sec" type="button" id="b-tipicos">Agregar la lista de La Laguna</button>
         </div>
       </div>
       <div class="dos-col">
@@ -539,6 +539,7 @@
     <div class="rev-hojas" id="rev-hojas"></div>
     <div class="rev-datos">
       <div class="card" id="rev-ia" hidden></div>
+      <div class="card" id="rev-personal" hidden></div>  <!-- (cuidado 64) quién de la empresa viene en su SUA o en su carta responsiva -->
       <div class="card" id="rev-quien"></div>
       <div class="card rev-decide">
         <h2>Al aprobar</h2>
@@ -639,8 +640,10 @@
       <div class="campo"><span class="dlbl">¿De quién es?</span>
         <div class="radio-fila"><label><input type="radio" name="t-ambito" value="E"> De la empresa</label><label><input type="radio" name="t-ambito" value="P"> De cada persona</label></div></div>
       <div class="campo"><label for="t-nombre">Nombre del documento</label><input id="t-nombre" maxlength="150" placeholder="Ej. Opinión de cumplimiento del SAT"></div>
-      <div class="campo" id="t-c-act"><label for="t-act">Sólo para quien hace (opcional)</label><input id="t-act" maxlength="80" list="t-acts" placeholder="Ej. Trabajos en altura (vacío: a todos)">
-        <datalist id="t-acts"></datalist><small>Un DC-3 se pide sólo a quien hace ese trabajo: la empresa lo marca en cada persona.</small></div>
+      <div class="campo" id="t-c-act"><label for="t-act">Sólo para quien es o hace (opcional)</label><input id="t-act" maxlength="80" list="t-acts" placeholder="Ej. Trabajos en altura (vacío: a todos)">
+        <datalist id="t-acts"></datalist><small>La empresa lo marca en cada persona. Al segurista y al paramédico se les reconoce por su puesto.</small></div>
+      <div class="campo" id="t-c-lista"><label for="t-lista">¿Trae los nombres del personal?</label>
+        <select id="t-lista"><option value="">No: es sólo de la empresa</option><option value="S">Sí: cada persona debe venir ahí para poder entrar</option><option value="O">Si los trae, avisar quién falta (no detiene a nadie)</option></select></div>
       <div class="campo"><label for="t-vig">¿Vence?</label>
         <select id="t-vig"><option value="N">No vence</option><option value="V">Trae su fecha de vencimiento (la empresa la escribe)</option><option value="D">Vale un tiempo desde su fecha</option></select></div>
       <div class="campo" id="t-c-dias"><label for="t-dias">¿Cuántos días vale desde su fecha?</label><input id="t-dias" type="number" min="1" max="3660" inputmode="numeric">
@@ -772,15 +775,15 @@
   }
   function leerDoc(d, otra) {
     LEYENDO = d.id; pintarCola();
-    if (R && R.d.id === d.id) pintarIaRev(d);
+    if (R && R.d.id === d.id) { pintarIaRev(d); pintarPersonalRev(d); }
     return api('DOC_ANALIZAR', { id: d.id, otra: otra ? 1 : 0 }).then(function (r) {
       LEYENDO = 0;
       if (r.status !== 'success') { if (otra) toast(r.message, true); pintarCola(); return; }
-      if (r.ia) { d.ia = r.ia; if (R && R.d.id === d.id) R.d.ia = r.ia; }
+      if (r.ia) { [d, R && R.d.id === d.id ? R.d : d].forEach(function (x) { x.ia = r.ia; if (r.personal) x.personal = r.personal; }); }
       cargarIa();
       if (r.decidio) { toast('🤖 «' + d.tipo + '» de ' + (d.persona || d.empresa) + ': ' + (r.decidio === 'A' ? 'aprobado solo.' : 'se regresó a la empresa.')); cargarCola(); return; }
       pintarCola();
-      if (R && R.d.id === d.id) pintarIaRev(d);
+      if (R && R.d.id === d.id) { pintarIaRev(d); pintarPersonalRev(d); }
       if (r.ia && r.ia.estado === 'ok') leerPendientes(); else if (otra) toast(r.message || 'No se pudo leer.', true);
     }).catch(function () { LEYENDO = 0; pintarCola(); });
   }
@@ -859,7 +862,7 @@
       '<dt>Subió</dt><dd>' + esc(d.subio) + ' · ' + esc(DOC.cuando(d.completo || d.subido)) + '</dd>' +
       (d.anterior && d.anterior.sin_archivo ? '<dt>Ya cuenta</dt><dd>marcado que cumple sin archivo' + (d.anterior.vence ? ' hasta el ' + esc(DOC.dmy(d.anterior.vence)) : '') + ' (' + esc(d.anterior.revisor) + '): al aprobar este archivo, la marca se quita sola</dd>'
         : d.anterior ? '<dt>Ya tenía</dt><dd>uno aprobado' + (d.anterior.vence ? ' hasta el ' + esc(DOC.dmy(d.anterior.vence)) : '') + ' (' + esc(d.anterior.revisor) + ')</dd>' : '') + '</dl>';
-    pintarIaRev(d);
+    pintarIaRev(d); pintarPersonalRev(d);
     $('rv-c-fecha').hidden = false;
     $('rv-l-fecha').textContent = d.vigencia === 'D' ? 'Fecha del documento (la que dice)' : 'Fecha del documento (opcional)';
     $('rv-c-vence').hidden = d.vigencia !== 'V';
@@ -868,6 +871,13 @@
     ['rv-aprobar', 'rv-observar', 'rv-rechazar', 'rv-confirmar'].forEach(function (id) { $(id).disabled = previa; });
     $('rev-hojas').scrollTop = 0; document.querySelector('.rev-datos').scrollTop = 0; document.querySelector('.rev-cuerpo').scrollTop = 0;
   }
+  /** (cuidado 64) El personal de la empresa contra la lista que trae el documento; «Sí está» si la lectura no encontró a alguien */
+  function pintarPersonalRev(d) { var h = LEYENDO === d.id ? '' : DOC.htmlPersonal(d, true); $('rev-personal').hidden = !h; $('rev-personal').innerHTML = h; }
+  $('rev-personal').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-lista-si]'); if (!b || !R) return;
+    var id = R.d.id;
+    DOC.marcarLista(b).then(function (ok) { if (ok) cargarCola().then(function () { var x = COLA.filter(function (z) { return z.id === id; })[0]; if (R && R.d.id === id && x) { R.d = x; pintarIaRev(x); pintarPersonalRev(x); } }); });
+  });
   /** Lo que leyó Gemini en este documento: el dictamen, cada hallazgo y los datos (con «Usar esa fecha») */
   function pintarIaRev(d) {
     var c = $('rev-ia'), ia = d.ia, x = ia && ia.datos || {};
@@ -927,6 +937,9 @@
     var d = R.d; revErr('');
     if (d.vigencia === 'D' && !$('rv-fecha').value) { revErr('Escribe la fecha del documento (la que dice).'); $('rv-fecha').focus(); return; }
     if (d.vigencia === 'V' && !$('rv-vence').value) { revErr('Escribe hasta cuándo vale (la fecha que dice el documento).'); $('rv-vence').focus(); return; }
+    var no = d.personal && d.personal.modo === 'S' ? d.personal.filas.filter(function (f) { return f.e === 'no'; }) : [];
+    if (no.length && !confirm('No ' + (no.length === 1 ? 'aparece ' : 'aparecen ') + no.slice(0, 5).map(function (f) { return f.nombre; }).join(', ') + (no.length > 5 ? ' y ' + (no.length - 5) + ' más' : '') +
+      '. Si lo apruebas, los demás quedan cubiertos y ' + (no.length === 1 ? 'esa persona no puede' : 'ellos no pueden') + ' entrar hasta que venga en uno nuevo o marques «Sí está». ¿Aprobar?')) return;
     revisar('aprobar', { fecha: $('rv-fecha').value, vence: $('rv-vence').value });
   });
   function pedirMotivo(accion) {
@@ -1212,7 +1225,7 @@
           return '<div class="tipo' + (t.activo ? '' : ' inactivo') + '" data-tipo="' + t.id + '"><div class="n"><b>' + esc(t.nombre) + '</b>' +
             (t.activo ? '' : ' <span class="dchip gris">Ya no se pide</span>') + (t.actividad ? ' <span class="etq azul">Sólo: ' + esc(t.actividad) + '</span>' : '') +
             '<small>' + esc(t.vigencia_texto) + (t.vigencia !== 'N' ? ' · aviso ' + t.aviso_dias + ' días antes' : '') + ' · ' + t.paginas + (t.paginas === 1 ? ' hoja' : ' hojas') +
-            (t.usados ? ' · ' + t.usados + ' subidos' : '') + (t.ayuda ? '<br>' + esc(t.ayuda) : '') + '</small></div>' +
+            (t.lista ? ' · ' + (t.lista === 'S' ? 'cada persona debe venir ahí' : 'si trae nombres, avisa quién falta') : '') + (t.usados ? ' · ' + t.usados + ' subidos' : '') + (t.ayuda ? '<br>' + esc(t.ayuda) : '') + '</small></div>' +
             (ADM_T ? '<div class="acc">' + (t.activo ? '<button class="btn sec chico" type="button" data-sube="' + t.id + '"' + (k <= 0 ? ' disabled' : '') + ' aria-label="Subir en la lista">↑</button>' +
               '<button class="btn sec chico" type="button" data-baja-t="' + t.id + '"' + (k >= activos.length - 1 ? ' disabled' : '') + ' aria-label="Bajar en la lista">↓</button>' : '') +
               '<button class="btn sec chico" type="button" data-editar-t="' + t.id + '">Editar</button>' +
@@ -1246,13 +1259,13 @@
     });
   });
   $('b-tipicos').addEventListener('click', function () {
-    if (!confirm('¿Agregar la lista típica de un contratista? (8 documentos de la empresa y 8 de cada persona, con sus DC-3). Después la cambias con la lista del cliente.')) return;
+    if (!confirm('¿Agregar la lista de La Laguna? De la empresa: SUA, REPSE y carta responsiva. De cada persona: INE, certificado médico, antidoping, DC-3 y, a seguristas y paramédicos, su CV.')) return;
     api('DOC_TIPOS_TIPICOS', {}).then(function (r) { toast(r.message, r.status !== 'success'); cargarTipos(); });
   });
   var TT = null;
   function ambito() { var r = document.querySelector('input[name=t-ambito]:checked'); return r ? r.value : ''; }
   function formTipo() {
-    $('t-c-act').hidden = ambito() !== 'P';
+    $('t-c-act').hidden = ambito() !== 'P'; $('t-c-lista').hidden = ambito() !== 'E';
     $('t-c-dias').hidden = $('t-vig').value !== 'D';
   }
   function abrirTipo(t) {
@@ -1260,7 +1273,7 @@
     $('tipo-v-tit').textContent = t ? 'Editar «' + t.nombre + '»' : 'Agregar documento';
     [].forEach.call(document.querySelectorAll('input[name=t-ambito]'), function (r) { r.checked = !!t && r.value === t.ambito; });
     $('t-nombre').value = t ? t.nombre : ''; $('t-act').value = t ? t.actividad : ''; $('t-vig').value = t ? t.vigencia : 'N';
-    $('t-dias').value = t && t.dias ? t.dias : ''; $('t-pag').value = t ? t.paginas : 1; $('t-aviso').value = t ? t.aviso_dias : 15; $('t-ayuda').value = t ? t.ayuda : '';
+    $('t-dias').value = t && t.dias ? t.dias : ''; $('t-pag').value = t ? t.paginas : 1; $('t-aviso').value = t ? t.aviso_dias : 15; $('t-ayuda').value = t ? t.ayuda : ''; $('t-lista').value = t ? t.lista || '' : '';
     $('t-acts').innerHTML = ACTS.map(function (a) { return '<option value="' + esc(a) + '">'; }).join('');
     $('t-err').hidden = true;
     formTipo();
@@ -1274,7 +1287,7 @@
   $('f-tipo').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var p = { ambito: ambito(), nombre: $('t-nombre').value, actividad: $('t-act').value, vigencia: $('t-vig').value, dias: $('t-dias').value,
-              paginas: $('t-pag').value, aviso_dias: $('t-aviso').value, ayuda: $('t-ayuda').value };
+              paginas: $('t-pag').value, aviso_dias: $('t-aviso').value, ayuda: $('t-ayuda').value, lista: ambito() === 'E' ? $('t-lista').value : '' };
     if (TT) p.id = TT.id;
     $('t-ok').disabled = true;
     api('DOC_TIPO_GUARDAR', p).then(function (r) {

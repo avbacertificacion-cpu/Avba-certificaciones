@@ -28,7 +28,7 @@ y lo único que une a las plantas (las cuentas de quien ve varias) están en [`.
 
 El detalle de cada tema está en `docs/`: léelo antes de cambiar algo. Llegaron copiados de TMZ: **donde dicen TMZ es aquí**, con las letras y los
 números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide quién entra» y «El Clérigo» son de allá: aquí manda el cuidado 61. Los cuidados
-50, 61, 62 y 63 son los propios de esta planta. Al cambiar algo, actualiza aquí su documento.
+50, 61, 62, 63 y 64 son los propios de esta planta. Al cambiar algo, actualiza aquí su documento.
 
 - [Los perfiles: qué ve y qué puede cada uno](docs/perfiles.md)
 - [Cómo probar](docs/probar.md): `bash tests/referencia/correr.sh` desde esta carpeta.
@@ -96,6 +96,7 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - [61](docs/cuidados/61-los-documentos-deciden.md) **Los documentos deciden quién entra**: el camino de la invitación a la caseta
 - [62](docs/cuidados/62-la-noche-de-la-laguna.md) El aspecto de noche con el paisaje: qué páginas, sus hojas de estilo y qué cuidar al cambiarlas
 - [63](docs/cuidados/63-area-de-pruebas.md) **El área de pruebas** del cliente (`/pruebas`): otra instalación, con todo inventado; por qué no se mezcla y cómo se actualiza sola
+- [64](docs/cuidados/64-la-lista-y-el-personal.md) **La lista de documentos del cliente** (8) y que cada persona venga en el SUA y en la carta responsiva de su empresa
 
 ### Archivos
 
@@ -150,6 +151,7 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - `inducciones.html`, `js/reporte-induccion.js` — La pantalla del encargado de las inducciones · [detalle](docs/archivos/inducciones.md)
 - `reportes-induccion.html` — Los reportes de inducción que ve la planta · [detalle](docs/archivos/reportes-induccion.md)
 - `api/Documental.php` — El control documental de contratistas (servidor) · [detalle](docs/archivos/api-Documental.md)
+- `api/ListaPersonal.php` — El personal que trae un documento de la empresa: quién viene y quién no · [detalle](docs/cuidados/64-la-lista-y-el-personal.md)
 - `api/Gemini.php` — La conexión con Gemini, que lee los documentos · [detalle](docs/archivos/api-Gemini.md)
 - `gemini.html` — El apartado «Inteligencia artificial»: la clave, el modelo y qué hace · [detalle](docs/archivos/gemini.md)
 - `documental.html` — El control documental de AVBA: por revisar, empresas, lista e invitaciones · [detalle](docs/archivos/documental.md)

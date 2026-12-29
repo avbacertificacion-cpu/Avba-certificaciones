@@ -8,6 +8,7 @@
 // con la fecha. El proveedor ve el aviso, el motivo y «Corregir». Cuentas: la revisión se crea ahí; la cuenta del proveedor sólo se ve. La
 // vista previa de los perfiles. Nada se sale de lado a 390 px.
 const { chromium } = require('playwright');
+const { listaTipica } = require('./lista_tipica.js');
 const { execSync } = require('child_process');
 const { mkdirSync, writeFileSync } = require('fs');
 const LAL = 'http://localhost:8796/controlaccesos-lal/';
@@ -71,8 +72,8 @@ const deLado = p => p.evaluate(() => document.documentElement.scrollWidth - docu
     await a.waitForSelector('#t-cola[aria-selected=true]');
     await a.click('#t-tipos');
     await a.waitForSelector('#b-tipicos:not([hidden])');
-    ok(/Nada de la empresa/.test(await texto(a, '#tipos-E')), 'sin documentos todavía: la lista típica a la mano');
-    await a.click('#b-tipicos');
+    ok(/Nada de la empresa/.test(await texto(a, '#tipos-E')), 'sin documentos todavía: la lista de la planta a la mano (el botón, en api_lista_personal y lista_personal)');
+    await listaTipica(LAL); await a.reload(); await a.waitForSelector('#t-tipos'); await a.click('#t-tipos');
     await a.waitForFunction(() => document.querySelectorAll('#tipos-E .tipo').length === 8 && document.querySelectorAll('#tipos-P .tipo').length === 8);
     ok(await a.isHidden('#b-tipicos') && (await texto(a, '#n-tipos')) === '16', 'la lista típica: 8 de la empresa y 8 de cada persona');
     ok(/Vale 30 días desde su fecha/.test(await texto(a, '#tipos-E')) && /Sólo: Trabajos en altura/.test(await texto(a, '#tipos-P')), 'cada uno con su vigencia y su actividad');

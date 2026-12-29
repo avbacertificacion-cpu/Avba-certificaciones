@@ -7,8 +7,9 @@ no la tienen.
 instalación** de La Laguna: su carpeta, su base de datos, su `config.php` y sus archivos. Dos empresas y cinco personas inventadas, a medias, para que haya algo que hacer.
 
 **Qué se puede hacer:** desde la portada (`area.html`) o la franja amarilla se entra, sin contraseñas, con cuatro papeles: la empresa sube, AVBA revisa, la planta da
-seguimiento y la caseta decide. En la ventana de subir hay **documentos de ejemplo** (correcto, vencido, de otra persona, foto borrosa), dibujados en ese momento con la fecha del día.
-«Empezar de nuevo» deja todo como al principio; a los 7 días de armada, al abrirla, empieza de nuevo sola.
+seguimiento y la caseta decide. En la ventana de subir hay **documentos de ejemplo** (correcto, vencido, de otra persona, foto borrosa y, en el SUA y la carta responsiva, uno donde falta una persona; cuidado 64), dibujados en ese momento con la fecha del día.
+«Empezar de nuevo» deja todo como al principio; a los 7 días de armada, al abrirla, empieza de nuevo sola. También cuando cambia lo que se siembra (`AreaPruebas::SIEMBRA`: súbele el
+número al cambiar la lista o las personas).
 
 **Por qué está aparte y no se mezcla**
 

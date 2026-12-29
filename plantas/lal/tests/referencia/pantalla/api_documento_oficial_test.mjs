@@ -8,6 +8,8 @@
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
+import listas from './lista_tipica.js';
+const { listaTipica } = listas;
 const require = createRequire(import.meta.url);
 const D = require('../../../js/documento/mrz.js'), M = require('../documentos_muestra.js');
 const LAL = 'http://localhost:8796/controlaccesos-lal/';
@@ -141,7 +143,7 @@ await pide(LAL, 'PADRON_ELIMINAR', 'tok-admin', { id: +idA });
 ok(!Object.keys((await caja('')).docof.ligas).length, 'si sale de la base, su documento ya no abre');
 
 // El control documental: la marca de su fecha de nacimiento, la baja y el registro nuevo en otra empresa
-await pide(LAL, 'DOC_TIPOS_TIPICOS', 'tok-admin', {});
+await listaTipica(LAL);
 const e1 = (await pide(LAL, 'DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Andamios Uno de Prueba' })).empresa, e2 = (await pide(LAL, 'DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Soldaduras Dos de Prueba' })).empresa;
 const ID1 = (e1 && e1.id) || +sql("SELECT id FROM doc_empresas WHERE nombre LIKE 'Andamios Uno%'"), ID2 = (e2 && e2.id) || +sql("SELECT id FROM doc_empresas WHERE nombre LIKE 'Soldaduras Dos%'");
 const curpBase = 'MESJ900101HSPRFL0';

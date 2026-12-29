@@ -8,6 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { smtpFalso } from './smtp_falso.mjs';
+import listas from './lista_tipica.js';
+const { listaTipica } = listas;
 
 const LAL = 'http://localhost:8796/controlaccesos-lal/';
 const PUERTO_SMTP = 2527, DE = 'certificaciones@avba.com.mx';
@@ -75,10 +77,7 @@ try {
   // ── 3) La lista de documentos que se piden ──
   r = await post(LAL, 'DOC_TIPOS_TIPICOS', REV, {});
   ok(r.http === 403, 'la lista la cambia sólo Administración AVBA (la revisión: 403)');
-  r = await post(LAL, 'DOC_TIPOS_TIPICOS', 'tok-admin', {});
-  ok(r.status === 'success' && r.agregados === 16, 'la lista típica: 16 documentos (' + r.message + ')');
-  r = await post(LAL, 'DOC_TIPOS_TIPICOS', 'tok-admin', {});
-  ok(r.status === 'success' && r.agregados === 0, 'otra vez: no se repiten');
+  ok(await listaTipica(LAL) === 16, 'la lista típica: 16 documentos');
   r = await post(LAL, 'DOC_TIPO_GUARDAR', 'tok-admin', { ambito: 'P', nombre: 'Certificado médico', vigencia: 'N' });
   ok(r.status === 'error' && /Ya está/.test(r.message), 'un documento con el mismo nombre no se repite');
   r = await post(LAL, 'DOC_TIPO_GUARDAR', 'tok-admin', { ambito: 'P', nombre: 'Licencia de operador de montacargas', vigencia: 'D' });

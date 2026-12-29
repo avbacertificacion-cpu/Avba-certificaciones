@@ -6,6 +6,7 @@
 // persona en su lugar, la ventana lo pregunta y cada quien queda con el suyo. Con un servidor de correo de prueba y las TRES plantas
 // (plantas.sh). Todo inventado.
 const { chromium } = require('playwright');
+const { listaTipica } = require('./lista_tipica.js');
 const { execSync } = require('child_process');
 const fs = require('fs');
 const B = 'http://localhost:8796/', LAL = B + 'controlaccesos-lal/';
@@ -58,7 +59,7 @@ const leerQr = async (p, src) => {
   execSync(`mariadb -uprueba -pprueba -h127.0.0.1 ca_prueba_gestion -e "CREATE TABLE avba_smtp_config (id INT PRIMARY KEY, host VARCHAR(190), port INT, encryption VARCHAR(10), username VARCHAR(190), password VARCHAR(190), from_email VARCHAR(190), from_name VARCHAR(190), firma_nombre VARCHAR(190), firma_web VARCHAR(190), firma_html TEXT); INSERT INTO avba_smtp_config VALUES (1, '127.0.0.1', ${PUERTO_SMTP}, 'ninguna', 'certificaciones@avba.com.mx', 'x', 'certificaciones@avba.com.mx', 'AVBA', 'AVBA', '', '')"`);
   fs.mkdirSync('/tmp/ca-plantas/config', { recursive: true });
   fs.writeFileSync(CONFIG_GESTION, "<?php\ndefine('DB_HOST', '127.0.0.1');\ndefine('DB_NAME', 'ca_prueba_gestion');\ndefine('DB_USER', 'prueba');\ndefine('DB_PASS', 'prueba');\n");
-  await api('DOC_TIPOS_TIPICOS', 'tok-admin');
+  await listaTipica(LAL);
   const b = await chromium.launch();
   try {
     // ── 1) El administrador de la planta invita, desde su teléfono ──

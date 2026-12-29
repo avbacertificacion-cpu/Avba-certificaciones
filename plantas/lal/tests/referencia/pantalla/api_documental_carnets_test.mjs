@@ -7,6 +7,8 @@ import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import listas from './lista_tipica.js';
+const { listaTipica } = listas;
 
 const LAL = 'http://localhost:8796/controlaccesos-lal/';
 let fallas = 0;
@@ -60,8 +62,8 @@ const completar = async (tok, reqs, persona, soloTipos = null) => {
 const D = fs.mkdtempSync(path.join(os.tmpdir(), 'documental2-'));
 
 // ── 1) La lista, la empresa y su primera persona: su carnet ──
-let r = await post(LAL, 'DOC_TIPOS_TIPICOS', 'tok-admin', {});
-ok(r.status === 'success' && r.agregados === 16, 'la lista típica (16)');
+let r;
+ok(await listaTipica(LAL) === 16, 'la lista típica (16)');
 r = await post(LAL, 'DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes de Prueba S.A. de C.V.', usuario: 'montajes.prueba', password: 'proveedor-123' });
 const E1 = r.id;
 r = await post(LAL, 'DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Andamios del Golfo', usuario: 'andamios.golfo', password: 'proveedor-456' });

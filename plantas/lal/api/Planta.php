@@ -186,6 +186,12 @@ final class Planta {
      * la empresa y de su personal y la revisión documental de AVBA los aprueba, observa o rechaza. Las demás plantas no lo tienen.
      */
     public static function documental(): bool { return (self::datos()['documental'] ?? false) === true; }
+    /** (LAL, cuidado 64) Lo que se le pide a alguien por su puesto aunque no se marque: {«Segurista o paramédico»: expresión que reconoce el puesto, en mayúsculas y sin acentos}. '' si nada */
+    public static function actividadPorPuesto(string $puesto): string {
+        if ($puesto === '') return '';
+        foreach ((array)(self::datos()['actividadPorPuesto'] ?? []) as $a => $re) if (is_string($re) && $re !== '' && @preg_match('/' . $re . '/', $puesto) === 1) return (string)$a;
+        return '';
+    }
     /**
      * (TMZ, fase 2 del control documental) ¿Ese ID es un carnet que da el control documental? En la planta con la regla, los números del
      * carnet de ingreso (del 1 al 9999 con «TMZ-0001») los da Documental al registrar a cada persona: «Cargar Excel» y Personal y permisos

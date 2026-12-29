@@ -8,6 +8,7 @@
 //  12) Ni el número ni los datos del documento quedan en la tableta o en el servidor.
 // Contra la planta LAL (plantas.sh); la cámara se simula. Personas y documentos inventados.
 const { chromium } = require('playwright');
+const { listaTipica } = require('./lista_tipica.js');
 const { execSync } = require('child_process');
 const crypto = require('crypto');
 const M = require('../documentos_muestra.js');
@@ -81,7 +82,7 @@ const buscar = async (p, id) => { await p.fill('#buscar-q', id); await p.click('
   try {
     const alta = async nombre => { const r = await post(LAL, 'PADRON_GUARDAR', 'tok-admin', { codigo: '', nombre, empresa: 'MONTAJES DEL GOLFO', cargo: 'AYUDANTE' }); if (r.status !== 'success') ok(false, JSON.stringify(r)); return sql(`SELECT codigo FROM personal WHERE nombre='${nombre.toUpperCase()}' ORDER BY id DESC LIMIT 1`); };
     const P1 = await alta('RAMIRO ESTEBAN VILLARREAL DUARTE'), P2 = await alta('LUCIA OCHOA MIRELES'), P3 = await alta('PEDRO VEGA CRUZ'), P4 = await alta('NORMA ISELA TREVIÑO GARZA');
-    await post(LAL, 'DOC_TIPOS_TIPICOS', 'tok-admin', {});
+    await listaTipica(LAL);
     await post(LAL, 'DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Andamios de Prueba' });
     const doc = await post(LAL, 'DOC_PERSONA_GUARDAR', 'tok-admin', { empresa_id: +sql('SELECT MAX(id) FROM doc_empresas'), nombre: 'Julián Mercado Sifuentes', puesto: 'Andamiero' });
     ok([P1, P2, P3, P4].every(Boolean) && doc.persona && doc.persona.carnet === 'LAL-0001', 'cuatro personas en la base y una del control documental sin sus documentos');

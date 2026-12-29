@@ -146,3 +146,12 @@ form.pregunta>:not(.dotra){display:none}
 .dia ul{margin:0;padding:0;list-style:none}
 .dia li{overflow-wrap:anywhere}
 .dia span{color:var(--sub);font-size:12.5px}
+/* (cuidado 64) quién del personal viene en el SUA o en la carta responsiva */
+.dlista{border-radius:10px;padding:10px 12px;margin-top:8px;font-size:13px;line-height:1.45;background:#eef2f8;color:var(--texto);display:grid;gap:6px;justify-items:start}
+.dlista.bien{background:var(--verde-claro)}.dlista.falta{background:var(--ambar-claro)}
+.dlista>b{font-size:13.5px}.dlista>span{color:var(--sub);font-size:12.5px}
+.dlista ul{list-style:none;margin:0;padding:0;width:100%;display:grid;gap:2px;max-height:290px;overflow:auto}
+.dlista li{display:flex;align-items:center;gap:9px;padding:6px 0;border-top:1px solid rgba(120,140,180,.22)}
+.dlista li .i{flex:none;width:18px;text-align:center;font-weight:800;color:var(--sub)}.dlista li.no .i{color:var(--rojo)}.dlista li.duda .i{color:var(--ambar)}.dlista li.si .i{color:var(--verde)}
+.dlista li .n{flex:1;min-width:0}.dlista li b{display:block;font-weight:700;overflow-wrap:anywhere}.dlista li small{color:var(--sub);font-size:12px}
+.dlista li .btn{flex:none}

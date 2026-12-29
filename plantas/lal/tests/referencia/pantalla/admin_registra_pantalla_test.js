@@ -7,6 +7,7 @@
 //  4) De una en una (ENTRADA y SALIDA), escribiendo el ID. 5) Sin internet. 6) El guardia, en la misma tableta, como siempre.
 // Contra la planta LAL con sus reglas de verdad (plantas.sh); la cámara se simula. Personas e IDs inventados.
 const { chromium } = require('playwright');
+const { listaTipica } = require('./lista_tipica.js');
 const { execSync } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -82,7 +83,7 @@ const seVen = (p, l) => p.evaluate(l => l.filter(s => { const e = document.query
     }
     const [P1, P2, P3, P4, P5, P6] = ids;
     ok(ids.every(x => /^2\d{4}$/.test(x)), 'seis personas en la base: ' + ids.join(', '));
-    await post('DOC_TIPOS_TIPICOS', 'tok-admin', {});
+    await listaTipica(LAL);
     await post('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Andamios de Prueba', usuario: 'andamios.prueba', password: 'proveedor-123' });
     const prov = (await post('LOGIN', '', { usuario: 'andamios.prueba', password: 'proveedor-123' })).token;
     const doc = await post('DOC_PERSONA_GUARDAR', prov, { nombre: 'Julián Mercado Sifuentes', puesto: 'Andamiero' });

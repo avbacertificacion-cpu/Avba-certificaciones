@@ -58,7 +58,7 @@ date_default_timezone_set('America/Mexico_City');`;
   ok(r.status === 'success' && e0.personas.length === 4 && e0.personas.filter(p => p.entra).length === 1 && e0.por_revisar === 4, 'se prepara: 4 personas (1 puede entrar) y 4 documentos esperan');
   ok((await pedir('ENTRAR', { papel: 'admin' })).status === 'error' && (await pedir('ENTRAR', { papel: 'admin', llave: AV })).rol === 'ADMIN' && e0.avba === false, 'Administración, sólo con el enlace de AVBA');
   const ej = async (tipo, caso) => pedir('EJEMPLO', { tipo_id: +sql(`SELECT id FROM doc_tipos WHERE nombre LIKE '${tipo}%'`), persona_id: +sql("SELECT id FROM doc_personas WHERE nombre LIKE 'LUCIA%'"), caso });
-  const ine = await ej('Identificación', 'bien'), jpg = Buffer.from(ine.hojas[0].jpg, 'base64');
+  const ine = await ej('INE', 'bien'), jpg = Buffer.from(ine.hojas[0].jpg, 'base64');
   ok(ine.hojas.length === 2 && jpg[0] === 0xff && jpg.length > 20000 && ine.vence > '2027', 'la identificación de ejemplo trae frente y reverso, en foto');
 
   /* ── El recorrido, en la pantalla ── */
@@ -74,7 +74,7 @@ date_default_timezone_set('America/Mexico_City');`;
   ok(llaves.length > 1 && llaves.every(k => k.startsWith('ca_laguna_')), 'lo del navegador queda aparte del de las plantas');
   const abrirLucia = async () => {
     await p.click('[data-dtab^=per]'); const f = p.locator('[data-abrir]', { hasText: 'LUCIA' }).first(); if (await f.getAttribute('aria-expanded') !== 'true') await f.click();
-    await p.evaluate(() => [...document.querySelectorAll('.dreq button')].find(x => x.offsetParent && /subir/i.test(x.textContent) && /altura/i.test(x.closest('.dreq').textContent)).click()); await p.waitForSelector('#area-ej');
+    await p.evaluate(() => [...document.querySelectorAll('.dreq button')].find(x => x.offsetParent && /subir/i.test(x.textContent) && /DC-3/i.test(x.closest('.dreq').textContent)).click()); await p.waitForSelector('#area-ej');
   };
   const usar = async caso => { await p.click(`#area-ej [data-caso=${caso}]`); await p.waitForFunction(() => !document.querySelector('#area-ej button[disabled]') && document.querySelectorAll('#dsub-hojas img').length === 1); };
   await abrirLucia(); await usar('vencido'); await p.click('#dsub-enviar'); await p.waitForSelector('#dsub-err:not([hidden])');

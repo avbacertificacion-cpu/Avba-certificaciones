@@ -142,6 +142,12 @@
 .noche .dia.bien{background:var(--verde-claro);border-color:rgba(110,235,180,.36)}.noche .dia.duda{background:var(--ambar-claro);border-color:rgba(255,206,120,.4)}.noche .dia.mal{background:var(--rojo-claro);border-color:rgba(255,140,128,.45)}
 .noche .dia.va{background:rgba(150,120,255,.16);border-color:rgba(190,170,255,.42)}
 .noche .dia span{font-size:13px;color:#cfdaf2}
+/* quién del personal viene en el SUA o en la carta responsiva (cuidado 64) */
+.noche .dlista{border-radius:14px;padding:12px 14px;margin-top:11px;font-size:13.5px;background:rgba(150,178,240,.12);border:1px solid rgba(175,200,250,.26)}
+.noche .dlista.bien{background:var(--verde-claro);border-color:rgba(110,235,180,.36)}.noche .dlista.falta{background:var(--ambar-claro);border-color:rgba(255,206,120,.4)}
+.noche .dlista>b,.noche .dlista li b{color:#fff}.noche .dlista>span,.noche .dlista li small{color:#cfdaf2}
+.noche .dlista li{border-color:rgba(190,208,250,.2)}
+.noche #rev-personal .dlista{margin:0;background:none;border:0;padding:0}
 
 /* ── El visor de las hojas ── */
 .noche .dvisor{background:rgba(3,4,18,.985)}

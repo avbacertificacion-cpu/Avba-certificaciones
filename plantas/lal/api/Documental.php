@@ -41,6 +41,8 @@
  * Los archivos viven en uploads/accesos/documental/<empresa>/AAAA/MM/ (cerrada al acceso directo: INE, altas del IMSS…) y se ven
  * por descargar.php (tipo=doc_hoja): Administración y la revisión, cualquiera; el proveedor, sólo los de su empresa.
  */
+require_once __DIR__ . '/ListaPersonal.php';
+
 final class Documental {
     public const PROVEEDOR = 'PROVEEDOR';
     public const REVISOR = 'REVISOR';
@@ -61,13 +63,13 @@ final class Documental {
     public const ACCIONES = ['DOC_MIO', 'DOC_COLA', 'DOC_REVISAR', 'DOC_EMPRESAS', 'DOC_EMPRESA', 'DOC_EMPRESA_GUARDAR', 'DOC_CUENTA_CREAR',
                              'DOC_CUENTA_EDITAR', 'DOC_TIPOS', 'DOC_TIPO_GUARDAR', 'DOC_TIPO_ORDEN', 'DOC_TIPOS_TIPICOS', 'DOC_PERSONA',
                              'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR', 'DOC_CUMPLE', 'DOC_CUMPLE_QUITAR', 'DOC_QR', 'DOC_MI_EMPRESA',
-                             'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_IA', 'DOC_IA_GUARDAR', 'DOC_IA_MODELOS', 'DOC_IA_PROBAR',
+                             'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_LISTA_MARCA', 'DOC_IA', 'DOC_IA_GUARDAR', 'DOC_IA_MODELOS', 'DOC_IA_PROBAR',
                              'DOC_INVITAR', 'DOC_INVITACIONES', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR'];
     /** Lo que hace el administrador de la planta: las empresas (alta, cuentas, personal, subir por ellas), marcar que cumplen sin archivo y
      *  las invitaciones; la lista de documentos sólo la ve. No revisa (DOC_COLA, DOC_REVISAR) ni cambia la lista: eso es de AVBA */
     public const ACCIONES_PLANTA = ['DOC_EMPRESAS', 'DOC_EMPRESA', 'DOC_EMPRESA_GUARDAR', 'DOC_CUENTA_CREAR', 'DOC_CUENTA_EDITAR', 'DOC_TIPOS',
                                     'DOC_PERSONA', 'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR',
-                                    'DOC_CUMPLE', 'DOC_CUMPLE_QUITAR', 'DOC_QR', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION',
+                                    'DOC_CUMPLE', 'DOC_CUMPLE_QUITAR', 'DOC_QR', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_LISTA_MARCA',
                                     'DOC_INVITAR', 'DOC_INVITACIONES', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR'];
     public const POR_HORA_INVITAR = 30;         // invitaciones por cuenta por hora
     public const MAX_INVITACIONES = 300;        // las que enseña la lista
@@ -75,34 +77,27 @@ final class Documental {
     public const ACCIONES_PROVEEDOR = ['DOC_MIO', 'DOC_MI_EMPRESA', 'DOC_PERSONA', 'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_QR', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION'];
     /** Lo único que puede pedir la revisión documental: revisar, ver las empresas y su personal y subir por la empresa */
     public const ACCIONES_REVISOR = ['DOC_COLA', 'DOC_REVISAR', 'DOC_EMPRESAS', 'DOC_EMPRESA', 'DOC_PERSONA', 'DOC_PERSONA_GUARDAR',
-                                     'DOC_PERSONA_BAJA', 'DOC_QR', 'DOC_TIPOS', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION'];
+                                     'DOC_PERSONA_BAJA', 'DOC_QR', 'DOC_TIPOS', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_LISTA_MARCA'];
     /** Lo que cambia algo (sólo por POST) */
     public const SOLO_POST = ['DOC_REVISAR', 'DOC_EMPRESA_GUARDAR', 'DOC_CUENTA_CREAR', 'DOC_CUENTA_EDITAR', 'DOC_TIPO_GUARDAR', 'DOC_TIPO_ORDEN',
                               'DOC_TIPOS_TIPICOS', 'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR',
-                              'DOC_CUMPLE', 'DOC_CUMPLE_QUITAR', 'DOC_MI_EMPRESA', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_IA_GUARDAR', 'DOC_IA_PROBAR',
+                              'DOC_CUMPLE', 'DOC_CUMPLE_QUITAR', 'DOC_MI_EMPRESA', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_LISTA_MARCA', 'DOC_IA_GUARDAR', 'DOC_IA_PROBAR',
                               'DOC_INVITAR', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR'];
 
     /**
-     * La lista típica de un contratista (Administración la agrega de un toque y la cambia con la del cliente): lo que suele pedir una
-     * planta con REPSE. [ámbito, nombre, vigencia, días, hojas, actividad, ayuda]
+     * La lista que pide La Laguna (cuidado 64; la mandó el usuario el 29/12/2026): «SUA, CERTIFICADO MEDICO, ANTIDOPING, DC-3, CV (SEGURISTAS/PARAMEDICOS), REPSE, CARTA
+     * RESPONSIVA, INE… sua, repse y carta responsiva los podemos asignar directo a la empresa». Administración la agrega de un toque y la cambia en su pantalla.
+     * [ámbito, nombre, vigencia, días, hojas, actividad, ayuda, ¿trae la lista del personal? (S | O: ListaPersonal)]
      */
-    public const TIPICOS = [
-        ['E', 'Constancia de situación fiscal', 'D', 90, 1, '', 'La del SAT, con fecha de los últimos 3 meses.'],
-        ['E', 'Opinión de cumplimiento del SAT (32-D)', 'D', 30, 1, '', 'En sentido POSITIVO, con fecha de los últimos 30 días.'],
-        ['E', 'Opinión de cumplimiento del IMSS', 'D', 30, 1, '', 'En sentido POSITIVO, con fecha de los últimos 30 días.'],
-        ['E', 'Opinión de cumplimiento del INFONAVIT', 'D', 30, 1, '', 'Sin adeudos, con fecha de los últimos 30 días.'],
-        ['E', 'Registro REPSE', 'V', 0, 1, '', 'El aviso de registro de la STPS: escribe hasta cuándo vale (dura 3 años).'],
-        ['E', 'Pago del SUA del mes', 'D', 45, 2, '', 'La cédula de determinación y el comprobante de pago del mes más reciente.'],
-        ['E', 'Póliza de responsabilidad civil', 'V', 0, 1, '', 'La carátula de la póliza con su vigencia.'],
-        ['E', 'Acta constitutiva', 'N', 0, 1, '', 'Basta la primera hoja y la de la inscripción en el registro público.'],
-        ['P', 'Identificación oficial (INE)', 'V', 0, 2, '', 'Frente y reverso. Escribe hasta qué año vale (la vigencia que trae la credencial).'],
-        ['P', 'Alta en el IMSS', 'N', 0, 1, '', 'El aviso de alta en el IMSS o la constancia de vigencia de derechos.'],
-        ['P', 'Certificado médico', 'D', 365, 1, '', 'Que diga que está apto para trabajar, firmado por el médico.'],
-        ['P', 'Constancia de inducción de seguridad', 'D', 180, 1, '', 'La de la inducción de seguridad de la planta.'],
-        ['P', 'DC-3 Trabajos en altura', 'D', 365, 1, 'Trabajos en altura', 'La constancia DC-3 del curso (NOM-009-STPS).'],
-        ['P', 'DC-3 Espacios confinados', 'D', 365, 1, 'Espacios confinados', 'La constancia DC-3 del curso (NOM-033-STPS).'],
-        ['P', 'DC-3 Trabajos en caliente (soldadura y corte)', 'D', 365, 1, 'Trabajos en caliente', 'La constancia DC-3 del curso (NOM-027-STPS).'],
-        ['P', 'DC-3 Izaje y maniobras', 'D', 365, 1, 'Izaje y maniobras', 'La constancia DC-3 del curso de operación de grúas e izaje.'],
+    public const LA_LISTA = [
+        ['E', 'SUA', 'D', 45, 2, '', 'La cédula de determinación, con el nombre de todos tus trabajadores, y el comprobante de pago del mes más reciente.', 'S'],
+        ['E', 'REPSE', 'V', 0, 1, '', 'El registro vigente ante la STPS: escribe hasta cuándo vale (dura 3 años).', 'O'],
+        ['E', 'Carta responsiva', 'N', 0, 1, '', 'En hoja membretada, firmada y con el nombre completo de cada persona que va a entrar a la planta.', 'S'],
+        ['P', 'INE', 'V', 0, 2, '', 'Frente y reverso. Escribe hasta qué año vale (la vigencia que trae la credencial).', ''],
+        ['P', 'Certificado médico', 'D', 365, 1, '', 'Que diga que está apto para trabajar, con la fecha y la firma del médico.', ''],
+        ['P', 'Antidoping', 'D', 180, 1, '', 'El resultado del laboratorio, negativo, con su nombre y la fecha.', ''],
+        ['P', 'DC-3', 'D', 365, 1, '', 'La constancia DC-3 de cada curso que ocupa para su trabajo. Si son varias, súbelas juntas.', ''],
+        ['P', 'CV', 'N', 0, 1, 'Segurista o paramédico', 'Su currículum, con su experiencia y su cédula o sus certificados.', ''],
     ];
 
     private PDO $pdo;
@@ -272,6 +267,7 @@ final class Documental {
             vigente TINYINT NOT NULL DEFAULT 1,
             KEY idx_persona (persona_id, vigente)
           ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        ListaPersonal::asegurar($pdo);
         $hecho[$k] = true;
     }
 
@@ -323,6 +319,7 @@ final class Documental {
             case 'DOC_CUMPLE_QUITAR':   return $this->cumpleQuitar($p, $usr);
             case 'DOC_ANALIZAR':        return $this->analizar($p, $usr);
             case 'DOC_PEDIR_REVISION':  return $this->pedirRevision($p, $usr);
+            case 'DOC_LISTA_MARCA':     return $this->listaMarca($p, $usr);
             case 'DOC_IA':              return $this->ia($usr);
             case 'DOC_IA_GUARDAR':      return $this->iaGuardar($p, $usr);
             case 'DOC_IA_MODELOS':      return $this->iaModelos($usr);
@@ -590,13 +587,13 @@ final class Documental {
     /* ── La lista de documentos que se piden ────────────────────────────────────────────────────────────────────────────── */
 
     private function tiposActivos(): array {
-        return $this->pdo->query("SELECT * FROM doc_tipos WHERE activo = 1 ORDER BY ambito, orden, id")->fetchAll(PDO::FETCH_ASSOC);
+        return $this->pdo->query("SELECT t.*, COALESCE(l.modo, '') AS lista FROM doc_tipos t LEFT JOIN doc_tipos_lista l ON l.tipo_id = t.id WHERE t.activo = 1 ORDER BY t.ambito, t.orden, t.id")->fetchAll(PDO::FETCH_ASSOC);
     }
     private static function filaTipo(array $t): array {
         return ['id' => (int)$t['id'], 'ambito' => (string)$t['ambito'], 'nombre' => (string)$t['nombre'], 'ayuda' => (string)$t['ayuda'],
                 'actividad' => (string)$t['actividad'], 'vigencia' => (string)$t['vigencia'], 'dias' => (int)$t['dias'],
                 'vigencia_texto' => self::textoVigencia((string)$t['vigencia'], (int)$t['dias']), 'aviso_dias' => (int)$t['aviso_dias'],
-                'paginas' => (int)$t['paginas'], 'orden' => (int)$t['orden'], 'activo' => (int)$t['activo'] === 1];
+                'paginas' => (int)$t['paginas'], 'orden' => (int)$t['orden'], 'activo' => (int)$t['activo'] === 1, 'lista' => (string)($t['lista'] ?? '')];
     }
     /** Las actividades que piden algún documento (para marcar qué hace cada persona) */
     private static function actividades(array $tipos): array {
@@ -609,13 +606,13 @@ final class Documental {
     /** DOC_TIPOS (Administración, la revisión y el administrador de la planta; sólo la primera la cambia): todos, con los inactivos */
     public function tipos(array $usr): array {
         if (!self::ve($usr)) return self::error('La lista de documentos la ven la revisión documental, Administración AVBA y el administrador de la planta.');
-        $filas = $this->pdo->query("SELECT t.*, (SELECT COUNT(*) FROM doc_documentos d WHERE d.tipo_id = t.id) AS usados FROM doc_tipos t ORDER BY t.ambito, t.activo DESC, t.orden, t.id")->fetchAll(PDO::FETCH_ASSOC);
+        $filas = $this->pdo->query("SELECT t.*, COALESCE(l.modo, '') AS lista, (SELECT COUNT(*) FROM doc_documentos d WHERE d.tipo_id = t.id) AS usados FROM doc_tipos t LEFT JOIN doc_tipos_lista l ON l.tipo_id = t.id ORDER BY t.ambito, t.activo DESC, t.orden, t.id")->fetchAll(PDO::FETCH_ASSOC);
         return ['status' => 'success', 'administra' => self::administra($usr),
                 'tipos' => array_map(fn($t) => self::filaTipo($t) + ['usados' => (int)$t['usados']], $filas),
                 'actividades' => self::actividades($filas), 'vigencias' => self::VIGENCIAS, 'motivos' => self::MOTIVOS];
     }
 
-    /** DOC_TIPO_GUARDAR (Administración AVBA) {id?, ambito, nombre, ayuda, actividad, vigencia, dias, aviso_dias, paginas, activo} */
+    /** DOC_TIPO_GUARDAR (Administración AVBA) {id?, ambito, nombre, ayuda, actividad, vigencia, dias, aviso_dias, paginas, activo, lista (S | O | '': sólo de la empresa)} */
     public function tipoGuardar(array $p, array $usr): array {
         if (!self::administra($usr)) return self::error('La lista de documentos la cambia Administración AVBA.');
         $id = (int)($p['id'] ?? 0);
@@ -653,6 +650,7 @@ final class Documental {
         if ($antes) {
             $this->pdo->prepare("UPDATE doc_tipos SET ambito = ?, nombre = ?, ayuda = ?, actividad = ?, vigencia = ?, dias = ?, aviso_dias = ?, paginas = ?, activo = ?, cambiado = ?, cambiado_por = ? WHERE id = ?")
                       ->execute([$ambito, $nombre, $ayuda, $act, $vig, $dias, $aviso, $pag, $activo, $ahora, self::quien($usr), $id]);
+            if (array_key_exists('lista', $p) || $ambito !== 'E') ListaPersonal::ponerModo($this->pdo, $id, $ambito === 'E' ? (string)($p['lista'] ?? '') : '');
             $this->sincronizarTodo();                   // (fase 2) lo que se le pide a cada persona en la caseta
             return ['status' => 'success', 'id' => $id, 'message' => 'Se guardó «' . $nombre . '».' . ((int)$antes['activo'] !== $activo ? ($activo ? ' Se vuelve a pedir.' : ' Ya no se pide (lo que se subió se queda).') : '')];
         }
@@ -660,6 +658,7 @@ final class Documental {
         $this->pdo->prepare("INSERT INTO doc_tipos (ambito, nombre, ayuda, actividad, vigencia, dias, aviso_dias, paginas, orden, activo, creado, creado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)")
                   ->execute([$ambito, $nombre, $ayuda, $act, $vig, $dias, $aviso, $pag, $orden, $ahora, self::quien($usr)]);
         $nuevo = (int)$this->pdo->lastInsertId();
+        if ($ambito === 'E') ListaPersonal::ponerModo($this->pdo, $nuevo, (string)($p['lista'] ?? ''));
         $this->sincronizarTodo();
         return ['status' => 'success', 'id' => $nuevo, 'message' => 'Se agregó «' . $nombre . '» a la lista.'];
     }
@@ -672,7 +671,7 @@ final class Documental {
         foreach ($ids as $i => $id) $st->execute([$i + 1, $id]);
         return ['status' => 'success', 'message' => 'Se guardó el orden.'];
     }
-    /** DOC_TIPOS_TIPICOS (Administración AVBA): la lista típica de un contratista (sólo los que no están) */
+    /** DOC_TIPOS_TIPICOS (Administración AVBA): la lista de La Laguna (sólo los que no están) */
     public function tiposTipicos(array $usr): array {
         if (!self::administra($usr)) return self::error('La lista de documentos la cambia Administración AVBA.');
         $ya = [];
@@ -680,14 +679,15 @@ final class Documental {
         $orden = (int)$this->pdo->query("SELECT COALESCE(MAX(orden), 0) FROM doc_tipos")->fetchColumn();
         $st = $this->pdo->prepare("INSERT INTO doc_tipos (ambito, nombre, ayuda, actividad, vigencia, dias, aviso_dias, paginas, orden, activo, creado, creado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)");
         $n = 0;
-        foreach (self::TIPICOS as [$amb, $nom, $vig, $dias, $pag, $act, $ayuda]) {
+        foreach (self::LA_LISTA as [$amb, $nom, $vig, $dias, $pag, $act, $ayuda, $lista]) {
             if (isset($ya[$amb . self::claveTexto($nom)])) continue;
             $st->execute([$amb, $nom, $ayuda, $act, $vig, $dias, self::AVISO_DIAS, $pag, ++$orden, self::ahoraTxt(), self::quien($usr)]);
+            ListaPersonal::ponerModo($this->pdo, (int)$this->pdo->lastInsertId(), $lista);
             $n++;
         }
         if ($n) $this->sincronizarTodo();
         return ['status' => 'success', 'agregados' => $n,
-                'message' => $n ? 'Se agregaron ' . $n . ($n === 1 ? ' documento' : ' documentos') . ' de la lista típica: cámbialos con la lista del cliente.' : 'La lista típica ya estaba completa.'];
+                'message' => $n ? 'Se agregaron ' . $n . ($n === 1 ? ' documento' : ' documentos') . ' de la lista de La Laguna. Si el cliente pide otra cosa, cámbialos aquí.' : 'La lista ya estaba completa.'];
     }
 
     /* ── El estado de cada requisito ────────────────────────────────────────────────────────────────────────────────────── */
@@ -733,7 +733,7 @@ final class Documental {
         if ($marca && $espera) $ultimo = $espera;
         $r = ['tipo_id' => (int)$t['id'], 'nombre' => (string)$t['nombre'], 'ayuda' => (string)$t['ayuda'], 'actividad' => (string)$t['actividad'],
               'vigencia' => (string)$t['vigencia'], 'dias' => (int)$t['dias'], 'vigencia_texto' => self::textoVigencia((string)$t['vigencia'], (int)$t['dias']),
-              'paginas' => (int)$t['paginas'], 'aviso_dias' => (int)$t['aviso_dias'], 'estado' => 'falta', 'cumple' => false, 'vence' => null, 'restan' => null, 'texto' => 'Falta',
+              'paginas' => (int)$t['paginas'], 'aviso_dias' => (int)$t['aviso_dias'], 'lista' => (string)($t['lista'] ?? ''), 'estado' => 'falta', 'cumple' => false, 'vence' => null, 'restan' => null, 'texto' => 'Falta',
               'sin_archivo' => false, 'actual' => null, 'nuevo' => null];
         if ($actual) {
             $v = $actual['vence'] ? (string)$actual['vence'] : null;
@@ -801,7 +801,11 @@ final class Documental {
         return false;
     }
     private static function actividadesDe(array $p): array {
-        return array_values(array_filter(array_map('trim', explode('|', (string)$p['actividades'])), fn($x) => $x !== ''));
+        $a = array_values(array_filter(array_map('trim', explode('|', (string)$p['actividades'])), fn($x) => $x !== ''));
+        // La que dice su puesto, aunque la empresa no la marque: al paramédico se le pide su CV (regla actividadPorPuesto, cuidado 64)
+        $x = class_exists('Planta') ? Planta::actividadPorPuesto(self::claveTexto((string)($p['puesto'] ?? ''))) : '';
+        if ($x !== '' && !in_array(self::claveTexto($x), array_map([self::class, 'claveTexto'], $a), true)) $a[] = $x;
+        return $a;
     }
     private function tieneAprobados(int $personaId): bool {
         $st = $this->pdo->prepare("SELECT COUNT(*) FROM doc_documentos WHERE persona_id = ? AND estado = 'A'");
@@ -827,6 +831,30 @@ final class Documental {
      * (fase 2) ¿Puede entrar hoy? Con la MISMA regla de la caseta (Requisitos::estadoDocumentos): sus documentos y los de su empresa.
      * ['entra' => bool, 'motivos' => [lo que se lo impide], 'avisos' => [lo que vence pronto]]
      */
+    /**
+     * El personal de una empresa contra la lista de sus documentos (ListaPersonal, cuidado 64). A cada requisito de la empresa que la trae le pone 'personal' en lo aprobado y
+     * en lo que espera revisión. Regresa lo que eso le niega a cada persona: [persona_id => [renglones de dc]]: no viene en uno APROBADO y vigente que la debe traer. A quien se
+     * parece (otro orden, un error de dedo) no se le niega: quien aprobó lo tuvo a la vista.
+     */
+    private function cruzar(array &$reqE, array $personas): array {
+        $ids = [];
+        foreach ($reqE as $r) if (($r['lista'] ?? '') !== '') foreach (['actual', 'nuevo'] as $k) if (!empty($r[$k]['hojas'])) $ids[] = $r[$k]['id'];
+        if (!$ids) return [];
+        $act = array_values(array_filter($personas, fn($p) => (int)$p['activo'] === 1));
+        $ia = $this->analisisDe($ids); [$l, $si] = ListaPersonal::de($this->pdo, $ids); $falta = [];
+        foreach ($reqE as &$r) {
+            if (($r['lista'] ?? '') === '') continue;
+            foreach (['actual', 'nuevo'] as $k) if (!empty($r[$k]['hojas'])) $r[$k]['personal'] = ListaPersonal::cruce($r['lista'], $ia[$r[$k]['id']] ?? null, $act, $l[$r[$k]['id']] ?? [], $si[$r[$k]['id']] ?? []);
+            if ($r['lista'] === 'S' && $r['cumple'] && !empty($r['actual']['personal']))
+                foreach ($r['actual']['personal']['filas'] as $f) if ($f['e'] === 'no') $falta[$f['id']][] = [self::SU_NOMBRE . $r['nombre'], 'falta', '', self::AVISO_DIAS];
+        }
+        unset($r);
+        return $falta;
+    }
+    /** «FALTA: SU NOMBRE EN SUA» */
+    public const SU_NOMBRE = 'Su nombre en ';
+    /** En qué documentos aprobados de su empresa no viene: ['SUA'] */
+    private static function noViene(array $dc): array { return array_map(fn($x) => mb_substr($x[0], mb_strlen(self::SU_NOMBRE)), $dc); }
     private static function acceso(array $fila, array $dcE, array $e, string $hoy, bool $hayLista): array {
         $l = Requisitos::estadoDocumentos(self::qDe($fila, $dcE, $e, $hayLista), $hoy);
         $mot = array_values(array_map(fn($x) => $x[2], array_filter($l, fn($x) => $x[1] === 'critico')));
@@ -852,6 +880,11 @@ final class Documental {
         return $out;
     }
 
+    private function personalDe(int $empresaId): array {
+        $st = $this->pdo->prepare("SELECT * FROM doc_personas WHERE empresa_id = ? ORDER BY activo DESC, nombre");
+        $st->execute([$empresaId]);
+        return $st->fetchAll(PDO::FETCH_ASSOC);
+    }
     /** Todo de una empresa: sus documentos, su personal y cómo va */
     private function armar(array $e, array $tipos, bool $historial): array {
         $hoy = self::hoy();
@@ -860,13 +893,14 @@ final class Documental {
         $tiposP = array_values(array_filter($tipos, fn($t) => $t['ambito'] === 'P'));
         $reqE = [];
         foreach ($tiposE as $t) $reqE[] = self::req($t, $grupos['0:' . (int)$t['id']] ?? [], $hojas, $hoy, $historial);
+        $gente = $this->personalDe((int)$e['id']);
+        $noVienen = $this->cruzar($reqE, $gente);
         $dcE = self::dc($reqE, self::DE_LA_EMPRESA);
-        $st = $this->pdo->prepare("SELECT * FROM doc_personas WHERE empresa_id = ? ORDER BY activo DESC, nombre");
-        $st->execute([(int)$e['id']]);
         $personas = []; $activas = 0; $completas = 0; $corregir = 0; $faltan = 0; $entran = 0; $sinArchivo = 0; $pendP = 0;
-        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $p) {
+        foreach ($gente as $p) {
             $f = self::filaPersona($p, $tiposP, $grupos, $hojas, $hoy, $historial);
-            $f['acceso'] = self::acceso($f, $dcE, $e, $hoy, (bool)$tipos);         // (fase 2) ¿puede entrar hoy? (la regla de la caseta)
+            $f['no_viene'] = self::noViene($noVienen[(int)$p['id']] ?? []);
+            $f['acceso'] = self::acceso($f, array_merge($noVienen[(int)$p['id']] ?? [], $dcE), $e, $hoy, (bool)$tipos);         // (fase 2) ¿puede entrar hoy? (la regla de la caseta)
             if ($f['activo']) {
                 $activas++;
                 if ($f['acceso']['entra']) $entran++;
@@ -959,7 +993,9 @@ final class Documental {
         $reqE = [];
         foreach ($tipos as $t) if ($t['ambito'] === 'E') $reqE[] = self::req($t, $grupos['0:' . (int)$t['id']] ?? [], $hojas, $hoy, false);
         $f = self::filaPersona($pe, $tiposP, $grupos, $hojas, $hoy, true);
-        $f['acceso'] = self::acceso($f, self::dc($reqE, self::DE_LA_EMPRESA), $e, $hoy, (bool)$tipos);
+        $noVienen = $this->cruzar($reqE, $this->personalDe((int)$e['id']));
+        $f['no_viene'] = self::noViene($noVienen[(int)$pe['id']] ?? []);
+        $f['acceso'] = self::acceso($f, array_merge($noVienen[(int)$pe['id']] ?? [], self::dc($reqE, self::DE_LA_EMPRESA)), $e, $hoy, (bool)$tipos);
         $fe = self::filaEmpresa($e);
         if (self::esProveedor($usr)) unset($fe['nota']);                        // la nota es de la planta y de AVBA
         return ['status' => 'success', 'persona' => $f, 'empresa' => $fe, 'actividades' => self::actividades($tipos)] + self::limites();
@@ -1208,6 +1244,8 @@ final class Documental {
         $tiposP = array_values(array_filter($tipos, fn($t) => $t['ambito'] === 'P'));
         $reqE = [];
         foreach ($tipos as $t) if ($t['ambito'] === 'E') $reqE[] = self::req($t, $grupos['0:' . (int)$t['id']] ?? [], $hojas, $hoy, false);
+        $todas = $soloPersona > 0 ? $this->personalDe($empresaId) : $personas;
+        $noVienen = $this->cruzar($reqE, $todas);
         $dcE = self::dc($reqE, self::DE_LA_EMPRESA);
         $empresa = mb_substr(textoEstandar((string)$e['nombre']), 0, 150);
         $sel = $this->pdo->prepare("SELECT nombre, empresa, cargo FROM personal WHERE clave = ?");
@@ -1231,7 +1269,7 @@ final class Documental {
                 $upd->execute([$nom, $empresa, $cargo, self::QUIEN_BASE, $clave]); $cambio = true;
             }
             $f = self::filaPersona($p, $tiposP, $grupos, $hojas, $hoy, false, false);
-            $reqs[$clave] = [$codigo, self::qDe($f, $dcE, $e, (bool)$tipos)];
+            $reqs[$clave] = [$codigo, self::qDe($f, array_merge($noVienen[(int)$p['id']] ?? [], $dcE), $e, (bool)$tipos)];
         }
         if ($reqs && Requisitos::guardar($this->pdo, $reqs, self::QUIEN_BASE) > 0) $cambio = true;
         if ($cambio) Personal::tocarBase($this->pdo);
@@ -1581,6 +1619,14 @@ final class Documental {
               WHERE d.estado = 'P' AND e.activo = 1 ORDER BY d.completo, d.id LIMIT " . self::MAX_COLA)->fetchAll(PDO::FETCH_ASSOC);
         $hojas = $this->hojasDe(array_map(fn($f) => (int)$f['id'], $filas));
         $ia = $this->analisisDe(array_map(fn($f) => (int)$f['id'], $filas));
+        // El personal que debe venir en los documentos de la empresa (ListaPersonal)
+        $modos = ListaPersonal::modos($this->pdo); $deLista = array_values(array_filter($filas, fn($f) => $f['ambito'] === 'E' && isset($modos[(int)$f['tipo_id']]))); $personal = []; $gente = [];
+        [$leido, $si] = ListaPersonal::de($this->pdo, array_map(fn($f) => (int)$f['id'], $deLista));
+        foreach ($deLista as $f) {
+            $id = (int)$f['id']; $em = (int)$f['empresa_id'];
+            $gente[$em] = $gente[$em] ?? array_values(array_filter($this->personalDe($em), fn($p) => (int)$p['activo'] === 1));
+            $personal[$id] = ListaPersonal::cruce($modos[(int)$f['tipo_id']], $ia[$id] ?? null, $gente[$em], $leido[$id] ?? [], $si[$id] ?? []);
+        }
         // El aprobado que tiene ahora ese requisito (para comparar una renovación)
         $ant = [];
         if ($filas) {
@@ -1595,7 +1641,8 @@ final class Documental {
             'curp' => (string)($f['curp'] ?? ''), 'nss' => (string)($f['nss'] ?? ''), 'puesto' => (string)($f['puesto'] ?? ''),
             'tipo_id' => (int)$f['tipo_id'], 'tipo' => (string)$f['tipo_nombre'], 'ambito' => (string)$f['ambito'], 'vigencia' => (string)$f['vigencia'],
             'dias' => (int)$f['dias'], 'vigencia_texto' => self::textoVigencia((string)$f['vigencia'], (int)$f['dias']), 'ayuda' => (string)$f['ayuda'],
-            'paginas' => (int)$f['paginas'], 'completo' => (string)$f['completo'], 'anterior' => $ant[(int)$f['id']] ?? null, 'ia' => $ia[(int)$f['id']] ?? null], $filas);
+            'paginas' => (int)$f['paginas'], 'completo' => (string)$f['completo'], 'anterior' => $ant[(int)$f['id']] ?? null, 'personal' => $personal[(int)$f['id']] ?? null,
+            'ia' => ListaPersonal::enIa($ia[(int)$f['id']] ?? null, $personal[(int)$f['id']] ?? null)], $filas);
         $st = $this->pdo->prepare("SELECT COUNT(*) FROM doc_documentos WHERE revisor_usuario = ? AND revisado >= ? AND esperados > 0");
         $st->execute([(string)($usr['usuario'] ?? ''), self::hoy() . ' 00:00:00']);
         return ['status' => 'success', 'total' => $total, 'cola' => $cola, 'revisados_hoy' => (int)$st->fetchColumn(), 'ia_activa' => (new Gemini($this->pdo))->activo()] + self::limites();
@@ -1707,7 +1754,7 @@ final class Documental {
     private const AVISOS_HORA = 6;              // correos por empresa de lo que se regresa solo, por hora y por día (después, sólo en su portal)
     private const AVISOS_DIA = 20;
     private const IA_INTENTOS = 3;              // las veces que se intenta un documento solo; después, a mano
-    private const VEREDICTOS = ['bien' => 'Todo cuadra', 'duda' => 'Hay algo que revisar', 'mal' => 'Algo no está bien'];
+    public const VEREDICTOS = ['bien' => 'Todo cuadra', 'duda' => 'Hay algo que revisar', 'mal' => 'Algo no está bien'];
 
     /** Los análisis de unos documentos: [documento_id => {estado, veredicto, …}] */
     private function analisisDe(array $ids): array {
@@ -1732,7 +1779,7 @@ final class Documental {
         if (!$ids) return;
         $ia = $this->analisisDe($ids);
         foreach ($listas as &$l) foreach ($l as &$r) foreach (['actual', 'nuevo'] as $k)
-            if (!empty($r[$k]['hojas'])) $r[$k]['ia'] = $ia[$r[$k]['id']] ?? null;
+            if (!empty($r[$k]['hojas'])) $r[$k]['ia'] = ListaPersonal::enIa($ia[$r[$k]['id']] ?? null, $r[$k]['personal'] ?? null);
     }
 
     /** Lo que se le pide a Gemini (sin decirle de quién debería ser) */
@@ -1752,14 +1799,17 @@ final class Documental {
            . "\n- curp, nss, rfc: los del titular, sin espacios. «nss» es el número de seguridad social de 11 dígitos."
            . "\n- fecha_documento: fecha de emisión (o en la que terminó el curso o se hizo el examen), AAAA-MM-DD. En México las fechas se escriben día/mes/año."
            . "\n- fecha_vencimiento: hasta cuándo vale, AAAA-MM-DD, sólo si el documento la dice. Si sólo dice el año, usa 31 de diciembre de ese año."
-           . "\n- resultado: favorable | desfavorable | no_aplica. Para opiniones de cumplimiento, exámenes médicos, antidoping o evaluaciones: «desfavorable» si dice negativa, no apto, no aprobado o con adeudos."
+           . "\n- resultado: favorable | desfavorable | no_aplica. Para opiniones de cumplimiento, exámenes médicos o evaluaciones: «desfavorable» si dice opinión negativa, no apto, no aprobado o con adeudos. "
+           . "Un antidoping es al revés: «favorable» si todas las sustancias salieron negativas o no detectadas y «desfavorable» si alguna salió positiva."
            . "\n- resultado_texto: lo que dice el documento sobre ese resultado (por ejemplo, «Opinión positiva» o «No apto»)."
            . "\n- firmado: si | no | no_aplica. «no» sólo si tiene un espacio para firma o sello y está vacío."
-           . "\n- observaciones: lista de hasta 3 frases cortas en español con algo raro que deba ver una persona (tachaduras, datos que no concuerdan entre sí). Vacía si no hay nada.";
+           . "\n- observaciones: lista de hasta 3 frases cortas en español con algo raro que deba ver una persona (tachaduras, datos que no concuerdan entre sí). Vacía si no hay nada."
+           . (($t['lista'] ?? '') !== '' ? ListaPersonal::PREGUNTA : '');
         $s = fn(array $e) => ['type' => 'STRING', 'enum' => $e]; $x = ['type' => 'STRING'];
         $campos = ['es_lo_pedido' => $s(['si', 'no', 'duda']), 'que_es' => $x, 'legible' => $s(['si', 'parcial', 'no']), 'completo' => $s(['si', 'no', 'duda']), 'titular' => $x, 'curp' => $x, 'nss' => $x, 'rfc' => $x,
                    'fecha_documento' => $x, 'fecha_vencimiento' => $x, 'resultado' => $s(['favorable', 'desfavorable', 'no_aplica']), 'resultado_texto' => $x, 'firmado' => $s(['si', 'no', 'no_aplica']),
                    'observaciones' => ['type' => 'ARRAY', 'items' => $x]];
+        if (($t['lista'] ?? '') !== '') $campos['personas'] = ListaPersonal::esquema();
         return [$sis, $q, ['type' => 'OBJECT', 'properties' => $campos, 'required' => array_keys($campos)]];
     }
     /** Lo que contestó, limpio: sólo los campos que se esperan, con su forma */
@@ -1881,10 +1931,13 @@ final class Documental {
         if (!$d || !$this->suyo($d, $usr)) return self::error('Ese documento no existe.');
         $g = new Gemini($this->pdo);
         $nada = ['status' => 'success', 'ia' => null, 'activa' => $g->activo(), 'decidio' => '', 'message' => ''];
-        if (!$g->activo() || $d['estado'] !== 'P' || self::esMarca($d)) return $nada;
-        $otra = !empty($p['otra']) && self::revisa($usr);
+        $otra = !empty($p['otra']) && (self::revisa($usr) || ($d['estado'] === 'A' && self::ve($usr)));
+        // Uno ya aprobado sólo se vuelve a leer para sacar la lista del personal (se aprobó antes de conectar a Gemini o de pedirle la lista); no se decide nada
+        $modo = (int)$d['persona_id'] ? '' : (ListaPersonal::modos($this->pdo)[(int)$d['tipo_id']] ?? '');
+        $sirve = fn(array $x): bool => $x['estado'] === 'P' || ($x['estado'] === 'A' && $otra && $modo !== '');
+        if (!$g->activo() || !$sirve($d) || self::esMarca($d)) return $nada;
         $ya = $this->analisisDe([(int)$d['id']])[(int)$d['id']] ?? null;
-        if ($ya && !$otra && ($ya['estado'] === 'ok' || $ya['intentos'] >= self::IA_INTENTOS)) return ['ia' => $ya] + $nada;
+        if ($ya && !$otra && ($ya['estado'] === 'ok' || $ya['intentos'] >= self::IA_INTENTOS)) return $this->iaViva($d, $modo, $ya) + $nada;
         $q = $this->pdo->prepare("SELECT COUNT(*) FROM doc_analisis WHERE cuando >= ?");
         $q->execute([self::hoy() . ' 00:00:00']);
         if ((int)$q->fetchColumn() >= $g->tope()) return ['message' => 'Ya se analizaron ' . $g->tope() . ' documentos hoy, el límite que puso AVBA: mañana sigue.'] + $nada;
@@ -1896,21 +1949,22 @@ final class Documental {
             // Con el turno en la mano se vuelve a ver: otra petición pudo terminar de leerlo (o AVBA, de revisarlo) hace un instante
             $st = $this->pdo->prepare("SELECT * FROM doc_documentos WHERE id = ?"); $st->execute([(int)$d['id']]);
             $d = $st->fetch(PDO::FETCH_ASSOC) ?: $d;
-            if ($d['estado'] !== 'P') return $nada;
+            if (!$sirve($d)) return $nada;
             $ya = $this->analisisDe([(int)$d['id']])[(int)$d['id']] ?? null;
-            if ($ya && !$otra && ($ya['estado'] === 'ok' || $ya['intentos'] >= self::IA_INTENTOS)) return ['ia' => $ya] + $nada;
-            @set_time_limit(180); @ignore_user_abort(true);                     // si cierran la página, se termina y queda guardado
+            if ($ya && !$otra && ($ya['estado'] === 'ok' || $ya['intentos'] >= self::IA_INTENTOS)) return $this->iaViva($d, $modo, $ya) + $nada;
+            @set_time_limit($modo !== '' ? 360 : 180); @ignore_user_abort(true);                     // si cierran la página, se termina y queda guardado
             $t = $this->tipoPorId((int)$d['tipo_id']); $e = $this->empresaPorId((int)$d['empresa_id']);
             $pe = (int)$d['persona_id'] ? $this->personaPorId((int)$d['persona_id']) : null;
             $h = $this->pdo->prepare("SELECT tipo, ruta FROM doc_hojas WHERE documento_id = ? ORDER BY n"); $h->execute([(int)$d['id']]);
             $hojas = array_map(fn($x) => ['tipo' => (string)$x['tipo'], 'ruta' => ControlAccesos::carpeta() . $x['ruta']], $h->fetchAll(PDO::FETCH_ASSOC));
             $t0 = microtime(true);
-            [$sis, $preg, $esq] = self::pregunta($t, self::hoy());
-            $r = $g->leer($hojas, $sis, $preg, $esq);
+            [$sis, $preg, $esq] = self::pregunta($t + ['lista' => $modo], self::hoy());
+            $r = $g->leer($hojas, $sis, $preg, $esq, $modo !== '' ? 150 : 0);      // una lista larga tarda más en copiarse
             $ms = (int)round(1000 * (microtime(true) - $t0));
             $datos = null; $j = ['veredicto' => '', 'hallazgos' => []];
             if ($r['ok']) {
                 $datos = $this->datosIa($r['datos']);
+                if ($modo !== '') { $nom = ListaPersonal::limpiar($r['datos']['personas'] ?? []); ListaPersonal::guardar($this->pdo, (int)$d['id'], $nom); $datos['lista'] = count($nom); }
                 $j = self::juzgar($datos, $t, $d, $pe, $e, self::hoy());
                 if ($r['enviadas'] < count($hojas)) { array_unshift($j['hallazgos'], ['duda', 'Sólo se analizaron ' . $r['enviadas'] . ' de ' . count($hojas) . ' hojas (el archivo pesa mucho).']); if ($j['veredicto'] === 'bien') $j['veredicto'] = 'duda'; }
             }
@@ -1919,26 +1973,54 @@ final class Documental {
                                  ON DUPLICATE KEY UPDATE cuando = VALUES(cuando), estado = VALUES(estado), veredicto = VALUES(veredicto), datos = VALUES(datos), modelo = VALUES(modelo), error = VALUES(error),
                                                          intentos = LEAST(intentos + 1, 100), ms = VALUES(ms), tokens = VALUES(tokens)")
                       ->execute([(int)$d['id'], self::ahoraTxt(), $r['ok'] ? 'ok' : 'error', $j['veredicto'], $json, mb_substr((string)($r['modelo'] ?? ''), 0, 60), $r['ok'] ? '' : mb_substr((string)$r['message'], 0, 300), $ms, (int)($r['tokens'] ?? 0)]);
-            $ia = $this->analisisDe([(int)$d['id']])[(int)$d['id']];
-            if (!$r['ok']) return ['ia' => $ia, 'message' => $r['message']] + $nada;
+            $viva = $this->iaViva($d, $modo, $this->analisisDe([(int)$d['id']])[(int)$d['id']]); $ia = $viva['ia'];
+            if ($d['estado'] === 'A') { $this->alDiaDoc($d); return $viva + ['message' => $r['ok'] ? 'Se leyó la lista del personal.' : $r['message']] + $nada; }
+            if (!$r['ok']) return $viva + ['message' => $r['message']] + $nada;
             // Lo que Administración dejó que se decida solo (nunca lo que la empresa pidió que revise AVBA)
-            $modo = $g->modo(); $decidio = '';
+            $j = ['veredicto' => $ia['veredicto'], 'hallazgos' => $ia['hallazgos']];      // con lo del personal: a quien no viene no se le aprueba solo
+            $decide = $g->modo(); $decidio = '';
             if (!$ia['pedido'] && !$otra) {
                 $auto = ['rol' => self::REVISOR, 'nombre' => self::AUTO, 'usuario' => ''];
-                if ($modo !== 'aviso' && $j['veredicto'] === 'mal') {
+                if ($decide !== 'aviso' && $j['veredicto'] === 'mal') {
                     $mot = implode(' ', array_map(fn($x) => $x[1], array_filter($j['hallazgos'], fn($x) => $x[0] === 'mal')));
                     $x = $this->revisar(['id' => (int)$d['id'], 'accion' => 'observar', 'motivo' => mb_substr($mot, 0, 500)], $auto);
                     if ($x['status'] === 'success') $decidio = 'O';
-                } elseif ($modo === 'aprueba' && $j['veredicto'] === 'bien') {
+                } elseif ($decide === 'aprueba' && $j['veredicto'] === 'bien') {
                     $x = $this->revisar(['id' => (int)$d['id'], 'accion' => 'aprobar', 'fecha' => $datos['fecha_documento'] ?: (string)$d['fecha'], 'vence' => $datos['fecha_vencimiento'] ?: (string)$d['vence']], $auto);
                     if ($x['status'] === 'success') $decidio = 'A';
                 }
                 if ($decidio !== '') { $this->pdo->prepare("UPDATE doc_analisis SET automatica = ? WHERE documento_id = ?")->execute([$decidio, (int)$d['id']]); $ia['auto'] = $decidio; }
             }
-            return ['ia' => $ia, 'decidio' => $decidio, 'message' => $decidio === 'A' ? 'Aprobado: ' . lcfirst(self::VEREDICTOS['bien']) . '.' : ($decidio === 'O' ? 'Hay que corregirlo.' : self::VEREDICTOS[$j['veredicto']] . '.')] + $nada;
+            return ['ia' => $ia, 'personal' => $viva['personal'], 'decidio' => $decidio, 'message' => $decidio === 'A' ? 'Aprobado: ' . lcfirst(self::VEREDICTOS['bien']) . '.' : ($decidio === 'O' ? 'Hay que corregirlo.' : self::VEREDICTOS[$j['veredicto']] . '.')] + $nada;
         } finally {
             $this->pdo->prepare("SELECT RELEASE_LOCK(?)")->execute([$candado]);
         }
+    }
+
+    /** El análisis de un documento con su personal de este momento. ['ia', 'personal' (null si no trae lista)] */
+    private function iaViva(array $d, string $modo, ?array $ia): array {
+        if (!$ia || $modo === '') return ['ia' => $ia, 'personal' => null];
+        [$l, $si] = ListaPersonal::de($this->pdo, [(int)$d['id']]);
+        $act = array_values(array_filter($this->personalDe((int)$d['empresa_id']), fn($p) => (int)$p['activo'] === 1));
+        $c = ListaPersonal::cruce($modo, $ia, $act, $l[(int)$d['id']] ?? [], $si[(int)$d['id']] ?? []);
+        return ['ia' => ListaPersonal::enIa($ia, $c), 'personal' => $c];
+    }
+    /**
+     * DOC_LISTA_MARCA {id (del documento), persona_id, si: 1|0} (la revisión, Administración y el administrador de la planta): ese documento sí cubre a esa persona aunque
+     * la lectura no la encontró (la vio en la hoja, o acaba de entrar y trae su alta del IMSS). Vale para ese documento: con el siguiente se vuelve a buscar.
+     */
+    public function listaMarca(array $p, array $usr): array {
+        if (!empty($usr['vista_previa'])) return self::error('Vista previa: aquí sólo se ve.');
+        if (!self::ve($usr)) return self::error('Eso lo marcan AVBA y el administrador de la planta.');
+        $st = $this->pdo->prepare("SELECT d.*, t.nombre AS tipo_nombre FROM doc_documentos d JOIN doc_tipos t ON t.id = d.tipo_id WHERE d.id = ? AND d.persona_id = 0 AND d.estado IN ('P', 'A')");
+        $st->execute([(int)($p['id'] ?? 0)]);
+        $d = $st->fetch(PDO::FETCH_ASSOC);
+        $pe = $this->personaPorId((int)($p['persona_id'] ?? 0));
+        if (!$d || !$pe || (int)$pe['empresa_id'] !== (int)$d['empresa_id'] || !isset(ListaPersonal::modos($this->pdo)[(int)$d['tipo_id']])) return self::error('Ese documento o esa persona ya no están.');
+        $si = !empty($p['si']);
+        ListaPersonal::marcar($this->pdo, (int)$d['id'], (int)$pe['id'], $si, self::quien($usr), self::ahoraTxt());
+        $this->alDia((int)$d['empresa_id'], (int)$pe['id']);
+        return ['status' => 'success', 'message' => $si ? 'Marcado: «' . $d['tipo_nombre'] . '» sí cubre a ' . $pe['nombre'] . '.' : 'Se quitó la marca de ' . $pe['nombre'] . '.'];
     }
 
     /** DOC_PEDIR_REVISION {id}: lo que se regresó solo vuelve a la fila para que lo decida una persona de AVBA */
@@ -2154,7 +2236,8 @@ final class Documental {
             $l = array_filter($tipos, fn($t) => $t['ambito'] === $amb);
             if (!$l) return '<p style="margin:2px 0 10px;color:#5a6072">(nada todavía)</p>';
             return '<ul style="margin:4px 0 12px;padding-left:20px">' . implode('', array_map(fn($t) => '<li style="margin:2px 0">' . $h($t['nombre'])
-                . ($amb === 'P' && $t['actividad'] !== '' ? ' <span style="color:#5a6072">(sólo de quien hace ' . $h(mb_strtolower($t['actividad'])) . ')</span>' : '') . '</li>', $l)) . '</ul>';
+                . ($amb === 'P' && $t['actividad'] !== '' ? ' <span style="color:#5a6072">(sólo para: ' . $h(mb_strtolower($t['actividad'])) . ')</span>' : '')
+                . (($t['lista'] ?? '') === 'S' ? ' <span style="color:#5a6072">(con el nombre de cada persona que registres)</span>' : '') . '</li>', $l)) . '</ul>';
         };
         $ine = self::conBase() && Planta::documentoOficial();                   // se entra con la INE, la licencia o el pasaporte (cuidado 53)
         $dentro = '<p style="margin:0 0 12px">Hola, <b>' . $h($empresa) . '</b>: '

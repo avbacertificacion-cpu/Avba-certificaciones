@@ -12,6 +12,7 @@
 //  9) Lo que se borra de la lista ya no cuenta. 10) El servidor.
 // Contra la planta LAL (plantas.sh); la cámara se simula. Personas e IDs inventados.
 const { chromium } = require('playwright');
+const { listaTipica } = require('./lista_tipica.js');
 const { execSync } = require('child_process');
 const crypto = require('crypto');
 const LAL = 'http://localhost:8796/controlaccesos-lal/';
@@ -115,7 +116,7 @@ async function salirDeLaCamara(p) {
     }
     const [P1, P2, P3, P4, P5, P6, P7, P8, P9] = ids;
     ok(ids.every((x, i) => x === String(20001 + i)), 'nueve personas en la base de LAL: ' + ids.join(', '));
-    await post(LAL, 'DOC_TIPOS_TIPICOS', 'tok-admin', {});
+    await listaTipica(LAL);
     const emp = await post(LAL, 'DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Andamios de Prueba', usuario: 'andamios.prueba', password: 'proveedor-123' });
     const prov = (await post(LAL, 'LOGIN', '', { usuario: 'andamios.prueba', password: 'proveedor-123' })).token;
     const doc = await post(LAL, 'DOC_PERSONA_GUARDAR', prov, { nombre: 'Julián Mercado Sifuentes', puesto: 'Andamiero' });

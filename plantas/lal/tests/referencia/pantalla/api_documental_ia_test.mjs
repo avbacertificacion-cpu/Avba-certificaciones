@@ -6,6 +6,8 @@
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import { geminiFalso, bien } from './gemini_falso.mjs';
+import listas from './lista_tipica.js';
+const { listaTipica } = listas;
 
 const LAL = 'http://localhost:8796/controlaccesos-lal/';
 const PUERTO_G = 8796 + 5, CONFIG = '/tmp/ca-plantas/controlaccesos-lal/config/config.php';
@@ -33,7 +35,7 @@ const g = await geminiFalso({ puerto: PUERTO_G });
 let n = 0;
 try {
   let r;
-  await pedir('DOC_TIPOS_TIPICOS', 'tok-admin', {});
+  await listaTipica(LAL);
   r = await pedir('DOC_EMPRESA_GUARDAR', 'tok-planta', { nombre: 'Montajes Industriales Demo SA de CV', correos: '', usuario: 'montajes.demo', password: 'Montajes2026' });
   const E = r.id, P = (await pedir('LOGIN', '', { usuario: 'montajes.demo', password: 'Montajes2026' })).token;
   r = await pedir('DOC_PERSONA_GUARDAR', P, { nombre: 'Ramiro Esteban Villarreal Duarte', puesto: 'Soldador' });

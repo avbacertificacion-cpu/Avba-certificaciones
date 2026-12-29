@@ -17,3 +17,6 @@ pestaña o la persona que se tocó. Los colores de noche están en `css/document
 las pruebas miden si caben.
 
 **El evento `ca-subir`** (29/12/2026, cuidado 63): al abrir la ventana de subir avisa a la página, con `detail: {req, persona}`. Sólo lo escucha el área de pruebas, para ofrecer un documento de ejemplo. Y cuando el servidor no recibe los datos (uno vencido), la barra «Mandando los datos…» se quita: se quedaba junto al aviso rojo.
+
+**El personal que trae un documento** (29/12/2026, cuidado 64): `htmlPersonal(d, marcar)` pinta quién viene y quién no («👥 Aparecen 2 de 3 personas»); con `marcar`, los botones «Sí está» y «Quitar» (`marcarLista`).
+`data-lista` dice cómo salió: `bien`, `falta`, `sin` (no trae nombres) o `leer` (todavía no se lee). La tarjeta de la persona dice «No viene en SUA» (`no_viene`).

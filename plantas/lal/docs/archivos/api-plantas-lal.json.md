@@ -14,3 +14,5 @@ Como en TMZ: la misma tableta para la entrada y la salida (`tarjeta.entradaSalid
 (`resultadoSimple`, `fotoPersona`, `foto`: cuidado 59), el guardia sencillo (`guardiaSencillo`: 55), Administración también registra (`registraAdministracion`: 56), la
 caseta autoriza a la gente de «Personal por empresa» (`guardiaAutoriza`: 57), la casilla «También es la caseta» (`cuentaCaseta`: 58), quien no está en la base no entra
 (`ingreso.soloBase`) y entrar con la INE, apagado (`documentoOficial`: 53).
+
+**`actividadPorPuesto`** (29/12/2026, cuidado 64): a quién se le pide el CV por su puesto (segurista, supervisor de seguridad, paramédico, médico, enfermería; no a un guardia).

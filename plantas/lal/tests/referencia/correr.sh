@@ -190,6 +190,9 @@ correr sigue pantalla/nomina_un_qr    "con_plantas node $T/pantalla/nomina_un_qr
 correr sigue pantalla/documentos_deciden "con_plantas node $T/pantalla/documentos_deciden_pantalla_test.js"
 # El aspecto de noche con el paisaje (cuidado 62): se lee, nada escondido se asoma, al imprimir sale en blanco y el PDF sigue en claro
 correr sigue pantalla/noche          "con_plantas node $T/pantalla/noche_pantalla_test.js"
+# La lista de La Laguna y que cada persona venga en el SUA y en la carta responsiva (cuidado 64), con un Gemini de prueba
+correr sigue api/lista_personal      "con_plantas node $T/pantalla/api_lista_personal_test.mjs"
+correr sigue pantalla/lista_personal "con_plantas node $T/pantalla/lista_personal_pantalla_test.js"
 # El área de pruebas del cliente (cuidado 63): aparte de la planta, con su clave, el recorrido completo, sin correos y «Empezar de nuevo»
 correr sigue pantalla/area_pruebas   "con_plantas node $T/pantalla/area_pruebas_pantalla_test.js"
 # Una planta recién instalada, sin tablas: cada acción de la API, en las tres plantas

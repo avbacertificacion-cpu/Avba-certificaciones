@@ -8,6 +8,7 @@
 //  3) AVBA aprueba lo que falta: el MISMO carnet entra en verde («Documentos: N al día»); el portal dice «✔ Puede entrar a la planta».
 //  4) Sin internet, la copia del equipo decide igual. 5) La revisión imprime los carnets de todas las empresas.
 const { chromium } = require('playwright');
+const { listaTipica } = require('./lista_tipica.js');
 const { execSync } = require('child_process');
 const crypto = require('crypto');
 const B = 'http://localhost:8796/';
@@ -121,8 +122,8 @@ const foto = async (p, nombre) => { if (CAP) await p.screenshot({ path: CAP + '/
   const b = await chromium.launch();
   try {
     // ── Los datos: la lista típica, dos empresas y tres personas (por la API) ──
-    let r = await pedir('DOC_TIPOS_TIPICOS', 'tok-admin', {});
-    ok(r.status === 'success', 'la lista típica');
+    let r;
+    ok(await listaTipica(LAL) === 16, 'la lista típica');
     r = await pedir('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes de Prueba S.A. de C.V.', usuario: 'montajes.prueba', password: 'proveedor-123' });
     r = await pedir('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Andamios del Golfo', usuario: 'andamios.golfo', password: 'proveedor-456' });
     const P1 = (await pedir('LOGIN', '', { usuario: 'montajes.prueba', password: 'proveedor-123' })).token;

@@ -24,3 +24,6 @@ El control documental de AVBA: por revisar, empresas, lista e invitaciones.
   por corregir y por subir. La ficha tiene sus dos anillos en `#f-avance`.
 - **La revisión** (`#rev`): las hojas sobre blanco; en pantallas de más de 820 px de ancho y 560 de alto la decisión (`.rev-decide`) queda fija abajo. El motivo se pinta en ámbar al observar y en rojo al
   rechazar. Si cambia la altura de `.rev-decide`, ajusta el `scroll-margin-bottom` de los botones de `.rev-datos`: evita que queden debajo de ella al usar el teclado.
+
+- **El personal en el documento** (cuidado 64): `#rev-personal`, junto a la lectura, lo pinta `DOC.htmlPersonal(d, true)`; al aprobar con alguien fuera se pregunta con su nombre. En el tipo, `#t-lista` («¿Trae los
+  nombres del personal?») sólo sale en los de la empresa.

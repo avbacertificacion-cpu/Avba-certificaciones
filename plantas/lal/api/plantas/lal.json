@@ -14,6 +14,10 @@
   ],
   "_documental": "documental: el control documental de contratistas (cuidados 51 y 61). Aquí es lo principal: AVBA o el administrador de la planta invita a cada empresa por correo (le llegan la dirección del portal, su usuario y su contraseña); la empresa registra a su gente y sube los documentos de la empresa y de cada persona (proveedor.html); Gemini los lee y los compara con lo registrado (gemini.html: hace falta la clave); la revisión de AVBA los aprueba, observa o rechaza (documental.html), y la caseta deja entrar a quien tiene todo aprobado y vigente. api/Documental.php.",
   "documental": true,
+  "_actividadPorPuesto": "actividadPorPuesto: lo que se le pide a alguien por su puesto, aunque la empresa no lo marque (cuidado 64). El usuario (29/12/2026) mandó la lista de documentos con «CV (SEGURISTAS/PARAMEDICOS)»: a quien su puesto dice segurista, seguridad (menos un guardia), paramédico, médico o enfermería se le pide el CV. La expresión se compara con el puesto en mayúsculas y sin acentos; el nombre de la izquierda es el de «Sólo para quien es o hace» en «Documentos que se piden».",
+  "actividadPorPuesto": {
+    "Segurista o paramédico": "^(?!.*GUARDIA)(?=.*\\b(SEGURISTA|SEGURIDAD|PARAMEDIC[OA]|MEDIC[OA]|ENFERMER[OA]|HSE|EHS|SSPA|SSMA|TUM)\\b)"
+  },
   "_basePorEmpresa": "La base de personal por empresa (cuidado 54; api/BaseEmpresas.php), aquí sólo para QUIEN NO SUBE DOCUMENTOS: el personal de AVBA y el de la planta, que entran con un SÍ o NO puesto a mano. A quien ya está en el control documental no se le agrega aquí (BaseEmpresas::enDocumental): con dos QR entraría con el que no pide documentos.",
   "basePorEmpresa": true,
   "_cuentaCaseta": "En Cuentas, al administrador de la planta se le puede marcar «También es la caseta» (cuidado 58; api/CuentasCaseta.php; pedido del usuario, 24/12/2026: «ellos podrán autorizar accesos o negarlos así como ver las estadísticas, algo como administrador de planta»): además de lo suyo, escanea y registra como el guardia.",

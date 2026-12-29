@@ -1,0 +1,190 @@
+<?php
+/* ══════════════════════════════════════════════════════════════
+   LA LISTA DEL PERSONAL en los documentos de la empresa (cuidado 64; sólo LAL)
+
+   Pedido del usuario (29/12/2026): «suba, repse y carta responsiva los podemos asignar directo a la empresa, ya que ahí es un documento general. De ahí, de
+   esos documentos vamos a analizar que el nombre de las personas que estén asignadas a esa empresa estén dentro de esos documentos».
+
+   Un documento de la empresa puede traer la lista de su personal (el SUA, la carta responsiva). Gemini sólo COPIA los nombres que ve, con su NSS y su CURP
+   si vienen (nunca se le dice a quién se busca); aquí se guardan y el servidor busca en ellos a cada persona registrada. Se busca cada vez que se mira, no una
+   vez: a quien se registra después se le busca en el SUA que ya estaba, sin volver a leerlo.
+
+   doc_tipos_lista: qué documentos la traen. S: tiene que venir cada persona (quien no viene, no entra); O: si trae nombres, se avisa quién falta, sin detener
+   a nadie (el REPSE casi nunca los trae: es de la empresa).  doc_lista: lo que se leyó.  doc_lista_si: «sí está cubierta», lo que marcó una persona de AVBA o
+   de la planta en ese documento (la lectura se equivocó, o acaba de entrar y trae su alta del IMSS). Con el siguiente documento se vuelve a buscar.
+   ══════════════════════════════════════════════════════════════ */
+final class ListaPersonal {
+    public const MODOS = ['S', 'O'];
+    public const MAX = 2000;                     // nombres por documento
+
+    public static function asegurar(PDO $pdo): void {
+        static $hecho = [];
+        $k = spl_object_id($pdo);
+        if (isset($hecho[$k])) return;
+        $pdo->exec("CREATE TABLE IF NOT EXISTS doc_tipos_lista (tipo_id INT NOT NULL PRIMARY KEY, modo CHAR(1) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $pdo->exec("CREATE TABLE IF NOT EXISTS doc_lista (
+            documento_id INT NOT NULL, n SMALLINT NOT NULL, nombre VARCHAR(150) NOT NULL DEFAULT '', nss VARCHAR(11) NOT NULL DEFAULT '', curp VARCHAR(18) NOT NULL DEFAULT '',
+            PRIMARY KEY (documento_id, n)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $pdo->exec("CREATE TABLE IF NOT EXISTS doc_lista_si (
+            documento_id INT NOT NULL, persona_id INT NOT NULL, cuando DATETIME NOT NULL, por VARCHAR(150) NOT NULL DEFAULT '',
+            PRIMARY KEY (documento_id, persona_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $hecho[$k] = true;
+    }
+
+    /** [tipo_id => S | O] */
+    public static function modos(PDO $pdo): array { return array_map('strval', $pdo->query("SELECT tipo_id, modo FROM doc_tipos_lista")->fetchAll(PDO::FETCH_KEY_PAIR)); }
+    public static function ponerModo(PDO $pdo, int $tipoId, string $modo): void {
+        if (in_array($modo, self::MODOS, true)) $pdo->prepare("INSERT INTO doc_tipos_lista (tipo_id, modo) VALUES (?, ?) ON DUPLICATE KEY UPDATE modo = VALUES(modo)")->execute([$tipoId, $modo]);
+        else $pdo->prepare("DELETE FROM doc_tipos_lista WHERE tipo_id = ?")->execute([$tipoId]);
+    }
+
+    /** Lo que se le pide a Gemini además, y su lugar en la respuesta */
+    public const PREGUNTA = "\n- personas: la lista de TODAS las personas trabajadoras que nombra el documento, en todas sus hojas, sin saltarte ninguna y sin repetir. De cada una: «nombre» completo, copiado tal cual "
+        . "viene (aunque los apellidos vayan primero), «nss» (11 dígitos) y «curp», sólo si vienen en su renglón. No pongas a quien firma, al representante legal ni a la empresa, a menos que también "
+        . "vengan en la lista de trabajadores. Si el documento no trae nombres de trabajadores, una lista vacía.";
+    public static function esquema(): array {
+        $x = ['type' => 'STRING'];
+        return ['type' => 'ARRAY', 'items' => ['type' => 'OBJECT', 'properties' => ['nombre' => $x, 'nss' => $x, 'curp' => $x], 'required' => ['nombre']]];
+    }
+    /** Lo que contestó, limpio. [[nombre, nss, curp]…] sin repetidos */
+    public static function limpiar($l): array {
+        $out = []; $ya = [];
+        foreach (is_array($l) ? $l : [] as $x) {
+            if (!is_array($x)) $x = ['nombre' => $x];
+            $t = fn($k) => is_scalar($x[$k] ?? '') ? (string)($x[$k] ?? '') : '';
+            $nom = mb_substr(trim((string)preg_replace('/\s+/u', ' ', strtr(textoLibre($t('nombre'), 150), ['$' => ' ', '*' => ' ', '_' => ' ']))), 0, 150);
+            $nss = (string)preg_replace('/\D+/', '', $t('nss')); if (strlen($nss) !== 11) $nss = '';
+            $curp = strtoupper((string)preg_replace('/[^A-Za-z0-9]+/', '', $t('curp'))); if (strlen($curp) !== 18) $curp = '';
+            if (count(self::palabras($nom)) < 2 && $nss === '' && $curp === '') continue;
+            $k = $nss . '|' . $curp . '|' . implode(' ', self::palabras($nom)); if (isset($ya[$k])) continue; $ya[$k] = true;
+            $out[] = [$nom, $nss, $curp];
+            if (count($out) >= self::MAX) break;
+        }
+        return $out;
+    }
+    public static function guardar(PDO $pdo, int $documentoId, array $l): void {
+        $pdo->prepare("DELETE FROM doc_lista WHERE documento_id = ?")->execute([$documentoId]);
+        $n = 0;
+        foreach (array_chunk($l, 200) as $parte) {
+            $v = []; foreach ($parte as $x) array_push($v, $documentoId, ++$n, $x[0], $x[1], $x[2]);
+            $pdo->prepare("INSERT INTO doc_lista (documento_id, n, nombre, nss, curp) VALUES " . implode(',', array_fill(0, count($parte), '(?,?,?,?,?)')))->execute($v);
+        }
+    }
+    /** Lo leído y lo marcado de unos documentos: [documento_id => [renglones], …] y [documento_id => [persona_id => [por, cuando]]] */
+    public static function de(PDO $pdo, array $ids): array {
+        $l = []; $si = [];
+        foreach (array_chunk(array_values(array_unique(array_map('intval', $ids))), 300) as $p) {
+            $q = implode(',', array_fill(0, count($p), '?'));
+            $st = $pdo->prepare("SELECT documento_id, nombre, nss, curp FROM doc_lista WHERE documento_id IN ($q) ORDER BY documento_id, n"); $st->execute($p);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $x) $l[(int)$x['documento_id']][] = [(string)$x['nombre'], (string)$x['nss'], (string)$x['curp']];
+            $st = $pdo->prepare("SELECT documento_id, persona_id, por, cuando FROM doc_lista_si WHERE documento_id IN ($q)"); $st->execute($p);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $x) $si[(int)$x['documento_id']][(int)$x['persona_id']] = [(string)$x['por'], (string)$x['cuando']];
+        }
+        return [$l, $si];
+    }
+    public static function marcar(PDO $pdo, int $documentoId, int $personaId, bool $si, string $por, string $cuando): void {
+        if ($si) $pdo->prepare("INSERT INTO doc_lista_si (documento_id, persona_id, cuando, por) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE cuando = VALUES(cuando), por = VALUES(por)")->execute([$documentoId, $personaId, $cuando, mb_substr($por, 0, 150)]);
+        else $pdo->prepare("DELETE FROM doc_lista_si WHERE documento_id = ? AND persona_id = ?")->execute([$documentoId, $personaId]);
+    }
+
+    /* ── ¿Está esta persona en la lista? ── */
+    /** Las palabras de un nombre, sin acentos ni signos y en orden alfabético: «OCHOA MIRELES LUCIA» y «Lucía Ochoa Mireles» son lo mismo */
+    private static function palabras(string $t): array {
+        $t = strtr(mb_strtoupper($t, 'UTF-8'), ['Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ü' => 'U', 'Ñ' => 'N']);
+        $p = array_values(array_filter(explode(' ', (string)preg_replace('/[^A-Z]+/', ' ', $t)), fn($x) => $x !== '' && !in_array($x, ['DE', 'DEL', 'LA', 'LAS', 'LOS', 'Y'], true)));
+        sort($p);
+        return $p;
+    }
+    /** Las lecturas de un renglón. Una «/» o un «#» entre letras puede ser la Ñ (así la escribe el SUA: «TREVI/O») o sólo la separación («OLVERA/TREVI#O/BRENDA»): se prueba cada una de las dos formas */
+    private static function lecturas(string $t): array {
+        static $ya = []; if (isset($ya[$t])) return $ya[$t]; if (count($ya) > 5000) $ya = [];
+        $q = preg_split('/(?<=\p{L})[\/#](?=\p{L})/u', $t) ?: [$t]; $n = min(count($q) - 1, 5); $f = [];
+        for ($m = 0; $m < 1 << $n; $m++) {
+            $x = $q[0]; foreach (array_slice($q, 1) as $i => $w) $x .= ($i < $n && $m >> $i & 1 ? 'Ñ' : ' ') . $w;
+            $f[] = self::palabras($x);
+        }
+        return $ya[$t] = $f;
+    }
+    /** igual | parecido | '' */
+    private static function como(array $nom, string $t): string {
+        $r = '';
+        foreach (self::lecturas($t) as $x) { if ($nom && $x === $nom) return 'igual'; if (self::parecidos($nom, $x)) $r = 'parecido'; }
+        return $r;
+    }
+    /** ¿Se parecen? Cada palabra del nombre más corto (dos o más) está en el otro, con a lo más una letra distinta en las de cinco o más («OCHOA» y «OCHOAS»); una inicial vale por la palabra que empieza así («RAMIRO E») */
+    private static function parecidos(array $a, array $b): bool {
+        [$c, $l] = count($a) <= count($b) ? [$a, $b] : [$b, $a];
+        if (count($l) - count($c) > 2) return false;
+        usort($c, fn($x, $y) => strlen($y) <=> strlen($x)); $n = 0;            // las palabras completas primero; las iniciales, con lo que sobre
+        foreach ($c as $x) {
+            $k = array_search($x, $l, true); $completa = strlen($x) > 1;
+            if ($k === false && strlen($x) >= 5) foreach ($l as $i => $y) if (levenshtein($x, $y) <= 1) { $k = $i; break; }
+            if ($k === false) { $completa = false; foreach ($l as $i => $y) if ((strlen($x) === 1 || strlen($y) === 1) && $x[0] === $y[0]) { $k = $i; break; } }
+            if ($k === false) return false;
+            unset($l[$k]); if ($completa) $n++;
+        }
+        if ($n < 2) return false;
+        return true;
+    }
+    /**
+     * [e, texto]: si (está) | duda (se parece, o el nombre es igual y el NSS no) | no. $p: nombre, nss, curp. $l: los renglones leídos.
+     */
+    public static function buscar(array $p, array $l): array {
+        $nss = (string)($p['nss'] ?? ''); $curp = (string)($p['curp'] ?? ''); $nom = self::palabras((string)$p['nombre']);
+        foreach ($l as $x) if ($nss !== '' && $x[1] === $nss) return $x[0] === '' || count(array_intersect($nom, self::palabras($x[0]))) >= 2 || self::como($nom, $x[0]) !== '' ? ['si', 'Con su NSS']      /* «VILLARREAL DUARTE RAMIRO E.» */ : ['duda', 'Su NSS viene a nombre de «' . $x[0] . '»'];
+        foreach ($l as $x) if ($curp !== '' && $x[2] === $curp) return ['si', 'Con su CURP'];
+        $otro = '';
+        foreach ($l as $x) if (self::como($nom, $x[0]) === 'igual') {
+            if (($nss !== '' && $x[1] !== '') || ($curp !== '' && $x[2] !== '' && $x[2] !== $curp)) { $otro = $nss !== '' && $x[1] !== '' ? 'Su nombre viene con otro NSS (termina en ' . substr($x[1], -4) . ')' : 'Su nombre viene con otra CURP'; continue; }
+            return ['si', 'Con su nombre'];
+        }
+        if ($otro !== '') return ['duda', $otro];
+        foreach ($l as $x) if (self::como($nom, $x[0]) === 'parecido') return ['duda', 'Viene como «' . $x[0] . '»'];
+        return ['no', 'No aparece'];
+    }
+    /**
+     * Todo el personal contra un documento. $ia: su análisis (o null). ['modo', 'leida' (¿se leyó la lista?), 'lista' (cuántos trae), 'total', 'estan', 'filas' =>
+     * [{id, nombre, e: si | marca | duda | no | '' (sin leer), tx}], 'otros' (cuántos trae que no están registrados)]
+     */
+    public static function cruce(string $modo, ?array $ia, array $personas, array $l, array $si): array {
+        $leida = $ia !== null && ($ia['estado'] ?? '') === 'ok' && isset($ia['datos']['lista']);
+        $r = ['modo' => $modo, 'leida' => $leida, 'lista' => $leida ? count($l) : 0, 'total' => count($personas), 'estan' => 0, 'filas' => [], 'otros' => 0];
+        foreach ($personas as $p) {
+            $m = $si[(int)$p['id']] ?? null;
+            [$e, $tx] = $leida && $l ? self::buscar($p, $l) : ['', ''];
+            if ($m && $e !== 'si') { $e = 'marca'; $tx = 'Lo marcó ' . $m[0]; }
+            if ($e !== '' && $e !== 'no') $r['estan']++;
+            $r['filas'][] = ['id' => (int)$p['id'], 'nombre' => (string)$p['nombre'], 'e' => $e, 'tx' => $tx];
+        }
+        if ($leida && $l) $r['otros'] = max(0, count($l) - count(array_filter($r['filas'], fn($f) => $f['e'] === 'si' || $f['e'] === 'duda')));
+        // Primero quien falta: es lo que hay que ver
+        $o = ['no' => 0, 'duda' => 1, '' => 2, 'marca' => 3, 'si' => 4];
+        usort($r['filas'], fn($a, $b) => [$o[$a['e']], $a['nombre']] <=> [$o[$b['e']], $b['nombre']]);
+        return $r;
+    }
+    /** Lo que dice el cruce, como un hallazgo más de la lectura. [[nivel, texto]…] */
+    public static function hallazgos(array $c): array {
+        if (!$c['leida']) return [];
+        if (!$c['lista']) return $c['modo'] === 'S' ? [['mal', 'No trae la lista del personal: sube el documento donde vienen los nombres.']] : [['bien', 'No trae nombres del personal.']];
+        if (!$c['total']) return [['bien', 'Trae ' . $c['lista'] . ($c['lista'] === 1 ? ' persona' : ' personas') . '. Todavía no hay nadie registrado.']];
+        $de = fn($e) => array_values(array_map(fn($f) => $f['nombre'], array_filter($c['filas'], fn($f) => $f['e'] === $e)));
+        $no = $de('no'); $du = array_values(array_filter($c['filas'], fn($f) => $f['e'] === 'duda')); $h = [];
+        $lista = fn(array $x) => implode(', ', array_slice($x, 0, 6)) . (count($x) > 6 ? ' y ' . (count($x) - 6) . ' más' : '');
+        if ($no) $h[] = count($no) === $c['total'] ? [$c['modo'] === 'S' ? 'mal' : 'duda', $c['total'] === 1 ? 'No aparece ' . $no[0] . '.' : 'No aparece ninguna de las ' . $c['total'] . ' personas registradas.']
+                                                   : ['duda', 'No ' . (count($no) === 1 ? 'aparece' : 'aparecen') . ' ' . count($no) . ' de ' . $c['total'] . ': ' . $lista($no) . '.'];
+        foreach (array_slice($du, 0, 4) as $f) $h[] = ['duda', $f['nombre'] . ': ' . mb_strtolower(mb_substr($f['tx'], 0, 1)) . mb_substr($f['tx'], 1) . '.'];
+        if (!$no && !$du) $h[] = ['bien', $c['total'] === 1 ? 'Aparece la persona registrada.' : 'Aparecen las ' . $c['total'] . ' personas registradas.'];
+        return $h;
+    }
+    /** El análisis con lo del personal de este momento: sus hallazgos y su dictamen */
+    public static function enIa(?array $ia, ?array $c): ?array {
+        if (!$ia || !$c || ($ia['estado'] ?? '') !== 'ok') return $ia;
+        $h = array_merge(self::hallazgos($c), $ia['hallazgos']); $o = ['mal' => 0, 'duda' => 1, 'bien' => 2];
+        usort($h, fn($a, $b) => $o[$a[0]] <=> $o[$b[0]]);
+        $n = array_column($h, 0);
+        $ia['hallazgos'] = $h;
+        $ia['veredicto'] = in_array('mal', $n, true) ? 'mal' : (in_array('duda', $n, true) ? 'duda' : 'bien');
+        $ia['texto'] = Documental::VEREDICTOS[$ia['veredicto']];
+        return $ia;
+    }
+}

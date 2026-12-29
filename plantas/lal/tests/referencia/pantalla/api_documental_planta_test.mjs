@@ -5,6 +5,8 @@
 // quita, vence y desaparece sola cuando AVBA aprueba el archivo. No revisa ni cambia la lista. Y el acceso de una empresa que ya se dio de alta
 // sólo le crea su cuenta. Contra la planta LAL (plantas.sh). Empresas, personas y CURP inventadas.
 import { execSync } from 'node:child_process';
+import listas from './lista_tipica.js';
+const { listaTipica } = listas;
 
 const LAL = 'http://localhost:8796/controlaccesos-lal/';
 let fallas = 0;
@@ -43,8 +45,7 @@ const enCaseta = async codigo => {
 
 try {
   let r;
-  r = await post('DOC_TIPOS_TIPICOS', {}, 'tok-admin');
-  ok(r.status === 'success', 'Administración pone la lista típica');
+  ok(await listaTipica(LAL) === 16, 'Administración pone la lista típica');
 
   // ── Lo que hace y lo que no ──
   for (const a of ['DOC_TIPO_GUARDAR', 'DOC_TIPO_ORDEN', 'DOC_TIPOS_TIPICOS', 'DOC_REVISAR']) {

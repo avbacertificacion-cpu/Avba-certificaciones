@@ -300,7 +300,8 @@ class Gemini
      * Lee las hojas de un documento. $hojas: [['tipo' => jpg|png|webp|pdf, 'ruta' => absoluta]…]; $sistema y $pregunta, lo que se le pide;
      * $esquema, la forma de la respuesta. ['ok', 'datos' (arreglo), 'modelo', 'tokens', 'enviadas'] o ['ok' => false, 'message']
      */
-    public function leer(array $hojas, string $sistema, string $pregunta, array $esquema): array {
+    public function leer(array $hojas, string $sistema, string $pregunta, array $esquema, int $espera = 0): array {
+        $espera = $espera > 0 ? $espera : self::ESPERA;
         $clave = $this->clave();
         if ($clave === '') return ['ok' => false, 'message' => 'Gemini no está conectado.'];
         $partes = []; $peso = 0; $n = 0;
@@ -318,12 +319,12 @@ class Gemini
                    'generationConfig' => ['responseMimeType' => 'application/json', 'responseSchema' => $esquema]];
         $this->revisarModelo();
         $modelo = $this->ajuste('ia_modelo');
-        $r = $modelo !== '' ? $this->preguntar($clave, $modelo, $cuerpo) : ['ok' => false, 'http' => 404];
+        $r = $modelo !== '' ? $this->preguntar($clave, $modelo, $cuerpo, $espera) : ['ok' => false, 'http' => 404];
         if (!$r['ok'] && self::retirado($r)) {
             $m = $modelo !== '' ? $this->reemplazar($clave, $modelo) : $this->elegir($clave, $this->eleccion());
             if (!$m['ok']) { $this->anotar('ia_falla', $m['message']); return $m; }
             $this->poner('ia_modelo', $modelo = $m['modelo']);
-            $r = $this->preguntar($clave, $modelo, $cuerpo);
+            $r = $this->preguntar($clave, $modelo, $cuerpo, $espera);
         }
         if (!$r['ok']) { $this->anotar('ia_falla', $r['message']); return $r; }
         $this->funciono();
