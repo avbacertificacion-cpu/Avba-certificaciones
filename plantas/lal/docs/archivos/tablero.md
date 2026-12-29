@@ -17,3 +17,14 @@ El tablero del cliente, de la planta y del personal de AVBA.
 **Turno de hoy (desde 06:30)** (`hora_desde`; antes de las 06:30 el turno de hoy empezó ayer; la API sigue aceptando `hora_desde`/`hora_hasta`: un solo tramo del primer día al último): el **corte** es el fin o ahora. Con horario, el texto del periodo, «Cuadre de cada turno» (tabla, con varios días), la gráfica de personas dentro cortada entre turnos (con el día de cada uno) y por hora sólo las horas del horario; las descargas piden lo mismo que se ve.
 
 **Cuadre** sin horario (`Tablero::cuadre`, con la regla de En planta): dentro al inicio + entradas − salidas − sin salida al reinicio de las 06:30 = dentro al corte; aparte, entradas repetidas (ya estaba dentro), salidas de quien entró antes del reinicio (cuentan en su turno), salidas sin entrada y lecturas sin ID. Las cifras de las otras pantallas cuentan distinto: la lista por turno usa el turno de cada guardia y sus márgenes de 2 h, y «Hoy» empieza a las 00:00.
+
+**Cómo se ve** (LAL, cuidado 62):
+
+- **La portada**: la cifra viva en grande, en `#cifra` (Accesos) y `#cifra-m` (Servicio médico). Es la primera tarjeta de `#kpis` y `#kpis-m`, que `alaPortada()` sube ahí. El título del
+  periodo (`#periodo-txt`) y las descargas van juntos en `.cabeza`.
+- **Dos juegos de colores** (`tema()`): NOCHE, el de la pantalla, y PAPEL, el de las imágenes del PDF (`imagenesPdf`) y el de la hoja impresa. Los adornos (luz, número en la punta de las barras,
+  último punto) están sólo en `paraPantalla()`. **Al tocar `DEF`, compara las imágenes que lleva el PDF antes y después**: el 29/12/2026 salieron idénticas, pixel a pixel, a las de antes del rediseño.
+- **Las tarjetas** llevan su minigráfica con el valor de cada día (`por_dia`), sólo con 3 días o más.
+- **Las listas largas, las tablas de «Ver datos» y la del cuadre se recorren por dentro**: `recorrer()` les da el foco del teclado y `hayMas()` pone el desvanecido (`.con-mas`) mientras falte algo por ver.
+  La del cuadre nunca se desvanece: su último renglón es el total. Al buscar o cambiar de periodo empiezan desde arriba.
+- **En el teléfono** cada renglón de las listas es una ficha con el nombre de su columna, y los periodos, horarios y plantas van en un renglón que se desliza, con lo elegido a la vista (`centrar`).

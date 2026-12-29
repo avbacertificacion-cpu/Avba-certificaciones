@@ -11,3 +11,7 @@ Los documentos de una empresa y de su personal (la pantalla).
 **Desde el 22/12/2026:** registrar a una persona sólo pide nombre y puesto (lo demás, en «Datos para sus documentos», `#dper-mas`) y al guardar abre **su QR** (`#dqr`, `verQr`/`dibujarQr`: la imagen PNG con su nombre, su puesto, su empresa y su número, «Descargar» o «Compartir»); con el nombre de otra persona, la pregunta sola (`#dper-otra`: «Es otra persona: darle su propio QR», «Es la misma…» sólo a AVBA y la planta, o «Regresar»); «Dadas de baja» (`.dbajas`) con «Reactivar»; lo que dijo la lectura automática en cada documento (`htmlIa`, `.dia`), que se pide al terminar de subirlo (`analizar`), y «Pedir que lo revise AVBA» (`[data-pedir]`).
 
 **La fotografía** (LAL, cuidado 61): la ventana del QR sólo dice que la caseta le tomará su fotografía donde se toma (`fotografias` de la respuesta; aquí, no).
+
+**Cómo se ve** (LAL, cuidado 62): cada documento con el dibujo de su estado (`DIBUJO`, `.dreq-ic`) y cada persona con sus iniciales y su avance alrededor (`.dper-ini`). Al volver a pintar, el foco se queda en la
+pestaña o la persona que se tocó. Los colores de noche están en `css/documental-noche.css` (`css/documental.css` sigue igual: es la de imprimir). Las ventanas (`.dventana`) sólo aparecen con opacidad, sin moverse:
+las pruebas miden si caben.

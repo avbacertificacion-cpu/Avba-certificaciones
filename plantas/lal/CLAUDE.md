@@ -28,7 +28,7 @@ y lo único que une a las plantas (las cuentas de quien ve varias) están en [`.
 
 El detalle de cada tema está en `docs/`: léelo antes de cambiar algo. Llegaron copiados de TMZ: **donde dicen TMZ es aquí**, con las letras y los
 números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide quién entra» y «El Clérigo» son de allá: aquí manda el cuidado 61. Los cuidados
-50 y 61 son los propios de esta planta. Al cambiar algo, actualiza aquí su documento.
+50, 61 y 62 son los propios de esta planta. Al cambiar algo, actualiza aquí su documento.
 
 - [Los perfiles: qué ve y qué puede cada uno](docs/perfiles.md)
 - [Cómo probar](docs/probar.md): `bash tests/referencia/correr.sh` desde esta carpeta.
@@ -94,6 +94,7 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - [59](docs/cuidados/59-resultado-sin-tocar.md) El resultado de cada lectura: verde o rojo, sin fotografías, sin botones y con la pausa del mismo QR
 - [60](docs/cuidados/60-nomina-un-solo-qr.md) La nómina: el personal de AVBA con el mismo QR de «Personal por empresa»
 - [61](docs/cuidados/61-los-documentos-deciden.md) **Los documentos deciden quién entra**: el camino de la invitación a la caseta
+- [62](docs/cuidados/62-la-noche-de-la-laguna.md) El aspecto de noche con el paisaje: qué páginas, sus hojas de estilo y qué cuidar al cambiarlas
 
 ### Archivos
 
@@ -152,6 +153,7 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - `gemini.html` — El apartado «Inteligencia artificial»: la clave, el modelo y qué hace · [detalle](docs/archivos/gemini.md)
 - `documental.html` — El control documental de AVBA: por revisar, empresas, lista e invitaciones · [detalle](docs/archivos/documental.md)
 - `proveedor.html` — El portal del proveedor · [detalle](docs/archivos/proveedor.md)
+- `css/noche.css`, `css/documental-noche.css`, `assets/paisaje/` — El aspecto de noche: inicio de sesión, menú, tablero, portal y control documental · [detalle](docs/cuidados/62-la-noche-de-la-laguna.md)
 - `js/documental.js`, `css/documental.css` — Los documentos de una empresa y de su personal (la pantalla) · [detalle](docs/archivos/js-documental.md)
 - `asistencia.html` — El control de asistencia AVBA: pase de lista, llegadas, semana, pagos, colaboradores · [detalle](docs/archivos/asistencia.md)
 - `api/Asistencia.php` — La asistencia (servidor): automática, semana, plantilla, turnos, apoyo · [detalle](docs/archivos/api-Asistencia.md)

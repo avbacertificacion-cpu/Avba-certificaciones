@@ -7,7 +7,8 @@
 <script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
 <script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles (CDU) -->
 <link rel="icon" href="assets/logos/avba.png">
-<meta name="theme-color" content="#0B2545">
+<meta name="theme-color" content="#120824">
+<link rel="preload" href="css/fuentes/inter-latin-800.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/ca.css">
 <!--
   Tablero de la plataforma de Control de Accesos: lo que pasó en la planta en un
@@ -17,6 +18,8 @@
 
   Colores de las gráficas (validados para distinguirse también con daltonismo):
   entradas azul y salidas naranja; el tiempo dentro, una escala de azules.
+  Los de :root son los del papel (el PDF y la hoja impresa); los de la pantalla,
+  de noche, van en el segundo <style> (cuidado 62).
 -->
 <style>
   :root{
@@ -26,10 +29,6 @@
     --rejilla:#e7e7e7; --eje:#c2c2c2;
   }
   body{background:var(--fondo)}
-  header.barra{gap:10px}
-  header.barra .tit{min-width:0;flex:1}
-  header.barra .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  header.barra .salir{background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:10px;padding:8px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
   main.tab{max-width:1200px;margin:14px auto 40px;padding:0 16px}
 
   /* Filtros: una sola fila arriba de todo lo que cambian */
@@ -140,26 +139,259 @@
   .ir-descansos:hover{border-color:var(--azul)}
   .etq.apto{background:var(--verde-claro);color:var(--verde)}
   .etq.noapto{background:var(--rojo-claro);color:var(--rojo)}
+  .fuera-base{color:#8b91a0}                 /* el ID que no está en la base */
+  .kpi .ico,.kpi .chispa,.btn>svg,.pildora svg,.ir-descansos svg{display:none}      /* los dibujos son de la pantalla: al imprimir no van */
+  /* Al imprimir (la noche es sólo de la pantalla): la hoja en blanco de siempre, sin el paisaje y con las gráficas en claro (beforeprint) */
+  @media print{
+    .paisaje,.pildora{display:none!important}
+    .portada{max-width:1200px;margin:0 auto;padding:0 16px}
+    .marca img{height:44px;width:auto}
+    .portada h1{font-size:20px;margin-top:6px}
+    .cifra{margin-top:10px}
+    .cabeza{margin-bottom:12px}
+    .lienzo canvas{width:100%!important;height:100%!important;object-fit:contain}
+    .card,.kpi,.cuadre{break-inside:avoid}
+    .listas .card{break-inside:auto}
+  }
+</style>
+<link rel="stylesheet" href="css/noche.css?v=1" media="screen">  <!-- el aspecto de La Laguna (cuidado 62): va al final, sobre lo de arriba -->
+<style media="screen">
+  /* El tablero de noche: la cifra viva junto a la central, el periodo en una barra, las demás cifras en cristal y las gráficas con luz */
+  body.noche{--s1:#3b98f2;--s2:#ea762b;--s2c:#a8562c;                        /* validados sobre #1a2048 (lo más claro de una tarjeta), también con daltonismo */
+    --o1:#2f6fc4;--o2:#3d86db;--o3:#4f9ff0;--o4:#7ab9f7;--o5:#abd4fb;        /* de noche, más tiempo es más claro */
+    --rejilla:rgba(164,190,255,.13);--eje:rgba(174,200,255,.36)}
+  .noche .fuera-base{color:#aab6d3}
+  /* la portada es más alta que en las otras páginas: las luces del fondo empiezan debajo de ella (si no, se le ve la orilla) */
+  body.noche{background:radial-gradient(70vw 620px at 104% 1420px,rgba(255,128,70,.11),transparent 70%),radial-gradient(60vw 560px at -8% 1240px,rgba(120,56,190,.2),transparent 70%),linear-gradient(180deg,#0c0a1f 0,#0c0a1f 640px,#0a0d28 1100px,#060819 2000px) #060819}
+  .noche .btn>svg,.noche .pildora svg,.noche .ir-descansos svg{display:block;flex:none;width:18px;height:18px}
+
+  /* ── La portada: el título y, enorme, cuántos hay dentro ── */
+  .botones-n{display:flex;gap:10px}
+  .portada{--alto:540px}
+  .portada .dentro-p{justify-content:flex-start;padding:26px 24px 150px}
+  /* el sol, encendido: la cifra sólo ocupa la orilla */
+  .portada::after{background:linear-gradient(0deg,#0c0a1f 0,rgba(12,10,31,0) 24%),linear-gradient(90deg,rgba(10,6,28,.78) 0,rgba(10,6,28,.52) 18%,rgba(10,6,28,.22) 32%,rgba(10,6,28,.06) 42%,rgba(10,6,28,0) 52%)}
+  .portada h1{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+  .portada .planta-nombre:not([hidden]){display:inline-block;margin:0}
+  .portada .bajo-n{margin-top:4px;font-size:16px}
+  .cifra{margin-top:clamp(18px,2.6vw,34px);min-height:calc(clamp(104px,14.5vw,196px)*.92 + 62px);max-width:560px}      /* lo que mide con su número: la página no brinca cuando llega */
+  .cifra[hidden]{display:none}
+  .noche .kpi.hero{background:none;border:0;border-radius:0;padding:0;box-shadow:none;overflow:visible;display:block}
+  .noche .kpi.hero.llega{animation:sube .7s cubic-bezier(.2,.8,.2,1) both}
+  .noche .kpi.hero .l{display:flex;align-items:center;gap:10px;font-size:clamp(16px,1.55vw,20px);font-weight:600;color:#ffeccb;text-shadow:0 1px 12px rgba(20,4,24,.8)}
+  .noche .kpi.hero .v{width:max-content;max-width:100%;margin:2px 0 -.03em -.03em;padding:0 .06em 0 0;font-size:min(clamp(104px,14.5vw,196px),calc(660px / var(--letras,2)));font-weight:800;line-height:.92;letter-spacing:-.06em;
+    background:linear-gradient(178deg,#fff 18%,#fff0c8 46%,#ffc974 72%,#ff9a62 96%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 6px 44px rgba(255,176,92,.5))}
+  .noche .kpi.hero .s{display:inline-block;margin-top:6px;padding:7px 14px;border-radius:999px;font-size:14.5px;line-height:1.35;color:#fbeee4;background:rgba(12,8,32,.62);border:1px solid rgba(255,226,186,.26)}
+  .noche .kpi.hero .estado{color:#ffd57a}
+  .vivo{position:relative;flex:none;width:11px;height:11px;border-radius:50%;background:#7df0b0;box-shadow:0 0 14px rgba(110,240,170,.9)}
+  .vivo::after{content:'';position:absolute;inset:0;border-radius:50%;border:2px solid #7df0b0;animation:late 2.4s ease-out infinite}
+  @keyframes late{0%{opacity:.9;transform:scale(1)}80%,100%{opacity:0;transform:scale(2.7)}}
+  .cargando .cifra{opacity:.55;transition:opacity .15s}
+
+  /* ── Qué ver y de cuándo ── */
+  .noche main.sobre{margin-top:-128px}
+  .arriba{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin-bottom:14px}
+  .noche .plantas-sel{margin:0}
+  .noche .vistas{background:rgba(12,9,34,.82);border:1px solid rgba(255,226,186,.26);border-radius:999px;padding:4px;margin:0;gap:2px}
+  .noche .vistas button{min-height:44px;padding:0 22px;border-radius:999px;font-size:15px;font-weight:600;color:#e6ecfb}
+  .noche .vistas button:hover{color:#fff;background:rgba(255,255,255,.08)}
+  .noche .vistas button[aria-selected="true"]{color:#2a1408;font-weight:800;background:linear-gradient(180deg,#fff0cf,#ffcf85);box-shadow:0 4px 18px rgba(255,180,90,.3)}
+  .noche .filtros{gap:12px;padding:14px;margin-bottom:22px;background:linear-gradient(180deg,rgba(25,22,60,.95),rgba(15,17,46,.96));border-color:rgba(255,224,184,.2)}
+  .noche .periodos{position:relative;gap:4px;flex:1 1 100%}
+  .noche .periodos button{min-height:42px;padding:0 14px;border:1px solid transparent;border-radius:12px;background:none;color:#dbe5fa;font-size:14.5px;font-weight:600;white-space:nowrap;transition:background .2s,color .2s}
+  .noche .periodos button:hover{background:rgba(166,196,255,.14);color:#fff}
+  .noche .periodos button[aria-pressed="true"]{color:#2a1408;font-weight:800;background:linear-gradient(180deg,#fff0cf,#ffcf85);box-shadow:0 4px 18px rgba(255,180,90,.26)}
+  .noche .periodos button small{font-size:12.5px;opacity:1;color:#b3c1dd;margin-left:5px}
+  .noche .periodos button[aria-pressed="true"] small{color:#5a3410}
+  .noche .horario,.noche .personal{gap:8px 14px;border-top-color:rgba(164,190,255,.16);padding-top:12px}
+  .noche .horario .periodos{flex:1 1 0;min-width:0}
+  .noche .h-tit{font-size:12.5px;font-weight:600;letter-spacing:.08em;color:#ffdf9e;padding-left:6px}
+  .noche .h-nota{font-size:13.5px;padding:0 6px}
+  .noche .h-sig{font-size:13.5px}
+  .noche .fechas{gap:10px 14px;padding:2px 6px}
+  .noche .fechas label{font-size:13.5px;font-weight:600;color:#d8e2f7}
+  .noche .fechas input,.noche .personal select{min-height:44px;padding:8px 12px;font-size:15px}
+  .noche .fechas .btn{min-height:44px}
+  .noche .fechas small{font-size:13px!important}
+
+  /* ── El periodo, con su descarga ── */
+  .cabeza{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;margin:0 0 16px}
+  .noche .periodo-txt{margin:0;flex:1 1 380px;font-size:14px;gap:4px 14px}
+  .noche .periodo-txt b{flex:1 1 100%;font-size:clamp(19px,1.9vw,24px);font-weight:800;letter-spacing:-.022em;line-height:1.2;color:#fff;text-wrap:balance}
+  .noche .periodo-txt b span{white-space:nowrap}                              /* «mié 23/12/2026» no se parte en dos renglones */
+  .noche .descargas{gap:10px}
+  .noche .descargas .btn{min-height:44px;gap:8px;font-size:14px}
+  .noche #msg a{color:#fff}
+
+  /* ── Las cifras ── */
+  .noche .kpis{gap:14px;margin-bottom:14px}
+  .noche #kpis{grid-template-columns:1fr 1fr 1fr 1.36fr 1fr}
+  .noche #kpis-m{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .noche .kpi:not(.hero){--c:#ffdf9e;position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;min-width:0;padding:18px 18px 16px;border:1px solid var(--borde);border-radius:var(--r);
+    background:linear-gradient(180deg,rgba(34,42,90,.78),rgba(17,22,54,.9));box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 14px 34px rgba(0,0,0,.28)}
+  .noche .kpi.k-ent,.noche .kpi.k-apto{--c:#7cc0ff}.noche .kpi.k-sal,.noche .kpi.k-noapto{--c:#ffa468}
+  .noche .kpi .ico{display:block;position:absolute;right:16px;top:16px;width:38px;height:38px;padding:8px;border-radius:12px;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 34%,transparent)}
+  .noche .kpi:not(.hero) .l{font-size:14px;font-weight:600;color:#d5dff5;line-height:1.3;padding-right:46px;min-height:36px}
+  .noche .kpi:not(.hero) .v{font-size:clamp(38px,3.7vw,50px);font-weight:800;letter-spacing:-.045em;line-height:1;color:#fff;margin-top:8px}
+  .noche .kpi:not(.hero) .s{font-size:13px;line-height:1.45;color:#b9c6e2;margin:8px 0 14px}
+  .noche .kpi .estado{color:var(--ambar)}.noche .estado svg{flex:none}
+  .noche .chispa{display:block;width:calc(100% + 36px);height:40px;margin:auto -18px -16px;overflow:visible;color:var(--c)}
+  .chispa .area{fill:currentColor;opacity:.13}.chispa .linea{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;vector-effect:non-scaling-stroke;opacity:.8}
+
+  /* ── El cuadre: una cuenta que se lee de corrido ── */
+  .noche .cuadre{background:linear-gradient(180deg,rgba(32,40,84,.72),rgba(17,22,52,.86));border-color:var(--borde);border-radius:var(--r);padding:20px;margin-bottom:14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 14px 34px rgba(0,0,0,.28)}
+  .noche .cuadre h2{font-size:18px;font-weight:800;letter-spacing:-.015em;color:#fff;margin-bottom:14px}
+  .noche .cuadre .ec{gap:26px}
+  .noche .cuadre .p{position:relative;flex:1 1 130px;background:rgba(150,180,255,.08);border:1px solid rgba(164,190,255,.18);border-radius:16px;padding:14px 16px 14px 20px}
+  .noche .cuadre .p b{font-size:32px;font-weight:800;letter-spacing:-.04em;line-height:1.05;color:#fff}
+  .noche .cuadre .p span{display:block;font-size:13.5px;line-height:1.35;color:#b9c6e2;margin-top:4px}
+  .noche .cuadre .p em{position:absolute;left:-29px;top:50%;width:32px;height:32px;margin:-16px 0 0;border-radius:50%;display:grid;place-items:center;font-size:20px;letter-spacing:0;line-height:1;color:#fff;background:#2a3570;box-shadow:0 0 0 4px #161c42}
+  .noche .cuadre .p em:empty{display:none}
+  .noche .cuadre .p.fin{background:linear-gradient(180deg,#ffe9bd,#ffc676);border-color:transparent;box-shadow:0 0 44px rgba(255,186,100,.24)}
+  .noche .cuadre .p.fin b{color:#22120a}.noche .cuadre .p.fin span{color:#4a2c10}
+  .noche .cuadre .p.fin em{color:#2a1408;background:#ffd48c}
+  .noche .cuadre ul{list-style:none;padding:0;margin-top:14px;font-size:13.5px;color:#b9c6e2}
+  .noche .cuadre li{position:relative;padding-left:16px}.noche .cuadre li::before{content:'';position:absolute;left:2px;top:.62em;width:6px;height:6px;border-radius:50%;background:rgba(255,223,158,.75)}
+  .noche .cuadre .tabla-env{max-height:min(470px,70vh);overflow:auto}              /* un mes de turnos se recorre por dentro, con el total siempre a la vista */
+  .noche .cuadre tr.total td{position:sticky;bottom:0;background:#2f2b45;border-top:1px solid rgba(255,214,140,.5);color:#fff}
+
+  /* ── Las gráficas ── */
+  .noche .rejilla{gap:14px;margin-bottom:14px}
+  .noche .graf.card{margin:0;padding:20px 20px 14px}
+  .noche .g-tit{margin-bottom:12px}
+  .noche .g-tit span{font-size:13.5px;color:#b9c6e2}
+  .noche .lienzo{flex:1 1 auto;height:auto;min-height:260px}
+  .noche .lienzo.alto{min-height:330px}.noche .lienzo.bajo{min-height:210px}
+  .noche [data-g=ocupacion] .lienzo{min-height:330px}
+  .noche .lienzo canvas{position:absolute;inset:0}
+  .noche .lienzo:has(.vacio:not([hidden])){min-height:180px}
+  .noche .vacio{font-size:14.5px;color:#c6d2ec;background:rgba(150,180,255,.05);border-color:rgba(164,190,255,.3);border-radius:14px}
+  .noche .nota-g{font-size:13px;margin-top:12px}
+  .noche .ver{min-height:40px;margin-top:6px;padding:0 2px;font-size:14px;color:var(--azul)}
+  .noche .ver:hover{color:#fff;text-decoration:underline;text-underline-offset:4px}
+
+  /* ── Las tablas ── */
+  .noche table.t{font-size:14px;border-collapse:separate;border-spacing:0}
+  .noche table.t th{position:sticky;top:0;z-index:1;font-size:12.5px;font-weight:600;color:#cbd7f0;background:#1c2350;border-bottom:1px solid rgba(174,200,255,.32);padding:10px 12px}
+  .noche table.t th:first-child{border-radius:10px 0 0 0}.noche table.t th:last-child{border-radius:0 10px 0 0}
+  .noche table.t td{padding:11px 12px;border-bottom:1px solid rgba(164,190,255,.12);color:#e3eafa;line-height:1.35}
+  .noche table.t td.id{color:#ffdf9e;letter-spacing:.01em}
+  .noche table.t td.nom{color:#fff;font-weight:600}
+  .noche table.t td.emp:not(.fuera-base){color:#b9c6e2}
+  .noche table.t tbody tr:hover td{background:rgba(150,180,255,.08)}
+  .noche table.t tbody tr.total:hover td{background:#2f2b45}
+  .noche .tabla-env{border-radius:10px;overscroll-behavior-x:contain;scrollbar-color:rgba(166,196,255,.4) transparent;scrollbar-width:thin}
+  .noche .listas .tabla-env{max-height:min(620px,76vh);overflow:auto}        /* una lista larga se recorre por dentro: lo que sigue no queda lejísimos */
+  .noche .rejilla .tabla-env{max-height:420px;overflow:auto}
+  .noche .tabla-env.con-mas{-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 46px),rgba(0,0,0,.12));mask-image:linear-gradient(180deg,#000 calc(100% - 46px),rgba(0,0,0,.12))}
+  .noche .tabla-env:focus-visible{outline:3px solid #fff;outline-offset:2px}
+  .noche .listas .card{margin-bottom:14px}
+  .noche .lista-cab{gap:10px 14px;margin-bottom:12px}
+  .noche .lista-cab input{flex:0 1 330px;min-height:44px;padding:9px 14px;font-size:15px}
+  .noche .estado{color:var(--ambar)}
+  .noche .lim{font-size:12.5px;font-weight:600;padding:3px 10px}
+  .noche .lim.aviso{background:var(--ambar-claro);color:var(--ambar)}.noche .lim.limite{background:var(--rojo-claro);color:var(--rojo)}
+  .noche .pie{font-size:13px}
+  .noche .listas>.pie{padding:0 6px}
+  .noche .ir-descansos{background:linear-gradient(180deg,rgba(34,42,90,.78),rgba(17,22,54,.9));border:1px solid var(--borde);border-radius:var(--r);color:#fff;min-height:48px;margin-bottom:14px}
+  .noche .ir-descansos:hover{border-color:#ffdf9e}
+  .noche .aviso{margin-bottom:14px}
+
+  @media(max-width:1100px){
+    .noche #kpis{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:dense}
+    .noche #kpis .k-hor{grid-column:span 2}
+  }
+  @media(max-width:960px){
+    .portada{--alto:500px}.portada .paisaje{--pan-h:340px}.portada .dentro-p{padding-bottom:150px}
+    .noche .cuadre .p{flex-basis:104px;padding:12px 12px 12px 18px}.noche .cuadre .p b{font-size:28px}.noche .cuadre .p span{font-size:13px}
+  }
+  @media(max-width:860px){.noche .rejilla{grid-template-columns:minmax(0,1fr)}}
+  @media(max-width:780px){
+    /* el cuadre, como una suma en papel: el signo, qué es y el número a la derecha */
+    .noche .cuadre .ec{display:block}
+    .noche .cuadre .p{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:10px;background:none;border:0;border-radius:0;border-bottom:1px solid rgba(164,190,255,.14);padding:10px 4px}
+    .noche .cuadre .p b{display:contents;font-size:24px}.noche .cuadre .p span{order:-1;margin:0;font-size:14.5px;color:#dbe4f7}
+    .noche .cuadre .p em,.noche .cuadre .p em:empty{position:static;order:-2;margin:0;width:26px;height:26px;font-size:17px;display:grid;box-shadow:none}.noche .cuadre .p em:empty{visibility:hidden}
+    .noche .cuadre .p.fin{border-radius:14px;padding:12px;margin-top:8px}.noche .cuadre .p.fin span{color:#3c220b;font-weight:600}
+  }
+  @media(max-width:700px){
+    .portada{--alto:0px}.portada .paisaje{--pan-h:230px}.portada .dentro-p{padding:14px 16px 138px}
+    .portada::after{background:linear-gradient(0deg,#0c0a1f 0,rgba(12,10,31,0) 18%),linear-gradient(180deg,rgba(10,6,28,.62) 0,rgba(10,6,28,.46) 52%,rgba(10,6,28,0) 74%)}
+    .portada .titulo-n{font-size:40px}.portada .bajo-n{font-size:15px}
+    .cifra{margin-top:16px;min-height:calc(min(33vw,132px)*.92 + 60px)}
+    .noche .kpi.hero .v{font-size:min(33vw,132px,calc(172vw / var(--letras,2)))}
+    .noche main.sobre{margin-top:-74px}
+    .arriba{gap:10px}.noche .vistas{width:100%}.noche .vistas button{flex:1 1 0;padding:0 10px}
+    /* los periodos, los horarios y las plantas: cada uno en su renglón, que se desliza con el dedo; se desvanece a la derecha: hay más */
+    .noche .periodos,.noche .plantas-sel{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;margin:0 -14px;padding:0 34px 0 14px;
+      -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 38px),transparent);mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 38px),transparent)}
+    .noche .periodos::-webkit-scrollbar,.noche .plantas-sel::-webkit-scrollbar{display:none}
+    .noche .periodos button,.noche .plantas-sel>*{flex:none}
+    .noche .periodos button{min-height:44px}
+    .noche .plantas-sel{max-width:calc(100% + 28px);width:calc(100% + 28px)}
+    .noche .filtros{padding:12px 14px;gap:10px;margin-bottom:18px}
+    .noche .horario{gap:6px;padding-top:10px}.noche .horario .periodos{flex:1 1 calc(100% + 28px)}.noche .h-tit{padding:0;flex:1 1 100%}
+    .noche .fechas{padding:2px 0}.noche .fechas label{flex:1 1 130px;flex-direction:column;align-items:stretch;gap:5px;min-width:0}.noche .fechas.sesion label{flex:1 1 100%;display:grid;grid-template-columns:1.28fr 1fr;gap:5px 8px}.noche .fechas.sesion input{grid-row:2;padding:8px 10px}.noche .fechas.sesion input[type=time]{grid-column:2}
+    .noche .fechas input{width:100%;min-width:0;font-size:16px}.noche .fechas .btn{flex:1 1 100%}
+    .noche .personal select{width:100%;font-size:16px}
+    .noche .cabeza{gap:12px}.noche .descargas{display:grid;grid-template-columns:1fr 1fr;width:100%}.noche .descargas .btn{padding:8px 10px}.noche #b-inc-pdf-top{grid-column:1/-1}
+    .noche .kpis,.noche .rejilla{gap:10px}
+    .noche #kpis,.noche #kpis-m{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:dense}
+    .noche #kpis .k-hor,.noche #kpis-m .k-otra{grid-column:1/-1}
+    .noche .kpi:not(.hero){padding:14px 14px 12px}.noche .kpi .ico{right:12px;top:12px;width:34px;height:34px;padding:7px}
+    .noche .kpi:not(.hero) .l{padding-right:38px}.noche .kpi:not(.hero) .v{font-size:38px}
+    .noche .chispa{width:calc(100% + 28px);margin:auto -14px -12px}
+    .noche .cuadre{padding:16px}.noche .cuadre table.t{font-size:13px}.noche .cuadre table.t th,.noche .cuadre table.t td{padding:9px 7px}
+    .noche .graf.card{padding:16px 14px 10px}
+    .noche .lienzo,.noche [data-g=ocupacion] .lienzo{min-height:240px}.noche .lienzo.alto{min-height:330px}.noche [data-g=inc] .lienzo:not(:has(.vacio:not([hidden]))){min-height:280px}
+    .noche .lista-cab input{flex:1 1 100%;margin:0;font-size:16px}
+    /* cada persona, una ficha: su ID y su nombre arriba y lo demás en renglón, con el nombre de su columna */
+    .noche .listas table.t,.noche .listas table.t tbody{display:block}
+    .noche .listas table.t thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    .noche .listas table.t tr{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 14px;padding:12px 2px;border-bottom:1px solid rgba(164,190,255,.16)}
+    .noche .listas table.t tr:last-child{border-bottom:0}
+    .noche .listas table.t td{display:block;order:2;padding:0;border:0;font-size:14px;text-align:left;min-width:0;overflow-wrap:anywhere}
+    .noche .listas table.t td:empty{display:none}
+    .noche .listas table.t td::before{content:attr(data-t) ' ';color:#a9b7d6;font-size:13px}
+    .noche .listas table.t td.id,.noche .listas table.t td.nom,.noche .listas table.t td.emp{order:0}
+    .noche .listas table.t td.id::before,.noche .listas table.t td.nom::before,.noche .listas table.t td.emp::before{content:none}
+    .noche .listas table.t td.id{flex:none;min-width:48px}.noche .listas table.t td.nom{flex:1 1 calc(100% - 66px)}.noche .listas table.t td.emp{order:1;flex:1 1 100%;font-size:13.5px}
+    .noche table.t tbody tr:hover td{background:none}
+  }
 </style>
 </head>
-<body>
-<header class="barra">
-  <a class="atras" id="atras" href="index.html" aria-label="Menú">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a>
-  <div class="tit"><h1>Tablero <span class="planta-nombre" data-planta hidden></span></h1><div class="sub" id="sub">Control de accesos</div></div>
-  <button class="salir" type="button" id="b-salir">Salir</button>
+<body class="noche">
+<header class="portada" id="portada">
+  <div class="paisaje" aria-hidden="true"><div class="pan"><img src="assets/paisaje/laguna.svg" width="1600" height="560" alt=""><i class="humo"></i><i class="humo"></i><i class="humo"></i><i class="humo"></i><i class="humo"></i><i class="humo"></i><b class="faro"></b><b class="faro"></b></div></div>
+  <div class="barra-n">
+    <span class="marca"><img src="assets/logos/avba.png" alt="AVBA" width="440" height="321"></span>
+    <div class="botones-n">
+      <a class="pildora" id="atras" href="index.html" aria-label="Menú">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Menú</a>
+      <button class="pildora" type="button" id="b-salir">Salir</button>
+    </div>
+  </div>
+  <div class="dentro-p">
+    <h1><span class="titulo-n">Tablero</span> <span class="planta-nombre" data-planta hidden></span></h1>
+    <p class="bajo-n" id="sub">Control de accesos</p>
+    <!-- La cifra que más importa, en grande junto a la central: la primera tarjeta de #kpis (y la de #kpis-m) sube aquí (alaPortada) -->
+    <div class="cifra" id="cifra"></div>
+    <div class="cifra" id="cifra-m" hidden></div>
+  </div>
 </header>
 
-<main class="tab" id="todo">
-  <!-- La cuenta que ve varias plantas («Plantas que puede ver» en Cuentas; api/CuentasPlantas.php): el tablero de cada una -->
-  <nav class="plantas-sel" id="plantas-sel" aria-label="Planta" hidden></nav>
-  <!-- (ATC) El cliente con «Puede programar descansos» (Cuentas): sus descansos programados (descansos.html) -->
-  <a class="ir-descansos" id="ir-descansos" href="descansos.html" hidden>📅 Descansos programados <span>El día de descanso de cada ID: ese día la caseta no le deja entrar ›</span></a>
-  <div class="vistas" role="tablist" aria-label="Qué ver">
-    <button type="button" role="tab" data-v="accesos" aria-selected="true" aria-controls="v-accesos">Accesos</button>
-    <button type="button" role="tab" data-v="medico" aria-selected="false" aria-controls="v-medico">Servicio médico</button>
+<main class="tab sobre" id="todo">
+  <div class="arriba">
+    <div class="vistas" role="tablist" aria-label="Qué ver">
+      <button type="button" role="tab" data-v="accesos" aria-selected="true" aria-controls="v-accesos">Accesos</button>
+      <button type="button" role="tab" data-v="medico" aria-selected="false" aria-controls="v-medico">Servicio médico</button>
+    </div>
+    <!-- La cuenta que ve varias plantas («Plantas que puede ver» en Cuentas; api/CuentasPlantas.php): el tablero de cada una -->
+    <nav class="plantas-sel" id="plantas-sel" aria-label="Planta" hidden></nav>
   </div>
-  <section class="card filtros" aria-label="Periodo, horario y descargas">
+  <!-- (ATC) El cliente con «Puede programar descansos» (Cuentas): sus descansos programados (descansos.html) -->
+  <a class="ir-descansos" id="ir-descansos" href="descansos.html" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15h6"/></svg>Descansos programados <span>El día de descanso de cada ID: ese día la caseta no le deja entrar ›</span></a>
+  <section class="card filtros" aria-label="Periodo y horario">
     <div class="periodos" id="periodos" role="group" aria-label="Periodo">
       <button type="button" data-p="turno">Turno de hoy (desde 06:30)</button>
       <button type="button" data-p="hoy">Hoy</button>
@@ -170,12 +402,6 @@
       <button type="button" data-p="mesant">Mes anterior</button>
       <button type="button" data-p="otro">Otras fechas</button>
       <button type="button" data-p="sesion">Sesión (inicio y fin)</button>
-    </div>
-    <div class="descargas">
-      <button class="btn sec chico" type="button" id="b-excel">Descargar Excel</button>
-      <button class="btn chico" type="button" id="b-pdf">Descargar PDF</button>
-      <!-- Sólo las incidencias del periodo (TABLERO_INC_PDF); también está en la tarjeta «Incidencias del periodo» -->
-      <button class="btn sec chico" type="button" id="b-inc-pdf-top">📄 Descargar PDF de incidencias</button>
     </div>
     <form class="fechas" id="fechas" hidden>
       <label>Desde <input type="date" id="desde" required></label>
@@ -213,8 +439,17 @@
       <select id="f-personal"><option value="">Toda la planta</option><option value="avba">Sólo el personal de AVBA (como lo ve su perfil)</option></select>
     </div>
   </section>
+  <!-- Lo que se está viendo y, junto, su descarga: lo mismo que está en la pantalla -->
+  <div class="cabeza">
+    <p class="periodo-txt" id="periodo-txt"></p>
+    <div class="descargas" role="group" aria-label="Descargas">
+      <button class="btn sec chico" type="button" id="b-excel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9.3h17M3.5 14.6h17M9.5 9.3V20"/></svg><span>Descargar Excel</span></button>
+      <button class="btn chico" type="button" id="b-pdf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2.5H7a2 2 0 00-2 2v15a2 2 0 002 2h10a2 2 0 002-2V7.5z"/><path d="M14 2.5v5h5M12 11v6M9.3 14.4L12 17l2.7-2.6"/></svg><span>Descargar PDF</span></button>
+      <!-- Sólo las incidencias del periodo (TABLERO_INC_PDF); también está en la tarjeta «Incidencias del periodo» -->
+      <button class="btn sec chico" type="button" id="b-inc-pdf-top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.3v.2"/></svg><span>Descargar PDF de incidencias</span></button>
+    </div>
+  </div>
   <div class="aviso" id="msg" hidden role="status"></div>
-  <p class="periodo-txt" id="periodo-txt"></p>
 
   <div id="v-accesos" role="tabpanel">
   <p class="aviso info" id="aviso-base" hidden></p>
@@ -275,7 +510,7 @@
     </section>
     <section class="card" id="c-incs">
       <div class="lista-cab"><h2>Incidencias del periodo</h2><span class="etq gris" id="n-incs"></span>
-        <button class="btn sec chico" type="button" id="b-inc-pdf" hidden style="margin-left:auto">📄 PDF de incidencias</button></div>
+        <button class="btn sec chico" type="button" id="b-inc-pdf" hidden style="margin-left:auto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2.5H7a2 2 0 00-2 2v15a2 2 0 002 2h10a2 2 0 002-2V7.5z"/><path d="M14 2.5v5h5M12 11v6M9.3 14.4L12 17l2.7-2.6"/></svg><span>PDF de incidencias</span></button></div>
       <div class="tabla-env" id="t-incs"></div>
     </section>
     <!-- Observaciones (botón OBSERVACIÓN de la caseta): informativas, no cuentan como entrada ni salida -->
@@ -343,10 +578,24 @@
   if (ses.rol === 'AVBA') document.querySelector('.vistas').hidden = true;
   $('sub').textContent = (ses.nombre || ses.usuario || '') + ' · ' + (PERFIL[ses.rol] || '');
 
-  var CSS = getComputedStyle(document.documentElement);
-  var tok = function (n) { return CSS.getPropertyValue(n).trim(); };
-  var C = { s1: tok('--s1'), s2: tok('--s2'), s2claro: tok('--s2c'), orden: [tok('--o1'), tok('--o2'), tok('--o3'), tok('--o4'), tok('--o5')],
-            rejilla: tok('--rejilla'), eje: tok('--eje'), tinta: tok('--sub'), texto: tok('--texto') };
+  /* Los colores de las gráficas, dos juegos: los del papel (:root: las imágenes del PDF y la hoja impresa, como siempre) y los de la
+     pantalla (body.noche). DEF dibuja con C, el que esté puesto (tema). */
+  function colores(de, mas) {
+    var css = getComputedStyle(de), tok = function (n) { return css.getPropertyValue(n).trim(); };
+    var c = { s1: tok('--s1'), s2: tok('--s2'), s2claro: tok('--s2c'), orden: [tok('--o1'), tok('--o2'), tok('--o3'), tok('--o4'), tok('--o5')],
+              rejilla: tok('--rejilla'), eje: tok('--eje'), tinta: tok('--sub'), texto: tok('--texto') };
+    for (var k in mas) c[k] = mas[k];
+    return c;
+  }
+  var PAPEL = colores(document.documentElement, { letra: "'Segoe UI',system-ui,-apple-system,Roboto,sans-serif", globo: '#0b2545', relleno: 'rgba(37,125,224,.12)', anillo: '#fff' });
+  var NOCHE = colores(document.body, { noche: true, letra: "'Inter Menu',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif", globo: '#0a0e2c', anillo: '#141a3f',
+    relleno: function (x) {                                     // debajo de la línea, la luz se va apagando hacia el piso
+      var a = x.chart.chartArea; if (!a) return 'rgba(59,152,242,.12)';
+      var g = x.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom);
+      g.addColorStop(0, 'rgba(86,170,255,.42)'); g.addColorStop(.55, 'rgba(59,130,242,.15)'); g.addColorStop(1, 'rgba(59,130,242,.02)');
+      return g;
+    } });
+  var C = NOCHE;
   var NUM = new Intl.NumberFormat('es-MX');
   var NUM1 = new Intl.NumberFormat('es-MX', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   var DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
@@ -366,7 +615,7 @@
     var op = { headers: { Authorization: 'Bearer ' + ses.token } }, url = API;
     if (payload === undefined) url += '?action=' + accion;
     else { op.method = 'POST'; op.headers['Content-Type'] = 'application/json'; op.body = JSON.stringify({ action: accion, payload: payload }); }
-    return fetch(url, op).then(function (r) { return r.json().catch(function () { throw new Error('El servidor no respondió bien (' + r.status + ').'); }); })
+    return fetch(url, op).catch(function () { throw new Error('No se pudo conectar con el servidor.'); }).then(function (r) { return r.json().catch(function () { throw new Error('El servidor no respondió bien (' + r.status + ').'); }); })
       .then(function (r) {
         if (r && r.codigo === 'SIN_SESION') { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=tablero.html'); throw new Error(r.message); }
         return r;
@@ -433,6 +682,15 @@
     document.querySelectorAll('[data-hh]').forEach(function (s) { var t = TURNOS[s.dataset.hh]; s.textContent = t.de + ' a ' + t.a; });
     notaHorario();
   }
+  /** En el teléfono los periodos, los horarios y las plantas van en un renglón que se desliza: lo elegido queda a la vista y, si hay
+   *  más a la izquierda, el de antes se asoma (si no, «Turno de hoy» quedaba escondido sin que se notara) */
+  function centrar(id) {
+    var c = $(id), b = c.querySelector('[aria-pressed="true"],[aria-current]'); if (!b || c.scrollWidth <= c.clientWidth) return;
+    var x = b.offsetLeft - (c.clientWidth - b.offsetWidth) / 2, antes = null;
+    [].forEach.call(c.children, function (h) { if (h.offsetLeft < x) antes = h; });
+    if (antes) x = Math.min(x, antes.offsetLeft + antes.offsetWidth - 56);
+    c.scrollLeft = x;
+  }
   function marcar() {
     document.querySelectorAll('#periodos button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.p === P.p ? 'true' : 'false'); });
     $('fechas').hidden = P.p !== 'otro';
@@ -446,7 +704,7 @@
     $('horario').hidden = !hayHorario();
     $('f-horas').hidden = P.h !== 'otro';
     $('hdesde').value = P.hde; $('hhasta').value = P.ha;
-    sigDia();
+    sigDia(); centrar('periodos'); centrar('horarios');
   }
   $('periodos').addEventListener('click', function (ev) {
     var b = ev.target.closest('button[data-p]'); if (!b) return;
@@ -494,18 +752,102 @@
   });
 
   /* ══ Gráficas (Chart.js) ══ */
-  Chart.defaults.font.family = "'Segoe UI',system-ui,-apple-system,Roboto,sans-serif";
   Chart.defaults.font.size = 12;
-  Chart.defaults.color = C.tinta;
-  Chart.defaults.borderColor = C.rejilla;
   Chart.defaults.animation = false;
   Chart.defaults.plugins.legend.labels.boxWidth = 10;
   Chart.defaults.plugins.legend.labels.boxHeight = 10;
   Chart.defaults.plugins.legend.labels.padding = 14;
-  Chart.defaults.plugins.tooltip.backgroundColor = '#0b2545';
   Chart.defaults.plugins.tooltip.padding = 10;
   Chart.defaults.plugins.tooltip.cornerRadius = 8;
   Chart.defaults.plugins.tooltip.boxPadding = 4;
+  /** Pone los colores y la letra con que se dibuja: NOCHE en la pantalla; PAPEL mientras salen las imágenes del PDF y al imprimir */
+  function tema(t) {
+    var d = Chart.defaults, g = d.plugins.tooltip;
+    C = t;
+    d.font.family = t.letra; d.color = t.tinta; d.borderColor = t.rejilla;
+    g.backgroundColor = t.globo; g.borderColor = 'rgba(174,200,255,.42)'; g.borderWidth = t.noche ? 1 : 0; g.multiKeyBackground = t.noche ? t.globo : '#fff';
+  }
+  tema(NOCHE);
+  // La letra de la pantalla: un lienzo no la espera (se dibuja con otra y así se queda). Se pide ya, junto con los datos; si tarda
+  // más de 1.2 s o no llega, las gráficas salen sin ella y se vuelven a dibujar cuando llegue
+  var LETRA = document.fonts && document.fonts.load ? Promise.all(['400', '600'].map(function (g) { return document.fonts.load(g + " 12px 'Inter Menu'"); })) : Promise.resolve();
+  LETRA = LETRA.then(function () { for (var g in GRAF) GRAF[g].update(); }, function () {});
+  var CON_LETRA = Promise.race([LETRA, new Promise(function (r) { setTimeout(r, 1200); })]);
+
+  /* Lo que sólo lleva la pantalla (el PDF no): la luz de la línea y de las barras, el último punto, la guía del dedo o del ratón y el
+     número en la punta de las barras de una sola serie */
+  var EN_LA_PUNTA = { perm: num, inc: num, mclase: num, top: function (v) { return NUM1.format(v) + ' h'; } };
+  var PANTALLA = {
+    id: 'pantalla',
+    beforeDatasetDraw: function (ch) { if (ch.config.type === 'line') { ch.ctx.save(); ch.ctx.shadowColor = 'rgba(86,170,255,.75)'; ch.ctx.shadowBlur = 16; } },
+    afterDatasetDraw: function (ch) { if (ch.config.type === 'line') ch.ctx.restore(); },
+    afterDatasetsDraw: function (ch, x, op) {
+      var c = ch.ctx, a = ch.chartArea, linea = ch.config.type === 'line';
+      c.save();
+      ch.getSortedVisibleDatasetMetas().forEach(function (m) {
+        var datos = ch.data.datasets[m.index].data;
+        if (linea) {                                            // el último punto (con el periodo hasta hoy, ahora)
+          var i = datos.length - 1; while (i > 0 && datos[i] == null) i--;
+          var p = m.data[i]; if (!p) return;
+          c.fillStyle = 'rgba(120,190,255,.28)'; c.beginPath(); c.arc(p.x, p.y, 10, 0, 7); c.fill();
+          c.fillStyle = '#fff'; c.beginPath(); c.arc(p.x, p.y, 4.5, 0, 7); c.fill();
+          return;
+        }
+        m.data.forEach(function (b, i) {
+          if (!datos[i]) return;
+          var y0 = b.horizontal ? b.y - b.height / 2 : Math.min(b.y, b.base), x0 = b.horizontal ? Math.min(b.x, b.base) : b.x - b.width / 2;
+          var w = b.horizontal ? Math.abs(b.x - b.base) : b.width, h = b.horizontal ? b.height : Math.abs(b.y - b.base);
+          // más clara en la punta y más apagada en la base; sólo sobre lo ya pintado: respeta las orillas redondas
+          var g = b.horizontal ? c.createLinearGradient(b.x, 0, b.base, 0) : c.createLinearGradient(0, b.y, 0, b.base);
+          g.addColorStop(0, 'rgba(255,255,255,.26)'); g.addColorStop(.3, 'rgba(255,255,255,.04)'); g.addColorStop(1, 'rgba(10,14,44,.3)');
+          c.globalCompositeOperation = 'source-atop'; c.fillStyle = g; c.fillRect(x0, y0, w, h); c.globalCompositeOperation = 'source-over';
+          if (!op.punta) return;
+          c.font = "600 12px 'Inter Menu',system-ui,sans-serif"; c.fillStyle = C.texto;
+          c.textAlign = b.horizontal ? 'left' : 'center'; c.textBaseline = b.horizontal ? 'middle' : 'bottom';
+          c.fillText(op.punta(datos[i]), b.horizontal ? b.x + 8 : b.x, b.horizontal ? b.y + .5 : b.y - 5);
+        });
+      });
+      var t = ch.tooltip && ch.tooltip.getActiveElements();
+      if (linea && t && t.length) { c.strokeStyle = 'rgba(220,232,255,.5)'; c.lineWidth = 1; c.beginPath(); c.moveTo(t[0].element.x, a.top); c.lineTo(t[0].element.x, a.bottom); c.stroke(); }
+      c.restore();
+    }
+  };
+  /** Un texto en renglones de a lo más n letras (una gráfica los acepta como lista) */
+  function enRenglones(t, n) {
+    return String(t).split(' ').reduce(function (r, x) { var u = r.length - 1; if (u >= 0 && (r[u] + ' ' + x).length <= n) r[u] += ' ' + x; else r.push(x); return r; }, []);
+  }
+  /** Un nombre recortado por el final hasta que quepa en ese ancho */
+  function queQuepa(ctx, t, ancho, px) {
+    ctx.save(); ctx.font = px + 'px ' + C.letra;
+    while (t.length > 9 && ctx.measureText(t).width > ancho) t = t.replace(/\s*.…?$/, '') + '…';
+    ctx.restore();
+    return t;
+  }
+  /** La gráfica de la pantalla: la misma, con su luz y con lugar para los números de las puntas */
+  function paraPantalla(g, cfg) {
+    if (!C.noche) return cfg;                                   // al imprimir, como en el papel
+    var punta = EN_LA_PUNTA[g], acostada = cfg.options.indexAxis === 'y';
+    cfg.plugins = [PANTALLA];
+    cfg.options.plugins.pantalla = { punta: punta };
+    cfg.options.layout = { padding: { top: cfg.options.plugins.legend.display ? 0 : punta && !acostada ? 20 : 8, right: punta && acostada ? (g === 'top' ? 56 : 30) : 12 } };
+    // Los nombres de la izquierda tienen a lo más la mitad del ancho; lo que no cabe, la gráfica lo cortaría por delante: se perdería el ID
+    if (acostada) cfg.options.scales.y.ticks.callback = function (v) {
+      var t = this.getLabelForValue(v), hay = (this.chart.width - 80) / 2;
+      return g === 'inc' ? enRenglones(t, Math.floor(hay / 5.8)) : queQuepa(this.chart.ctx, t, hay, this.options.ticks.font.size);
+    };
+    if (g === 'mclase') cfg.options.scales.y.grace = '20%';     // lugar para el número entre la barra más alta y la leyenda
+    var dias = cfg.options.scales.x.ticks;
+    if (g === 'perm' || g === 'mclase') {                       // debajo de cada barra, su nombre siempre: en renglones si no cabe («11 a 13 h» no deja la «h» sola)
+      var letra = window.innerWidth < 380 ? 10 : window.innerWidth < 700 ? 11 : 12, barras = cfg.data.labels.length;
+      dias.autoSkip = false; dias.font = { size: letra };
+      dias.callback = function (v) { return enRenglones(this.getLabelForValue(v).replace(/ h$/, '\u00a0h'), Math.max(6, Math.floor((this.chart.width - 60) / barras / (letra * .52)))); };
+    }
+    if (window.innerWidth < 700) {                              // en el teléfono, los nombres que no caben o se enciman van en renglones
+      if (g === 'inc') cfg.options.scales.y.ticks.autoSkip = false;
+      if (g === 'ocupacion' && dias.autoSkip === false) { var de = dias.callback; dias.callback = function (v, i, t) { return enRenglones(de.call(this, v, i, t), 5); }; }
+    }
+    return cfg;
+  }
   // Fondo blanco (las imágenes del PDF no quedan transparentes)
   var FONDO = { id: 'fondo', beforeDraw: function (ch) { var x = ch.ctx; x.save(); x.globalCompositeOperation = 'destination-over'; x.fillStyle = '#fff'; x.fillRect(0, 0, ch.width, ch.height); x.restore(); } };
 
@@ -551,8 +893,8 @@
       return {
         sub: (porHora ? 'Máximo en cada hora' : (d.horario ? 'Máximo de cada turno' : 'Máximo de cada día')) + (porEntrada(d) ? ' · sólo quienes entraron' : ''),
         cfg: { type: 'line', data: { labels: etq, datasets: [{ label: 'Personas dentro', data: val, spanGaps: false,
-                 borderColor: C.s1, backgroundColor: 'rgba(37,125,224,.12)', fill: true, borderWidth: 2, pointRadius: porHora ? 0 : 3,
-                 pointBackgroundColor: C.s1, pointBorderColor: '#fff', pointBorderWidth: 2, pointHoverRadius: 5, tension: 0.25, stepped: false }] },
+                 borderColor: C.s1, backgroundColor: C.relleno, fill: true, borderWidth: 2, pointRadius: porHora ? 0 : 3,
+                 pointBackgroundColor: C.s1, pointBorderColor: C.anillo, pointBorderWidth: 2, pointHoverRadius: 5, tension: 0.25, stepped: false }] },
                options: opciones({ scales: ejes({ x: { ticks: marcas } }),
                  plugins: { legend: { display: false }, tooltip: { filter: function (it) { return it.raw != null; }, callbacks: { title: function (it) { return it.length ? largo(it[0].label) : ''; },
                    label: function (c) { return c.raw == null ? '' : ' ' + num(c.raw) + (c.raw === 1 ? ' persona dentro' : ' personas dentro'); } } } } }) },
@@ -717,31 +1059,60 @@
       canvas.style.visibility = def.vacio ? 'hidden' : '';
       ver.hidden = !!def.vacio;
       if (def.vacio) { tabla.hidden = true; return; }
-      GRAF[g] = new Chart(canvas, def.cfg);
+      GRAF[g] = new Chart(canvas, paraPantalla(g, def.cfg));
       tabla.innerHTML = tablaHtml(def.tabla);
-      ver.textContent = tabla.hidden ? 'Ver datos' : 'Ocultar datos';
+      ver.textContent = tabla.hidden ? 'Ver datos' : 'Ocultar datos'; recorrer(tabla);
     });
   }
   document.querySelectorAll('.rejilla').forEach(function (r) {
     r.addEventListener('click', function (ev) {
       var b = ev.target.closest('.ver'); if (!b) return;
-      var t = b.nextElementSibling; t.hidden = !t.hidden; b.textContent = t.hidden ? 'Ver datos' : 'Ocultar datos';
+      var t = b.nextElementSibling; t.hidden = !t.hidden; b.textContent = t.hidden ? 'Ver datos' : 'Ocultar datos'; recorrer(t);
     });
   });
 
   /* ══ Cifras y listas ══ */
   /** La empresa de la base (o que el ID no está en ella: su nombre es el que leyó la cámara). */
   function empresa(x) { return x.en_base === false ? 'No está en la base' : (x.empresa || (x.en_base ? 'Sin empresa en la base' : '')); }
-  function celdaEmpresa(x) { return '<td' + (x.en_base === false ? ' style="color:#8b91a0"' : '') + '>' + esc(empresa(x)) + '</td>'; }
+  function celdaEmpresa(x) { return '<td' + (x.en_base === false ? ' class="fuera-base"' : '') + '>' + esc(empresa(x)) + '</td>'; }
+  /* Los dibujos de las tarjetas (de línea, como los del menú) */
+  var trazo = function (d) { return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
+  var ICO = {
+    ent: trazo('<path d="M13 4h5a2 2 0 012 2v12a2 2 0 01-2 2h-5"/><path d="M3.5 12H14M10 8l4 4-4 4"/>'),
+    sal: trazo('<path d="M11 4H6a2 2 0 00-2 2v12a2 2 0 002 2h5"/><path d="M10 12h10.5M16.5 8l4 4-4 4"/>'),
+    per: trazo('<circle cx="9" cy="8" r="3.4"/><path d="M2.8 19.5c.7-3.4 3.2-5.2 6.2-5.2s5.5 1.8 6.2 5.2"/><path d="M15.5 4.9a3.4 3.4 0 010 6.2M18 14.9c1.7.8 2.8 2.3 3.2 4.6"/>'),
+    hor: trazo('<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5.3l3.5 2"/>'),
+    inc: trazo('<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.3v.2"/>'),
+    apto: trazo('<path d="M12 20s-7.5-4.5-7.5-10.3A4.3 4.3 0 0112 7a4.3 4.3 0 017.5 2.7C19.5 15.5 12 20 12 20z"/><path d="M8.8 12.2l2.3 2.3 4.2-4.4"/>'),
+    noapto: trazo('<path d="M12 20s-7.5-4.5-7.5-10.3A4.3 4.3 0 0112 7a4.3 4.3 0 017.5 2.7C19.5 15.5 12 20 12 20z"/><path d="M12 9.8v3.4M12 15.6v.2"/>'),
+    otra: trazo('<path d="M20 11.5a8 8 0 10-1.8 5.6"/><path d="M20.5 5.5v6h-6"/>')
+  };
+  /** La curva chiquita de una tarjeta: el mismo número, día por día (de adorno: los datos están en las gráficas y sus tablas) */
+  function chispa(v) {
+    var m = Math.max.apply(null, v), n = v.length;
+    if (n < 3 || !(m > 0)) return '';
+    var l = v.map(function (x, i) { return (i ? 'L' : 'M') + (i / (n - 1) * 100).toFixed(2) + ' ' + (33 - (x || 0) / m * 29).toFixed(2); }).join('');
+    return '<svg class="chispa" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="' + l + 'L100 34L0 34Z"/><path class="linea" d="' + l + '"/></svg>';
+  }
+  /** La primera cifra, a la portada: enorme, junto al paisaje de la central */
+  function alaPortada(de, a) {
+    var c = $(de).firstElementChild;
+    c.style.setProperty('--letras', c.querySelector('.v').textContent.length);      // «1,284» no choca con el sol: más letras, más chica
+    if (!$(a).firstChild) c.classList.add('llega');          // sube sólo la primera vez, no cada vez que se actualiza
+    $(a).innerHTML = ''; $(a).appendChild(c);
+  }
   function cifras(d) {
     var k = d.kpis;
     var ab = $('aviso-base'), av = d.aviso_base || [];          // el mismo aviso del PDF y del Excel (lo arma el servidor)
     ab.innerHTML = av.map(function (x, i) { return i === 0 ? '<b>' + esc(x) + '</b>' : esc(x); }).join('<br>');
     ab.hidden = !av.length;
-    var caja = function (l, v, s, hero, ayuda) { return '<div class="kpi' + (hero ? ' hero' : '') + '"' + (ayuda ? ' title="' + esc(ayuda) + '"' : '') + '><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>'; };
+    // cual: su dibujo y su color; serie: el valor de cada día, para su curva
+    var caja = function (l, v, s, hero, ayuda, cual, serie) { return '<div class="kpi' + (hero ? ' hero' : ' k-' + cual) + '"' + (ayuda ? ' title="' + esc(ayuda) + '"' : '') + '>' + (ICO[cual] || '') +
+      '<div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div>' + (serie ? chispa((d.por_dia || []).map(serie)) : '') + '</div>'; };
     var pe = porEntrada(d);                                     // turno, horario o sesión: cuenta a quien entró (con su salida)
+    var ahora = !pe && d.corte.slice(0, 16) >= d.generado.slice(0, 16);
     $('kpis').innerHTML =
-      caja(pe ? 'Siguen dentro' : d.corte.slice(0, 16) >= d.generado.slice(0, 16) ? 'Dentro de la planta ahora' : 'Dentro de la planta a las ' + d.corte.slice(11, 16), num(k.dentro),
+      caja(pe ? 'Siguen dentro' : ahora ? '<i class="vivo"></i>Dentro de la planta ahora' : 'Dentro de la planta a las ' + d.corte.slice(11, 16), num(k.dentro),
            k.dentro_limite || k.dentro_aviso ? '<span class="estado">' + ICO_AVISO + [k.dentro_limite ? num(k.dentro_limite) + ' con ' + d.horas_limite + ' h o más' : '',
              k.dentro_aviso ? num(k.dentro_aviso) + ' cumplen ' + d.horas_limite + ' h en menos de ' + d.horas_aviso + ' h' : ''].filter(Boolean).join(' · ') + '</span>'
            : k.dentro_revisar ? '<span class="estado">' + ICO_AVISO + num(k.dentro_revisar) + ' con más de 13 h dentro</span>'
@@ -749,16 +1120,18 @@
       // Por entrada (turno, horario o sesión) las tarjetas cuadran: entraron = salieron + siguen dentro, y «Salieron» son los que
       // registraron su salida más los que no y cerró el reinicio de las 06:30; las personas, sólo las que entraron (pedido del
       // usuario: «si me dice que hay 0 personas en planta, me dice que entraron 10, pero las salidas no son 10»). El PDF dice lo mismo.
-      (pe ? caja('Entraron', num(d.cuadre.entradas_validas), esc(subEntraron(d))) +
-            caja('Salieron', num(d.cuadre.salieron + d.cuadre.sin_salida), esc(subSalieron(d.cuadre)))
-          : caja('Entradas', num(k.entradas), 'Turno de día ' + num(k.entradas_dia) + ' · noche ' + num(k.entradas_noche)) +
+      (pe ? caja('Entraron', num(d.cuadre.entradas_validas), esc(subEntraron(d)), false, '', 'ent', function (x) { return x.cuadre ? x.cuadre.entradas_validas : x.entradas; }) +
+            caja('Salieron', num(d.cuadre.salieron + d.cuadre.sin_salida), esc(subSalieron(d.cuadre)), false, '', 'sal', function (x) { return x.cuadre ? x.cuadre.salieron + x.cuadre.sin_salida : x.salidas; })
+          : caja('Entradas', num(k.entradas), 'Turno de día ' + num(k.entradas_dia) + ' · noche ' + num(k.entradas_noche), false, '', 'ent', function (x) { return x.entradas; }) +
             caja('Salidas', num(k.salidas), (d.cuadre && (d.cuadre.salidas_sin_entrada + d.cuadre.salidas_turno_anterior))
               ? num(d.cuadre.salidas_sin_entrada + d.cuadre.salidas_turno_anterior) + ' sin entrada en el periodo: van aparte (ver el cuadre)'
-              : k.sin_salida ? num(k.sin_salida) + (k.sin_salida === 1 ? ' entrada sin salida registrada' : ' entradas sin salida registrada') : 'Todas las entradas con su salida')) +
-      caja('Personas distintas', num(k.personas), pe ? esc(subPersonas(k)) : 'Con entrada o salida en el periodo, por su ID') +
-      caja('Horas en planta', horasTexto(k.horas_hombre_min), textoHorasHombre(d), false, ayudaHorasHombre(d)) +
-      caja('Incidencias', num(k.incidencias), 'Reportadas en la caseta');
+              : k.sin_salida ? num(k.sin_salida) + (k.sin_salida === 1 ? ' entrada sin salida registrada' : ' entradas sin salida registrada') : 'Todas las entradas con su salida', false, '', 'sal', function (x) { return x.salidas; })) +
+      caja('Personas distintas', num(k.personas), pe ? esc(subPersonas(k)) : 'Con entrada o salida en el periodo, por su ID', false, '', 'per', function (x) { return x.personas; }) +
+      caja('Horas en planta', horasTexto(k.horas_hombre_min), textoHorasHombre(d), false, ayudaHorasHombre(d), 'hor', function (x) { return x.horas_hombre_min; }) +
+      caja('Incidencias', num(k.incidencias), 'Reportadas en la caseta', false, '', 'inc', function (x) { return x.incidencias; });
+    alaPortada('kpis', 'cifra');
     pintarCuadre(d);
+    var tc = $('cuadre').querySelector('.tabla-env'); if (tc) recorrer(tc);
   }
   /* Horas hombre: el tiempo dentro de cada quien en el periodo, hasta el corte (quien sigue dentro suma hasta ahora;
      sin salida registrada, hasta el reinicio de las 06:30). Debajo, de dónde salen (lo mismo dice el PDF). */
@@ -798,7 +1171,7 @@
   function pintarCuadre(d) {
     var c = d.cuadre; if (!c) { $('cuadre').hidden = true; return; }
     var h = function (s) { return s.slice(0, 10) === d.desde && d.desde === d.hasta ? s.slice(11, 16) : fechaHora(s); };
-    var p = function (op, v, l, cls) { return '<div class="p' + (cls ? ' ' + cls : '') + '"><b>' + (op ? '<em>' + op + '</em>' : '') + num(v) + '</b><span>' + l + '</span></div>'; };
+    var p = function (op, v, l, cls) { return '<div class="p' + (cls ? ' ' + cls : '') + '"><b>' + '<em>' + op + '</em>' + num(v) + '</b><span>' + l + '</span></div>'; };
     if (c.modo === 'entrada') { pintarCuadreEntrada(d, h, p); return; }
     var notas = [];
     notas.push('Entradas leídas: ' + num(c.entradas) + (c.entradas_repetidas ? ' · ' + num(c.entradas_repetidas) + ' repetidas no cuentan: a quien se le leyó la entrada varias veces sin salida le cuenta sólo la última' : ''));
@@ -866,6 +1239,29 @@
     }
     $('cuadre').hidden = false;
   }
+  /** Las listas en el teléfono son una ficha por renglón: cada dato lleva el nombre de su columna. */
+  function rotular(id) {
+    var caja = $(id), t = caja.querySelector('table');
+    if (t) {
+      var nombres = [].map.call(t.querySelectorAll('th'), function (h) { return h.textContent; });
+      [].forEach.call(t.tBodies[0].rows, function (r) {
+        [].forEach.call(r.cells, function (c, i) {
+          var n = nombres[i] || ''; c.setAttribute('data-t', n);
+          if (/^Nombre/.test(n)) c.classList.add('nom'); else if (/^(Empresa|Compañía)$/.test(n)) c.classList.add('emp');
+        });
+      });
+    }
+    recorrer(caja);
+  }
+  /** Una lista o una tabla que no cabe se recorre por dentro: con el teclado también (y el lector de pantalla dice cuál es) */
+  function recorrer(c) {
+    var no = c.scrollHeight <= c.clientHeight + 2 && c.scrollWidth <= c.clientWidth + 2, h = c.closest('section').querySelector('h2');
+    [['tabindex', '0'], ['role', 'region'], ['aria-label', h ? h.textContent : '']].forEach(function (a) { if (no) c.removeAttribute(a[0]); else c.setAttribute(a[0], a[1]); });
+    hayMas(c);
+  }
+  /** Mientras le falte algo por ver se desvanece abajo. La del cuadre no: su último renglón es el total, siempre a la vista. */
+  function hayMas(c) { c.classList.toggle('con-mas', !c.closest('.cuadre') && c.scrollHeight - c.clientHeight - c.scrollTop > 6); }
+  document.addEventListener('scroll', function (ev) { var c = ev.target; if (c.classList && c.classList.contains('tabla-env')) hayMas(c); }, { capture: true, passive: true });
   var DENTRO = [];
   function pintarPlanta() {
     var q = $('buscar-planta').value.trim().toUpperCase(), qId = q.replace(/^0+/, '');
@@ -881,8 +1277,9 @@
           (x.alerta === 'limite' ? '<span class="lim limite">Ya cumplió (' + esc(fechaHora(x.limite)) + ')</span>'
            : x.alerta === 'aviso' ? '<span class="lim aviso">A las ' + esc(x.limite.slice(11, 16)) + '</span>' : esc(x.limite ? fechaHora(x.limite) : '')) + '</td></tr>';
       }).join('') + '</tbody></table>';
+    rotular('t-planta');
   }
-  $('buscar-planta').addEventListener('input', pintarPlanta);
+  $('buscar-planta').addEventListener('input', function () { $('t-planta').scrollTop = 0; pintarPlanta(); });
 
   /* ══ Sólo el personal de AVBA: la asistencia de cada quien y sus entradas y salidas (en la pantalla; el Excel trae todo) ══ */
   var PERSONAS = [], MOVS = [], verMovs = 200;
@@ -900,6 +1297,7 @@
         return '<tr><td class="id">' + esc(x.id) + '</td><td>' + esc(x.nombre || 'Sin nombre leído') + '</td>' + celdaEmpresa(x) + '<td class="n">' + num(x.dias) + '</td><td class="n">' +
           num(x.visitas) + '</td><td class="n">' + horasTexto(x.horas_hombre_min) + ' h</td><td style="white-space:nowrap">' + esc(fechaHora(x.ultima)) + '</td></tr>';
       }).join('') + '</tbody></table>';
+    rotular('t-personas');
   }
   function pintarMovs() {
     var q = $('buscar-movs').value.trim().toUpperCase(), qId = q.replace(/^0+/, '');
@@ -915,9 +1313,10 @@
       }).join('') + '</tbody></table>' +
       (l.length > verMovs ? '<p class="pie"><button class="ver" type="button" id="mas-movs">Ver ' + num(Math.min(200, l.length - verMovs)) + ' más</button> Se muestran ' + num(verMovs) + ' de ' + num(l.length) + '.</p>' : '') +
       (total > MOVS.length ? '<p class="pie">En la pantalla, las ' + num(MOVS.length) + ' más recientes; todas vienen en el Excel.</p>' : '');
+    rotular('t-movs');
   }
-  $('buscar-personas').addEventListener('input', pintarPersonas);
-  $('buscar-movs').addEventListener('input', function () { verMovs = 200; pintarMovs(); });
+  $('buscar-personas').addEventListener('input', function () { $('t-personas').scrollTop = 0; pintarPersonas(); });
+  $('buscar-movs').addEventListener('input', function () { verMovs = 200; $('t-movs').scrollTop = 0; pintarMovs(); });
   $('t-movs').addEventListener('click', function (ev) { if (ev.target.id === 'mas-movs') { verMovs += 200; pintarMovs(); } });
 
   function pintarIncidencias(d) {
@@ -930,6 +1329,7 @@
         return '<tr><td style="white-space:nowrap">' + esc(fechaHora(x.capturado)) + '</td><td><span class="etq inc">' + esc(x.nombre_tipo) + '</span></td><td class="id">' + esc(x.id) +
           '</td><td>' + esc(x.nombre) + '</td>' + (x.id ? celdaEmpresa(x) : '<td></td>') + '<td>' + esc(x.detalle) + '</td></tr>';
       }).join('') + '</tbody></table>' + (d.kpis.incidencias > l.length ? '<p class="pie">Se muestran las ' + l.length + ' más recientes; todas vienen en el Excel.</p>' : '');
+    rotular('t-incs');
   }
 
   /* Observaciones del periodo: cuántas de cada cosa y la lista (las 100 más recientes; todas en el Excel) */
@@ -945,18 +1345,21 @@
         return '<tr><td style="white-space:nowrap">' + esc(fechaHora(x.capturado)) + '</td><td class="id">' + esc(x.id) + '</td><td>' + esc(x.nombre || 'Sin nombre leído') +
           '</td>' + celdaEmpresa(x) + '<td>' + (x.que ? '<span class="etq obs">' + esc(x.que) + '</span>' : '') + '</td><td>' + esc(x.comentario) + '</td></tr>';
       }).join('') + '</tbody></table>' + (total > l.length ? '<p class="pie">Se muestran las ' + num(l.length) + ' más recientes de ' + num(total) + '; todas vienen en el Excel.</p>' : '');
+    rotular('t-obs');
   }
 
   /* ══ Servicio médico: cifras, no aptos y bitácora ══ */
   function ta(x) { return x.sistolica + '/' + x.diastolica; }
   function cifrasMedico(d) {
     var k = d.kpis;
-    var caja = function (l, v, s, hero) { return '<div class="kpi' + (hero ? ' hero' : '') + '"><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>'; };
+    var caja = function (l, v, s, hero, cual, serie) { return '<div class="kpi' + (hero ? ' hero' : ' k-' + cual) + '">' + (ICO[cual] || '') + '<div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div>' +
+      (serie ? chispa((d.por_dia || []).map(serie)) : '') + '</div>'; };
     $('kpis-m').innerHTML =
       caja('Personas evaluadas', num(k.evaluados), num(k.tomas) + (k.tomas === 1 ? ' toma' : ' tomas') + ' · ' + num(k.personas) + ' personas distintas', true) +
-      caja('Aptos', num(k.aptos), 'Con su última toma del día') +
-      caja('No aptos', num(k.no_aptos), k.no_aptos ? '<span class="estado">' + ICO_AVISO + k.pct_no_apto + ' % de los evaluados</span>' : 'Nadie fuera del rango permitido') +
-      caja('Más de una toma', num(k.retomas), k.retomas ? num(k.recuperados) + (k.recuperados === 1 ? ' apto' : ' aptos') + ' en la siguiente toma' : 'Nadie necesitó otra toma');
+      caja('Aptos', num(k.aptos), 'Con su última toma del día', false, 'apto', function (x) { return x.aptos; }) +
+      caja('No aptos', num(k.no_aptos), k.no_aptos ? '<span class="estado">' + ICO_AVISO + k.pct_no_apto + ' % de los evaluados</span>' : 'Nadie fuera del rango permitido', false, 'noapto', function (x) { return x.no_aptos; }) +
+      caja('Más de una toma', num(k.retomas), k.retomas ? num(k.recuperados) + (k.recuperados === 1 ? ' apto' : ' aptos') + ' en la siguiente toma' : 'Nadie necesitó otra toma', false, 'otra');
+    alaPortada('kpis-m', 'cifra-m');
     var r = d.reglas;
     $('nota-limites').textContent = 'Apto: de ' + r.minSistolica + '/' + r.minDiastolica + ' a ' + r.maxSistolica + '/' + r.maxDiastolica + ' mmHg (' + r.norma + '). HTA: hipertensión.';
   }
@@ -970,6 +1373,7 @@
           '</td><td class="n">' + esc(ta(x)) + '</td><td class="n">' + esc(x.frecuencia == null ? '' : x.frecuencia) + '</td><td>' + esc(x.nombre_categoria) +
           (x.tomas_dia > 1 ? ' <span class="pie">(' + x.tomas_dia + ' tomas)</span>' : '') + '</td><td>' + esc(x.observaciones) + '</td><td>' + esc(x.tomo) + '</td></tr>';
       }).join('') + '</tbody></table>';
+    rotular('t-noaptos');
   }
   var BITACORA = [];
   function pintarBitacora() {
@@ -986,8 +1390,9 @@
           '</td><td>' + esc(x.observaciones) + '</td><td>' + esc(x.tomo) + '</td></tr>';
       }).join('') + '</tbody></table>' +
       (d.bitacora_total > BITACORA.length ? '<p class="pie">Se muestran las ' + num(BITACORA.length) + ' más recientes de ' + num(d.bitacora_total) + '; todas vienen en el Excel y el PDF.</p>' : '');
+    rotular('t-bitacora');
   }
-  $('buscar-bitacora').addEventListener('input', pintarBitacora);
+  $('buscar-bitacora').addEventListener('input', function () { $('t-bitacora').scrollTop = 0; pintarBitacora(); });
 
   /* ══ Pestañas ══ */
   var CLAVE_VISTA = 'ca_tablero_vista', VISTA = 'accesos';
@@ -997,7 +1402,7 @@
     VISTA = v;
     try { if (ses.rol !== 'AVBA') localStorage.setItem(CLAVE_VISTA, v); } catch (e) {}
     document.querySelectorAll('.vistas button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.v === v ? 'true' : 'false'); });
-    $('v-accesos').hidden = v !== 'accesos'; $('v-medico').hidden = v !== 'medico';
+    $('v-accesos').hidden = $('cifra').hidden = v !== 'accesos'; $('v-medico').hidden = $('cifra-m').hidden = v !== 'medico';
     $('personal').hidden = ses.rol !== 'ADMIN' || v !== 'accesos';
     $('b-inc-pdf-top').hidden = v !== 'accesos';                     // el servicio médico no tiene incidencias
     $('sub').textContent = (ses.nombre || ses.usuario || '') + ' · ' + (PERFIL[ses.rol] || '') + (v === 'medico' ? ' · Servicio médico' : '');
@@ -1010,17 +1415,19 @@
   });
 
   /* ══ Cargar ══ */
-  var DATOS = null, DATOS_M = null, pedido = 0;
+  var DATOS = null, DATOS_M = null, pedido = 0, VISTO = '';
+  function enEspera(si) { $('todo').classList.toggle('cargando', si); $('portada').classList.toggle('cargando', si); }
   function cargar() {
-    var r = rango(P.p), yo = ++pedido;
+    var r = rango(P.p), yo = ++pedido, que = VISTA + r + qExtra(P.p);
     try { localStorage.setItem(CLAVE_PERIODO, JSON.stringify(P)); } catch (e) {}
-    $('todo').classList.add('cargando');
+    enEspera(true);
     var medico = VISTA === 'medico';
-    return api((medico ? 'MEDICO_TABLERO' : 'TABLERO') + '&desde=' + r[0] + '&hasta=' + r[1] + qExtra(P.p)).then(function (d) {
+    return api((medico ? 'MEDICO_TABLERO' : 'TABLERO') + '&desde=' + r[0] + '&hasta=' + r[1] + qExtra(P.p)).then(function (d) { return CON_LETRA.then(function () { return d; }); }).then(function (d) {
       if (yo !== pedido) return;
-      $('todo').classList.remove('cargando');
+      enEspera(false);
       if (!d || d.status !== 'success') { aviso(esc((d && d.message) || 'No se pudo cargar el tablero.'), 'mal'); return; }
       if ($('msg').classList.contains('mal')) aviso('');
+      if (que !== VISTO) { VISTO = que; document.querySelectorAll('.tabla-env').forEach(function (c) { c.scrollTop = 0; }); }      // otro periodo: las listas, desde el principio
       if (d.turnos && d.turnos.dia && d.turnos.noche) { TURNOS = d.turnos; ponerTurnos(); }
       var conHoras = !medico && (d.hora_desde !== '00:00' || d.hora_hasta !== '23:59' || P.p === 'turno');
       var hz = !medico && d.horario, unDia = d.desde === d.hasta;
@@ -1041,6 +1448,8 @@
                                                    : 'Del ' + fechaLarga(d.desde) + ' ' + d.hora_desde + ' al ' + fechaLarga(d.corte.slice(0, 10)) + ' ' + d.corte.slice(11, 16))
                              : (d.desde === d.hasta ? fechaLarga(d.desde) : 'Del ' + fechaLarga(d.desde) + ' al ' + fechaLarga(d.hasta))) + '</b>' +
           '<span>' + d.dias + (d.dias === 1 ? ' día' : ' días') + '</span><span>Actualizado ' + d.generado.slice(11, 16) + '</span>';
+      var tit = $('periodo-txt').querySelector('b');
+      tit.innerHTML = tit.innerHTML.replace(/[a-záéíóú]{3} \d\d\/\d\d\/\d{4}( \d\d:\d\d)?/g, '<span>$&</span>');
       if (medico) {
         DATOS_M = d;
         cifrasMedico(d); dibujar(d, $('v-medico'));
@@ -1058,12 +1467,28 @@
       if (sp) { PERSONAS = d.personas || []; MOVS = d.movimientos || []; verMovs = 200; pintarPersonas(); pintarMovs(); }
     }).catch(function (e) {
       if (yo !== pedido) return;
-      $('todo').classList.remove('cargando');
+      enEspera(false);
       aviso(esc(e && e.message ? e.message : 'No se pudo conectar con el servidor.'), 'mal');
     });
   }
   // Con el periodo hasta hoy (o un turno que todavía no termina), se actualiza solo cada 5 minutos
   setInterval(function () { var d = VISTA === 'medico' ? DATOS_M : DATOS; if (!document.hidden && d && (d.hasta === iso(new Date()) || d.en_curso)) cargar(); }, 5 * 60 * 1000);
+
+  // Al girar el teléfono (o cambiar el ancho de la ventana): lo elegido a la vista, las gráficas a la medida y hasta dónde llega cada lista
+  var anchoPag = window.innerWidth, girar = 0;
+  window.addEventListener('resize', function () {
+    if (window.innerWidth === anchoPag) return;                  // la barra del navegador que aparece y se va no cuenta
+    anchoPag = window.innerWidth; clearTimeout(girar);
+    girar = setTimeout(function () {
+      ['periodos', 'horarios', 'plantas-sel'].forEach(centrar); redibujar(C);
+      document.querySelectorAll('.tabla-env').forEach(recorrer);
+    }, 160);
+  });
+
+  // Al imprimir la página, las gráficas en claro (con los colores del papel); al terminar, otra vez de noche
+  function redibujar(t) { var m = VISTA === 'medico', d = m ? DATOS_M : DATOS; tema(t); if (d) dibujar(d, $(m ? 'v-medico' : 'v-accesos')); }
+  window.addEventListener('beforeprint', function () { redibujar(PAPEL); });
+  window.addEventListener('afterprint', function () { redibujar(NOCHE); });
 
   /* ══ Descargas ══ */
   function bajar(url, archivo) {
@@ -1073,11 +1498,11 @@
     return a.href;
   }
   /** Las gráficas como imágenes para el PDF: se dibujan aparte, a un tamaño fijo (media hoja), con letra
-   *  un poco más grande y fondo blanco. */
+   *  un poco más grande, fondo blanco y los colores del papel (la pantalla está de noche; el PDF, como siempre). */
   var PDF_ANCHO = 540, PDF_ALTO = 290;
   function imagenesPdf(raiz, datos) {
-    var out = [], caja = $('fuera-pdf'), letra = Chart.defaults.font.size;
-    Chart.defaults.font.size = 13;
+    var out = [], caja = $('fuera-pdf'), letra = Chart.defaults.font.size, puesto = C;
+    tema(PAPEL); Chart.defaults.font.size = 13;
     try {
       raiz.querySelectorAll('.graf[data-g]').forEach(function (card) {
         var g = card.dataset.g, def = datos && DEF[g](datos, PDF_ANCHO);
@@ -1088,14 +1513,14 @@
         out.push({ titulo: card.querySelector('h2').textContent, sub: def.sub || '', imagen: ch.toBase64Image('image/png') });
         ch.destroy(); cv.remove();
       });
-    } finally { Chart.defaults.font.size = letra; }
+    } finally { caja.innerHTML = ''; Chart.defaults.font.size = letra; tema(puesto); }
     return out;
   }
   function descargar(boton, accion, extra, nombre) {
     var D = VISTA === 'medico' ? DATOS_M : DATOS;
     if (!D) return;
-    var antes = boton.textContent;
-    boton.disabled = true; boton.textContent = 'Preparando…';
+    var tx = boton.querySelector('span') || boton, antes = tx.textContent;      // el texto; el dibujo del botón se queda
+    boton.disabled = true; tx.textContent = 'Preparando…';
     aviso('Preparando el ' + nombre + '…', 'info');
     // Lo mismo que se ve en la pantalla: sus fechas y su horario (o las horas del turno de hoy)
     var payload = { desde: D.desde, hasta: D.hasta };
@@ -1105,16 +1530,18 @@
       else { if (D.hora_desde && D.hora_desde !== '00:00') payload.hora_desde = D.hora_desde; if (D.hora_hasta && D.hora_hasta !== '23:59') payload.hora_hasta = D.hora_hasta; }
       if (D.solo_personal) payload.personal = 'avba';                 // lo mismo que se ve: sólo el personal de AVBA
     }
-    var mas = extra ? extra() : {};
-    for (var k in mas) payload[k] = mas[k];
-    api(accion, payload).then(function (r) {
-      boton.disabled = false; boton.textContent = antes;
+    new Promise(function (listo) {                              // si algo falla al dibujar las gráficas del PDF, se avisa y el botón no se queda apagado
+      var mas = extra ? extra() : {};
+      for (var k in mas) payload[k] = mas[k];
+      listo(api(accion, payload));
+    }).then(function (r) {
+      boton.disabled = false; tx.textContent = antes;
       if (!r || r.status !== 'success') { aviso(esc((r && r.message) || 'No se pudo preparar el ' + nombre + '.'), 'mal'); return; }
       var url = bajar(r.url, r.archivo);
       aviso('Listo: el ' + nombre + ' se está descargando' + (r.paginas ? ' (' + r.paginas + (r.paginas === 1 ? ' página' : ' páginas') + ')' : '') +
             '. Si no empieza, <a href="' + esc(url) + '" download="' + esc(r.archivo) + '">descárgalo aquí</a>.', 'bien');
     }).catch(function (e) {
-      boton.disabled = false; boton.textContent = antes;
+      boton.disabled = false; tx.textContent = antes;
       aviso(esc(e && e.message ? e.message : 'No se pudo conectar con el servidor.'), 'mal');
     });
   }
@@ -1145,6 +1572,7 @@
       return x.clave === aqui ? '<span class="actual" aria-current="page">Planta ' + esc(x.nombre) + '</span>'
         : '<a href="' + esc(PL.baseDe(x.clave) + 'tablero.html') + '" data-planta-ir="' + esc(x.clave) + '">Planta ' + esc(x.nombre) + '</a>';
     }).join('');
+    centrar('plantas-sel');
   }
   $('plantas-sel').addEventListener('click', function (ev) {
     var a = ev.target.closest('a[data-planta-ir]'); if (!a) return;

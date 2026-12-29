@@ -7,8 +7,10 @@
 <script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
 <script src="js/vista-previa.js"></script>  <!-- aquí la vista previa de los perfiles (CDU) termina: siempre es la sesión de verdad -->
 <link rel="icon" href="assets/logos/avba.png">
-<meta name="theme-color" content="#0B2545">
+<meta name="theme-color" content="#120824">
+<link rel="preload" href="css/fuentes/inter-latin-800.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/ca.css">
+<link rel="stylesheet" href="css/noche.css?v=1" media="screen">  <!-- el aspecto de La Laguna (cuidado 62): el paisaje y sus colores -->
 <!--
   Inicio de sesión de la plataforma Control de Accesos, con cuentas PROPIAS
   (no son las del Sistema de Gestión). La sesión se guarda en ca_sesion.
@@ -17,13 +19,17 @@
   con la de ATC que ya puede verla: js/conexion.js, api/CuentasPlantas.php).
 -->
 </head>
-<body>
+<body class="noche entrada">
+<div class="paisaje" aria-hidden="true"><div class="pan"><img src="assets/paisaje/laguna.svg" width="1600" height="560" alt=""><i class="humo"></i><i class="humo"></i><i class="humo"></i><i class="humo"></i><i class="humo"></i><i class="humo"></i><b class="faro"></b><b class="faro"></b></div></div>
+<div class="barra-n">
+  <span class="marca"><img src="assets/logos/avba.png" alt="AVBA" width="440" height="321"></span>
+  <a class="pildora" id="elegir" href="#" hidden>← Elegir otra planta</a>
+</div>
+<main>
 <header class="cab">
-  <img src="assets/logos/avba.png" alt="AVBA">
-  <h1><span id="cab-tit">Control de Accesos</span> <span class="planta-nombre" data-planta="siempre" hidden></span></h1>
+  <h1><span class="titulo-n" id="cab-tit">Control de Accesos</span> <span class="planta-nombre" data-planta="siempre" hidden></span></h1>
   <p id="cab-tx">Entradas y salidas de la planta con la credencial de acceso</p>
 </header>
-<main>
   <!-- Entrar -->
   <form class="card" id="f-login" autocomplete="on" hidden>
     <h2>Iniciar sesión</h2>
@@ -59,7 +65,7 @@
   </form>
 
   <div class="card" id="cargando"><p>Cargando…</p></div>
-  <p style="text-align:center;font-size:13px;margin-top:6px;color:var(--sub)" id="pie"><a href="index.html" style="color:var(--sub)">Inicio</a></p>
+  <p id="pie"><a href="index.html">Inicio</a></p>
 </main>
 
 <script src="js/conexion.js"></script>  <!-- entrar a la planta de la cuenta y a las otras que ve: igual en todas las plantas -->
@@ -129,6 +135,9 @@
     $('pie').textContent = '¿Perdiste tu contraseña? Pide a quien te invitó que te la mande otra vez.';
     document.querySelector('.cab .planta-nombre').removeAttribute('data-planta');
   }
+  // Como en el menú de las plantas: regresar a elegir otra. La empresa no elige (su liga es de esta planta) y en la app no hay menú
+  var MENU = window.CA_PLANTA && !CA_PLANTA.app && !DE_EMPRESA && CA_PLANTA.baseDe('atc');
+  if (MENU) { $('elegir').href = MENU + 'plantas.php'; $('elegir').hidden = false; }
   function decirPlanta(n) { if (n) $('cab-tx').textContent = (DE_EMPRESA ? 'Planta ' : '') + n; }
 
   // Mostrar / ocultar contraseña

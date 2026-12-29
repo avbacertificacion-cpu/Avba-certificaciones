@@ -7,7 +7,8 @@
 <script src="js/planta.js"></script>  <!-- primero: de qué planta es y sus datos aparte en el navegador -->
 <script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles -->
 <link rel="icon" href="assets/logos/avba.png">
-<meta name="theme-color" content="#0B2545">
+<meta name="theme-color" content="#120824">
+<link rel="preload" href="css/fuentes/inter-latin-800.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/ca.css">
 <link rel="stylesheet" href="css/documental.css">
 <!--
@@ -25,6 +26,10 @@
     con su estado y «Subir» (fotos o PDF, en partes); registrar a cada persona (nombre y puesto; CURP, NSS y sus trabajos de riesgo, después),
     «QR de respaldo» (o «Descargar su QR»), editar y dar de baja.
   · «Cambiar mi contraseña» y «Salir». La revisión documental, Administración y la planta van a documental.html; los demás, a su página.
+  · El aspecto (LAL, cuidado 62; pedido del 28/12/2026: «Copia el diseño, un diseño así muy atractivo»): de noche, con el paisaje de La Laguna. Arriba
+    la empresa y cómo va; dos anillos con su avance; los primeros pasos como un camino. El orden sigue su momento (momento()): quien empieza ve primero los
+    pasos; quien ya subió algo, su avance; con todo vigente, «¡Todo listo!». css/noche.css → css/documental-noche.css → el segundo <style> de aquí;
+    todo con media="screen": al imprimir sale en blanco, con el primer <style>.
 -->
 <style>
   .pie{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
@@ -50,47 +55,228 @@
   .pasos li.hecho .num{background:var(--verde)}
   .pasos .tx{flex:1 1 200px;min-width:0;font-size:14.5px;font-weight:700;line-height:1.35}
   .pasos .tx small{display:block;font-weight:500;color:var(--sub);font-size:12.5px;margin-top:1px}
+  /* al imprimir, sin el paisaje, los anillos ni los botones de arriba */
+  .paisaje,.barra-n,.aro-g svg,.como svg,#c-listo,#bienvenida,#b-avisos,.dper-ini{display:none}
+  .cifra i{font-style:normal}
+  .portada{padding:16px 16px 34px}.como{margin-top:10px}
+</style>
+<link rel="stylesheet" href="css/noche.css?v=1" media="screen">  <!-- el aspecto de La Laguna (cuidado 62): sobre lo de arriba -->
+<link rel="stylesheet" href="css/documental-noche.css?v=1" media="screen">  <!-- los documentos, el personal y las ventanas, de noche -->
+<style media="screen">
+  /* ── La portada: la empresa y cómo va ── */
+  .paisaje{display:block}.barra-n{display:flex}
+  .portada{--alto:430px;padding:0}
+  .portada .dentro-p{padding-top:14px;padding-bottom:104px;align-items:flex-start}
+  .antetitulo{font-size:15px;font-weight:600;letter-spacing:.005em;color:#ffe3ac;text-shadow:0 1px 10px rgba(20,4,24,.8);margin-bottom:10px;display:flex;align-items:center;gap:10px}
+  .antetitulo::before{content:'';width:26px;height:3px;border-radius:3px;background:linear-gradient(90deg,#ffdf9e,#ff9466)}
+  @media(min-width:1241px){.portada::after{background:linear-gradient(0deg,#0c0a1f 0,rgba(12,10,31,0) 26%),linear-gradient(90deg,rgba(10,6,28,.82) 0,rgba(10,6,28,.62) 32%,rgba(10,6,28,.3) 48%,transparent 64%)}}
+  @media(min-width:1500px){.portada{--alto:480px}}
+  @media(min-width:1241px){#hola{max-width:min(620px,calc(100vw - 660px))}}      /* el nombre termina antes del sol */
+  #hola .titulo-n{display:block}
+  #hola .titulo-n.largo{font-size:clamp(33px,5.4vw,54px)}
+  #hola .titulo-n.muy-largo{font-size:clamp(27px,4vw,38px);line-height:1.08}
+  #hola .sep{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #hola .lugar{display:block;margin-top:8px;font-size:clamp(15.5px,1.4vw,19px);color:#f3e6e2;text-shadow:0 1px 12px rgba(20,4,24,.7)}
+  .portada .estado-g{margin-top:18px;max-width:620px;font-size:16px;font-weight:600;line-height:1.4;padding:11px 18px;border-radius:16px;color:#ffe6b8;background:rgba(16,9,32,.82);border:1px solid rgba(255,206,120,.55);overflow-wrap:anywhere;text-wrap:balance}
+  .portada .estado-g.ok{max-width:440px;color:#b9f5d5;border-color:rgba(110,235,180,.6)}
+  .portada .estado-g:empty{display:none}
+
+  /* ── El orden del cuerpo: a todo lo ancho; en computadora, los avisos a un lado de los documentos ── */
+  #todo{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+  #todo[hidden]{display:none}
+  #todo .card{margin:0;min-width:0;animation:sube .5s cubic-bezier(.2,.8,.2,1) both}
+  #todo>.card:nth-child(n+3){animation-delay:.07s}
+  #lado{display:contents}#c-cuenta{order:1}
+  #doc,#avisos{scroll-margin-top:16px}
+
+  /* ── Su avance: dos anillos y dos cifras ── */
+  #c-empresa{padding:22px;background:linear-gradient(180deg,rgba(38,46,98,.93),rgba(17,22,54,.96))}
+  #c-empresa .cab{align-items:center;gap:12px}
+  #c-empresa h2{font-size:21px;letter-spacing:-.02em;margin-bottom:3px}
+  #emp-nombre{font-size:14.5px;overflow-wrap:anywhere}
+  #emp-nombre .falta{color:#ffd684;font-weight:600;white-space:nowrap}
+  .cifras{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(200px,.62fr);gap:14px;margin-top:18px}
+  .cifra{position:relative;overflow:hidden;border-radius:18px;padding:18px 20px;border:1px solid rgba(164,190,255,.2);background:rgba(7,9,32,.55)}
+  .cifra b{color:#fff;font-weight:800;letter-spacing:-.04em;line-height:1}
+  .cifra span{color:#d3def5;font-size:15px;line-height:1.35}
+  .cifra.aro{--a:#ffcf85;--luz:rgba(255,190,100,.24);grid-row:span 2;display:flex;align-items:center;gap:26px;padding:22px 26px;background:radial-gradient(320px 260px at 116px 50%,var(--luz),transparent 72%),rgba(7,9,32,.55)}
+  .cifra.aro.gente{--a:#63dcff;--luz:rgba(80,190,255,.22)}
+  .cifra.aro.verde{--a:#5fe6a6;--luz:rgba(70,220,150,.26);border-color:rgba(110,235,180,.4)}
+  .aro-g{position:relative;flex:none;width:186px;height:186px;display:grid;place-items:center}
+  .aro-g svg{display:block;position:absolute;inset:0;width:100%;height:100%;overflow:visible;transform:rotate(-90deg)}
+  .aro-g circle{fill:none;stroke-width:9.5}
+  .aro-g .riel{stroke:rgba(170,195,250,.17)}
+  .aro-g .marcas{stroke:rgba(190,212,255,.32);stroke-width:2.2;stroke-dasharray:.35 3.6503}
+  .aro-g .halo{stroke:var(--a);stroke-width:21;opacity:.1;stroke-linecap:round}
+  .aro-g .trazo{stroke:var(--a);stroke-linecap:round;filter:drop-shadow(0 0 5px var(--a))}
+  .cifra .aro-g b{position:relative;font-size:52px}
+  .cifra .aro-g b.largo{font-size:38px}
+  .cifra .aro-g b i{font-size:.5em;font-weight:600;letter-spacing:-.02em;color:#cfdaf2;margin-left:1px}
+  .cifra.aro>span{font-size:19px;font-weight:600;letter-spacing:-.012em;line-height:1.28;color:#fff;min-width:0}
+  .cifra.dato{display:flex;flex-direction:column;justify-content:center;gap:5px;min-height:104px}
+  .cifra.dato b{font-size:46px}
+  .cifra.dato::after{content:'';position:absolute;right:-34px;top:-34px;width:130px;height:130px;border-radius:50%;background:radial-gradient(circle,rgba(110,185,255,.3),transparent 68%)}
+  .cifra.dato.azul b{color:#a5dbff}
+  .cifra.dato.rojo{border-color:rgba(255,140,128,.5);background:linear-gradient(120deg,rgba(255,92,80,.24),rgba(255,92,80,.07)),rgba(7,9,32,.55)}.cifra.dato.rojo b{color:#ffb0a7}
+  .cifra.dato.rojo::after{background:radial-gradient(circle,rgba(255,110,96,.42),transparent 68%)}
+  .como{display:flex;gap:13px;align-items:center;margin-top:16px}
+  .como svg{display:block;flex:none;width:42px;height:42px;padding:9px;border-radius:13px;color:#ffdf9e;background:rgba(255,205,120,.14);box-shadow:inset 0 0 0 1px rgba(255,214,140,.34)}
+  .como p{font-size:14.5px;max-width:64em}
+
+  /* ── «Empieza aquí»: un camino de tres pasos ── */
+  #c-pasos{padding:22px;position:relative;overflow:hidden}
+  #c-pasos h2{font-size:21px;letter-spacing:-.02em}
+  #bienvenida:not([hidden]){display:block;font-size:16.5px;line-height:1.45;color:#eadff2;max-width:38em}
+  .pasos{grid-template-columns:repeat(3,minmax(0,1fr));gap:0 26px;margin-top:18px}
+  .pasos li{position:relative;flex-direction:column;align-items:flex-start;gap:13px;border:0;border-radius:0;padding:0;background:none}
+  .pasos .num{position:relative;z-index:1;width:54px;height:54px;font-size:22px;color:#2a1408;background:linear-gradient(180deg,#fff0cf,#ffc977);box-shadow:0 0 0 6px rgba(255,205,120,.14),0 0 34px rgba(255,190,100,.34)}
+  .pasos li.hecho .num{color:#04261a;background:linear-gradient(180deg,#a5f7cd,#3fcf8e);box-shadow:0 0 0 6px rgba(80,225,160,.14),0 0 34px rgba(70,220,150,.34)}
+  .pasos li.luego .num{color:#dbe6fb;background:#26305f;box-shadow:inset 0 0 0 1.5px rgba(190,212,255,.5)}
+  /* el camino: de un paso al que sigue */
+  .pasos li:not(:last-child)::before{content:'';position:absolute;top:26px;left:70px;right:-16px;height:3px;border-radius:3px;background:repeating-linear-gradient(90deg,rgba(190,212,255,.42) 0 9px,transparent 9px 17px)}
+  .pasos li.hecho:not(:last-child)::before{background:linear-gradient(90deg,#4fd394,#ffcf85)}
+  .pasos .tx{flex:0 0 auto;font-size:18px;font-weight:800;letter-spacing:-.018em;line-height:1.25;color:#fff}
+  .pasos .tx small{font-size:14.5px;letter-spacing:0;line-height:1.45;margin-top:5px}
+  .pasos .btn{margin-top:auto;min-height:44px}
+  .pasos li.hecho .tx small{color:#b9f5d5}
+  /* quien empieza: el camino es lo primero, con su dibujo */
+  [data-momento=inicio] #c-pasos{padding:30px 30px 28px;border-color:rgba(255,224,184,.34);background:#160f36}
+  [data-momento=inicio] #c-pasos>*,#c-listo>*{position:relative;z-index:1}
+  [data-momento=inicio] #c-pasos::before{content:'';position:absolute;top:0;right:0;width:520px;height:252px;background:linear-gradient(90deg,#160f36 16%,rgba(22,15,54,.72) 34%,rgba(22,15,54,0) 56%),linear-gradient(0deg,#160f36 3%,rgba(22,15,54,0) 46%),url(assets/paisaje/tarjeta-documentos.svg) 50% 22%/100% auto no-repeat}
+  [data-momento=inicio] #t-pasos{font-size:clamp(28px,3.2vw,40px);letter-spacing:-.034em;line-height:1.08;margin-bottom:8px}
+  [data-momento=inicio] .pasos{margin-top:46px}
+  @media(min-width:701px) and (max-width:1180px){[data-momento=inicio] #c-pasos::before{width:360px;height:174px}[data-momento=inicio] #t-pasos,[data-momento=inicio] #bienvenida{max-width:calc(100% - 200px)}}
+
+  /* ── Con todo vigente ── */
+  #c-listo:not([hidden]){display:flex}
+  #c-listo{position:relative;overflow:hidden;align-items:center;min-height:216px;padding:28px 46% 28px 30px;border-color:rgba(110,235,180,.45);background:#062127}
+  #c-listo::before{content:'';position:absolute;inset:0 0 0 auto;width:min(640px,64%);background:linear-gradient(90deg,#062127 2%,rgba(6,33,39,.6) 28%,rgba(6,33,39,0) 58%),url(assets/paisaje/tarjeta-personal.svg) 100% 58%/100% auto no-repeat}
+  #c-listo h2{font-size:clamp(28px,3.2vw,40px);letter-spacing:-.034em;line-height:1.08;margin-bottom:8px;color:#d9ffea}
+  #c-listo p{font-size:16px;color:#d8f0e8}
+  #c-listo .btn{margin-top:16px}
+
+  /* ── La contraseña del correo ── */
+  #c-clave:not([hidden]){display:flex}
+  #c-clave{border:1px solid rgba(255,206,120,.6);gap:8px 18px;flex-wrap:wrap;align-items:center;background:linear-gradient(120deg,rgba(255,190,80,.24),rgba(255,190,80,.07)),#141a3e}
+  #c-clave .tx{flex:1 1 300px;min-width:0}
+  #c-clave .btn{margin:0!important}
+
+  /* ── Los avisos ── */
+  #c-avisos{padding:20px}
+  #c-avisos h2{margin-bottom:12px}
+  .avisos{display:grid;gap:9px;padding:0;margin:0}
+  .avisos li,.avisos li:first-child{border:0;border-radius:14px;padding:12px 14px;background:rgba(255,255,255,.05);box-shadow:inset 3px 0 0 #4fd394}
+  .avisos li.malo{background:linear-gradient(120deg,rgba(255,92,80,.2),rgba(255,92,80,.07));box-shadow:inset 3px 0 0 #ff7d6f,inset 0 0 0 1px rgba(255,140,128,.32)}
+  .avisos li div{font-size:14px;line-height:1.45;color:#eaf0ff}
+  .avisos li small{font-size:12.5px;margin-top:3px}
+  .avisos:not(.todos) li.demas{display:none}
+  .avisos .btn{min-height:42px}
+  #b-avisos:not([hidden]){display:inline-flex;margin-top:12px;width:100%}
+
+  /* ── Los documentos y el personal: sin otra caja alrededor ── */
+  #todo>#c-doc{background:none;border:0;box-shadow:none;padding:0}
+  #c-cuenta h2{margin-bottom:12px}
+  #f-pass{max-width:520px;margin-top:18px}
+  .toast{pointer-events:none}      /* sale encima de las ventanas: que no estorbe al tocar «Guardar» */
+
+  @media(min-width:1080px){
+    #todo{grid-template-columns:minmax(0,1fr) 352px;grid-auto-flow:dense}
+    #todo>*,#lado>*{grid-column:1/-1}
+    #todo.con-lado>#lado{grid-column:2;display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-self:start;position:sticky}      /* a la vista mientras se recorre la lista: fijarLado */
+    #todo.con-lado>#c-doc{grid-column:1}
+  }
+  @media(max-width:1200px){.cifra.aro{flex-direction:column;text-align:center;gap:12px;padding:20px 14px;background:radial-gradient(260px 220px at 50% 38%,var(--luz),transparent 72%),rgba(7,9,32,.55)}.cifra.aro>span{font-size:16.5px;text-wrap:balance}}
+  /* en una tableta (parada o acostada) o una ventana angosta, el nombre arriba y el sol y la central debajo */
+  @media(max-width:1240px){.portada .dentro-p{justify-content:flex-start;padding-bottom:216px}}
+  @media(min-width:701px) and (max-width:1240px){.portada .paisaje{--pan-h:300px}}
+  @media(max-width:700px){
+    .portada{--alto:0px}.portada .dentro-p{padding:14px 16px 186px}
+    .portada::after{background:linear-gradient(0deg,#0c0a1f 0,rgba(12,10,31,0) 74px),linear-gradient(180deg,rgba(10,6,28,.66) 0,rgba(10,6,28,.6) calc(100% - 230px),transparent calc(100% - 130px))}
+    #hola .titulo-n{font-size:min(10vw,40px)}#hola .titulo-n.largo{font-size:min(8.4vw,33px)}#hola .titulo-n.muy-largo{font-size:min(6.8vw,27px)}
+    .portada .estado-g{margin-top:14px;font-size:15px;padding:10px 14px;border-radius:14px}
+    .antetitulo{font-size:14px;margin-bottom:8px}
+    #todo{gap:14px}
+    #c-empresa,#c-pasos,#c-avisos{padding:18px 16px}
+    /* «Editar mis datos» a un lado del título: el nombre de la empresa, a todo lo ancho */
+    #c-empresa .cab{display:block;position:relative}#c-empresa .cab .btn{position:absolute;right:0;top:-6px}#emp-nombre{margin-top:13px}
+    .cifras{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .cifra.aro{grid-row:auto;padding:16px 8px 15px}.cifra.aro>span{font-size:14.5px}
+    .aro-g{width:min(132px,36vw);height:min(132px,36vw)}.cifra .aro-g b{font-size:36px}.cifra .aro-g b.largo{font-size:27px}
+    .cifra.dato{min-height:0;padding:14px 16px}.cifra.dato b{font-size:36px}.cifra span{font-size:14px}
+    .como{align-items:flex-start}
+    /* el camino, hacia abajo */
+    .pasos{grid-template-columns:minmax(0,1fr);gap:0;margin-top:14px}
+    .pasos li{display:grid;grid-template-columns:46px minmax(0,1fr);gap:0 14px;padding-bottom:22px}.pasos li:last-child{padding-bottom:0}
+    .pasos .num{width:46px;height:46px;font-size:19px;grid-row:span 2}
+    .pasos .tx{font-size:17px;padding-top:2px}.pasos .btn{margin-top:11px;justify-self:start}
+    .pasos li:not(:last-child)::before{top:54px;bottom:4px;left:22px;right:auto;width:3px;height:auto;background:repeating-linear-gradient(180deg,rgba(190,212,255,.42) 0 7px,transparent 7px 14px)}
+    .pasos li.hecho:not(:last-child)::before{background:linear-gradient(180deg,#4fd394,#ffcf85)}
+    [data-momento=inicio] #c-pasos{padding:170px 18px 22px}
+    [data-momento=inicio] #c-pasos::before{width:100%;height:190px;background:linear-gradient(0deg,#160f36 4%,rgba(22,15,54,0) 40%),url(assets/paisaje/tarjeta-documentos.svg) 58% 0/auto 236px no-repeat}
+    [data-momento=inicio] .pasos{margin-top:22px}
+    #c-listo{padding:22px 18px 156px}
+    #c-listo::before{inset:auto 0 0 0;width:100%;height:220px;background:linear-gradient(180deg,#062127 3%,rgba(6,33,39,0) 44%),url(assets/paisaje/tarjeta-personal.svg) 74% 62%/auto 290px no-repeat}
+    #c-clave .btn{flex:1 1 100%}
+  }
 </style>
 </head>
-<body>
-<header class="barra">
-  <div><h1>Portal de proveedores</h1><div class="sub" id="hola">Control documental</div></div>
+<body class="noche">
+<header class="portada">
+  <div class="paisaje" aria-hidden="true"><div class="pan"><img src="assets/paisaje/laguna.svg" width="1600" height="560" alt=""><i class="humo"></i><i class="humo"></i><i class="humo"></i><i class="humo"></i><i class="humo"></i><i class="humo"></i><b class="faro"></b><b class="faro"></b></div></div>
+  <div class="barra-n">
+    <span class="marca"><img src="assets/logos/avba.png" alt="AVBA" width="440" height="321"></span>
+    <button class="pildora" type="button" id="b-salir" hidden>Salir</button>
+  </div>
+  <div class="dentro-p">
+    <h1 class="antetitulo">Portal de proveedores</h1>
+    <div id="hola"><span class="titulo-n">Control documental</span></div>
+    <p class="estado-g" id="emp-estado"></p>
+  </div>
 </header>
-<main class="ancho">
+<main class="ancho sobre">
   <div class="card" id="sin-permiso" hidden><p class="aviso mal" id="sin-permiso-tx">Esta página es de las cuentas de los proveedores.</p><a class="btn sec" href="index.html">Regresar</a></div>
-  <div class="card" id="cargando"><p>Cargando…</p></div>
+  <div class="card" id="cargando"><p id="cargando-tx" role="status">Cargando…</p><button class="btn" type="button" id="b-otra-vez" style="margin-top:12px" hidden>Volver a intentar</button></div>
 
   <div id="todo" hidden>
     <section class="card" id="c-clave" hidden>
-      <h2>Cambia tu contraseña</h2>
-      <p>Entraste con la que te llegó por correo. Pon una tuya para que nadie más entre con ella.</p>
+      <div class="tx"><h2>Cambia tu contraseña</h2>
+      <p>Entraste con la que te llegó por correo. Pon una tuya para que nadie más entre con ella.</p></div>
       <button class="btn chico" type="button" id="b-clave" style="margin-top:10px">Cambiarla ahora</button>
     </section>
 
     <section class="card" id="c-pasos" aria-labelledby="t-pasos" hidden>
       <h2 id="t-pasos">Empieza aquí</h2>
+      <p id="bienvenida" hidden>Te damos la bienvenida. Con estos tres pasos, tu gente entra a la planta.</p>
       <ol class="pasos" id="pasos"></ol>
     </section>
 
     <section class="card" id="c-empresa" aria-labelledby="t-empresa">
       <div class="cab"><div><h2 id="t-empresa">Tu empresa</h2>
       <p id="emp-nombre"></p></div><button class="btn sec chico" type="button" id="b-datos">Editar mis datos</button></div>
-      <p class="estado-g" id="emp-estado"></p>
       <div class="cifras" id="cifras"></div>
-      <p style="margin-top:10px">Sube cada documento con la cámara del teléfono o en PDF. AVBA lo revisa: si algo no está bien, aquí verás el motivo (y te llega un correo) para corregirlo.</p>
+      <div class="como"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3.2l1.6-2.5h6.4L16.8 8H20a1.5 1.5 0 011.5 1.5v8A1.5 1.5 0 0120 19H4a1.5 1.5 0 01-1.5-1.5v-8A1.5 1.5 0 014 8z"/><circle cx="12" cy="13" r="3.4"/></svg>
+      <p>Sube cada documento con la cámara del teléfono o en PDF. AVBA lo revisa: si algo no está bien, aquí verás el motivo (y te llega un correo) para corregirlo.</p></div>
     </section>
 
+    <!-- Con todo vigente (pintarResumen) -->
+    <section class="card" id="c-listo" aria-labelledby="t-listo" hidden>
+      <div><h2 id="t-listo">¡Todo listo!</h2>
+      <p>Tu gente ya puede entrar a la planta. Cuando un documento esté por vencer, aquí lo verás para renovarlo a tiempo.</p>
+      <button class="btn" type="button" id="b-listo">Ver a mi personal</button></div>
+    </section>
+
+    <!-- En computadora, a un lado de los documentos; en el teléfono, los avisos antes y la cuenta al final -->
+    <div id="lado">
     <section class="card" id="c-avisos" aria-labelledby="t-avisos" hidden>
       <h2 id="t-avisos">Avisos de la revisión</h2>
       <ul class="avisos" id="avisos"></ul>
+      <button class="btn sec chico" type="button" id="b-avisos" aria-controls="avisos" hidden></button>
     </section>
 
-    <section class="card"><div id="doc"></div></section>
-
-    <div class="card">
+    <div class="card" id="c-cuenta">
+      <h2>Tu cuenta</h2>
       <div class="pie">
         <button class="btn sec chico" type="button" id="b-pass">Cambiar mi contraseña</button>
-        <button class="btn sec chico" type="button" id="b-salir">Salir</button>
       </div>
       <form id="f-pass" hidden autocomplete="off">
         <div class="aviso" id="msg-pass" hidden role="status"></div>
@@ -100,6 +286,9 @@
         <div class="fila"><button class="btn" type="submit" id="b-pass-ok">Cambiar</button><button class="btn sec" type="button" id="b-pass-no">Cancelar</button></div>
       </form>
     </div>
+    </div>
+
+    <section class="card" id="c-doc"><div id="doc"></div></section>
   </div>
 </main>
 
@@ -169,10 +358,25 @@
       $('sin-permiso').hidden = true; $('todo').hidden = false;
       $('c-clave').hidden = !r.clave_inicial || previa;
       $('b-datos').hidden = previa;
-      pintarPasos(r); pintarResumen(r);
+      momento(r); pintarPasos(r); pintarResumen(r);
       DOC.pintar($('doc'), r);
-    }).catch(function (e) { $('cargando').hidden = true; toast(e.message || 'No se pudo conectar.', true); });
+    }).catch(function (e) {
+      var t = e.message || 'No se pudo conectar.';
+      toast(t, true);
+      // Si todavía no hay nada que ver (sin internet al abrir), el mensaje se queda con su botón: la página no se queda en blanco
+      $('cargando').hidden = !!ULTIMO || !$('sin-permiso').hidden; $('cargando-tx').textContent = t; $('b-otra-vez').hidden = false;
+    });
   }
+  $('b-otra-vez').addEventListener('click', function () { this.hidden = true; $('cargando-tx').textContent = 'Cargando…'; cargar(); });
+  /** En qué va: quien empieza (sin nadie registrado o sin subir nada) ve primero los pasos; quien ya subió algo, su avance; con todo vigente, «¡Todo listo!» */
+  function momento(r) {
+    var s = r.resumen, nada = !s.documentos.cumple && !s.corregir && !s.por_revisar && !(r.avisos || []).length;
+    var m = s.completa && s.entran === s.personas ? 'listo' : (!s.personas || nada) ? 'inicio' : 'camino', a = $(m === 'inicio' ? 'c-pasos' : 'c-empresa'), b = $(m === 'inicio' ? 'c-empresa' : 'c-pasos');
+    $('todo').setAttribute('data-momento', m);
+    if (b.compareDocumentPosition(a) & 4) $('todo').insertBefore(a, b);      // sólo si están al revés: no se mueve lo que se está usando
+    $('bienvenida').hidden = m !== 'inicio'; $('c-listo').hidden = m !== 'listo';
+  }
+  $('b-listo').addEventListener('click', function () { DOC.irA('personal'); $('doc').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   /** Los primeros pasos: registrar a su personal (con nombre y puesto ya hay QR) y subir los documentos; se quitan cuando ya hizo todo */
   function pintarPasos(r) {
     var act = r.personas.filter(function (p) { return p.activo; }), s = r.resumen;
@@ -186,7 +390,7 @@
       ine ? sube : [false, 'Descarga su QR', qr ? 'Está en cada persona, aunque le falten documentos' : 'Sale en cuanto registras a la persona', qr ? '<button class="btn sec chico" type="button" data-paso="personal">Ver a mi personal</button>' : ''],
       ine ? [false, 'Para entrar, que traigan su INE', 'También sirve su licencia o su pasaporte: no necesitan QR. Si quieres uno de respaldo, está en cada persona', ''] : sube
     ].map(function (x, i) {
-      return '<li' + (x[0] ? ' class="hecho"' : '') + '><span class="num">' + (x[0] ? '✔' : i + 1) + '</span><span class="tx">' + x[1] + '<small>' + esc(x[2]) + '</small></span>' + x[3] + '</li>';
+      return '<li' + (x[0] ? ' class="hecho"' : !act.length && i ? ' class="luego"' : '') + '><span class="num">' + (x[0] ? '✔' : i + 1) + '</span><span class="tx">' + x[1] + '<small>' + esc(x[2]) + '</small></span>' + x[3] + '</li>';
     }).join('');
   }
   $('pasos').addEventListener('click', function (ev) {
@@ -218,31 +422,57 @@
     }).catch(function (e) { $('d-ok').disabled = false; $('d-err').textContent = e.message; $('d-err').hidden = false; });
   });
 
+  /** Un anillo de avance: cuántos de cuántos («2/8»), con su texto; completo, en verde */
+  function aro(n, de, tx, clase, id) {
+    var p = de ? Math.round(100 * n / de) : 0;
+    function c(k, r, x) { return '<circle class="' + k + '" cx="60" cy="60" r="' + r + '"' + (x || '') + '/>'; }
+    var va = p ? ' pathLength="100" stroke-dasharray="' + (p > 99 ? '100 0' : p + ' 100') + '"' : '';
+    return '<div class="cifra aro ' + clase + (de && n === de ? ' verde' : '') + '"' + (id ? ' id="' + id + '"' : '') + '><div class="aro-g"><svg viewBox="0 0 120 120" aria-hidden="true">' +
+      c('marcas', 58, ' pathLength="100"') + c('riel', 47) + (p ? c('halo', 47, va) + c('trazo', 47, va) : '') + '</svg><b' + (String(n).length + String(de).length > 4 ? ' class="largo"' : '') + '>' + n + '<i>/' + de + '</i></b></div><span>' + tx + '</span></div>';
+  }
+  var TODOS_AVISOS = false;
+  function verAvisos(cuantos) {
+    if (cuantos != null) $('b-avisos').setAttribute('data-n', cuantos);
+    $('avisos').classList.toggle('todos', TODOS_AVISOS);
+    $('b-avisos').setAttribute('aria-expanded', TODOS_AVISOS);
+    $('b-avisos').textContent = TODOS_AVISOS ? 'Ver menos' : 'Ver los ' + $('b-avisos').getAttribute('data-n') + ' avisos';
+  }
+  /* En computadora, los avisos se quedan a la vista: si no caben en la pantalla, se detienen al enseñar su orilla de abajo */
+  function fijarLado() { var l = $('lado'); l.style.top = Math.min(16, window.innerHeight - l.offsetHeight - 16) + 'px'; }
+  window.addEventListener('resize', fijarLado);
+  if (window.ResizeObserver) new ResizeObserver(fijarLado).observe($('lado'));
+  $('b-avisos').addEventListener('click', function () { TODOS_AVISOS = !TODOS_AVISOS; verAvisos(); });
+
   function pintarResumen(r) {
     var e = r.empresa, s = r.resumen, d = s.documentos;
-    $('emp-nombre').textContent = e.nombre + (e.rfc ? ' · RFC ' + e.rfc : ' · falta tu RFC');
-    $('hola').textContent = e.nombre + (r.planta_publica ? ' · Planta ' + r.planta_publica : ' · Control documental');      // su nombre, no las siglas (cuidado 61)
+    $('emp-nombre').innerHTML = esc(e.nombre) + (e.rfc ? ' · RFC ' + esc(e.rfc) : ' · <span class="falta">falta tu RFC</span>');
+    // su nombre, no las siglas (cuidado 61)
+    $('hola').innerHTML = '<span class="titulo-n' + (e.nombre.length > 48 ? ' muy-largo' : e.nombre.length > 24 ? ' largo' : '') + '">' + esc(e.nombre) + '</span><span class="sep"> · </span><span class="lugar">' + esc(r.planta_publica ? 'Planta ' + r.planta_publica : 'Control documental') + '</span>';
     var ok = s.completa;
     $('emp-estado').className = 'estado-g ' + (ok ? 'ok' : 'no');
     $('emp-estado').textContent = ok ? '✔ Todo al día: los documentos de la empresa y de todo tu personal están vigentes.'
       : (s.corregir ? '⚠ Tienes ' + s.corregir + (s.corregir === 1 ? ' documento por corregir.' : ' documentos por corregir.')
          : s.faltan ? (s.faltan === 1 ? 'Falta 1 documento por subir.' : 'Faltan ' + s.faltan + ' documentos por subir.') : 'En revisión: AVBA está revisando lo que subiste.');
-    $('cifras').innerHTML =
-      '<div class="cifra' + (d.total && d.cumple === d.total ? ' verde' : '') + '"><b>' + d.cumple + '/' + d.total + '</b><span>Documentos de la empresa vigentes</span></div>' +
+    $('cifras').innerHTML = aro(d.cumple, d.total, 'Documentos de la empresa vigentes', 'docs', '') +
       // (fase 2) quién entra hoy a la planta con su carnet (la regla de la caseta: sus documentos y los de la empresa)
-      '<div class="cifra' + (s.personas && s.entran === s.personas ? ' verde' : '') + '" id="c-entran"><b>' + (s.entran || 0) + '/' + s.personas + '</b><span>Personas que pueden entrar</span></div>' +
-      '<div class="cifra' + (s.corregir ? ' rojo' : '') + '"><b>' + s.corregir + '</b><span>Por corregir</span></div>' +
-      '<div class="cifra"><b>' + s.por_revisar + '</b><span>En revisión</span></div>';
+      aro(s.entran || 0, s.personas, 'Personas que pueden entrar', 'gente', 'c-entran') +
+      '<div class="cifra dato' + (s.corregir ? ' rojo' : '') + '"><b>' + s.corregir + '</b><span>Por corregir</span></div>' +
+      '<div class="cifra dato' + (s.por_revisar ? ' azul' : '') + '"><b>' + s.por_revisar + '</b><span>En revisión</span></div>';
     // Los avisos: lo que se revisó en los últimos días (lo observado o rechazado, con su motivo y «Corregir»)
     var av = (r.avisos || []).slice(0, 12);
     $('c-avisos').hidden = !av.length;
+    // A la vista, lo que hay que corregir y lo último (hasta 5); los demás, con «Ver los … avisos»
+    var malos = av.filter(function (a) { return a.estado !== 'A'; }).length, caben = Math.max(0, 5 - malos), demas = 0;
     $('avisos').innerHTML = av.map(function (a) {
-      var malo = a.estado === 'O' || a.estado === 'R';
-      return '<li data-aviso="' + a.id + '"><div><b style="color:' + (malo ? 'var(--rojo)' : 'var(--verde)') + '">' + (a.estado === 'A' ? '✔ Aprobado' : a.estado === 'O' ? '⚠ Observado' : '✖ Rechazado') + '</b> · ' +
+      var malo = a.estado === 'O' || a.estado === 'R', guarda = !malo && --caben < 0;
+      if (guarda) demas++;
+      return '<li data-aviso="' + a.id + '"' + (malo ? ' class="malo"' : guarda ? ' class="demas"' : '') + '><div><b style="color:' + (malo ? 'var(--rojo)' : 'var(--verde)') + '">' + (a.estado === 'A' ? '✔ Aprobado' : a.estado === 'O' ? '⚠ Observado' : '✖ Rechazado') + '</b> · ' +
         esc(a.tipo) + (a.persona ? ' de ' + esc(a.persona) : '') + (a.motivo ? '<br>«' + esc(a.motivo) + '»' : '') +
         '<small>' + esc(DOC.cuando(a.revisado)) + '</small></div>' +
         (malo && !previa ? '<button class="btn chico" type="button" data-ir="' + a.persona_id + '">Ver y corregir</button>' : '') + '</li>';
     }).join('');
+    $('b-avisos').hidden = !demas; verAvisos(av.length);
+    $('todo').classList.toggle('con-lado', !!av.length);
   }
   $('avisos').addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-ir]'); if (!b) return;
@@ -261,11 +491,12 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden && ULTIMO && !document.querySelector('.dfondo:not([hidden])')) cargar(); });
 
   /* ── Salir y la contraseña ── */
+  $('b-salir').hidden = false;
   $('b-salir').addEventListener('click', function () {
     if (window.CA_PLANTA) CA_PLANTA.salirDeLasOtras();   // la cuenta que ve varias plantas sale de todas
     api('LOGOUT', {}).then(fuera, fuera);
   });
-  if (previa) $('b-pass').hidden = true;
+  if (previa) $('b-pass').hidden = $('c-cuenta').hidden = true;
   $('b-pass').addEventListener('click', function () { $('f-pass').hidden = false; $('p-actual').focus(); });
   $('b-pass-no').addEventListener('click', function () { $('f-pass').hidden = true; $('f-pass').reset(); $('msg-pass').hidden = true; });
   $('f-pass').addEventListener('submit', function (ev) {

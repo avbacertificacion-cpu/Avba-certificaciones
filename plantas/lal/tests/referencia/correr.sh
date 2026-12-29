@@ -188,6 +188,8 @@ correr sigue api/nomina_un_qr         "con_plantas node $T/pantalla/api_nomina_u
 correr sigue pantalla/nomina_un_qr    "con_plantas node $T/pantalla/nomina_un_qr_pantalla_test.js"
 # LA LAGUNA, de punta a punta (cuidado 61): la invitación, los documentos, la lectura con Gemini, la aprobación y la caseta, con las reglas de verdad
 correr sigue pantalla/documentos_deciden "con_plantas node $T/pantalla/documentos_deciden_pantalla_test.js"
+# El aspecto de noche con el paisaje (cuidado 62): se lee, nada escondido se asoma, al imprimir sale en blanco y el PDF sigue en claro
+correr sigue pantalla/noche          "con_plantas node $T/pantalla/noche_pantalla_test.js"
 # Una planta recién instalada, sin tablas: cada acción de la API, en las tres plantas
 correr sigue api/planta_vacia         "PLANTAS=lal con_plantas node $T/pantalla/api_planta_vacia_test.mjs LAL"
 

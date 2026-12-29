@@ -33,6 +33,25 @@
     por_vencer: ['ambar', 'Por vencer'],
     vencido:    ['rojo', 'Vencido']
   };
+  // El dibujo de cada estado (cuidado 62), con el color de su tarjeta: que se entienda también sin colores
+  var DIBUJO = {
+    falta:      '<path d="M14 2.5H7a2 2 0 00-2 2v15a2 2 0 002 2h10a2 2 0 002-2V7.5z"/><path d="M14 2.5v5h5M12 17.5v-6.5M9.2 13.6L12 10.8l2.8 2.8"/>',
+    cargando:   '<path d="M7 18.5a4.2 4.2 0 01-.6-8.3 5.8 5.8 0 0111.3 1.1A3.7 3.7 0 0117.5 18.5"/><path d="M12 20v-7.5M9.2 15.2L12 12.4l2.8 2.8"/>',
+    revision:   '<circle cx="12" cy="12" r="9"/><path d="M12 7v5.3l3.4 2"/>',
+    observado:  '<path d="M10.4 4.2L2.7 17.5A1.9 1.9 0 004.3 20.3h15.4a1.9 1.9 0 001.6-2.8L13.6 4.2a1.9 1.9 0 00-3.2 0z"/><path d="M12 9.5v4M12 16.8v.1"/>',
+    rechazado:  '<circle cx="12" cy="12" r="9"/><path d="M8.8 8.8l6.4 6.4M15.2 8.8l-6.4 6.4"/>',
+    vigente:    '<path d="M12 2.8l7.5 2.8v5.7c0 4.7-3.1 8.2-7.5 9.9-4.4-1.7-7.5-5.2-7.5-9.9V5.6z"/><path d="M8.6 11.9l2.5 2.5 4.5-4.7"/>',
+    por_vencer: '<path d="M6.5 2.8h11M6.5 21.2h11M7.5 2.8v3.7c0 2.5 4.5 4 4.5 5.5s-4.5 3-4.5 5.5v3.7M16.5 2.8v3.7c0 2.5-4.5 4-4.5 5.5s4.5 3 4.5 5.5v3.7"/>',
+    vencido:    '<rect x="3.5" y="4.8" width="17" height="16" rx="2"/><path d="M3.5 9.8h17M8 2.8v4M16 2.8v4M9.7 13l4.6 4.6M14.3 13l-4.6 4.6"/>'
+  };
+  function dibujo(estado) {
+    return '<svg class="dreq-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (DIBUJO[estado] || DIBUJO.falta) + '</svg> ';
+  }
+  /** Las iniciales de una persona (nombre y primer apellido: «Ramiro Esteban Villarreal Duarte» → RV) */
+  function iniciales(n) {
+    var p = String(n || '').toUpperCase().split(/\s+/).filter(function (x) { return x && !/^(DE|DEL|LA|LAS|LOS|Y)$/.test(x); });
+    return ((p[0] || '?').charAt(0) + (p.length > 1 ? p[p.length > 2 ? p.length - 2 : 1].charAt(0) : ''));
+  }
   var LADO = 2000, CALIDAD = 0.85;
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function dmy(f) { f = String(f || ''); return f ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4) : ''; }
@@ -148,8 +167,8 @@
         }).join('') + '</ul></details>';
       }
       return '<div class="dreq ' + color + '" data-req="' + clave + '" data-estado="' + esc(r.estado) + '">' +
-        '<div class="dreq-cab"><b>' + esc(r.nombre) + '</b>' + chipReq(r) + '</div>' +
-        '<div class="dreq-tx">' + esc(r.texto) + '</div>' + htmlIa(nuevo) +
+        '<div class="dreq-cab"><b>' + dibujo(r.estado) + esc(r.nombre) + '</b>' + chipReq(r) + '</div>' +
+        '<div class="dreq-tx' + (r.texto === (ESTADO[r.estado] || [])[1] ? ' igual' : '') + '">' + esc(r.texto) + '</div>' + htmlIa(nuevo) +
         (r.accion && r.ayuda ? '<div class="dreq-ayuda">' + esc(r.ayuda) + '</div>' : '') +
         '<div class="dreq-ayuda">' + esc(info.join(' · ')) + (hechos ? '<br>' + esc(hechos) : '') + '</div>' +
         '<div class="dreq-acc">' + acc.join('') + '</div>' + antes + '</div>';
@@ -186,11 +205,14 @@
       var abierta = !!ABIERTAS[p.id];
       var s = p.resumen;
       var pct = s.total ? Math.round(100 * s.cumple / s.total) : 0;
-      return '<article class="dper' + (abierta ? ' abierta' : '') + '" data-persona="' + p.id + '">' +
+      // Cómo va, para el color de su círculo: verde si ya entra (o ya tiene lo suyo), rojo si hay algo que corregir, azul si está en revisión
+      var va = p.acceso && p.acceso.entra || s.completo ? 'verde' : s.corregir ? 'rojo' : s.revision ? 'azul' : s.cumple ? 'ambar' : 'gris';
+      return '<article class="dper' + (abierta ? ' abierta' : '') + '" data-persona="' + p.id + '" data-va="' + va + '">' +
         '<button class="dper-cab" type="button" data-abrir="' + p.id + '" aria-expanded="' + abierta + '">' +
+          '<span class="dper-ini" data-ini="' + esc(iniciales(p.nombre)) + '" style="--p:' + pct + '" aria-hidden="true"></span>' +
           '<span class="dper-n"><b>' + esc(p.nombre) + '</b><small>' + (p.carnet ? '<span class="dcarnet">' + esc(p.carnet) + '</span> · ' : '') + esc(p.puesto || 'Sin puesto') +
-          ' · ' + s.cumple + ' de ' + s.total + ' documentos</small><span class="dbarra"><i style="width:' + pct + '%"></i></span></span>' +
-          '<span>' + resumenPersona(p) + '</span><span class="flecha" aria-hidden="true">›</span></button>' +
+          ' · <span class="dper-av">' + s.cumple + ' de ' + s.total + ' documentos</span></small><span class="dbarra"><i style="width:' + pct + '%"></i></span></span>' +
+          '<span class="dper-est">' + resumenPersona(p) + '</span><span class="flecha" aria-hidden="true">›</span></button>' +
         '<div class="dper-dentro"' + (abierta ? '' : ' hidden') + '>' +
           '<div class="dper-datos"><span>' + (p.curp ? 'CURP ' + esc(p.curp) : 'Sin CURP: agrégala con «Editar»') + '</span>' + (p.nss ? '<span>NSS ' + esc(p.nss) + '</span>' : '') +
             (p.actividades.length ? p.actividades.map(function (a) { return '<span class="etq azul">' + esc(a) + '</span>'; }).join(' ') : '<span>Sin actividades de riesgo</span>') +
@@ -225,6 +247,9 @@
       OFICIAL = d.documento_oficial === true; FOTOS = d.fotografias === true;
       REQS = {};
       var bajasAbiertas = !!el.querySelector('.dbajas[open]');          // al volver a pintar, «Dadas de baja» sigue como estaba
+      // Con el teclado: el foco se queda en la pestaña o la persona que se acaba de abrir (al volver a pintar se perdía)
+      var con = el.contains(document.activeElement) ? document.activeElement : null, foco = '';
+      if (con) ['data-dtab', 'data-abrir'].forEach(function (a) { if (con.hasAttribute(a)) foco = '[' + a + '="' + con.getAttribute(a) + '"]'; });
       var r = d.resumen || {}, rd = r.documentos || { cumple: 0, total: 0 };
       var activas = d.personas.filter(function (p) { return p.activo; }), bajas = d.personas.filter(function (p) { return !p.activo; });
       var f = FILTRO.trim().toUpperCase();
@@ -246,11 +271,12 @@
           (activas.length ? '<p class="dentran" id="dper-entran">' + (r.entran || 0) + ' de ' + activas.length + (activas.length === 1 ? ' persona puede' : ' personas pueden') + ' entrar hoy a la planta' +
             ((r.entran || 0) < activas.length ? (OFICIAL ? ': a las demás la caseta les niega la entrada hasta que ' : ': las demás ya tienen su QR, pero la caseta les niega la entrada hasta que ') + (MARCA ? 'se apruebe o se marque' : 'AVBA apruebe') + ' lo que les falta.' : '.') + '</p>' : '') +
           '<div class="dper-lista">' + (vistas.length ? vistas.map(htmlPersona).join('')
-            : '<p class="dvacio">' + (activas.length ? 'Nadie coincide con «' + esc(FILTRO) + '».' : 'Todavía no hay personal registrado: toca «+ Registrar persona» para cada persona que va a entrar a la planta. ' + (OFICIAL ? 'Basta su nombre, como viene en su INE, y su puesto.' : 'Con su nombre y su puesto ya puedes descargar su QR.')) + '</p>') + '</div>' +
+            : '<p class="dvacio' + (activas.length ? '' : ' dnadie') + '">' + (activas.length ? 'Nadie coincide con «' + esc(FILTRO) + '».' : 'Todavía no hay personal registrado: toca «+ Registrar persona» para cada persona que va a entrar a la planta. ' + (OFICIAL ? 'Basta su nombre, como viene en su INE, y su puesto.' : 'Con su nombre y su puesto ya puedes descargar su QR.')) + '</p>') + '</div>' +
           (bajas.length ? '<details class="dbajas"' + (bajasAbiertas ? ' open' : '') + '><summary>Dadas de baja (' + bajas.length + ')</summary>' + bajas.map(htmlPersona).join('') + '</details>' : '') +
         '</section>';
       var q = $('dper-q');
       if (q && document.activeElement !== q && q.dataset.foco) q.focus();
+      if (foco && (foco = el.querySelector(foco))) foco.focus({ preventScroll: true });
     }
     function enEl(ev) {
       var t = ev.target;

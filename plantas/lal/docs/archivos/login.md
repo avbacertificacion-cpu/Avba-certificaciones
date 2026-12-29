@@ -11,3 +11,5 @@ Inicio de sesión propio. Con la base vacía ofrece crear la primera cuenta ADMI
 **En la app propia de CDU** (cuidado 18) una cuenta de otra planta no entra: «Tu cuenta es de la planta ATC. Esta app es sólo de la planta CDU… usa su app («AVBA Control de Accesos»)», sin abrir sesión en ninguna planta.
 
 **El inicio de sesión de una empresa** (LAL, cuidado 61): con `?volver=proveedor.html` (la liga de su invitación) dice «Portal de proveedores», «Planta La Laguna (Gómez Palacio, Durango)» —`planta_publica` de `INSTALAR_ESTADO`, `decirPlanta`— y, abajo (`#pie`), qué hacer si perdió su contraseña. Para los demás, el nombre completo de la planta bajo el título.
+
+**Cómo se ve** (LAL, cuidado 62): el paisaje de La Laguna en toda la pantalla y el formulario de cristal, como el inicio de sesión del menú de las plantas. Arriba, «← Elegir otra planta» (`#elegir`) regresa a ese menú; no sale en la app (es de una planta) ni a las empresas (su liga es de esta planta).

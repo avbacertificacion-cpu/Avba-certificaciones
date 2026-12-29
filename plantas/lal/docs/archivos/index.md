@@ -9,3 +9,5 @@ Entrada: sin sesión, «Iniciar sesión»; con sesión, el menú del perfil (Tab
 **«Pagos de nómina»** (`#m-pagos`, TMZ, sólo Administración AVBA; cuidado 60): abre `asistencia.html#pagos`.
 
 **En LAL** (cuidado 61), primero los documentos: a ADMIN, Control documental, Control de accesos, Tablero e Inteligencia artificial (`menuDocumentos`); a PLANTA, «Contratistas y sus documentos», «Entradas y salidas», «Personal por empresa», el tablero y su contraseña (`menuPlanta`). Con la base vacía, `#aviso-base` manda a invitar a las empresas (`documental.html#invitaciones`).
+
+**Cómo se ve** (LAL, cuidado 62): la portada con el paisaje, quién es y «Cerrar sesión» (`#b-salir`, arriba a la derecha); lo principal, en tarjetas con dibujo (`.con-dibujo`, el dibujo lo pone `css/noche.css` por su id), y lo demás, en tarjetas de cristal. `#dentro` lleva el perfil en `data-rol`: el cliente sólo ve su tablero, así que sale en grande. Las otras plantas que ve una cuenta salen con el paisaje de su tierra (`planta-<clave>.svg`), en su botón de arriba y en su tarjeta.

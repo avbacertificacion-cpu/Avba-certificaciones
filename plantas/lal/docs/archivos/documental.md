@@ -15,3 +15,12 @@ El control documental de AVBA: por revisar, empresas, lista e invitaciones.
 **«🤖 Lectura automática»** (`#ia-c`, sólo ADMIN: cómo va, y `#b-ia` lleva a `gemini.html`, donde se configura), la etiqueta de cada documento de la fila (`chipIa`: «Todo cuadra», «Hay algo que revisar», «Algo no está bien»), lo que encontró junto a las hojas (`#rev-ia`: cada hallazgo, lo que dice el documento, «Usar» su fecha y «Leer otra vez»); lo que llegó sin leerse se lee al abrir la fila (`leerPendientes`). Pruebas: `documental_invitacion_pantalla_test.js`, `documental_planta_pantalla_test.js`, `documental_ia_pantalla_test.js`.
 
 **En LAL**, `documental.html#invitaciones` abre directo esa pestaña (el aviso del menú con la base vacía, y `base-empresas.html`; cuidado 61). El texto de «Copiar todo» y de WhatsApp dice «La Laguna (Gómez Palacio, Durango)» (`planta` de la respuesta).
+
+**Cómo se ve** (LAL, cuidado 62):
+
+- **La portada**, con tres cifras (`#cifras`): empresas al día, personas que pueden entrar hoy y «revisados por ti hoy» (para el administrador de la planta, «documentos por revisar»). Salen de lo que la página ya
+  pide para las pestañas; sólo se vuelve a pedir `DOC_EMPRESAS` al cerrar la revisión si se decidió algo. Si no se pudo leer sale «—».
+- **Las pestañas** llevan su número en grande; `data-n` es cuántas ve cada quien. En «Empresas», cada tarjeta trae el anillo de sus documentos, la barra de su gente que puede entrar y lo que falta: por revisar,
+  por corregir y por subir. La ficha tiene sus dos anillos en `#f-avance`.
+- **La revisión** (`#rev`): las hojas sobre blanco; en pantallas de más de 820 px de ancho y 560 de alto la decisión (`.rev-decide`) queda fija abajo. El motivo se pinta en ámbar al observar y en rojo al
+  rechazar. Si cambia la altura de `.rev-decide`, ajusta el `scroll-margin-bottom` de los botones de `.rev-datos`: evita que queden debajo de ella al usar el teclado.
