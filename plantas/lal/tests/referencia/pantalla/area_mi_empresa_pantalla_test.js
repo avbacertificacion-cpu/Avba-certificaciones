@@ -31,15 +31,20 @@ define('AREA_LLAVE','${h('clave-del-cliente-1')}');define('AREA_LLAVE_AVBA','${h
 define('MODO_PRUEBAS',true);define('GEMINI_URL','http://127.0.0.1:${PUERTO_G}');
 date_default_timezone_set('America/Mexico_City');`);
   fs.writeFileSync(CONFIG, orig + `\ndefine('CORREO_HOST','127.0.0.1');define('CORREO_PORT',${PUERTO_SMTP});define('CORREO_CIFRADO','ninguna');define('CORREO_USUARIO','certificaciones@prueba-demo.com');define('CORREO_CLAVE','clave-smtp');define('GEMINI_URL','http://127.0.0.1:${PUERTO_G}');\n`);
+  fs.writeFileSync(AREA + '/gemini.html', 'de una versión anterior');
   execSync('php', { input: `<?php define('DB_NAME', 'x'); require '${LAL}/api/AreaPruebas.php'; AreaPruebas::copiar('${LAL}', '${AREA}');`, cwd: '/tmp' });
-  const s = await smtpFalso({ puerto: PUERTO_SMTP }), g = await geminiFalso({ puerto: PUERTO_G }), b = await chromium.launch(), err = [];
+  const sirve = execSync(`cd ${AREA} && grep -rilE 'gemini|inteligencia artificial' --include=*.html --include=*.js --include=*.css --include=*.txt . || true`).toString().trim();
+  ok(sirve === '' && !fs.existsSync(AREA + '/gemini.html') && !fs.existsSync(AREA + '/prueba.html') && fs.existsSync(LAL + '/gemini.html') && /el sistema te dice al momento/.test(fs.readFileSync(AREA + '/js/documental.js', 'utf8')), 'nada de lo que sirve el área nombra a quien hace la lectura automática: ' + (sirve || 'bien'));
+  const s = await smtpFalso({ puerto: PUERTO_SMTP }), g = await geminiFalso({ puerto: PUERTO_G }), b = await chromium.launch(), err = [], nombra = [];
   try {
     ok(/todavía no está lista/.test((await api('AREA_ACCESOS', 'tok-admin')).message), 'antes de abrirla por primera vez, lo dice y no escribe en una base que no tiene la señal del área');
     await pedir('EMPEZAR');
 
     /* ── 1) Administración manda el acceso desde la planta ── */
     const nueva = async (vp, sesion) => { const c = await b.newContext({ viewport: vp, timezoneId: 'America/Mexico_City' }); if (sesion) await c.addInitScript(x => localStorage.setItem('ca_lal_sesion', x), JSON.stringify(sesion)); const p = await c.newPage(); p.setDefaultTimeout(12000); p.dichos = [];
-      p.on('pageerror', x => err.push(p.url().split('/').pop() + ': ' + x.message)); p.on('dialog', d => { p.dichos.push(d.message()); d.accept(); }); return p; };
+      p.on('pageerror', x => err.push(p.url().split('/').pop() + ': ' + x.message)); p.on('dialog', d => { p.dichos.push(d.message()); d.accept(); });
+      // Lo que el área entrega a quien prueba (páginas, código y respuestas) no nombra a quien hace la lectura automática
+      if (!sesion) p.on('response', async r => { if (r.url().startsWith(A) && /html|javascript|css|json/.test(r.headers()['content-type'] || '')) { const t = await r.text().catch(() => ''); if (/gemini|inteligencia artificial/i.test(t)) nombra.push(r.url().slice(A.length) + ': ' + t.match(/.{0,30}(gemini|inteligencia artificial).{0,30}/i)[0]); } }); return p; };
     const a = await nueva({ width: 1180, height: 900 }, { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' });
     await a.goto(L + 'index.html'); await a.waitForSelector('#m-prueba:not([hidden])'); await foto(a, 'mi-0-menu');
     await a.click('#m-prueba'); await a.waitForSelector('#f-inv'); await a.waitForSelector('#todo:not([hidden])');
@@ -122,6 +127,12 @@ date_default_timezone_set('America/Mexico_City');`);
     await sube('SUA', 0); const uid = sql('SELECT uid FROM doc_documentos ORDER BY id DESC LIMIT 1'); te = await tok('empresa'); const r = await api('DOC_ANALIZAR', te, { uid }, A);
     ok(r.ia && r.ia.estado === 'ok' && r.personal.estan === 2 && r.personal.filas.find(x => /IVAN/.test(x.nombre)).e === 'no', 'y en la prueba el SUA se lee solo: aparecen 2 de 3 y dice quién falta');
 
+    // Si la lectura falla, el error tampoco lo dice
+    await sube('REPSE', 0); g.fallar = [500, 500, 500, 500, 500, 500, 500, 500]; const mal = await api('DOC_ANALIZAR', te, { uid: sql('SELECT uid FROM doc_documentos ORDER BY id DESC LIMIT 1') }, A); g.fallar = [];
+    ok(mal.ia && mal.ia.estado === 'error' && /AVBA lo revisa a mano/.test(mal.ia.error) && !/gemini|google/i.test(JSON.stringify(mal)), 'si no se puede leer, lo dice sin nombrar a nadie: ' + JSON.stringify(mal).match(/No se pudo[^"]*/));
+    // La ventana de subir, con la lectura encendida
+    await p.reload(); await p.click('#m-documental'); await p.waitForURL('**/proveedor.html'); await p.click('[data-dtab=docs]'); await p.locator('.dreq:visible', { hasText: 'SUA' }).locator('[data-subir]').first().click(); await p.waitForSelector('#dsub-ia:not([hidden])');
+    ok((await p.textContent('#dsub-ia')) === 'Al enviarlo, el sistema te dice al momento si algo no cuadra. Después lo revisa AVBA.', 'y al subir: «' + await p.textContent('#dsub-ia') + '»'); await foto(p, 'mi-7-subir'); await p.click('#dsub-no');
     // El modelo económico a veces reporta que la hoja «es de ejemplo»: en el área eso no cuenta, lo demás sí
     const leeIne = async m => { g.respuesta = bien({ es_lo_pedido: 'no', que_es: 'Identificación de ejemplo', titular: 'HUGO ABEL IBARRA CANTÚ', fecha_vencimiento: (new Date().getFullYear() + 2) + '-12-31', ...m }); await sube('INE', persona('HUGO')); return (await api('DOC_ANALIZAR', te, { uid: sql('SELECT uid FROM doc_documentos ORDER BY id DESC LIMIT 1') }, A)).ia || {}; };
     const i1 = await leeIne({ observaciones: ['El documento dice EJEMPLO, SIN VALIDEZ'] }); ok(i1.veredicto === 'bien' && !/ejemplo/i.test(JSON.stringify(i1.hallazgos)), 'la INE de ejemplo sale bien aunque la lectura diga que es de ejemplo: ' + i1.veredicto);
@@ -148,6 +159,7 @@ date_default_timezone_set('America/Mexico_City');`);
 
     /* ── En un teléfono ── */
     for (const [q, n] of [[await nueva({ width: 360, height: 760 }), 'area'], [await nueva({ width: 360, height: 760 }, { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' }), 'prueba']]) { await q.goto(n === 'area' ? cu : L + 'prueba.html'); await q.waitForSelector(n === 'area' ? '#empresas .emp' : '#accesos li'); await espera(400); ok(await cabe(q) <= 0, 'en un teléfono, ' + n + '.html cabe a lo ancho'); await foto(q, 'mi-7-tel-' + n); }
+    ok(!nombra.length, 'nada de lo que llegó al navegador de quien prueba nombra a quien hace la lectura' + (nombra.length ? ': ' + [...new Set(nombra)].slice(0, 5).join(' | ') : ''));
     ok(!err.length, 'sin errores en las páginas' + (err.length ? ': ' + [...new Set(err)].slice(0, 5).join(' | ') : ''));
   } catch (x) { ok(false, x.stack); for (const [i, c] of b.contexts().entries()) for (const q of c.pages()) await q.screenshot({ path: `/tmp/ca-falla-mia-${i}.png` }).catch(() => {}); }
   finally { await b.close(); await s.cerrar(); await g.cerrar(); fs.writeFileSync(CONFIG, orig); execSync(`rm -rf ${D}/pruebas`); }

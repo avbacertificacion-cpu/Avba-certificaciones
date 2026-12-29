@@ -58,7 +58,7 @@ final class AreaEjemplos {
      * económico a veces lo reporta de todos modos y un documento «Correcto» salía con avisos. Todo lo demás (de quién es, si se lee, si venció, quién falta) queda igual.
      */
     public static function leido(array $d, string $nombre): array {
-        $ej = fn(string $t): bool => (bool)preg_match('/\b(EJEMPLOS?|SIN VALIDEZ|INVENTAD[AO]S?|FICTICI[AO]S?|ENSAYO|AREA DE PRUEBAS)\b/', self::clave($t));
+        $ej = fn(string $t): bool => (bool)preg_match('/\b(EJEMPLOS?|SIN VALIDEZ|INVENTAD[AO]S?|FICTICI[AO]S?|AREA DE PRUEBAS)\b/', self::clave($t));
         $d['observaciones'] = array_values(array_filter((array)($d['observaciones'] ?? []), fn($o) => !$ej((string)$o)));
         if (($d['es_lo_pedido'] ?? '') !== 'si' && $ej((string)($d['que_es'] ?? '')) && preg_match('/IDENTIFICACION|CREDENCIAL|TARJETA/', self::clave((string)$d['que_es'])) && preg_match('/\bINE\b|IDENTIFICACION/', self::clave($nombre))) $d['es_lo_pedido'] = 'si';
         return $d;

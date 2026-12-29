@@ -65,6 +65,11 @@ ajustarlo ahí. La prueba lo avisa antes de publicar. Cada PHP copiado se quita 
 **Los dos enlaces:** el del cliente (`AREA_LLAVE`) y el de AVBA (`AREA_LLAVE_AVBA`), que además entra como Administración, por ejemplo para conectar la inteligencia artificial. En `config.php` sólo está su
 sha256. La clave va después del `#`: no llega a los registros del servidor. Para cambiar un enlace, se cambia su sha256. **Las claves no van en el repositorio.**
 
+**El área no nombra a quien hace la lectura automática** (decisión del usuario, 29/12/2026: eso y sus alcances los trata AVBA directamente con el cliente, en el acuerdo de confidencialidad; más adelante quizá una casilla de
+términos y condiciones). `AreaPruebas::copiar` cambia esos textos al armar el área y no le pone `gemini.html` ni `prueba.html`; si la lectura falla, el error tampoco lo dice (`Documental::analizar`; el de verdad queda en el registro del
+servidor). La prueba `pantalla/area_mi_empresa` revisa los archivos y lo que llega al navegador. **En la planta de verdad no cambia nada**: la ventana de subir lo sigue avisando. La portada y el correo del acceso piden no subir papeles de
+personas reales: no quitarlo mientras no haya acuerdo firmado, porque quien tiene acceso ve lo de todos.
+
 **La lectura con Gemini** la enciende Administración en «Acceso a la prueba» (el usuario pidió usar la misma clave de la planta, 29/12/2026: está encendida). La portada cambia sus textos según esté encendida o no
 (`area.html`, `r.ia`). «Empezar de nuevo» no la borra. Los ejemplos dicen «SIN VALIDEZ» y Gemini lo nota: sólo en el área (`AREA_PRUEBAS`) se le dice que es a propósito (`Documental::pregunta`) y, como el modelo económico a
 veces lo reporta de todos modos (la INE de ejemplo salía «No es INE»), lo que sólo dice eso se quita de lo leído (`AreaEjemplos::leido`): de quién es, si se lee, si venció y quién falta quedan igual. A quien se registró sin CURP

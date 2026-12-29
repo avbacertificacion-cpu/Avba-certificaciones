@@ -152,7 +152,7 @@
 
     <div class="card aparte" style="margin-top:34px"><div><h2>Antes de probar</h2><p>Usa los documentos de ejemplo: no subas papeles de personas reales. De aquí no sale ningún correo y nada llega a la planta. Quien tenga acceso ve lo mismo que tú, también tu empresa. Si nadie entra en <span id="dias">7</span> días, empieza de nuevo.</p></div>
       <button class="btn sec" type="button" id="b-nuevo">Empezar de nuevo</button></div>
-    <div class="card aparte" id="c-avba" hidden><div><h2>Sólo AVBA</h2><p id="p-avba">Con este enlace también entras como Administración: conecta aquí la inteligencia artificial para que el área lea los documentos sola.</p></div>
+    <div class="card aparte" id="c-avba" hidden><div><h2>Sólo AVBA</h2><p id="p-avba">Con este enlace también entras como Administración, para ver las cuentas y la lista de documentos.</p></div>
       <button class="btn sec" type="button" data-papel="admin">Entrar como Administración</button></div>
   </div>
 </main>
@@ -199,11 +199,10 @@
       return '<li><div><b>' + esc(p.nombre) + '</b><small>' + esc(p.puesto) + '</small></div><div class="v ' + (p.entra ? 'si">✔ Puede entrar' : 'no">✖ No puede entrar<span>' + t + '</span>') + '</div></li>';
     }).join('') || '<li><div><b>Todavía no hay nadie registrado</b><small>Entra como la empresa y toca «Registrar persona».</small></div></li>';
     if (r.ia) {                                                    // con la lectura encendida (Administración, «Acceso a la prueba»), los pasos dicen lo que de verdad pasa
-      $('p-valida').textContent = 'La inteligencia artificial ya leyó cada documento y te dice si cuadra, si es de otra persona o quién no viene en el SUA y en la carta. Ábrelo, confírmalo y apruébalo: tú decides.';
+      $('p-valida').textContent = 'El sistema ya leyó cada documento y te dice si cuadra, si es de otra persona o quién no viene en el SUA y en la carta. Ábrelo, confírmalo y apruébalo: tú decides.';
       $('p-falta').textContent = 'En el SUA elige el ejemplo «Falta una persona». En unos segundos la lectura dice quién no viene: los demás entran y a esa persona la caseta le niega el paso.';
-      $('p-avba').textContent = 'Con este enlace también entras como Administración. La lectura automática está encendida.';
     }
-    $('ia-tx').textContent = r.ia ? 'La inteligencia artificial compara esto mismo en cuanto se sube y le avisa a la empresa y a AVBA.' : 'La lectura automática con inteligencia artificial compara esto mismo antes que AVBA. En esta área todavía no está conectada.';
+    $('ia-tx').textContent = r.ia ? 'El sistema compara esto mismo en cuanto se sube y le avisa a la empresa y a AVBA.' : 'En esta área AVBA lo compara a mano: la lectura automática no está encendida.';
   }
   var EJEMPLO = 0;
   function ir(papel) {

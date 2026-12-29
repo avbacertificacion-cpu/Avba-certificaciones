@@ -305,6 +305,7 @@ final class AreaPruebas {
      * (PRU-0001: un QR del área no abre ninguna caseta de verdad), la franja de arriba (js/area-pruebas.js) y que los buscadores no la enseñen.
      * NUNCA toca su config/config.php ni sus uploads/. Las librerías (vendor) se usan las de la planta. Regresa cuántos archivos cambiaron.
      */
+    private static function discreto(string $t): string { return str_replace(['Inteligencia artificial', 'inteligencia artificial', 'Gemini', 'gemini'], ['Lectura automática', 'lectura automática', 'la lectura automática', 'lectura'], $t); }
     public static function copiar(string $de, string $a): int {
         $de = rtrim($de, '/'); $a = rtrim($a, '/');
         if (basename($a) !== 'controlaccesos-' . self::CLAVE || realpath($de) === realpath($a) || !is_file("$de/js/planta.js") || !is_file("$de/api/plantas/lal.json")) throw new \RuntimeException('El área se arma de la carpeta de La Laguna en controlaccesos-' . self::CLAVE . '.');
@@ -327,11 +328,17 @@ final class AreaPruebas {
         $hta = (string)file_get_contents("$de/.htaccess") . "\n# El área de pruebas no sale en los buscadores\n<IfModule mod_headers.c>\n  Header always set X-Robots-Tag \"noindex, nofollow\"\n</IfModule>\n";
         $propios = ['js/planta.js' => $planta, 'api/plantas/' . self::CLAVE . '.json' => json_encode($r, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), '.htaccess' => $hta,
                     'vendor/autoload.php' => "<?php\n// Las librerías son las de la planta (AreaPruebas::copiar)\nreturn require " . var_export("$de/vendor/autoload.php", true) . ";\n"];
+        // El área la ve el cliente: no nombra a quien hace la lectura automática (lo decidió el usuario, 29/12/2026: eso y sus alcances se tratan con el cliente en el acuerdo de confidencialidad).
+        // La clave y el modelo se manejan desde la planta (prueba.html, gemini.html): esas dos páginas no se copian y las que ya estaban se quitan
+        $sin = ['gemini.html', 'prueba.html'];
+        $aviso = '🤖 Al enviarlo, una inteligencia artificial (Gemini, de Google) lo lee y te dice al momento si algo no cuadra. Después lo revisa AVBA.';
+        $propios['js/documental.js'] = self::discreto($cambia((string)file_get_contents("$de/js/documental.js"), $aviso, 'Al enviarlo, el sistema te dice al momento si algo no cuadra. Después lo revisa AVBA.', 'el aviso de la ventana de subir (js/documental.js)'));
         $fuera = '#^(config/(?!\.htaccess$)|uploads/(?!(accesos/)?\.htaccess$)|vendor/|descargas/|tests/|docs/|sql/|publicado\.json$|instalar\.php$|area-version\.json$)#';
         $it = new \RecursiveIteratorIterator(new \RecursiveCallbackFilterIterator(new \RecursiveDirectoryIterator($de, \FilesystemIterator::SKIP_DOTS),
             fn($f) => !preg_match($fuera, substr($f->getPathname(), strlen($de) + 1) . ($f->isDir() ? '/' : '')) || in_array(substr($f->getPathname(), strlen($de) + 1), ['config', 'uploads', 'uploads/accesos'], true)));
-        foreach ($it as $f) { $rel = substr($f->getPathname(), strlen($de) + 1); if ($f->isFile() && !isset($propios[$rel])) $pon($rel, (string)file_get_contents($f->getPathname())); }
+        foreach ($it as $f) { $rel = substr($f->getPathname(), strlen($de) + 1); if (!$f->isFile() || isset($propios[$rel]) || in_array($rel, $sin, true)) continue; $t = (string)file_get_contents($f->getPathname()); $pon($rel, preg_match('/\.(html|js|css)$/', $rel) ? self::discreto($t) : $t); }
         foreach ($propios as $f => $t) $pon($f, $t);
+        foreach ($sin as $f) if (is_file("$a/$f")) @unlink("$a/$f");
         return $n;
     }
     /** ¿Se publicó algo nuevo en la planta? Se trae. true si cambió algo (la página se vuelve a abrir). Nunca detiene a quien está probando */
