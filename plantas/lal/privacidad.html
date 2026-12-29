@@ -19,7 +19,22 @@
     main.hoja .card{padding:clamp(18px,3vw,32px)}
     main.hoja .card+.card{margin-top:16px}
   }
-  @media print{.barra-n,.paisaje{display:none}}
+  /* En papel o en PDF: blanco, con el logotipo, sin cajas */
+  @media print{
+    html,body{background:#fff!important}
+    .paisaje,.barra-n .pildora{display:none}
+    .marca img{display:block;width:92px;height:auto}
+    .portada{margin:0 0 14px;padding:0 0 14px;border-bottom:2px solid #1b2a5e}
+    .portada .dentro-p{margin-top:12px}.portada .antetitulo,.portada .bajo-n{margin:0;font-size:14px;color:#444}
+    .portada h1{margin:3px 0;font-size:27px;line-height:1.2;color:#111}
+    main.hoja{max-width:none;margin:0;padding:0}
+    main.hoja .card{border:0;box-shadow:none;padding:0;margin:0 0 14px;background:none}
+    main.hoja .card h2{color:#111}
+    .ap-puntos{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:10px}.ap-puntos li{padding:10px 12px;border-color:#c9d2e6;break-inside:avoid}
+    .ap-puntos b{font-size:14.5px}.ap-puntos span{font-size:13px}
+    .ap-texto section{padding:13px 0}.ap-texto h2{font-size:16.5px!important}.ap-texto h2>span{width:25px;height:25px;font-size:12.5px}
+    .ap-texto p,.ap-texto li{font-size:14px!important;line-height:1.5!important;max-width:none}
+  }
 </style>
 </head>
 <body class="noche">
