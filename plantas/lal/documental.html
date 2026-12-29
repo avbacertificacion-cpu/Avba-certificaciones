@@ -1080,7 +1080,8 @@
       $('f-url').textContent = location.href.replace(/[^/]*([?#].*)?$/, '') + 'proveedor.html';
       $('f-cuentas').innerHTML = r.cuentas.length ? r.cuentas.map(function (c) {
         return '<div class="cta" data-cta="' + c.id + '"><span class="n"><b>' + esc(c.usuario) + '</b>' + (c.activo ? '' : ' <span class="dchip gris">Desactivada</span>') +
-          '<small>' + esc(c.nombre) + ' · último acceso: ' + (c.ultimo_acceso ? esc(DOC.cuando(c.ultimo_acceso)) : 'nunca') + '</small></span>' +
+          '<small>' + esc(c.nombre) + ' · último acceso: ' + (c.ultimo_acceso ? esc(DOC.cuando(c.ultimo_acceso)) : 'nunca') +
+          (c.privacidad ? ' · aceptó el aviso de privacidad el ' + esc(dmyH(c.privacidad)) : c.privacidad === '' && c.ultimo_acceso ? ' · todavía no acepta el aviso de privacidad' : '') + '</small></span>' +
           (GESTIONA ? '<button class="btn sec chico" type="button" data-cta-pass="' + c.id + '">Nueva contraseña</button>' +
             '<button class="btn ' + (c.activo ? 'peligro' : 'sec') + ' chico" type="button" data-cta-act="' + c.id + '" data-v="' + (c.activo ? 0 : 1) + '">' + (c.activo ? 'Desactivar' : 'Activar') + '</button>' : '') + '</div>';
       }).join('') : '<p class="vacio">' + (GESTIONA ? 'Sin cuenta: la empresa no entra al portal (tú subes sus documentos o marcas que cumple). Para que ella los suba, toca «Mandarle su acceso».' : 'Sin cuenta todavía.') + '</p>';

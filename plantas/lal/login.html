@@ -132,7 +132,7 @@
     document.title = 'Portal de proveedores · AVBA';
     $('cab-tit').textContent = 'Portal de proveedores'; $('cab-tx').textContent = 'Sube los documentos de tu empresa y de tu personal';
     $('login-tx').textContent = 'Con el usuario y la contraseña que te llegaron por correo.';
-    $('pie').textContent = '¿Perdiste tu contraseña? Pide a quien te invitó que te la mande otra vez.';
+    $('pie').innerHTML = '¿Perdiste tu contraseña? Pide a quien te invitó que te la mande otra vez.<br><a href="privacidad.html" style="display:inline-block;padding:10px 6px">Aviso de privacidad</a>';
     document.querySelector('.cab .planta-nombre').removeAttribute('data-planta');
   }
   // Como en el menú de las plantas: regresar a elegir otra. La empresa no elige (su liga es de esta planta) y en la app no hay menú

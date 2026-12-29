@@ -64,6 +64,7 @@
   .portada{padding:16px 16px 34px}.como{margin-top:10px}
 </style>
 <link rel="stylesheet" href="css/noche.css?v=1" media="screen">  <!-- el aspecto de La Laguna (cuidado 62): sobre lo de arriba -->
+<link rel="stylesheet" href="css/aviso-privacidad.css?v=1">  <!-- la primera vez, el aviso de privacidad (cuidado 66) -->
 <link rel="stylesheet" href="css/documental-noche.css?v=2" media="screen">  <!-- los documentos, el personal y las ventanas, de noche -->
 <style media="screen">
   /* ── La portada: la empresa y cómo va ── */
@@ -176,6 +177,17 @@
   .avisos .btn{min-height:42px}
   #b-avisos:not([hidden]){display:inline-flex;margin-top:12px;width:100%}
 
+  /* ── El aviso de privacidad, la primera vez ── */
+  #c-privacidad{padding:clamp(18px,3vw,30px);max-width:940px;margin:0 auto}#c-privacidad>h2{font-size:clamp(21px,2.6vw,26px);letter-spacing:-.02em;margin-bottom:6px}#c-privacidad>p{font-size:16px;line-height:1.5}
+  #priv-leer{margin-top:14px;border:1px solid var(--borde);border-radius:14px;overflow:hidden}
+  #priv-leer>summary{min-height:50px;display:flex;align-items:center;gap:10px;padding:10px 16px;font-size:16px;font-weight:800;color:#fff;cursor:pointer;list-style:none}#priv-leer>summary::-webkit-details-marker{display:none}
+  #priv-leer>summary::after{content:'';width:9px;height:9px;margin-left:auto;border:solid var(--ambar);border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-3px,-3px);transition:transform .2s}#priv-leer[open]>summary::after{transform:rotate(225deg) translate(-3px,-3px)}
+  #priv-leer>div{padding:6px 16px 18px;max-height:min(56vh,520px);overflow-y:auto;overscroll-behavior:contain;border-top:1px solid var(--borde)}
+  .acepto{display:flex;gap:13px;align-items:flex-start;margin:18px 0 14px;font-size:16.5px;line-height:1.45;color:#eef3ff;cursor:pointer}.acepto input{flex:none;appearance:none;-webkit-appearance:none;display:grid;place-items:center;width:28px;height:28px;margin:-1px 0 0;border:2px solid #ffdf9e;border-radius:8px;background:rgba(255,255,255,.08);cursor:pointer}.acepto input:checked{background:#ffcf85;border-color:#ffcf85}.acepto input:checked::after{content:'';width:7px;height:13px;margin-top:-3px;border:solid #1b1024;border-width:0 3px 3px 0;transform:rotate(45deg)}.acepto input:focus-visible{outline:3px solid rgba(255,214,140,.55);outline-offset:2px}.acepto a{color:var(--azul)}
+  #f-priv .aviso{margin:0 0 14px}#b-priv{min-height:52px;padding:12px 28px;font-size:17px}
+  .liga-priv{display:inline-flex;align-items:center;min-height:40px;margin-left:12px;font-size:14.5px;color:var(--azul)}
+  @media(max-width:700px){#b-priv{width:100%}}
+
   /* ── Quién la contrató y a quién contrató ── */
   #c-contrato{margin:0}#c-subs{padding:22px}#c-subs h2{font-size:21px;letter-spacing:-.02em}#c-subs .cab{align-items:center;gap:12px 20px}#c-subs .cab p{font-size:14.5px;max-width:62em}
   .subs .n b{font-size:16.5px;color:#fff}.subs .n small{font-size:14px}
@@ -244,6 +256,19 @@
   <div class="card" id="sin-permiso" hidden><p class="aviso mal" id="sin-permiso-tx">Esta página es de las cuentas de los proveedores.</p><a class="btn sec" href="index.html">Regresar</a></div>
   <div class="card" id="cargando"><p id="cargando-tx" role="status">Cargando…</p><button class="btn" type="button" id="b-otra-vez" style="margin-top:12px" hidden>Volver a intentar</button></div>
 
+  <!-- (cuidado 66) La primera vez, antes que nada: el aviso de privacidad. Su texto, en js/aviso-privacidad.js -->
+  <section class="card" id="c-privacidad" aria-labelledby="t-priv" hidden>
+    <h2 id="t-priv">Antes de empezar, el aviso de privacidad</h2>
+    <p>Así cuidamos los documentos de tu empresa y de tu personal. Sólo se te pide esta vez.</p>
+    <div id="priv-puntos"></div>
+    <details id="priv-leer"><summary>Leer el aviso completo</summary><div class="ap-texto" id="priv-texto"></div></details>
+    <form id="f-priv" novalidate>
+      <label class="acepto"><input type="checkbox" id="priv-ok"><span>Leí el <a href="privacidad.html" target="_blank" rel="noopener">aviso de privacidad</a> y lo acepto en nombre de mi empresa.</span></label>
+      <div class="aviso mal" id="priv-err" hidden role="alert"></div>
+      <button class="btn" type="submit" id="b-priv">Aceptar y entrar</button>
+    </form>
+  </section>
+
   <div id="todo" hidden>
     <section class="card" id="c-clave" hidden>
       <div class="tx"><h2>Cambia tu contraseña</h2>
@@ -293,6 +318,7 @@
       <h2>Tu cuenta</h2>
       <div class="pie">
         <button class="btn sec chico" type="button" id="b-pass">Cambiar mi contraseña</button>
+        <a class="liga-priv" href="privacidad.html" target="_blank" rel="noopener">Aviso de privacidad</a>
       </div>
       <form id="f-pass" hidden autocomplete="off">
         <div class="aviso" id="msg-pass" hidden role="status"></div>
@@ -343,6 +369,7 @@
 
 <script src="js/destinos.js"></script>
 <script src="js/documental.js"></script>
+<script src="js/aviso-privacidad.js"></script>
 <script>
 (function () {
   'use strict';
@@ -383,6 +410,7 @@
   function cargar() {
     return api('DOC_MIO', null, 'GET').then(function (r) {
       $('cargando').hidden = true;
+      if (r.codigo === 'AVISO_PRIVACIDAD') { pedirAviso(r); return; }
       if (r.status !== 'success') { $('todo').hidden = true; $('sin-permiso-tx').textContent = r.message || 'No se pudo abrir el portal.'; $('sin-permiso').hidden = false; return; }
       ULTIMO = r;
       $('sin-permiso').hidden = true; $('todo').hidden = false;
@@ -397,6 +425,26 @@
       $('cargando').hidden = !!ULTIMO || !$('sin-permiso').hidden; $('cargando-tx').textContent = t; $('b-otra-vez').hidden = false;
     });
   }
+  /* ── La primera vez: el aviso de privacidad (cuidado 66). El servidor no da nada hasta que se acepta ── */
+  function pedirAviso(r) {
+    $('todo').hidden = $('sin-permiso').hidden = true;
+    if (!$('c-privacidad').hidden) return;
+    $('hola').innerHTML = '<span class="titulo-n">Te damos la bienvenida</span>' + (r.planta_publica ? '<span class="sep"> · </span><span class="lugar">Planta ' + esc(r.planta_publica) + '</span>' : '');
+    $('priv-puntos').innerHTML = CA_PRIVACIDAD.puntos(); $('priv-texto').innerHTML = CA_PRIVACIDAD.texto(3);
+    $('c-privacidad').hidden = false;
+  }
+  $('f-priv').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var err = function (t) { $('priv-err').textContent = t; $('priv-err').hidden = !t; };
+    if (!$('priv-ok').checked) { err('Marca la casilla para aceptar el aviso de privacidad.'); $('priv-ok').focus(); return; }
+    err(''); $('b-priv').disabled = true;
+    api('DOC_PRIVACIDAD', { acepto: 1, version: CA_PRIVACIDAD.VERSION }).then(function (r) {
+      $('b-priv').disabled = false;
+      if (r.status !== 'success') { err(r.message || 'No se pudo guardar.'); return; }
+      $('c-privacidad').hidden = true; $('cargando-tx').textContent = 'Cargando…'; $('cargando').hidden = false; window.scrollTo(0, 0); cargar();
+    }).catch(function (e) { $('b-priv').disabled = false; err(e.message); });
+  });
+  $('priv-ok').addEventListener('change', function () { if (this.checked) $('priv-err').hidden = true; });
   $('b-otra-vez').addEventListener('click', function () { this.hidden = true; $('cargando-tx').textContent = 'Cargando…'; cargar(); });
   /** En qué va: quien empieza (sin nadie registrado o sin subir nada) ve primero los pasos; quien ya subió algo, su avance; con todo vigente, «¡Todo listo!» */
   function momento(r) {

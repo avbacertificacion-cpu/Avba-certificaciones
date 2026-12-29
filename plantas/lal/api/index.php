@@ -328,6 +328,10 @@ try {
     if (Documental::esProveedor($usr) && !in_array($accion, array_merge(['SESION', 'CAMBIAR_MI_CONTRASENA', 'APP_DIAGNOSTICO', 'CARNETS_INGRESO'], Documental::ACCIONES_PROVEEDOR), true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo sube los documentos de su empresa y de su personal.'], 403);
     }
+    // (cuidado 66) La primera vez, la empresa acepta el aviso de privacidad: antes no ve ni sube nada
+    if (Documental::esProveedor($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'APP_DIAGNOSTICO', 'DOC_PRIVACIDAD'], true) && (new Privacidad($pdo))->falta($usr)) {
+        respuesta(['status' => 'error', 'codigo' => 'AVISO_PRIVACIDAD', 'message' => 'Antes de seguir, lee y acepta el aviso de privacidad.', 'planta_publica' => Planta::nombrePublico()], 403);
+    }
     if (Documental::esRevisor($usr) && !in_array($accion, array_merge(['SESION', 'CAMBIAR_MI_CONTRASENA', 'APP_DIAGNOSTICO', 'CARNETS_INGRESO'], Documental::ACCIONES_REVISOR), true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo hace la revisión documental.'], 403);
     }
@@ -604,7 +608,7 @@ try {
         // …y las invitaciones: el administrador de la planta (y Administración AVBA) escribe el nombre y el correo de la empresa y le
         // llegan su usuario y su contraseña para subir sus documentos (pedido del usuario, 21/12/2026). El administrador de la planta también da de alta a las
         // empresas, registra a su personal y sube por ellas (Documental::ACCIONES_PLANTA); no revisa ni cambia la lista de documentos.
-        case 'DOC_INVITAR': case 'DOC_SUB_AGREGAR': case 'DOC_INVITACIONES': case 'DOC_INVITACION_REENVIAR': case 'DOC_INVITACION_CANCELAR':
+        case 'DOC_INVITAR': case 'DOC_SUB_AGREGAR': case 'DOC_PRIVACIDAD': case 'DOC_INVITACIONES': case 'DOC_INVITACION_REENVIAR': case 'DOC_INVITACION_CANCELAR':
             if (!Documental::disponible()) respuesta(Documental::noDisponible());
             $planta = ($usr['rol'] ?? '') === 'PLANTA' && in_array($accion, Documental::ACCIONES_PLANTA, true);
             if (!$esAdmin && !$planta && !Documental::esRevisor($usr) && !Documental::esProveedor($usr))

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Aviso de privacidad · AVBA</title>
+<script src="js/planta.js"></script>
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#120824">
+<link rel="preload" href="css/fuentes/inter-latin-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/ca.css">
+<link rel="stylesheet" href="css/noche.css?v=1" media="screen">
+<link rel="stylesheet" href="css/aviso-privacidad.css?v=1">
+<!-- El aviso de privacidad de La Laguna (cuidado 66): lo lee cualquiera, sin cuenta. Su texto está en js/aviso-privacidad.js -->
+<style>
+  @media screen{
+    .portada .dentro-p{padding-bottom:clamp(120px,15vw,190px)}
+    body main.hoja.sobre{width:auto;max-width:900px;margin-left:auto;margin-right:auto;padding-left:16px;padding-right:16px;padding-bottom:60px}
+    main.hoja .card{padding:clamp(18px,3vw,32px)}
+    main.hoja .card+.card{margin-top:16px}
+  }
+  @media print{.barra-n,.paisaje{display:none}}
+</style>
+</head>
+<body class="noche">
+<header class="portada">
+  <div class="paisaje" aria-hidden="true"><div class="pan"><img src="assets/paisaje/laguna.svg" width="1600" height="560" alt=""></div></div>
+  <div class="barra-n">
+    <span class="marca"><img src="assets/logos/avba.png" alt="AVBA" width="440" height="321"></span>
+    <a class="pildora" href="proveedor.html">Ir al portal</a>
+  </div>
+  <div class="dentro-p">
+    <p class="antetitulo">Control documental y de accesos</p>
+    <h1><span class="titulo-n">Aviso de privacidad</span></h1>
+    <p class="bajo-n">Planta La Laguna (Gómez Palacio, Durango)</p>
+  </div>
+</header>
+<main class="hoja sobre">
+  <section class="card" aria-labelledby="t-breve"><h2 id="t-breve">En breve</h2><div id="puntos"></div></section>
+  <div class="card ap-texto" id="aviso"></div>
+</main>
+<script src="js/aviso-privacidad.js"></script>
+<script>
+  document.getElementById('puntos').innerHTML = CA_PRIVACIDAD.puntos();
+  document.getElementById('aviso').innerHTML = CA_PRIVACIDAD.texto(2);
+</script>
+</body>
+</html>

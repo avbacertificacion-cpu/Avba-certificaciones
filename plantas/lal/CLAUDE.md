@@ -98,6 +98,7 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - [63](docs/cuidados/63-area-de-pruebas.md) **El área de pruebas** del cliente (`/pruebas`): otra instalación, con todo inventado; por qué no se mezcla y cómo se actualiza sola
 - [64](docs/cuidados/64-la-lista-y-el-personal.md) **La lista de documentos del cliente** (8) y que cada persona venga en el SUA y en la carta responsiva de su empresa
 - [65](docs/cuidados/65-subcontratadas.md) **Las empresas subcontratadas**: cada una con sus documentos y su gente en su propio SUA; a la gente de la subcontratada se le exige también lo de la que la contrató
+- [66](docs/cuidados/66-aviso-de-privacidad.md) **El aviso de privacidad**: la empresa lo acepta la primera vez que entra; todo lo que dice tiene que ser verdad
 
 ### Archivos
 
@@ -154,6 +155,7 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - `api/Documental.php` — El control documental de contratistas (servidor) · [detalle](docs/archivos/api-Documental.md)
 - `api/ListaPersonal.php` — El personal que trae un documento de la empresa: quién viene y quién no · [detalle](docs/cuidados/64-la-lista-y-el-personal.md)
 - `api/Subcontratos.php` — Qué empresa contrató a cuál (`doc_empresas.padre_id`) · [detalle](docs/cuidados/65-subcontratadas.md)
+- `privacidad.html`, `js/aviso-privacidad.js`, `api/Privacidad.php` — El aviso de privacidad: su texto, su página y quién lo aceptó · [detalle](docs/cuidados/66-aviso-de-privacidad.md)
 - `api/Gemini.php` — La conexión con Gemini, que lee los documentos · [detalle](docs/archivos/api-Gemini.md)
 - `gemini.html` — El apartado «Inteligencia artificial»: la clave, el modelo y qué hace · [detalle](docs/archivos/gemini.md)
 - `documental.html` — El control documental de AVBA: por revisar, empresas, lista e invitaciones · [detalle](docs/archivos/documental.md)

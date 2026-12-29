@@ -196,6 +196,9 @@ correr sigue pantalla/lista_personal "con_plantas node $T/pantalla/lista_persona
 # Las empresas subcontratadas (cuidado 65): cada una con sus documentos y su gente; la de la subcontratada necesita lo de las dos
 correr sigue api/subcontratos        "con_plantas node $T/pantalla/api_subcontratos_test.mjs"
 correr sigue pantalla/subcontratos   "con_plantas node $T/pantalla/subcontratos_pantalla_test.js"
+# El aviso de privacidad (cuidado 66): la empresa lo lee y lo acepta la primera vez que entra; antes no ve ni sube nada
+correr sigue api/privacidad          "con_plantas node $T/pantalla/api_privacidad_test.mjs"
+correr sigue pantalla/privacidad     "con_plantas node $T/pantalla/privacidad_pantalla_test.js"
 # El área de pruebas del cliente (cuidado 63): aparte de la planta, con su clave, el recorrido completo, sin correos y «Empezar de nuevo»
 correr sigue pantalla/area_pruebas   "con_plantas node $T/pantalla/area_pruebas_pantalla_test.js"
 correr sigue pantalla/area_mi_empresa "con_plantas node $T/pantalla/area_mi_empresa_pantalla_test.js"

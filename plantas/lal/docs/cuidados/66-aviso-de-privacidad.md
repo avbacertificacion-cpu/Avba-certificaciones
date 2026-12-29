@@ -1,0 +1,32 @@
+# 66 · El aviso de privacidad
+
+**Pedido del usuario (29/12/2026):** «Para el aviso de privacidad se deberá informar que la documentación se almacena en un servidor privado… y que las personas que tienen acceso son [autorizadas por] Quantum Energía. Mantenemos
+altos estándares de seguridad en transferencia y almacenamiento, y una vez validada la información y capturados los títulos y vigencias, esta queda en un archivo muerto y congelado hasta el término del proyecto donde se
+procede a su eliminación y solo se guardan los registros. Al iniciar sesión deberá pedir aceptar el aviso de privacidad o también podrán leerlo. Eso solamente la primera vez que acepten la invitación.»
+
+## Cómo quedó
+
+- **La primera vez que entra la cuenta de una empresa** (`proveedor.html`) sale el aviso: lo principal en 4 puntos, «Leer el aviso completo», la casilla y «Aceptar y entrar». Mientras no lo acepta, el servidor no le da ni le recibe nada
+  (`AVISO_PRIVACIDAD` en `api/index.php`); sí puede salir y cambiar su contraseña.
+- **Una vez por cuenta:** no se vuelve a pedir en otro equipo ni con una contraseña nueva. Otra cuenta de la misma empresa acepta el suyo. Queda quién, cuándo y qué versión (`doc_privacidad`, `api/Privacidad.php`) y se ve en la ficha de la empresa.
+- **Se puede leer sin cuenta** en `privacidad.html`: la liga está en el inicio de sesión de las empresas, en el correo de la invitación y en «Tu cuenta» del portal.
+- **En el área de pruebas no se pide** (el usuario: «para prueba no lo debemos aplicar»); la página sí se puede leer.
+
+## El texto (`js/aviso-privacidad.js`)
+
+**Todo lo que dice tiene que ser verdad.** Lo que se revisó el 29/12/2026: todo viaja por HTTPS (la dirección sin cifrar se redirige), la carpeta de los documentos está cerrada al público y sólo se abren con una cuenta (`descargar.php`), cada empresa ve
+sólo lo suyo y un documento aprobado ya no se cambia ni se quita (`Documental::quitar`).
+
+- «Servidor privado y seguro», y no «totalmente seguro»: nadie puede garantizar una seguridad absoluta y en un aviso legal se vuelve una promesa.
+- **La lectura automática no se nombra** (decisión del usuario: se trata con el cliente en el acuerdo de confidencialidad). Como las hojas sí salen a un tercero, el aviso dice que se usan «proveedores de servicios de tecnología… por encargo nuestro». No quitar esa frase
+  mientras haya lectura automática.
+- El certificado médico y el antidoping son datos sensibles: por eso el aviso los nombra y la empresa confirma que su personal lo autorizó.
+
+**Para cambiarlo:** el texto y `VERSION` en `js/aviso-privacidad.js`, y la misma `VERSION` en `api/Privacidad.php`. Lo ya aceptado no se vuelve a pedir.
+
+## Pendiente
+
+- **La razón social y el domicilio de AVBA**, que un aviso de privacidad debe llevar, y que lo revise quien les lleve lo legal.
+- **La eliminación al término del proyecto:** el aviso la promete y el sistema todavía no tiene cómo hacerla (borrar los archivos y dejar los registros). Hay que construirla antes de que termine el primer proyecto.
+
+Pruebas: `api/privacidad` y `pantalla/privacidad`. Las demás entran al portal sin pasar por el aviso (`SIN_AVISO_PRIVACIDAD` en `tests/referencia/plantas.sh`; sólo cuenta con `MODO_PRUEBAS`).

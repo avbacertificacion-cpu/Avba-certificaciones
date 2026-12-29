@@ -68,6 +68,7 @@ define('TOKEN_TTL', 43200);
 define('SITE_URL', 'http://localhost:$PUERTO/$(carpeta_de $p)');
 define('UPLOAD_DIR', __DIR__ . '/../uploads/');
 define('MODO_PRUEBAS', true);
+define('SIN_AVISO_PRIVACIDAD', true);   // cuidado 66: las pruebas entran al portal sin pasar por el aviso; las del aviso quitan este renglón
 date_default_timezone_set('America/Mexico_City');
 PHP
 done

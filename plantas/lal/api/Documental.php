@@ -43,6 +43,7 @@
  */
 require_once __DIR__ . '/ListaPersonal.php';
 require_once __DIR__ . '/Subcontratos.php';
+require_once __DIR__ . '/Privacidad.php';
 
 final class Documental {
     public const PROVEEDOR = 'PROVEEDOR';
@@ -65,7 +66,7 @@ final class Documental {
                              'DOC_CUENTA_EDITAR', 'DOC_TIPOS', 'DOC_TIPO_GUARDAR', 'DOC_TIPO_ORDEN', 'DOC_TIPOS_TIPICOS', 'DOC_PERSONA',
                              'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR', 'DOC_CUMPLE', 'DOC_CUMPLE_QUITAR', 'DOC_QR', 'DOC_MI_EMPRESA',
                              'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_LISTA_MARCA', 'DOC_IA', 'DOC_IA_GUARDAR', 'DOC_IA_MODELOS', 'DOC_IA_PROBAR',
-                             'DOC_INVITAR', 'DOC_SUB_AGREGAR', 'DOC_INVITACIONES', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR'];
+                             'DOC_INVITAR', 'DOC_SUB_AGREGAR', 'DOC_PRIVACIDAD', 'DOC_INVITACIONES', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR'];
     /** Lo que hace el administrador de la planta: las empresas (alta, cuentas, personal, subir por ellas), marcar que cumplen sin archivo y
      *  las invitaciones; la lista de documentos sólo la ve. No revisa (DOC_COLA, DOC_REVISAR) ni cambia la lista: eso es de AVBA */
     public const ACCIONES_PLANTA = ['DOC_EMPRESAS', 'DOC_EMPRESA', 'DOC_EMPRESA_GUARDAR', 'DOC_CUENTA_CREAR', 'DOC_CUENTA_EDITAR', 'DOC_TIPOS',
@@ -75,7 +76,7 @@ final class Documental {
     public const POR_HORA_INVITAR = 30;         // invitaciones por cuenta por hora
     public const MAX_INVITACIONES = 300;        // las que enseña la lista
     /** Lo único que puede pedir el proveedor (además de su sesión y su contraseña) */
-    public const ACCIONES_PROVEEDOR = ['DOC_MIO', 'DOC_MI_EMPRESA', 'DOC_PERSONA', 'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_QR', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_SUB_AGREGAR'];
+    public const ACCIONES_PROVEEDOR = ['DOC_MIO', 'DOC_MI_EMPRESA', 'DOC_PERSONA', 'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_QR', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_SUB_AGREGAR', 'DOC_PRIVACIDAD'];
     /** Lo único que puede pedir la revisión documental: revisar, ver las empresas y su personal y subir por la empresa */
     public const ACCIONES_REVISOR = ['DOC_COLA', 'DOC_REVISAR', 'DOC_EMPRESAS', 'DOC_EMPRESA', 'DOC_PERSONA', 'DOC_PERSONA_GUARDAR',
                                      'DOC_PERSONA_BAJA', 'DOC_QR', 'DOC_TIPOS', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_LISTA_MARCA'];
@@ -83,7 +84,7 @@ final class Documental {
     public const SOLO_POST = ['DOC_REVISAR', 'DOC_EMPRESA_GUARDAR', 'DOC_CUENTA_CREAR', 'DOC_CUENTA_EDITAR', 'DOC_TIPO_GUARDAR', 'DOC_TIPO_ORDEN',
                               'DOC_TIPOS_TIPICOS', 'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR',
                               'DOC_CUMPLE', 'DOC_CUMPLE_QUITAR', 'DOC_MI_EMPRESA', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_LISTA_MARCA', 'DOC_IA_GUARDAR', 'DOC_IA_PROBAR',
-                              'DOC_INVITAR', 'DOC_SUB_AGREGAR', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR'];
+                              'DOC_INVITAR', 'DOC_SUB_AGREGAR', 'DOC_PRIVACIDAD', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR'];
 
     /**
      * La lista que pide La Laguna (cuidado 64; la mandó el usuario el 29/12/2026): «SUA, CERTIFICADO MEDICO, ANTIDOPING, DC-3, CV (SEGURISTAS/PARAMEDICOS), REPSE, CARTA
@@ -329,6 +330,7 @@ final class Documental {
             case 'DOC_MI_EMPRESA':      return $this->miEmpresa($p, $usr);
             case 'DOC_INVITAR':         return $this->invitar($p, $usr, $auth);
             case 'DOC_SUB_AGREGAR':     return $this->subAgregar($p, $usr, $auth);
+            case 'DOC_PRIVACIDAD':      return $this->privacidad($p, $usr);
             case 'DOC_INVITACIONES':    return $this->invitaciones($usr);
             case 'DOC_INVITACION_REENVIAR': return $this->invitacionReenviar($p, $usr, $auth);
             case 'DOC_INVITACION_CANCELAR': return $this->invitacionCancelar($p, $usr, $auth);
@@ -544,7 +546,8 @@ final class Documental {
         $st = $this->pdo->prepare("SELECT u.id, u.usuario, u.nombre, u.activo, u.ultimo_acceso FROM doc_cuentas c JOIN usuarios u ON u.id = c.usuario_id
                                     WHERE c.empresa_id = ? ORDER BY u.activo DESC, u.usuario");
         $st->execute([(int)$e['id']]);
-        $cuentas = array_map(fn($c) => ['id' => (int)$c['id'], 'usuario' => (string)$c['usuario'], 'nombre' => (string)$c['nombre'],
+        $acepto = Privacidad::sePide() ? (new Privacidad($this->pdo))->deEmpresa((int)$e['id']) : null;        // cuándo aceptó el aviso de privacidad (null: aquí no se pide)
+        $cuentas = array_map(fn($c) => ['id' => (int)$c['id'], 'usuario' => (string)$c['usuario'], 'nombre' => (string)$c['nombre'], 'privacidad' => $acepto === null ? null : (string)($acepto[(int)$c['id']] ?? ''),
                                         'activo' => (int)$c['activo'] === 1, 'ultimo_acceso' => (string)($c['ultimo_acceso'] ?? '')], $st->fetchAll(PDO::FETCH_ASSOC));
         return ['status' => 'success', 'administra' => self::administra($usr), 'gestiona' => self::gestiona($usr), 'ia_activa' => (new Gemini($this->pdo))->activo(), 'cuentas' => $cuentas,
                 'invitacion' => $this->invitacionDe((int)$e['id']), 'subcontratacion' => $this->subcontratacion((int)$e['id'], $this->tiposActivos())] + $this->armar($e, $this->tiposActivos(), true) + self::limites();
@@ -1011,6 +1014,12 @@ final class Documental {
                 'fotografias' => Planta::fotografias()];                    // si la caseta le toma su fotografía a cada persona (cuidado 59: aquí no)
     }
 
+    /** DOC_PRIVACIDAD: la cuenta de la empresa acepta el aviso de privacidad (cuidado 66; api/Privacidad.php) */
+    public function privacidad(array $p, array $usr): array {
+        if (!self::esProveedor($usr)) return self::error('El aviso lo acepta la empresa, en su portal.');
+        [$e, $mal] = $this->empresaPara([], $usr);
+        return $e ? (new Privacidad($this->pdo))->aceptar($p, $usr, (int)$e['id']) : self::error($mal);
+    }
     /** DOC_MIO (el proveedor): su empresa, sus documentos, su personal y los avisos de los últimos días */
     public function mio(array $usr): array {
         if (!self::esProveedor($usr)) return self::error('Esta es la página de los proveedores.');
@@ -2386,7 +2395,7 @@ final class Documental {
                 . '<p style="margin:0 0 16px;font-size:12px;color:#5a6072;text-align:center">Si el botón no abre, copia esta dirección en tu navegador:<br>'
                 . '<a href="' . $h($url) . '" style="color:#1565C0;word-break:break-all">' . $h($url) . '</a></p>'
                 . ($otra ? '' : '<p style="margin:0 0 4px;font-weight:bold">Cómo funciona</p><ol style="margin:4px 0 14px;padding-left:20px">'
-                . '<li style="margin:3px 0">Entra con tu usuario y tu contraseña, desde el teléfono o la computadora.</li>'
+                . '<li style="margin:3px 0">Entra con tu usuario y tu contraseña, desde el teléfono o la computadora.' . (Privacidad::sePide() ? ' La primera vez se te pide aceptar el <a href="' . $h(self::urlPrivacidad()) . '" style="color:#1565C0">aviso de privacidad</a>.' : '') . '</li>'
                 . '<li style="margin:3px 0">Registra a tu personal con su nombre' . ($ine ? ' (completo, como viene en su INE)' : '') . ' y su puesto' . (self::conBase() && !$ine ? ': en ese momento puedes descargar el QR de cada quien' : '') . '.</li>'
                 . '<li style="margin:3px 0">Sube los documentos de tu empresa y de cada persona: una foto con la cámara o un PDF.</li>'
                 . ($con !== '' ? '<li style="margin:3px 0">Son los de <b>tu</b> empresa: tu personal debe venir en tu propio SUA y en tu carta responsiva, no en los de ' . $h($con) . '. Para que entren, las dos empresas deben tener sus documentos en regla.</li>' : '')
@@ -2395,7 +2404,7 @@ final class Documental {
                 . '<p style="margin:0 0 2px;font-weight:bold">Lo que se pide</p><p style="margin:6px 0 0">De la empresa:</p>' . $li('E') . '<p style="margin:6px 0 0">De cada persona:</p>' . $li('P'))
                 . '<p style="margin:12px 0 0;font-size:13px;color:#5a6072">No compartas estos datos. Al entrar, cambia tu contraseña en tu portal. Si no esperabas este correo, ignóralo.</p>';
         $texto = 'Hola, ' . $empresa . ': ' . ($otra ? 'esta es la contraseña nueva de tu cuenta en el portal de proveedores de la planta ' . $planta . '.' : (self::esProveedor($usr) ? $con . ' te subcontrató y te pide' : $quien . ' (' . $cargo . ') te invita a') . ' subir los documentos de tu empresa y de tu personal para la planta ' . $planta . ($porque !== '' ? ', como empresa subcontratada por ' . $con : '') . '.')
-               . ' Entra a ' . $url . ' con tu usuario: ' . $f['cuenta'] . ' y tu contraseña: ' . $clave . ' . Al entrar, cámbiala.';
+               . ' Entra a ' . $url . ' con tu usuario: ' . $f['cuenta'] . ' y tu contraseña: ' . $clave . ' . Al entrar, cámbiala.' . ($otra || !Privacidad::sePide() ? '' : ' La primera vez se te pide aceptar el aviso de privacidad: ' . self::urlPrivacidad());
         $asunto = ($otra ? 'Tu contraseña nueva' : 'Tu acceso para subir documentos') . ' · ' . $empresa . ' · Planta ' . $corta;
         $r = (new Correo($this->pdo))->invitacionDocumental($usr, (string)$f['correo'], mb_substr($asunto, 0, 250), ($otra ? 'Tu contraseña nueva' : 'Tu acceso al portal de proveedores') . ' · Planta ' . $corta,
                                                              $dentro, $texto, $otra ? '' : (string)$f['nota'], (int)$f['id']);
@@ -2403,6 +2412,7 @@ final class Documental {
                   ->execute([self::ahoraTxt(), $r['ok'] ? 'enviado' : 'error', $r['ok'] ? '' : mb_substr((string)$r['message'], 0, 300), (int)$f['id']]);
         return $r;
     }
+    private static function urlPrivacidad(): string { return (string)preg_replace('/proveedor\.html$/', 'privacidad.html', self::urlPortal()); }
     /** Lo que ve quien invitó: el usuario y la contraseña (sólo ahora) y si el correo salió */
     private function acceso1(array $f, string $empresa, string $clave, array $r, string $listo): array {
         return ['status' => 'success', 'id' => (int)$f['id'], 'empresa_id' => (int)$f['empresa_id'], 'empresa' => $empresa, 'correo' => (string)$f['correo'], 'url' => self::urlPortal(), 'planta' => Planta::nombrePublico(),
