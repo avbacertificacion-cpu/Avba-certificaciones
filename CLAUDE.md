@@ -12,6 +12,7 @@ dirección, su base de datos, sus cuentas, sus reglas, sus pruebas y sus documen
 
 **gestion.avba.com.mx/controlaccesos** abre el menú de las plantas ([`plantas.php`](plantas/atc/docs/archivos/plantas.php.md), en la carpeta de ATC): las 12 del cliente; las que
 aún no se instalan abren sólo un inicio de sesión. La entrada de ATC es `controlaccesos/index.html`. **TMZ es la que el cliente llama CLR, El Clérigo** (TMH, Tamazunchale I, es otra).
+**gestion.avba.com.mx/pruebas** es el área de pruebas de La Laguna, con todo inventado: otra instalación, que se copia sola de `plantas/lal` ([detalle](plantas/lal/docs/cuidados/63-area-de-pruebas.md)).
 
 ## Antes de tocar algo
 

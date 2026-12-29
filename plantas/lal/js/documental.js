@@ -687,6 +687,7 @@
       $('dsub-foto').disabled = $('dsub-elegir').disabled = false;
       pintarHojas();
       $('dsub').hidden = false; document.body.classList.add('dv-abierto');
+      document.dispatchEvent(new CustomEvent('ca-subir', { detail: { req: req, persona: persona } }));      // el área de pruebas ofrece un documento de ejemplo (cuidado 63)
     }
     function cerrarSubir() {
       if (S && S.enviando) return;
@@ -789,7 +790,7 @@
       }).catch(function (e) {
         s.enviando = false;
         $('dsub-enviar').disabled = false;
-        if (!s.doc) { $('dsub-foto').disabled = $('dsub-elegir').disabled = false; }
+        if (!s.doc) { $('dsub-foto').disabled = $('dsub-elegir').disabled = false; $('dsub-prog').hidden = true; }      // no se mandó nada: la barra no se queda en «Mandando…»
         $('dsub-enviar').textContent = s.doc ? 'Reintentar (sólo lo que falta)' : 'Enviar a revisión';
         pintarHojas();
         err((e && e.message) || 'No se pudo conectar: revisa tu internet y vuelve a intentar.');

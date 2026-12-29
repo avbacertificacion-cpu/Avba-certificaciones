@@ -1,0 +1,186 @@
+<?php
+/* ══════════════════════════════════════════════════════════════
+   LOS DOCUMENTOS DE EJEMPLO del área de pruebas (cuidado 63; api/AreaPruebas.php)
+
+   Para que el cliente vea cómo se suben y cómo se validan sin buscar papeles ni usar los de una persona de verdad: aquí se dibujan, con la
+   fecha de hoy, los documentos de la lista (DOC_TIPOS). Son hojas inventadas, sin escudos ni formatos de ninguna dependencia, y cada una lo dice
+   de lado a lado: «EJEMPLO · SIN VALIDEZ».
+
+   AreaEjemplos::hacer($tipo, $empresa, $persona, $caso) → ['hojas' => [[nombre, jpg]…], 'fecha', 'vence', 'texto']
+     $caso   bien      como debe ser
+             vencido   su fecha ya pasó: el sistema no lo deja subir (sólo los que vencen)
+             otra      es de otra persona (o de otra empresa): se recibe y la revisión lo regresa
+             borroso   una foto que no se lee
+   ══════════════════════════════════════════════════════════════ */
+final class AreaEjemplos {
+    public const CASOS = ['bien' => 'Correcto', 'vencido' => 'Vencido', 'otra' => 'De otra persona', 'borroso' => 'Foto borrosa'];
+    private const AN = 1000;
+    private const AL = 1414;
+    /** De quién es el documento «de otra persona» y el «de otra empresa» */
+    private const OTRA_PERSONA = ['nombre' => 'JULIO CÉSAR ZAMARRIPA ESCAMILLA', 'curp' => 'ZAEJ880314HCLMSL0', 'nss' => '4703881274', 'puesto' => 'TUBERO'];
+    private const OTRA_EMPRESA = ['nombre' => 'PAILERÍA EJEMPLO DEL DESIERTO, S.A. DE C.V.', 'rfc' => 'PED180912QX4'];
+
+    /** Dónde están las letras (las de mPDF; en una máquina de pruebas, las del sistema) */
+    private static function letra(bool $negra = false): string {
+        $f = $negra ? 'DejaVuSans-Bold.ttf' : 'DejaVuSans.ttf';
+        foreach ([defined('AREA_ORIGEN') ? AREA_ORIGEN . '/vendor' : '', dirname(__DIR__) . '/vendor'] as $v)
+            if ($v !== '' && is_file("$v/mpdf/mpdf/ttfonts/$f")) return "$v/mpdf/mpdf/ttfonts/$f";
+        return "/usr/share/fonts/truetype/dejavu/$f";
+    }
+    private static function clave(string $t): string {
+        return strtoupper(strtr($t, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ñ' => 'n', 'Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ñ' => 'N']));
+    }
+    /** La CURP completa (su dígito) y el NSS completo de los ejemplos: son válidos en su forma, de nadie */
+    public static function curp(string $c17): string { return strlen($c17) === 17 ? $c17 . Documental::curpDigito($c17) : $c17; }
+    public static function nss(string $n10): string {
+        if (strlen($n10) !== 10) return $n10;
+        for ($d = 0; $d < 10; $d++) if (Documental::nssValido($n10 . $d)) return $n10 . $d;
+        return $n10;
+    }
+    private static function dias(string $f, int $n): string { return date('Y-m-d', strtotime($f . ' 12:00:00 ' . ($n >= 0 ? '+' : '') . $n . ' days')); }
+    private static function dmy(string $f): string {
+        $m = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+        return $f === '' ? '' : (int)substr($f, 8, 2) . ' de ' . $m[(int)substr($f, 5, 2) - 1] . ' de ' . substr($f, 0, 4);
+    }
+
+    public static function hacer(array $t, array $e, ?array $p, string $caso, string $hoy): array {
+        if (!isset(self::CASOS[$caso])) $caso = 'bien';
+        $vig = (string)$t['vigencia'];
+        if ($caso === 'vencido' && $vig === 'N') $caso = 'bien';
+        if ($caso === 'otra') { if ($p) { $x = self::OTRA_PERSONA; $p = ['nombre' => $x['nombre'], 'curp' => self::curp($x['curp']), 'nss' => self::nss($x['nss']), 'puesto' => $x['puesto']]; } else $e = self::OTRA_EMPRESA + $e; }
+        // Las fechas: la del documento y hasta cuándo vale
+        $fecha = self::dias($hoy, -3); $vence = '';
+        if ($vig === 'D') { if ($caso === 'vencido') $fecha = self::dias($hoy, -(int)$t['dias'] - 12); }
+        elseif ($vig === 'V') { $vence = $caso === 'vencido' ? self::dias($hoy, -12) : (string)((int)substr($hoy, 0, 4) + 2) . '-12-31'; $fecha = self::dias($hoy, -400); }
+        else $fecha = self::dias($hoy, -200);
+        $hojas = [];
+        foreach (self::contenido($t, $e, $p, $fecha, $vence) as $i => $h) {
+            $im = $h['forma'] === 'tarjeta' ? self::tarjeta($h) : self::hoja($h);
+            if ($caso === 'borroso') $im = self::borroso($im);
+            ob_start(); imagejpeg($im, null, $caso === 'borroso' ? 60 : 84); $hojas[] = ['ejemplo-' . ($i + 1) . '.jpg', (string)ob_get_clean()];
+            imagedestroy($im);
+        }
+        $texto = ['bien' => 'Listo: es un documento correcto y vigente. Toca «Enviar a revisión».',
+                  'vencido' => $vig === 'V' ? 'Este documento venció el ' . self::dmy($vence) . '. Toca «Enviar a revisión» y verás que el sistema no lo recibe.'
+                                            : 'Este documento es del ' . self::dmy($fecha) . ' y ya no vale. Toca «Enviar a revisión» y verás que el sistema no lo recibe.',
+                  'otra' => $p ? 'Este documento es de otra persona. Envíalo: después, como AVBA, compara el nombre y recházalo.' : 'Este documento es de otra empresa. Envíalo: después, como AVBA, compara el nombre y recházalo.',
+                  'borroso' => 'Esta foto no se lee. Envíala: después, como AVBA, obsérvala para que la empresa la repita.'][$caso];
+        return ['hojas' => $hojas, 'fecha' => $vig === 'V' ? '' : $fecha, 'vence' => $vence, 'texto' => $texto, 'caso' => $caso];
+    }
+
+    /** Lo que dice cada documento de la lista: una o dos hojas */
+    private static function contenido(array $t, array $e, ?array $p, string $fecha, string $vence): array {
+        $k = self::clave((string)$t['nombre']); $tiene = fn(string $x) => strpos($k, $x) !== false;
+        $f = self::dmy($fecha); $v = self::dmy($vence); $folio = 'EJ-' . substr(strtoupper(md5($k . $fecha . ($p['nombre'] ?? $e['nombre']))), 0, 8);
+        $emp = [['Nombre o razón social', $e['nombre']], ['RFC', $e['rfc'] ?? '']];
+        $per = $p ? [['Nombre', $p['nombre']], ['CURP', $p['curp']]] : [];
+        $h = fn(array $x) => $x + ['forma' => 'hoja', 'titulo' => (string)$t['nombre'], 'color' => [24, 95, 165], 'sello' => '', 'firma' => '', 'parrafo' => '', 'datos' => []];
+        if (!$p) {
+            if ($tiene('SITUACION FISCAL')) return [$h(['datos' => array_merge($emp, [['Régimen', 'General de Ley Personas Morales'], ['Domicilio fiscal', 'Calle de Ejemplo 100, Gómez Palacio, Durango'], ['Estatus', 'ACTIVO'], ['Fecha de emisión', $f]])])];
+            if ($tiene('OPINION')) return [$h(['color' => [28, 110, 74], 'sello' => 'OPINIÓN POSITIVA', 'datos' => array_merge($emp, [['Folio', $folio], ['Fecha de emisión', $f]]),
+                'parrafo' => 'A la fecha de emisión, la empresa se encuentra al corriente en el cumplimiento de sus obligaciones y no se le encontraron adeudos.'])];
+            if ($tiene('REPSE')) return [$h(['color' => [120, 40, 80], 'sello' => 'REGISTRO VIGENTE', 'datos' => array_merge($emp, [['Folio del registro', $folio], ['Servicio registrado', 'Montaje y mantenimiento industrial'], ['Vigente hasta', $v]])])];
+            if ($tiene('SUA')) return [
+                $h(['titulo' => 'Cédula de determinación de cuotas', 'color' => [28, 110, 74], 'datos' => array_merge($emp, [['Periodo', 'El mes más reciente'], ['Trabajadores', '4'], ['Total a pagar', '$ 18,452.30'], ['Fecha', $f]])]),
+                $h(['titulo' => 'Comprobante de pago del SUA', 'color' => [28, 110, 74], 'sello' => 'PAGADO', 'datos' => array_merge($emp, [['Folio del pago', $folio], ['Importe pagado', '$ 18,452.30'], ['Fecha de pago', $f]])])];
+            if ($tiene('POLIZA') || $tiene('SEGURO')) return [$h(['color' => [150, 84, 20], 'sello' => 'PÓLIZA PAGADA', 'datos' => [['Asegurado', $e['nombre']], ['RFC', $e['rfc'] ?? ''], ['Número de póliza', $folio], ['Cobertura', 'Responsabilidad civil general'], ['Suma asegurada', '$ 5,000,000.00'], ['Vigencia hasta', $v]]])];
+            if ($tiene('ACTA')) return [$h(['color' => [70, 60, 110], 'firma' => 'Notaría de ejemplo', 'datos' => [['Denominación', $e['nombre']], ['Número de escritura', $folio], ['Fecha', $f], ['Objeto social', 'Montaje, mantenimiento y obra industrial']],
+                'parrafo' => 'Comparecen los socios para constituir la sociedad que se denominará como arriba se indica, con duración indefinida y domicilio en Gómez Palacio, Durango.'])];
+            return [$h(['datos' => array_merge($emp, [['Folio', $folio], [$v !== '' ? 'Vigente hasta' : 'Fecha', $v !== '' ? $v : $f]])])];
+        }
+        if ($tiene('IDENTIFICACION') || $tiene('INE')) return [
+            ['forma' => 'tarjeta', 'lado' => 'frente', 'nombre' => $p['nombre'], 'curp' => $p['curp'], 'vence' => $vence !== '' ? $v : $f],
+            ['forma' => 'tarjeta', 'lado' => 'reverso', 'nombre' => $p['nombre'], 'curp' => $p['curp'], 'vence' => $vence !== '' ? $v : $f]];
+        if ($tiene('IMSS')) return [$h(['titulo' => 'Aviso de alta del trabajador', 'color' => [28, 110, 74], 'sello' => 'ALTA RECIBIDA', 'datos' => array_merge($per, [['Número de seguridad social', $p['nss']], ['Patrón', $e['nombre']], ['Fecha del alta', $f]])])];
+        if ($tiene('MEDICO')) return [$h(['color' => [20, 110, 120], 'sello' => 'APTO PARA TRABAJAR', 'firma' => 'Dra. de Ejemplo · Cédula 0000000', 'datos' => array_merge($per, [['Puesto', $p['puesto']], ['Presión arterial', '118 / 76 mmHg'], ['Vista y oído', 'Normales'], ['Fecha del examen', $f]])])];
+        if ($tiene('INDUCCION')) return [$h(['color' => [24, 95, 165], 'sello' => 'APROBADO', 'firma' => 'Instructor de ejemplo', 'datos' => array_merge($per, [['Empresa', $e['nombre']], ['Curso', 'Inducción de seguridad de la planta'], ['Calificación', '95 de 100'], ['Fecha', $f]])])];
+        if ($tiene('DC-3') || $tiene('CURSO')) return [$h(['titulo' => 'Constancia de competencias (DC-3)', 'color' => [120, 40, 80], 'sello' => 'CURSO APROBADO', 'firma' => 'Agente capacitador de ejemplo',
+            'datos' => array_merge($per, [['Puesto', $p['puesto']], ['Empresa', $e['nombre']], ['Curso', trim(preg_replace('/^DC-3\s*/', '', (string)$t['nombre']))], ['Duración', '8 horas'], ['Fecha en que terminó', $f]])])];
+        return [$h(['datos' => array_merge($per, [['Puesto', $p['puesto']], ['Folio', $folio], [$v !== '' ? 'Vigente hasta' : 'Fecha', $v !== '' ? $v : $f]])])];
+    }
+
+    /* ── El dibujo ── */
+    private static function color($im, array $c, int $transparente = 0): int { return imagecolorallocatealpha($im, $c[0], $c[1], $c[2], $transparente); }
+    private static function ancho(string $t, float $tam, bool $negra = false): int { $b = imagettfbbox($tam, 0, self::letra($negra), $t); return (int)abs($b[2] - $b[0]); }
+    /** Escribe un texto en renglones que quepan en $an; regresa la altura del renglón que sigue */
+    private static function texto($im, string $t, int $x, int $y, float $tam, array $c, bool $negra = false, int $an = 860, float $salto = 1.55): int {
+        $ren = ['']; $col = self::color($im, $c);
+        foreach (preg_split('/\s+/u', trim($t)) as $w) { $u = count($ren) - 1; $z = trim($ren[$u] . ' ' . $w); if ($ren[$u] === '' || self::ancho($z, $tam, $negra) <= $an) $ren[$u] = $z; else $ren[] = $w; }
+        foreach ($ren as $r) { imagettftext($im, $tam, 0, $x, $y, $col, self::letra($negra), $r); $y += (int)round($tam * $salto * 1.333); }
+        return $y;
+    }
+    private static function marca($im, int $an, int $al): void {
+        $c = self::color($im, [190, 40, 40], 108); $t = 'EJEMPLO · SIN VALIDEZ';
+        for ($y = (int)($al * .34); $y < $al * 1.25; $y += 330) imagettftext($im, 44, 24, 90, $y, $c, self::letra(true), $t);
+    }
+    private static function hoja(array $h) {
+        [$an, $al] = [self::AN, self::AL];
+        $im = imagecreatetruecolor($an, $al); imagealphablending($im, true);
+        imagefilledrectangle($im, 0, 0, $an, $al, self::color($im, [255, 255, 255]));
+        $c = $h['color']; $suave = array_map(fn($x) => (int)(255 - (255 - $x) * .1), $c);
+        imagefilledrectangle($im, 0, 0, $an, 18, self::color($im, $c));
+        imagefilledrectangle($im, 0, 18, $an, 172, self::color($im, $suave));
+        imagefilledellipse($im, 122, 95, 96, 96, self::color($im, $c)); imagefilledellipse($im, 122, 95, 78, 78, self::color($im, $suave));
+        imagettftext($im, 22, 0, 99, 106, self::color($im, $c), self::letra(true), 'EJ');
+        self::texto($im, 'Documento de ejemplo', 196, 84, 19, $c, true);
+        self::texto($im, 'Inventado para el área de pruebas de AVBA', 196, 120, 14, [90, 96, 114]);
+        $y = self::texto($im, $h['titulo'], 70, 252, 27, [26, 26, 46], true) + 26;
+        foreach ($h['datos'] as [$q, $v]) {
+            if ((string)$v === '') continue;
+            self::texto($im, (string)$q, 70, $y, 12.5, [110, 118, 136]);
+            $y = self::texto($im, (string)$v, 70, $y + 36, 18, [26, 26, 46], true) + 14;
+            imageline($im, 70, $y - 22, $an - 70, $y - 22, self::color($im, [222, 228, 238])); $y += 14;
+        }
+        if ($h['parrafo'] !== '') $y = self::texto($im, $h['parrafo'], 70, $y + 12, 14, [70, 76, 94], false, 860, 1.7) + 10;
+        if ($h['sello'] !== '') {
+            $a = self::ancho($h['sello'], 25, true) + 64; $y = max($y + 6, 900); $s = [28, 118, 74];
+            imagesetthickness($im, 5); imagerectangle($im, 70, $y, 70 + $a, $y + 82, self::color($im, $s)); imagesetthickness($im, 1);
+            imagettftext($im, 25, 0, 102, $y + 54, self::color($im, $s), self::letra(true), $h['sello']); $y += 82;
+        }
+        if ($h['firma'] !== '') {
+            $x0 = 560; $yy = 1218; $tinta = self::color($im, [30, 50, 120]); imagesetthickness($im, 4); $a = null;
+            for ($i = 0; $i <= 120; $i++) { $b = [$x0 + 40 + $i * 2, (int)($yy - 40 + 24 * sin($i / 7) * cos($i / 19))]; if ($a) imageline($im, $a[0], $a[1], $b[0], $b[1], $tinta); $a = $b; }
+            imagesetthickness($im, 2); imageline($im, $x0, $yy, 930, $yy, self::color($im, [90, 96, 114])); imagesetthickness($im, 1);
+            self::texto($im, $h['firma'], $x0, $yy + 30, 13, [70, 76, 94], false, 380);
+        }
+        self::marca($im, $an, $al);
+        self::texto($im, 'Hoja inventada: no la emitió ninguna dependencia y no sirve para ningún trámite.', 70, $al - 44, 12, [120, 126, 142]);
+        imagerectangle($im, 0, 0, $an - 1, $al - 1, self::color($im, [205, 212, 224]));
+        return $im;
+    }
+    /** La identificación de ejemplo: una tarjeta que no se parece a ninguna de verdad */
+    private static function tarjeta(array $h) {
+        [$an, $al] = [1100, 700];
+        $im = imagecreatetruecolor($an, $al); imagealphablending($im, true);
+        imagefilledrectangle($im, 0, 0, $an, $al, self::color($im, [216, 220, 228]));
+        imagefilledrectangle($im, 40, 40, $an - 40, $al - 40, self::color($im, [250, 251, 254]));
+        imagefilledrectangle($im, 40, 40, $an - 40, 132, self::color($im, [70, 60, 130]));
+        self::texto($im, 'IDENTIFICACIÓN DE EJEMPLO', 74, 100, 25, [255, 255, 255], true, 900);
+        if ($h['lado'] === 'frente') {
+            imagefilledrectangle($im, 74, 172, 320, 480, self::color($im, [222, 226, 240]));
+            imagefilledellipse($im, 197, 286, 112, 128, self::color($im, [150, 158, 186])); imagefilledarc($im, 197, 480, 216, 220, 180, 360, self::color($im, [150, 158, 186]), IMG_ARC_PIE);
+            self::texto($im, 'Nombre', 360, 196, 13, [110, 118, 136]); $y = self::texto($im, $h['nombre'], 360, 234, 22, [26, 26, 46], true, 660);
+            self::texto($im, 'CURP', 360, $y + 14, 13, [110, 118, 136]); $y = self::texto($im, $h['curp'], 360, $y + 50, 20, [26, 26, 46], true, 660);
+            self::texto($im, 'Vigente hasta', 360, $y + 14, 13, [110, 118, 136]); self::texto($im, $h['vence'], 360, $y + 50, 20, [26, 26, 46], true, 660);
+            self::texto($im, 'Frente', 74, 540, 13, [110, 118, 136]);
+        } else {
+            mt_srand(crc32((string)$h['curp']));
+            for ($x = 80; $x < 1010; $x += $w + mt_rand(3, 8)) { $w = mt_rand(2, 9); imagefilledrectangle($im, $x, 180, $x + $w, 330, self::color($im, [40, 40, 60])); }
+            mt_srand();
+            self::texto($im, $h['nombre'], 80, 400, 18, [26, 26, 46], true, 900); self::texto($im, 'CURP ' . $h['curp'] . ' · Vigente hasta ' . $h['vence'], 80, 446, 15, [70, 76, 94], false, 940);
+            self::texto($im, 'Reverso', 74, 540, 13, [110, 118, 136]);
+        }
+        $c = self::color($im, [190, 40, 40], 96); imagettftext($im, 42, 12, 150, 560, $c, self::letra(true), 'EJEMPLO · SIN VALIDEZ');
+        self::texto($im, 'Tarjeta inventada para el área de pruebas de AVBA', 74, 632, 13, [110, 118, 136]);
+        return $im;
+    }
+    /** Una foto movida y oscura: se achica mucho, se agranda y se desenfoca */
+    private static function borroso($im) {
+        $w = imagesx($im); $h = imagesy($im); $k = 11;
+        $a = imagecreatetruecolor((int)($w / $k), (int)($h / $k)); imagecopyresampled($a, $im, 0, 0, 0, 0, imagesx($a), imagesy($a), $w, $h); imagedestroy($im);
+        for ($i = 0; $i < 2; $i++) imagefilter($a, IMG_FILTER_GAUSSIAN_BLUR);
+        $b = imagecreatetruecolor($w, $h); imagecopyresampled($b, $a, 0, 0, 0, 0, $w, $h, imagesx($a), imagesy($a)); imagedestroy($a);
+        imagefilter($b, IMG_FILTER_BRIGHTNESS, -46);
+        return $b;
+    }
+}

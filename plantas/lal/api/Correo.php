@@ -92,6 +92,7 @@ final class Correo {
     public static function config(): ?array {
         static $cfg = false;
         if ($cfg !== false) return $cfg;
+        if (defined('SIN_CORREO') && SIN_CORREO) return $cfg = null;            // el área de pruebas no manda nada a nadie (cuidado 63)
         if (defined('CORREO_HOST') && trim((string)CORREO_HOST) !== '') {
             return $cfg = self::armar((string)CORREO_HOST, defined('CORREO_PORT') ? (int)CORREO_PORT : 465, defined('CORREO_CIFRADO') ? (string)CORREO_CIFRADO : 'ssl',
                                       defined('CORREO_USUARIO') ? (string)CORREO_USUARIO : '', defined('CORREO_CLAVE') ? (string)CORREO_CLAVE : '',
@@ -239,7 +240,8 @@ final class Correo {
         foreach ($adjuntos as [$ruta]) $bytes += (int)@filesize($ruta);
         $nombreAdj = implode(', ', array_map(fn($a) => (string)$a[1], $adjuntos));
         $error = '';
-        if (!$cfg) $error = 'No hay correo de salida: revisa la «Configuración de correo» del Sistema de Gestión.';
+        if (defined('SIN_CORREO') && SIN_CORREO) $error = 'en el área de pruebas no sale ningún correo (en la planta sí llega).';
+        elseif (!$cfg) $error = 'No hay correo de salida: revisa la «Configuración de correo» del Sistema de Gestión.';
         elseif ($bytes > self::MAX_BYTES) $error = 'Lo que se adjunta pesa ' . number_format($bytes / 1048576, 1) . ' MB (a lo más ' . (self::MAX_BYTES / 1048576) . ' MB): manda menos a la vez.';
         else $error = self::mandar($cfg, $para, $asunto, $html, $texto, $adjuntos);
         $this->pdo->prepare("INSERT INTO correos_envios (cuando, usuario, usuario_nombre, rol, tipo, para, asunto, adjunto, bytes, items, resumen, resultado, error)

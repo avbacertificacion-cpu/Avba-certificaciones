@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Área de pruebas · Control de Accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- en el área trae pegado js/area-pruebas.js (window.CA_AREA) -->
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#120824">
+<link rel="preload" href="css/fuentes/inter-latin-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/ca.css">
+<link rel="stylesheet" href="css/noche.css?v=1" media="screen">
+<!--
+  La portada del ÁREA DE PRUEBAS (cuidado 63; pedido del usuario, 29/12/2026: «Genérame un área de pruebas para que el cliente revise cómo se suben los
+  documento y se validan»). Se abre con el enlace que trae la clave (gestion.avba.com.mx/pruebas/#clave) y desde aquí se entra con cada papel, sin
+  contraseñas. En la planta de verdad esta página no hace nada: manda al inicio de sesión.
+-->
+<style>
+  .sec-t{font-size:clamp(21px,2.4vw,27px);font-weight:800;letter-spacing:-.025em;margin:34px 0 14px;color:#fff;text-wrap:balance}
+  .noche button.mosaico{font:inherit;text-align:left;cursor:pointer;width:100%}
+  .noche .mosaico span.paso{display:inline-grid;place-items:center;min-width:34px;height:34px;padding:0 11px;border-radius:999px;margin-bottom:10px;background:#ffcf85;color:#2a1408;font-weight:800;font-size:15px}
+  .noche .mosaico span.cuantos{margin-top:10px;color:#ffe3ac;font-weight:600}
+  .noche .mosaico span.cuantos[hidden]{display:none}
+  .noche .mosaico:disabled{opacity:.6;cursor:default}
+  .tres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+  .tres .card{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:0}
+  .tres .card .btn{margin-top:auto}
+  .tres .card p{line-height:1.55}
+  .tres .card ul{margin:2px 0 0;padding-left:19px;color:var(--sub);line-height:1.5}
+  .tres .card li{margin:5px 0}
+  .tres .card strong{color:#fff}
+  .gente{list-style:none;margin:0;padding:0}
+  .gente li{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.5fr);gap:4px 22px;align-items:center;padding:14px 0;border-top:1px solid var(--borde)}
+  .gente li:first-child{border-top:0;padding-top:2px}
+  .gente b{display:block;color:#fff;overflow-wrap:anywhere}.gente small{color:var(--sub);font-size:13.5px}
+  .gente .v{font-weight:800}.gente .si{color:var(--verde)}.gente .no{color:var(--rojo)}
+  .gente .v span{display:block;font-weight:400;font-size:14px;color:var(--sub);line-height:1.45;margin-top:2px}
+  .aparte{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between}
+  .aparte>div:first-child{flex:1 1 420px}
+  #f-llave{max-width:460px}
+  #estado{min-height:24px}
+  @media(max-width:900px){.tres{grid-template-columns:minmax(0,1fr)}}
+  @media(max-width:700px){.gente li{grid-template-columns:minmax(0,1fr)}.sec-t{margin-top:28px}}
+</style>
+</head>
+<body class="noche">
+<header class="portada">
+  <div class="paisaje" aria-hidden="true"><div class="pan"><img src="assets/paisaje/laguna.svg" width="1600" height="560" alt=""><i class="humo"></i><i class="humo"></i><i class="humo"></i><i class="humo"></i><i class="humo"></i><i class="humo"></i><b class="faro"></b><b class="faro"></b></div></div>
+  <div class="barra-n"><span class="marca"><img src="assets/logos/avba.png" alt="AVBA" width="440" height="321"></span></div>
+  <div class="dentro-p">
+    <h1><span class="titulo-n">Área de pruebas</span></h1>
+    <p class="bajo-n">Planta La Laguna. Así suben sus documentos las empresas y así se validan. Todo es inventado: sube, aprueba y rechaza con confianza.</p>
+  </div>
+</header>
+<main class="sobre">
+  <p class="aviso info" id="estado" role="status">Abriendo el área de pruebas…</p>
+
+  <form class="card" id="f-llave" hidden>
+    <h2>Escribe la clave del área</h2>
+    <p>Viene en el enlace que te mandó AVBA. Si lo abres completo, no hace falta escribirla.</p>
+    <div class="campo" style="margin-top:12px"><label for="llave">Clave</label><input id="llave" autocomplete="off" autocapitalize="none" spellcheck="false" required></div>
+    <button class="btn" type="submit">Entrar</button>
+  </form>
+
+  <div id="todo" hidden>
+    <h2 class="sec-t" style="margin-top:0">Elige qué papel quieres ver</h2>
+    <div class="mosaicos">
+      <button class="mosaico con-dibujo" type="button" id="m-documental" data-papel="empresa"><span class="paso">1</span><b>La empresa sube</b><span>Registra a su gente y manda sus documentos, con foto o PDF.</span></button>
+      <button class="mosaico con-dibujo" type="button" id="m-gemini" data-papel="avba"><span class="paso">2</span><b>AVBA revisa</b><span>Abre cada documento y lo aprueba, lo observa o lo rechaza con su motivo.</span><span class="cuantos" id="n-rev" hidden></span></button>
+      <button class="mosaico con-dibujo" type="button" id="m-tablero" data-papel="planta"><span class="paso">3</span><b>La planta da seguimiento</b><span>Ve cómo va cada empresa y quién puede entrar.</span></button>
+      <button class="mosaico con-dibujo" type="button" id="m-accesos" data-papel="caseta"><span class="paso">4</span><b>La caseta decide</b><span>Lee el QR: verde si todo está aprobado, rojo si falta algo.</span></button>
+    </div>
+    <p style="color:var(--sub)">Dentro de cada página, la franja amarilla de arriba te cambia de papel con un toque.</p>
+
+    <h2 class="sec-t">Tres pruebas de un minuto</h2>
+    <div class="tres">
+      <div class="card"><h2>Deja entrar a Omar</h2><p>Ya subió todo y sólo su certificado médico espera revisión. Ábrelo en «Por revisar», compáralo con sus datos y apruébalo.</p><button class="btn" type="button" data-papel="avba">Revisar como AVBA</button></div>
+      <div class="card"><h2>Sube lo que le falta a Lucía</h2><p>En «Personal», abre a Lucía y sube su DC-3 de trabajos en altura con el documento de ejemplo «Correcto». Después apruébalo como AVBA.</p><button class="btn" type="button" data-papel="empresa">Subir como la empresa</button></div>
+      <div class="card"><h2>Intenta pasar uno malo</h2><p>Sube el ejemplo «Vencido»: el sistema no lo recibe. Sube el «De otra persona»: AVBA lo rechaza y la empresa ve el motivo.</p><button class="btn" type="button" data-papel="empresa">Probar con uno malo</button></div>
+    </div>
+
+    <h2 class="sec-t">¿Quién puede entrar ahora?</h2>
+    <div class="card"><p id="g-empresa" style="margin-bottom:12px"></p><ul class="gente" id="gente"></ul></div>
+
+    <h2 class="sec-t">Qué se revisa en cada paso</h2>
+    <div class="tres">
+      <div class="card"><h2>Al subirlo, el sistema</h2><ul><li>Que no esté <strong>vencido</strong>, según la fecha que trae.</li><li>Que sea una foto o un PDF y llegue completo.</li><li>Que sea de los que se le piden a esa persona, según lo que hace.</li></ul></div>
+      <div class="card"><h2>Al revisarlo, AVBA</h2><ul><li>Que sea el documento que se pidió y <strong>se lea</strong>.</li><li>Que el nombre, la CURP o el RFC sean los de <strong>esa persona o esa empresa</strong>.</li><li>Que la fecha escrita sea la del documento.</li></ul><p id="ia-tx"></p></div>
+      <div class="card"><h2>Al llegar, la caseta</h2><ul><li>Que todo lo suyo y lo de su empresa esté <strong>aprobado y vigente</strong> ese día.</li><li>Si algo vence, el mismo QR pasa a rojo solo y dice qué falta.</li></ul></div>
+    </div>
+
+    <div class="card aparte" style="margin-top:34px"><div><h2>Antes de probar</h2><p>Usa los documentos de ejemplo: no subas papeles de personas reales. De aquí no sale ningún correo y nada llega a la planta. Quien tenga el enlace ve lo mismo que tú. A los <span id="dias">7</span> días, al abrirla, empieza de nuevo.</p></div>
+      <button class="btn sec" type="button" id="b-nuevo">Empezar de nuevo</button></div>
+    <div class="card aparte" id="c-avba" hidden><div><h2>Sólo AVBA</h2><p>Con este enlace también entras como Administración: conecta aquí la inteligencia artificial para que el área lea los documentos sola.</p></div>
+      <button class="btn sec" type="button" data-papel="admin">Entrar como Administración</button></div>
+  </div>
+</main>
+<script>
+(function () {
+  'use strict';
+  var A = window.CA_AREA, $ = function (id) { return document.getElementById(id); };
+  if (!A) { location.replace('login.html'); return; }               // la planta de verdad: aquí no hay área de pruebas
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function decir(t, mal) { $('estado').textContent = t; $('estado').className = 'aviso ' + (mal ? 'mal' : 'info'); $('estado').hidden = !t; }
+  var h = decodeURIComponent((location.hash || '').slice(1)).trim();
+  if (h) { A.llave(h); try { history.replaceState(null, '', location.pathname); } catch (e) {} }
+
+  function pedirLlave(t) { $('todo').hidden = true; $('f-llave').hidden = false; decir(t || '', !!t); }
+  function cargar(vueltas) {
+    if (!A.llave()) { pedirLlave(''); return Promise.resolve(); }
+    return A.pedir('ESTADO').then(function (r) {
+      if (r.codigo === 'LLAVE') { A.llave(''); pedirLlave(r.message); return; }
+      if (r.status !== 'success') throw new Error(r.message);
+      if (r.actualizada) { if (vueltas < 3) { location.reload(); return; } }
+      if (!r.preparada || r.vencida) return preparar(vueltas);
+      $('f-llave').hidden = true; pintar(r); decir('');
+    }).catch(function (e) { decir((e && e.message) || 'No se pudo abrir.', true); });
+  }
+  function preparar(vueltas) {
+    decir('Preparando las empresas y los documentos de ejemplo… tarda unos segundos.');
+    return A.pedir('EMPEZAR').then(function (r) {
+      if (r.status !== 'success') throw new Error(r.message);
+      if (vueltas > 40) throw new Error('Está tardando más de lo normal. Vuelve a abrir la página en un momento.');
+      return new Promise(function (ok) { setTimeout(ok, r.en_proceso ? 2000 : 0); }).then(function () { return cargar(vueltas + 1); });
+    });
+  }
+  function pintar(r) {
+    $('todo').hidden = false; $('c-avba').hidden = !r.avba; $('dias').textContent = r.dias;
+    $('n-rev').hidden = !r.por_revisar; $('n-rev').textContent = r.por_revisar === 1 ? '1 documento espera' : r.por_revisar + ' documentos esperan';
+    $('g-empresa').textContent = 'El personal de ' + r.empresa + ', como lo vería la caseta en este momento.';
+    $('gente').innerHTML = r.personas.map(function (p) {
+      var m = p.motivos, t = m.slice(0, 2).map(esc).join(' · ') + (m.length > 2 ? ' · y ' + (m.length - 2) + ' más' : '');
+      return '<li><div><b>' + esc(p.nombre) + '</b><small>' + esc(p.puesto) + '</small></div><div class="v ' + (p.entra ? 'si">✔ Puede entrar' : 'no">✖ No puede entrar<span>' + t + '</span>') + '</div></li>';
+    }).join('');
+    $('ia-tx').textContent = r.ia ? 'La inteligencia artificial compara esto mismo en cuanto se sube y le avisa a la empresa y a AVBA.' : 'La lectura automática con inteligencia artificial compara esto mismo antes que AVBA. En esta área todavía no está conectada.';
+  }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-papel]'); if (!b) return;
+    var l = [].slice.call(document.querySelectorAll('[data-papel]')); l.forEach(function (x) { x.disabled = true; });
+    A.entrar(b.getAttribute('data-papel')).catch(function (e) { l.forEach(function (x) { x.disabled = false; }); decir(e.message, true); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  });
+  $('f-llave').addEventListener('submit', function (ev) { ev.preventDefault(); A.llave($('llave').value.trim().replace(/^.*#/, '')); decir('Abriendo…'); cargar(0); });
+  $('b-nuevo').addEventListener('click', function () {
+    if (!confirm('Se borra lo que se haya subido y todo vuelve a como estaba al principio, para todos los que tengan el enlace. ¿Empezar de nuevo?')) return;
+    window.scrollTo({ top: 0 }); $('todo').hidden = true; preparar(0).catch(function (e) { decir(e.message, true); $('todo').hidden = false; });
+  });
+  // Al regresar con «atrás», lo de este momento
+  window.addEventListener('pageshow', function (ev) { if (ev.persisted) { document.querySelectorAll('[data-papel]').forEach(function (x) { x.disabled = false; }); cargar(0); } });
+  cargar(0);
+})();
+</script>
+</body>
+</html>

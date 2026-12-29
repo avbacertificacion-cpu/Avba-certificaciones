@@ -15,3 +15,5 @@ Los documentos de una empresa y de su personal (la pantalla).
 **Cómo se ve** (LAL, cuidado 62): cada documento con el dibujo de su estado (`DIBUJO`, `.dreq-ic`) y cada persona con sus iniciales y su avance alrededor (`.dper-ini`). Al volver a pintar, el foco se queda en la
 pestaña o la persona que se tocó. Los colores de noche están en `css/documental-noche.css` (`css/documental.css` sigue igual: es la de imprimir). Las ventanas (`.dventana`) sólo aparecen con opacidad, sin moverse:
 las pruebas miden si caben.
+
+**El evento `ca-subir`** (29/12/2026, cuidado 63): al abrir la ventana de subir avisa a la página, con `detail: {req, persona}`. Sólo lo escucha el área de pruebas, para ofrecer un documento de ejemplo. Y cuando el servidor no recibe los datos (uno vencido), la barra «Mandando los datos…» se quita: se quedaba junto al aviso rojo.

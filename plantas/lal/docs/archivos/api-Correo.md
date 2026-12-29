@@ -21,3 +21,5 @@ El envío por correo: carnets, incidencias, avisos e invitaciones.
 **El aviso del control documental** (cuidado 51): `avisoDocumental` (a los correos de la empresa, al observar o rechazar un documento; queda en la bitácora con el tipo `documental`) y **la invitación** (`invitacionDocumental`: al correo que escribió quien invita, con el usuario y la contraseña que se le crearon; tipo `invitacion`, la bitácora no guarda la contraseña; `cuantos` da el tope por hora).
 
 **En LAL** (cuidado 50), el pie de los correos y «QR de ingreso» dicen «Planta La Laguna» (`Planta::nombrePublico`).
+
+**`SIN_CORREO`** (cuidado 63): con esa constante en `config.php` no se manda nada a nadie, aunque haya correo configurado. Sólo la tiene el área de pruebas.

@@ -1,0 +1,269 @@
+<?php
+/* ══════════════════════════════════════════════════════════════
+   EL ÁREA DE PRUEBAS (cuidado 63)
+
+   Pedido del usuario (29/12/2026): «Genérame un área de pruebas para que el cliente revise cómo se suben los documento y se validan».
+
+   Es OTRA instalación de La Laguna, con su propia carpeta (public_html/pruebas/controlaccesos-laguna), su propia base de datos y todo inventado: ahí
+   el cliente sube, se equivoca, aprueba y rechaza sin tocar la planta. El código es el mismo (copiar() lo trae de la planta cada vez que se publica).
+   Este archivo está en las dos, pero en la planta de verdad NO HACE NADA: sólo despierta donde config.php dice AREA_PRUEBAS y la clave de la
+   instalación es «laguna» (disponible()); y sólo vacía una base que tenga su propia señal (esMia()).
+
+   config.php del área:  AREA_PRUEBAS true · AREA_ORIGEN la carpeta de la planta · AREA_LLAVE y AREA_LLAVE_AVBA, sha256 de la clave del enlace del
+   cliente y del de AVBA · AREA_SECRETO al azar (de ahí salen las contraseñas de sus cuentas; nadie las escribe) · SIN_CORREO true.
+   ══════════════════════════════════════════════════════════════ */
+require_once __DIR__ . '/AreaEjemplos.php';
+
+final class AreaPruebas {
+    public const CLAVE = 'laguna';
+    public const DIAS = 7;                       // a los cuántos días de armada, al abrirla, empieza de nuevo (lo que alguien subió no se queda)
+    /** Los papeles: con qué cuenta entra cada uno y a qué página llega. «admin», sólo con el enlace de AVBA */
+    public const PAPELES = [
+        'empresa' => ['usuario' => 'prueba.empresa', 'rol' => 'PROVEEDOR', 'nombre' => 'MONTAJES EJEMPLO DEL NAZAS', 'ir' => 'proveedor.html'],
+        'avba'    => ['usuario' => 'prueba.avba',    'rol' => 'REVISOR',   'nombre' => 'REVISIÓN DE EJEMPLO',        'ir' => 'documental.html'],
+        'planta'  => ['usuario' => 'prueba.planta',  'rol' => 'PLANTA',    'nombre' => 'CUENTA DE EJEMPLO',          'ir' => 'index.html'],
+        'caseta'  => ['usuario' => 'prueba.caseta',  'rol' => 'ACCESOS',   'nombre' => 'CASETA DE EJEMPLO',          'ir' => 'accesos.html'],
+        'admin'   => ['usuario' => 'prueba.admin',   'rol' => 'ADMIN',     'nombre' => 'ADMINISTRACIÓN AVBA',        'ir' => 'gemini.html'],
+    ];
+    private const SENAL = 'area_pruebas';        // en ca_ajustes: esta base es de un área de pruebas (sin ella no se vacía nada)
+
+    private PDO $pdo;
+    private Auth $auth;
+    public function __construct(PDO $pdo, Auth $auth) { $this->pdo = $pdo; $this->auth = $auth; }
+
+    public static function disponible(): bool { return defined('AREA_PRUEBAS') && AREA_PRUEBAS === true && defined('AREA_SECRETO') && strlen((string)AREA_SECRETO) >= 32 && Planta::clave() === self::CLAVE; }
+    /** '' (la clave no es) | 'cliente' | 'avba' */
+    public static function quien(string $llave): string {
+        $h = hash('sha256', trim($llave));
+        if (trim($llave) === '') return '';
+        if (defined('AREA_LLAVE_AVBA') && hash_equals((string)AREA_LLAVE_AVBA, $h)) return 'avba';
+        return defined('AREA_LLAVE') && hash_equals((string)AREA_LLAVE, $h) ? 'cliente' : '';
+    }
+    private static function error(string $m): array { return ['status' => 'error', 'message' => $m]; }
+    private static function clave(string $papel): string { return substr(hash_hmac('sha256', 'area|' . $papel, (string)AREA_SECRETO), 0, 32); }
+    private function ajuste(string $k): string { $s = $this->pdo->prepare("SELECT valor FROM ca_ajustes WHERE clave = ?"); $s->execute([$k]); return (string)($s->fetchColumn() ?: ''); }
+    private function poner(string $k, string $v): void {
+        $this->pdo->prepare("INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES (?, ?, NOW()) ON DUPLICATE KEY UPDATE valor = VALUES(valor), actualizado = NOW()")->execute([$k, $v]);
+    }
+    /** ¿Esta base es del área? La señal la pone preparar() y sólo en una base que todavía no tiene empresas ni cuentas de nadie */
+    private function esMia(): bool {
+        Personal::asegurarTablas($this->pdo);
+        new Documental($this->pdo);                                             // crea sus tablas si faltan
+        if ($this->ajuste(self::SENAL) === '1') return true;
+        $n = (int)$this->pdo->query("SELECT (SELECT COUNT(*) FROM usuarios) + (SELECT COUNT(*) FROM doc_empresas) + (SELECT COUNT(*) FROM personal)")->fetchColumn();
+        if ($n > 0) return false;
+        $this->poner(self::SENAL, '1');
+        return true;
+    }
+
+    /* ── Lo que enseña la portada (area.html) ── */
+    public function estado(string $quien): array {
+        if (!$this->esMia()) return self::error('Esta base no es del área de pruebas.');
+        $creada = $this->ajuste('area_creada');
+        $r = ['status' => 'success', 'avba' => $quien === 'avba', 'preparada' => $creada !== '', 'vencida' => $creada !== '' && $creada < date('Y-m-d H:i:s', time() - self::DIAS * 86400), 'dias' => self::DIAS,
+              'ia' => (new Gemini($this->pdo))->activo(), 'personas' => [], 'por_revisar' => 0, 'empresa' => ''];
+        if (!$r['preparada']) return $r;
+        $r['por_revisar'] = (int)$this->pdo->query("SELECT COUNT(*) FROM doc_documentos d JOIN doc_empresas e ON e.id = d.empresa_id WHERE d.estado = 'P' AND e.activo = 1")->fetchColumn();
+        $e = (new Documental($this->pdo))->empresa(['id' => (int)$this->ajuste('area_empresa')], $this->usuario('admin'));
+        if (($e['status'] ?? '') === 'success') {
+            $r['empresa'] = $e['empresa']['nombre'];
+            foreach ($e['personas'] as $p) if ($p['activo']) $r['personas'][] = ['nombre' => $p['nombre'], 'puesto' => $p['puesto'], 'entra' => $p['acceso']['entra'], 'motivos' => $p['acceso']['motivos']];
+        }
+        return $r;
+    }
+
+    /* ── Entrar con un papel: su sesión, como si hubiera escrito su usuario y su contraseña ── */
+    public function entrar(string $papel, string $quien): array {
+        $x = self::PAPELES[$papel] ?? null;
+        if (!$x || ($papel === 'admin' && $quien !== 'avba')) return self::error('Ese papel no está en el área de pruebas.');
+        if (!$this->esMia() || $this->ajuste('area_creada') === '') return self::error('El área de pruebas todavía se está preparando: espera un momento.');
+        $this->cuenta($papel);
+        $r = $this->auth->login(['usuario' => $x['usuario'], 'password' => self::clave($papel), 'dispositivo_desc' => 'Área de pruebas']);
+        return ($r['status'] ?? '') === 'success' ? $r + ['papel' => $papel, 'ir' => $x['ir']] : $r;
+    }
+    /** Su cuenta, activa y con su contraseña (alguien pudo desactivarla o cambiarla mientras probaba). Regresa su id */
+    private function cuenta(string $papel): int {
+        $x = self::PAPELES[$papel];
+        $st = $this->pdo->prepare("SELECT id, password_hash, rol, nombre, activo FROM usuarios WHERE usuario = ?"); $st->execute([$x['usuario']]);
+        $u = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$u) {
+            $this->pdo->prepare("INSERT INTO usuarios (usuario, password_hash, rol, nombre, activo) VALUES (?, ?, ?, ?, 1)")->execute([$x['usuario'], password_hash(self::clave($papel), PASSWORD_DEFAULT), $x['rol'], $x['nombre']]);
+            return (int)$this->pdo->lastInsertId();
+        }
+        if ($u['rol'] !== $x['rol'] || $u['nombre'] !== $x['nombre'] || !(int)$u['activo'] || !password_verify(self::clave($papel), (string)$u['password_hash']))
+            $this->pdo->prepare("UPDATE usuarios SET password_hash = ?, rol = ?, nombre = ?, activo = 1 WHERE id = ?")->execute([password_hash(self::clave($papel), PASSWORD_DEFAULT), $x['rol'], $x['nombre'], (int)$u['id']]);
+        $this->pdo->prepare("DELETE FROM login_intentos WHERE usuario = ?")->execute([$x['usuario']]);
+        return (int)$u['id'];
+    }
+    private function usuario(string $papel): array { $x = self::PAPELES[$papel]; return ['id' => $this->cuenta($papel), 'usuario' => $x['usuario'], 'rol' => $x['rol'], 'nombre' => $x['nombre']]; }
+
+    /* ── El documento de ejemplo para la ventana de subir ── */
+    public function ejemplo(int $tipoId, int $personaId, string $caso): array {
+        if (!$this->esMia()) return self::error('Esta base no es del área de pruebas.');
+        $st = $this->pdo->prepare("SELECT * FROM doc_tipos WHERE id = ?"); $st->execute([$tipoId]); $t = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$t) return self::error('Ese documento ya no está en la lista.');
+        $p = null; $eid = (int)$this->ajuste('area_empresa');
+        if ($personaId > 0) {
+            $st = $this->pdo->prepare("SELECT * FROM doc_personas WHERE id = ?"); $st->execute([$personaId]); $p = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+            if (!$p) return self::error('Esa persona ya no está.');
+            $eid = (int)$p['empresa_id'];
+        }
+        $st = $this->pdo->prepare("SELECT nombre, rfc FROM doc_empresas WHERE id = ?"); $st->execute([$eid]); $e = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$e) return self::error('Esa empresa ya no está.');
+        $r = AreaEjemplos::hacer($t, $e, $p, $caso, date('Y-m-d', ControlAccesos::ahora()));
+        $r['hojas'] = array_map(fn($h) => ['nombre' => $h[0], 'jpg' => base64_encode($h[1])], $r['hojas']);
+        return ['status' => 'success'] + $r;
+    }
+
+    /* ── Empezar de nuevo: se vacía TODO y se vuelve a sembrar ── */
+    public function empezar(): array {
+        @set_time_limit(180); @ignore_user_abort(true);
+        if (!$this->esMia()) return self::error('Esta base no es del área de pruebas: no se tocó nada.');
+        $c = $this->pdo->query("SELECT GET_LOCK(CONCAT(DATABASE(), '.area'), 0)")->fetchColumn();
+        if ((int)$c !== 1) return ['status' => 'success', 'en_proceso' => true, 'message' => 'Ya se está preparando.'];
+        try {
+            $this->pdo->prepare("DELETE FROM ca_ajustes WHERE clave = 'area_creada'")->execute();
+            $this->vaciar();
+            $this->sembrar();
+            $this->poner('area_creada', date('Y-m-d H:i:s'));
+        } finally { $this->pdo->query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), '.area'))"); }
+        return ['status' => 'success', 'message' => 'El área de pruebas quedó como al principio.'];
+    }
+    private function vaciar(): void {
+        // Se quedan las cuentas del área con sus sesiones (quien está dentro sigue dentro) y la conexión con la inteligencia artificial
+        $deja = ['usuarios', 'sesiones_usuario', 'ca_llaves_envio', 'ca_ajustes'];
+        $this->pdo->exec("SET FOREIGN_KEY_CHECKS = 0");
+        foreach ($this->pdo->query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'")->fetchAll(PDO::FETCH_COLUMN) as $t)
+            if (!in_array($t, $deja, true) && preg_match('/^[A-Za-z0-9_]+$/', $t)) $this->pdo->exec("DELETE FROM `$t`");
+        $this->pdo->exec("SET FOREIGN_KEY_CHECKS = 1");
+        $q = implode(',', array_fill(0, count(self::PAPELES), '?'));
+        $this->pdo->prepare("DELETE FROM usuarios WHERE usuario NOT IN ($q)")->execute(array_column(self::PAPELES, 'usuario'));
+        $this->pdo->exec("DELETE FROM sesiones_usuario WHERE usuario_id NOT IN (SELECT id FROM usuarios)");
+        $this->pdo->exec("DELETE FROM ca_ajustes WHERE clave NOT LIKE 'ia\\_%' AND clave <> '" . self::SENAL . "'");
+        self::borrarArchivos(ControlAccesos::carpeta());
+    }
+    /** Los archivos que se subieron (la carpeta y sus .htaccess se quedan) */
+    private static function borrarArchivos(string $dir): void {
+        $dir = rtrim($dir, '/');
+        if (!is_dir($dir) || is_link($dir)) return;
+        foreach (scandir($dir) ?: [] as $f) {
+            if ($f === '.' || $f === '..' || $f === '.htaccess') continue;
+            if (is_dir("$dir/$f") && !is_link("$dir/$f")) { self::borrarArchivos("$dir/$f"); @rmdir("$dir/$f"); } else @unlink("$dir/$f");
+        }
+    }
+
+    /**
+     * Dos empresas inventadas, a medias, para que haya algo que hacer en cada papel:
+     *   Montajes Ejemplo del Nazas (la del papel «La empresa»): sus documentos, completos. RAMIRO ya puede entrar; a LUCÍA le falta su curso de alturas
+     *   (súbelo y apruébalo: entra); el certificado de OMAR espera revisión (apruébalo: entra); BRENDA acaba de llegar, sin nada.
+     *   Andamios Ejemplo de la Comarca: en la fila de AVBA, una opinión correcta, una identificación que es de otra persona y un certificado que no se lee.
+     */
+    private function sembrar(): void {
+        $doc = new Documental($this->pdo); $adm = $this->usuario('admin'); $rev = $this->usuario('avba');
+        foreach (['planta', 'caseta', 'empresa'] as $x) $this->cuenta($x);
+        $bien = function (array $r): array { if (($r['status'] ?? '') !== 'success') throw new \RuntimeException('[area] ' . ($r['message'] ?? 'no se pudo sembrar')); return $r; };
+        $bien($doc->tiposTipicos($adm));
+        $T = []; foreach ($this->pdo->query("SELECT * FROM doc_tipos WHERE activo = 1 ORDER BY orden")->fetchAll(PDO::FETCH_ASSOC) as $t) $T[$t['nombre']] = $t;
+        $hoy = date('Y-m-d', ControlAccesos::ahora()); $tmp = tempnam(sys_get_temp_dir(), 'area');
+        /** Sube un documento de ejemplo y lo deja: '' en revisión | aprobar | observar | rechazar */
+        $pon = function (string $tipo, array $e, ?array $p, string $caso, string $accion, string $motivo = '', int $hace = 3) use ($doc, $adm, $rev, $bien, &$T, $hoy, $tmp) {
+            $t = $T[$tipo]; $x = AreaEjemplos::hacer($t, $e, $p, $caso, $hoy);
+            if ($t['vigencia'] === 'D' && $hace !== 3) { $h2 = date('Y-m-d', strtotime($hoy . ' 12:00:00 -' . ($hace - 3) . ' days')); $x = AreaEjemplos::hacer($t, $e, $p, $caso, $h2); }
+            $uid = 'area-' . bin2hex(random_bytes(12));
+            $bien($doc->subir(['uid' => $uid, 'empresa_id' => (int)$e['id'], 'persona_id' => $p ? (int)$p['id'] : 0, 'tipo_id' => (int)$t['id'], 'fecha' => $x['fecha'], 'vence' => $x['vence'], 'archivos' => count($x['hojas'])], $adm));
+            foreach ($x['hojas'] as $i => [$nom, $jpg]) { file_put_contents($tmp, $jpg); $bien($doc->archivo(['uid' => $uid, 'n' => $i + 1], ['tmp_name' => $tmp, 'size' => strlen($jpg), 'error' => 0, 'name' => $nom], $adm)); }
+            // Lo subió la empresa (no Administración): así se ve en su historial
+            $this->pdo->prepare("UPDATE doc_documentos SET usuario = ?, usuario_nombre = ?, rol = 'PROVEEDOR' WHERE uid = ?")->execute([self::PAPELES['empresa']['usuario'], mb_substr((string)$e['nombre'], 0, 150), $uid]);
+            if ($accion === '') return;
+            $st = $this->pdo->prepare("SELECT id FROM doc_documentos WHERE uid = ?"); $st->execute([$uid]);
+            $bien($doc->revisar(['id' => (int)$st->fetchColumn(), 'accion' => $accion, 'motivo' => $motivo], $rev));
+        };
+        $empresa = function (string $nombre, string $rfc, string $contacto) use ($doc, $adm, $bien): array {
+            $r = $bien($doc->empresaGuardar(['nombre' => $nombre, 'rfc' => $rfc, 'contacto' => $contacto, 'correos' => ''], $adm, $this->auth));
+            return ['id' => (int)$r['id'], 'nombre' => mb_strtoupper($nombre), 'rfc' => $rfc];
+        };
+        $persona = function (array $e, string $nombre, string $curp, string $nss, string $puesto, array $act) use ($doc, $adm, $bien): array {
+            $r = $bien($doc->personaGuardar(['empresa_id' => $e['id'], 'nombre' => $nombre, 'curp' => AreaEjemplos::curp($curp), 'nss' => AreaEjemplos::nss($nss), 'puesto' => $puesto, 'actividades' => $act], $adm));
+            return ['id' => (int)$r['persona']['id'], 'nombre' => $r['persona']['nombre'], 'curp' => AreaEjemplos::curp($curp), 'nss' => AreaEjemplos::nss($nss), 'puesto' => $puesto];
+        };
+        try {
+            $A = $empresa('Montajes Ejemplo del Nazas, S.A. de C.V.', 'MEN200115A81', 'Contacto de ejemplo');
+            $this->poner('area_empresa', (string)$A['id']);
+            $this->pdo->prepare("DELETE FROM doc_cuentas WHERE usuario_id = ?")->execute([$this->cuenta('empresa')]);
+            $this->pdo->prepare("INSERT INTO doc_cuentas (usuario_id, empresa_id, creado, creado_por) VALUES (?, ?, NOW(), ?)")->execute([$this->cuenta('empresa'), $A['id'], $adm['nombre']]);
+            foreach ($T as $n => $t) if ($t['ambito'] === 'E') $pon($n, $A, null, 'bien', 'aprobar', '', $n === 'Opinión de cumplimiento del IMSS' ? 25 : 3);      // una por vencer: el aviso en amarillo
+            $ramiro = $persona($A, 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'VIDR850916HDGLRM0', '3108851190', 'SOLDADOR', ['Trabajos en caliente']);
+            $lucia = $persona($A, 'LUCÍA FERNANDA OCHOA MIRELES', 'OOML910722MDGCRC0', '3109915520', 'SUPERVISORA DE OBRA', ['Trabajos en altura']);
+            $omar = $persona($A, 'OMAR ALEJANDRO SIFUENTES CARRANZA', 'SICO870403HCLFRM0', '3105870431', 'ELECTRICISTA', []);
+            $persona($A, 'BRENDA YAMILETH OLVERA TREVIÑO', 'OETB960211MDGLRR0', '3112960218', 'AYUDANTE GENERAL', []);
+            $base = ['Identificación oficial (INE)', 'Alta en el IMSS', 'Certificado médico', 'Constancia de inducción de seguridad'];
+            foreach ($base as $n) { $pon($n, $A, $ramiro, 'bien', 'aprobar'); $pon($n, $A, $lucia, 'bien', 'aprobar'); if ($n !== 'Certificado médico') $pon($n, $A, $omar, 'bien', 'aprobar'); }
+            $pon('DC-3 Trabajos en caliente (soldadura y corte)', $A, $ramiro, 'bien', 'aprobar');
+            $pon('Certificado médico', $A, $omar, 'bien', '');
+
+            $B = $empresa('Andamios Ejemplo de la Comarca, S.A. de C.V.', 'AEC190508BT6', 'Contacto de ejemplo');
+            foreach (['Constancia de situación fiscal', 'Registro REPSE', 'Acta constitutiva'] as $n) $pon($n, $B, null, 'bien', 'aprobar');
+            $pon('Póliza de responsabilidad civil', $B, null, 'otra', 'rechazar', 'La póliza está a nombre de otra empresa.');
+            $pon('Opinión de cumplimiento del SAT (32-D)', $B, null, 'bien', '');
+            $hector = $persona($B, 'HÉCTOR IVÁN BARRIENTOS QUIÑONES', 'BAQH830627HDGRXC0', '3103830622', 'ANDAMIERO', ['Trabajos en altura']);
+            $pon('Identificación oficial (INE)', $B, $hector, 'otra', '');
+            $pon('Certificado médico', $B, $hector, 'borroso', '');
+            // Lo ya revisado, de hace dos días; lo que espera, de hace un rato: así «hoy revisaste…» cuenta sólo lo que haga quien prueba
+            $f = fn(int $s) => date('Y-m-d H:i:s', ControlAccesos::ahora() - $s);
+            $this->pdo->prepare("UPDATE doc_documentos SET subido = ?, completo = ?, revisado = ? WHERE revisado IS NOT NULL")->execute([$f(2 * 86400 + 5400), $f(2 * 86400 + 5400), $f(2 * 86400)]);
+            $this->pdo->prepare("UPDATE doc_documentos SET subido = ?, completo = ? WHERE estado = 'P'")->execute([$f(2400), $f(2400)]);
+        } finally { @unlink($tmp); }
+    }
+
+    /* ── El código: el mismo de la planta ─────────────────────────────────────────────────────────────── */
+    /**
+     * Copia la planta ($de) al área ($a) y le cambia sólo lo que la hace otra: su clave (así el navegador guarda lo suyo aparte: js/planta.js), sus letras
+     * (PRU-0001: un QR del área no abre ninguna caseta de verdad), la franja de arriba (js/area-pruebas.js) y que los buscadores no la enseñen.
+     * NUNCA toca su config/config.php ni sus uploads/. Las librerías (vendor) se usan las de la planta. Regresa cuántos archivos cambiaron.
+     */
+    public static function copiar(string $de, string $a): int {
+        $de = rtrim($de, '/'); $a = rtrim($a, '/');
+        if (basename($a) !== 'controlaccesos-' . self::CLAVE || realpath($de) === realpath($a) || !is_file("$de/js/planta.js") || !is_file("$de/api/plantas/lal.json")) throw new \RuntimeException('El área se arma de la carpeta de La Laguna en controlaccesos-' . self::CLAVE . '.');
+        $n = 0;
+        $pon = function (string $f, string $t) use ($a, &$n): void {
+            $d = "$a/$f"; if (is_file($d) && filesize($d) === strlen($t) && md5_file($d) === md5($t)) return;
+            if (!is_dir(dirname($d)) && !@mkdir(dirname($d), 0755, true) && !is_dir(dirname($d))) throw new \RuntimeException("No se pudo crear la carpeta de $f");
+            $tmp = "$d.nuevo" . getmypid(); if (@file_put_contents($tmp, $t) !== strlen($t) || !@rename($tmp, $d)) { @unlink($tmp); throw new \RuntimeException("No se pudo guardar $f"); }
+            $n++;
+        };
+        $cambia = function (string $t, string $busca, string $pone, string $donde): string { if (substr_count($t, $busca) !== 1) throw new \RuntimeException("Cambió $donde: hay que ajustar AreaPruebas::copiar"); return str_replace($busca, $pone, $t); };
+        // Lo que cambia, antes que nada: si algo no cuadra, no se copia ni un archivo
+        $planta = $cambia((string)file_get_contents("$de/js/planta.js"), "clave: 'lal', nombre: 'LAL', carpeta: 'controlaccesos-lal'", "clave: '" . self::CLAVE . "', nombre: 'PRUEBAS', carpeta: 'controlaccesos-" . self::CLAVE . "'", 'la tabla de js/planta.js')
+                . "\n" . (string)file_get_contents("$de/js/area-pruebas.js");
+        $r = json_decode((string)file_get_contents("$de/api/plantas/lal.json"), true);
+        if (!is_array($r) || ($r['tarjeta']['qr']['carnet']['prefijo'] ?? '') !== 'LAL') throw new \RuntimeException('Cambió el carnet de lal.json: hay que ajustar AreaPruebas::copiar');
+        $r = json_decode(str_replace(['(?:LAL[', '"VLAL"'], ['(?:PRU[', '"VPRU"'], json_encode($r, JSON_UNESCAPED_UNICODE)), true);
+        $r['nombre'] = 'PRUEBAS'; $r['lugar'] = 'área de pruebas'; $r['tarjeta']['qr']['carnet']['prefijo'] = 'PRU';
+        $hta = (string)file_get_contents("$de/.htaccess") . "\n# El área de pruebas no sale en los buscadores\n<IfModule mod_headers.c>\n  Header always set X-Robots-Tag \"noindex, nofollow\"\n</IfModule>\n";
+        $propios = ['js/planta.js' => $planta, 'api/plantas/' . self::CLAVE . '.json' => json_encode($r, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), '.htaccess' => $hta,
+                    'vendor/autoload.php' => "<?php\n// Las librerías son las de la planta (AreaPruebas::copiar)\nreturn require " . var_export("$de/vendor/autoload.php", true) . ";\n"];
+        $fuera = '#^(config/(?!\.htaccess$)|uploads/(?!(accesos/)?\.htaccess$)|vendor/|descargas/|tests/|docs/|sql/|publicado\.json$|instalar\.php$|area-version\.json$)#';
+        $it = new \RecursiveIteratorIterator(new \RecursiveCallbackFilterIterator(new \RecursiveDirectoryIterator($de, \FilesystemIterator::SKIP_DOTS),
+            fn($f) => !preg_match($fuera, substr($f->getPathname(), strlen($de) + 1) . ($f->isDir() ? '/' : '')) || in_array(substr($f->getPathname(), strlen($de) + 1), ['config', 'uploads', 'uploads/accesos'], true)));
+        foreach ($it as $f) { $rel = substr($f->getPathname(), strlen($de) + 1); if ($f->isFile() && !isset($propios[$rel])) $pon($rel, (string)file_get_contents($f->getPathname())); }
+        foreach ($propios as $f => $t) $pon($f, $t);
+        return $n;
+    }
+    /** ¿Se publicó algo nuevo en la planta? Se trae. true si cambió algo (la página se vuelve a abrir). Nunca detiene a quien está probando */
+    public static function alDia(): bool {
+        try {
+            if (!defined('AREA_ORIGEN') || !is_file(AREA_ORIGEN . '/publicado.json')) return false;
+            $a = dirname(__DIR__); $de = (string)AREA_ORIGEN;
+            $p = json_decode((string)@file_get_contents("$de/publicado.json"), true); $v = (string)($p['huella'] ?? '');
+            if ($v === '' || $v === 'en camino') return false;                        // a media publicación: la siguiente vez
+            $ya = json_decode((string)@file_get_contents("$a/area-version.json"), true);
+            if (($ya['huella'] ?? '') === $v) return false;
+            $c = @fopen(sys_get_temp_dir() . '/area-' . md5($a) . '.candado', 'c'); if (!$c || !flock($c, LOCK_EX | LOCK_NB)) return false;
+            $n = self::copiar($de, $a);
+            $p = json_decode((string)@file_get_contents("$de/publicado.json"), true);
+            if (($p['huella'] ?? '') !== $v) return $n > 0;                            // se publicó otra mientras se copiaba: la siguiente vez se completa
+            file_put_contents("$a/area-version.json", json_encode(['huella' => $v, 'cuando' => date('c')]));
+            return $n > 0;
+        } catch (\Throwable $e) { error_log('[area] ' . $e->getMessage()); return false; }
+    }
+}

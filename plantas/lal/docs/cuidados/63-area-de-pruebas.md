@@ -1,0 +1,48 @@
+# Cuidado 63 · El área de pruebas: para que el cliente vea cómo se suben y cómo se validan los documentos
+
+Pedido del usuario (29/12/2026): «Genérame un área de pruebas para que el cliente revise cómo se suben los documento y se validan». **Es de LAL**: las otras plantas
+no la tienen.
+
+**Dónde:** `gestion.avba.com.mx/pruebas/#<clave>`. En el hosting, `public_html/pruebas/controlaccesos-laguna`, y `public_html/pruebas/index.php`, que sólo manda ahí. Es **otra
+instalación** de La Laguna: su carpeta, su base de datos, su `config.php` y sus archivos. Dos empresas y cinco personas inventadas, a medias, para que haya algo que hacer.
+
+**Qué se puede hacer:** desde la portada (`area.html`) o la franja amarilla se entra, sin contraseñas, con cuatro papeles: la empresa sube, AVBA revisa, la planta da
+seguimiento y la caseta decide. En la ventana de subir hay **documentos de ejemplo** (correcto, vencido, de otra persona, foto borrosa), dibujados en ese momento con la fecha del día.
+«Empezar de nuevo» deja todo como al principio; a los 7 días de armada, al abrirla, empieza de nuevo sola.
+
+**Por qué está aparte y no se mezcla**
+
+- **La carpeta `pruebas/`**: el menú de las plantas y las cuentas conectadas (`CuentasPlantas::instaladas`) buscan carpetas hermanas `controlaccesos-…`; desde ahí no se ven
+  entre sí. Tampoco encuentra el correo del Sistema de Gestión. **No moverla a `public_html`**: saldría en el menú de las plantas.
+- **Su clave es `laguna`**, no `lal`: el navegador guarda lo suyo con `ca_laguna_` (cuidado 1). Quien pruebe y además trabaje en La Laguna no mezcla sesiones.
+- **Su QR dice «PRU-0001»**: ninguna caseta de verdad lo acepta, aunque alguien lo imprima.
+- **`SIN_CORREO`** en su `config.php`: `Correo::enviar` no manda nada, haya o no correo configurado.
+- **Vaciar pide tres cosas** (`AreaPruebas::esMia`): `AREA_PRUEBAS` en `config.php`, la clave `laguna` y la señal `area_pruebas` en `ca_ajustes`, que sólo se pone sola en una base vacía. Con la
+  base de una planta por error, no toca nada. **Nunca quitar esa revisión.**
+- **En la planta de verdad** `area.php` contesta 404 sin abrir la base y `area.html` manda al inicio de sesión.
+
+**Cómo está hecha**
+
+| | |
+|---|---|
+| `api/AreaPruebas.php` | los papeles, sembrar, vaciar, `copiar()` (arma el área con el código de la planta) y `alDia()` |
+| `api/AreaEjemplos.php` | dibuja los documentos de ejemplo. Sin escudos ni formatos de ninguna dependencia y con «EJEMPLO · SIN VALIDEZ» de lado a lado: así deben seguir |
+| `area.php` | su servidor: `ESTADO`, `ENTRAR`, `EJEMPLO`, `EMPEZAR`. Pide la clave del enlace en cada petición |
+| `area.html` | la portada |
+| `js/area-pruebas.js` | la franja y los ejemplos en la ventana de subir (evento `ca-subir` de `js/documental.js`). `copiar()` lo pega al final del `js/planta.js` **del área** |
+
+**Se actualiza sola:** cada vez que alguien abre la portada, `alDia()` compara `publicado.json` de la planta con `area-version.json`; si es otra versión, copia los archivos que cambiaron. A media
+publicación («en camino») espera. Si se cambia la tabla de `js/planta.js` o el carnet de `lal.json`, `copiar()` se detiene sin copiar nada y lo anota en el registro de errores: hay que
+ajustarlo ahí. La prueba lo avisa antes de publicar.
+
+**Los dos enlaces:** el del cliente (`AREA_LLAVE`) y el de AVBA (`AREA_LLAVE_AVBA`), que además entra como Administración, por ejemplo para conectar la inteligencia artificial. En `config.php` sólo está su
+sha256. La clave va después del `#`: no llega a los registros del servidor. Para cambiar un enlace, se cambia su sha256. **Las claves no van en el repositorio.**
+
+**La lectura con Gemini** está apagada en el área hasta que se pegue ahí una clave (es otra base: no usa la de la planta). La portada lo dice. «Empezar de nuevo» no la borra.
+
+**Instalarla otra vez** (o en otro hosting): crear su base vacía; `pruebas/controlaccesos-laguna/config/config.php` con lo de arriba (la cabecera de `api/AreaPruebas.php` dice cada constante); `php -r
+'define("DB_NAME","x"); require "controlaccesos-lal/api/AreaPruebas.php"; echo AreaPruebas::copiar("<ruta>/controlaccesos-lal", "<ruta>/pruebas/controlaccesos-laguna");'`; y abrir el enlace.
+
+**Lo que no se pudo probar aquí:** la cámara leyendo un QR del área, un iPhone de verdad y la lectura de Gemini con los documentos de ejemplo.
+
+La prueba: `pantalla/area_pruebas`.
