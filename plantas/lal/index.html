@@ -129,10 +129,10 @@
       <a class="mosaico con-dibujo" href="documental.html" id="m-documental" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2.5H7a2 2 0 00-2 2v15a2 2 0 002 2h10a2 2 0 002-2V7.5z"/><path d="M14 2.5v5h5M8.5 14l2.2 2.2L15.5 11"/></svg>
         <b>Control documental</b><span>Invitar a las empresas, revisar sus documentos y los de su personal, y la lista de lo que se pide. De aquí sale quién puede entrar.</span></a>
-      <!-- (TMZ) La clave de Gemini, el modelo y qué hace con cada documento (cuidado 51): sólo Administración AVBA; gemini.html, api/Gemini.php -->
+      <!-- (TMZ) La lectura automática: su clave, el modelo y qué hace con cada documento (cuidado 51): sólo Administración AVBA; gemini.html, api/Gemini.php -->
       <a class="mosaico con-dibujo" href="gemini.html" id="m-gemini" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3.5c.7 4.6 2.9 6.8 7.5 7.5-4.6.7-6.8 2.9-7.5 7.5-.7-4.6-2.9-6.8-7.5-7.5 4.6-.7 6.8-2.9 7.5-7.5z"/><path d="M18.5 15.5v5M16 18h5"/></svg>
-        <b>Inteligencia artificial</b><span id="m-gemini-tx">Gemini lee los documentos: su clave, el modelo y qué hace con cada uno.</span></a>
+        <b>Lectura automática</b><span id="m-gemini-tx">Lee cada documento en cuanto llega: su clave, el modelo y qué hace con cada uno.</span></a>
       <!-- (LAL) El usuario y la contraseña de la prueba, por correo (cuidado 63): sólo Administración AVBA; prueba.html, api/AreaAccesos.php -->
       <a class="mosaico" href="prueba.html" id="m-prueba" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5l8.5 6 8.5-6"/></svg>
@@ -219,7 +219,7 @@
     $('m-diagnostico').hidden = s.rol !== 'ADMIN';    // lo que las tabletas anotaron al trabarse: sólo Administración AVBA
     $('m-perfiles').hidden = !(s.rol === 'ADMIN' && s.vista_perfiles);
     $('m-documental').hidden = !((s.rol === 'ADMIN' || s.rol === 'PLANTA') && s.documental);   // (TMZ) el control documental: sólo donde existe
-    $('m-gemini').hidden = !(s.rol === 'ADMIN' && s.documental);                                   // (TMZ) la conexión con Gemini; en rojo si dejó de leer
+    $('m-gemini').hidden = !(s.rol === 'ADMIN' && s.documental);                                   // (TMZ) la lectura automática; en rojo si dejó de leer
     $('m-prueba').hidden = !s.area_pruebas;                                                        // (LAL) con el área de pruebas instalada
     var mg = $('m-gemini-tx'); if (!mg.dataset.s) mg.dataset.s = mg.textContent;
     mg.textContent = s.gemini_alerta ? '⚠ No está leyendo: ' + s.gemini_alerta : mg.dataset.s; mg.style.color = s.gemini_alerta ? 'var(--rojo)' : '';
@@ -254,7 +254,7 @@
       return '<a href="' + (P.baseDe(x.clave) + 'login.html?cambiar=1').replace(/"/g, '&quot;') + '">Pasarla a la planta ' + String(x.nombre).replace(/[&<>"']/g, '') + '</a>';
     }).join(' · ');
   }
-  /* (LAL, cuidado 61) Aquí los documentos deciden quién entra. Administración AVBA: primero ellos, luego la caseta, el tablero y la lectura con Gemini */
+  /* (LAL, cuidado 61) Aquí los documentos deciden quién entra. Administración AVBA: primero ellos, luego la caseta, el tablero y la lectura automática */
   function menuDocumentos() {
     var arriba = $('m-tablero').parentNode;
     ['m-prueba', 'm-gemini', 'm-tablero', 'm-accesos', 'm-documental'].forEach(function (id) { arriba.insertBefore($(id), arriba.firstChild); });

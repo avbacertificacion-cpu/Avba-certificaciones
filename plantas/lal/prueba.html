@@ -118,7 +118,7 @@
     IA = r.ia.activa;
     $('ia-tx').innerHTML = IA ? '<b>Encendida.</b> Gemini lee cada documento que se suba en la prueba y busca a cada persona en el SUA y en la carta responsiva. Este mes ha leído ' + r.ia.mes + '; a lo más ' + r.ia.tope + ' al día. Se cobra a tu cuenta de Google.'
       : r.ia.planta ? 'Apagada: en la prueba, los documentos se revisan a mano. Si la enciendes, usa la misma clave de Gemini de la planta y cada documento se cobra a tu cuenta de Google (a lo más ' + r.ia.tope + ' al día).'
-      : 'Apagada: en la prueba, los documentos se revisan a mano. Para encenderla, primero conecta la clave en «Inteligencia artificial».';
+      : 'Apagada: en la prueba, los documentos se revisan a mano. Para encenderla, primero conecta la clave en «Lectura automática».';
     $('b-ia').textContent = IA ? 'Apagar' : 'Encender la lectura automática'; $('b-ia').className = 'btn' + (IA ? ' sec' : ''); $('b-ia').disabled = !IA && !r.ia.planta;
     if (!r.correo) error('No hay correo de salida: revisa la «Configuración de correo» del Sistema de Gestión. El acceso se crea, pero tendrás que copiarlo y mandarlo tú.');
   }

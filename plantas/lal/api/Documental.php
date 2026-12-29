@@ -1770,7 +1770,7 @@ final class Documental {
      *   aprueba  además, lo que está claramente bien se aprueba solo.
      * Con lo que se regresó solo, la empresa puede «Pedir que lo revise AVBA» (DOC_PEDIR_REVISION): vuelve a la fila y ya no se decide solo.
      */
-    private const AUTO = 'REVISIÓN AUTOMÁTICA (GEMINI)';
+    private const AUTO = 'REVISIÓN AUTOMÁTICA';
     private const AVISOS_HORA = 6;              // correos por empresa de lo que se regresa solo, por hora y por día (después, sólo en su portal)
     private const AVISOS_DIA = 20;
     private const IA_INTENTOS = 3;              // las veces que se intenta un documento solo; después, a mano
@@ -1790,8 +1790,11 @@ final class Documental {
         $d = json_decode((string)$f['datos'], true) ?: [];
         return ['estado' => (string)$f['estado'], 'veredicto' => (string)$f['veredicto'], 'texto' => self::VEREDICTOS[$f['veredicto']] ?? '', 'hallazgos' => (array)($d['hallazgos'] ?? []),
                 'datos' => (array)($d['datos'] ?? []), 'cuando' => (string)$f['cuando'], 'intentos' => (int)$f['intentos'], 'auto' => (string)$f['automatica'], 'pedido' => (int)$f['pedido'] === 1,
-                'error' => (string)$f['error']];
+                'error' => self::sinNombre((string)$f['error'])];
     }
+    private const NO_LEIDO = 'No se pudo leer en este momento: AVBA lo revisa a mano.';
+    /** El error que ven la empresa, la planta y la revisión no dice con quién se lee (cuidado 61). El de verdad se guarda y sólo lo ve Administración (ia(), gemini.html) */
+    private static function sinNombre(string $m): string { return preg_match('/gemini|google/i', $m) ? self::NO_LEIDO : $m; }
     /** Le pone a cada documento de estas listas su análisis ('ia') y si se puede pedir que lo revise AVBA */
     private function ponerIa(array &$listas): void {
         $ids = [];
@@ -1997,7 +2000,7 @@ final class Documental {
             $r = $g->leer($hojas, $sis, $preg, $esq, $modo !== '');      // con lista de personal: con el modelo preciso y más tiempo
             $ms = (int)round(1000 * (microtime(true) - $t0));
             // En el área el error no dice con quién se lee (cuidado 63): el de verdad queda en el registro del servidor
-            if (!$r['ok'] && defined('AREA_PRUEBAS') && AREA_PRUEBAS) { error_log('[area] lectura: ' . $r['message']); $r['message'] = 'No se pudo leer en este momento: AVBA lo revisa a mano.'; }
+            if (!$r['ok'] && defined('AREA_PRUEBAS') && AREA_PRUEBAS) { error_log('[area] lectura: ' . $r['message']); $r['message'] = self::NO_LEIDO; }
             $datos = null; $j = ['veredicto' => '', 'hallazgos' => []];
             if ($r['ok']) {
                 $datos = $this->datosIa($r['datos']);
@@ -2012,8 +2015,8 @@ final class Documental {
                                                          intentos = LEAST(intentos + 1, 100), ms = VALUES(ms), tokens = VALUES(tokens)")
                       ->execute([(int)$d['id'], self::ahoraTxt(), $r['ok'] ? 'ok' : 'error', $j['veredicto'], $json, mb_substr((string)($r['modelo'] ?? ''), 0, 60), $r['ok'] ? '' : mb_substr((string)$r['message'], 0, 300), $ms, (int)($r['tokens'] ?? 0)]);
             $viva = $this->iaViva($d, $modo, $this->analisisDe([(int)$d['id']])[(int)$d['id']]); $ia = $viva['ia'];
-            if ($d['estado'] === 'A') { $this->alDiaDoc($d); return $viva + ['message' => $r['ok'] ? 'Se leyó la lista del personal.' : $r['message']] + $nada; }
-            if (!$r['ok']) return $viva + ['message' => $r['message']] + $nada;
+            if ($d['estado'] === 'A') { $this->alDiaDoc($d); return $viva + ['message' => $r['ok'] ? 'Se leyó la lista del personal.' : self::sinNombre($r['message'])] + $nada; }
+            if (!$r['ok']) return $viva + ['message' => self::sinNombre($r['message'])] + $nada;
             // Lo que Administración dejó que se decida solo (nunca lo que la empresa pidió que revise AVBA)
             $j = ['veredicto' => $ia['veredicto'], 'hallazgos' => $ia['hallazgos']];      // con lo del personal: a quien no viene no se le aprueba solo
             $decide = $g->modo(); $decidio = '';
@@ -2099,7 +2102,7 @@ final class Documental {
         }
     }
 
-    /* El apartado «Inteligencia artificial (Gemini)» (gemini.html, sólo Administración AVBA): la clave, el modelo, qué hace con cada
+    /* El apartado «Lectura automática» (gemini.html, sólo Administración AVBA): la clave, el modelo, qué hace con cada
        documento, cuántos al día y cómo va, sin entrar al servidor (api/Gemini.php) */
     /** Lo que está mal en la conexión con Gemini, para el menú de Administración ('' si todo va bien); nunca detiene el menú */
     public static function alertaIa(PDO $pdo): string {

@@ -58,7 +58,7 @@ fs.writeFileSync('/tmp/ca-doc-ia.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> e
     const a = await pagina(b, ADMIN, 1280);
     await a.goto(LAL + 'documental.html');
     await a.waitForSelector('#ia-c:not([hidden])');
-    ok(/sin conectar/.test(await texto(a, '#ia-tx')) && (await texto(a, '#b-ia')) === 'Conectar Gemini', 'en «Por revisar»: sin conectar, «Conectar Gemini»');
+    ok(/sin conectar/.test(await texto(a, '#ia-tx')) && (await texto(a, '#b-ia')) === 'Conectar la lectura', 'en «Por revisar»: sin conectar, «Conectar la lectura»');
     await Promise.all([a.waitForURL(/gemini\.html/), a.click('#b-ia')]);
     await a.waitForSelector('#f-clave:not([hidden])');
     await a.fill('#clave', g.clave); await a.click('#b-clave');
@@ -85,7 +85,8 @@ fs.writeFileSync('/tmp/ca-doc-ia.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> e
     g.espera = 3000;      // con la máquina cargada, 900 ms no alcanzaban para ver «Leyendo el documento…»
     await p.locator(SAT).locator('[data-subir]').click();
     await p.waitForSelector('#dsub:not([hidden])');
-    ok(/Gemini, de Google/.test(await texto(p, '#dsub-ia')), 'antes de mandarlo se le dice que lo lee Gemini, de Google');
+    ok(/el sistema te dice al momento/.test(await texto(p, '#dsub-ia')), 'antes de mandarlo se le dice que se revisa al momento');
+    for (const f of ['proveedor.html', 'js/documental.js']) ok(!/gemini|google|inteligencia artificial/i.test(await (await fetch(LAL + f)).text()), f + ': lo que abre la empresa no nombra a quien hace la lectura (cuidado 61)');
     await foto(p, 'ia-2-subir');
     await p.click('#dsub-no');
     await subir('Opinión de cumplimiento del SAT', dia(hoy, -5));

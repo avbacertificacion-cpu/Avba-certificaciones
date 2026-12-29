@@ -8,7 +8,7 @@
        ver(doc, titulo)    el visor de sus hojas,
        qr(persona)         su QR de ingreso, para descargarlo como imagen o compartirlo (DOC_QR; basta con su nombre y su puesto),
        chip(estado), hojaUrl(id, mini) }
-   · El análisis automático (Gemini; DOC_ANALIZAR, con ia_activa): al terminar de subir un documento se pide, y lo que encontró se ve en su
+   · El análisis automático (DOC_ANALIZAR, con ia_activa): al terminar de subir un documento se pide, y lo que encontró se ve en su
      tarjeta (.dia); lo que se regresó solo trae «Pedir que lo revise AVBA» (DOC_PEDIR_REVISION).
    · Un QR es de UNA persona para siempre: si al editar se escribe el nombre de alguien más, la ventana lo dice (#dper-otra) y el servidor
      apaga el QR de antes y le da uno nuevo a la otra (api/Documental.php, «Las personas»).
@@ -166,7 +166,7 @@
         toast(r.message || 'Listo.', r.status !== 'success'); if (r.status !== 'success') b.disabled = false; return r.status === 'success';
       }).catch(function (e) { b.disabled = false; toast(e.message || 'No se pudo conectar.', true); return false; });
     }
-    /** Pide el análisis de lo que se acaba de subir (si Gemini está conectado) y enseña lo que encontró */
+    /** Pide el análisis de lo que se acaba de subir (si la lectura automática está conectada) y enseña lo que encontró */
     function analizar(uidDoc, nombre) {
       if (!DATOS || !DATOS.ia_activa || o.previa) return;
       ANALIZANDO[uidDoc] = true; pintar();
@@ -700,7 +700,7 @@
             '<small id="dsub-hojas-tx"></small>' +
             '<input type="file" id="dsub-af" accept="image/*" capture="environment" hidden><input type="file" id="dsub-a" accept="image/*,application/pdf" multiple hidden></div>' +
           '<div class="campo"><label for="dsub-nota">Nota para la revisión (opcional)</label><textarea id="dsub-nota" maxlength="500"></textarea></div>' +
-          '<p class="dia" id="dsub-ia" hidden style="margin:0 0 12px">🤖 Al enviarlo, una inteligencia artificial (Gemini, de Google) lo lee y te dice al momento si algo no cuadra. Después lo revisa AVBA.</p>' +
+          '<p class="dia" id="dsub-ia" hidden style="margin:0 0 12px">Al enviarlo, el sistema te dice al momento si algo no cuadra. Lo que haga falta lo revisa AVBA.</p>' +
           '<div class="dprog" id="dsub-prog" hidden><div><i></i></div><span></span></div>' +
           '<div class="aviso mal" id="dsub-err" hidden role="alert"></div>' +
           '<div class="fila"><button class="btn" type="submit" id="dsub-enviar">Enviar a revisión</button><button class="btn sec" type="button" id="dsub-no">Cancelar</button></div>' +

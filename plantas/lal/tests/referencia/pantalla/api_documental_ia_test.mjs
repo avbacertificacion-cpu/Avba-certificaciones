@@ -139,9 +139,9 @@ try {
   ok(r.ia.estado === 'ok', 'Google saturado un momento: se reintenta solo');
   u = await subir(INE, { vence: masDias(hoy, 900) }); g.fallar = [429, 429];
   r = await leer(u);
-  ok(r.status === 'success' && r.ia.estado === 'error' && /límite de uso/.test(r.message) && r.decidio === '', 'sin saldo: el documento sigue en la fila de AVBA («' + r.message + '»)');
+  ok(r.status === 'success' && r.ia.estado === 'error' && /^No se pudo leer/.test(r.message) && r.ia.error === r.message && r.decidio === '', 'sin saldo: el documento sigue en la fila de AVBA («' + r.message + '»)');
   r = await pedir('DOC_IA', 'tok-admin', {}, 'GET');
-  ok(r.errores === 1 && /límite de uso/.test(r.ultimo_error.error) && r.analizados > 10, 'Administración ve el último error');
+  ok(r.errores === 1 && /límite de uso/.test(r.ultimo_error.error) && r.analizados > 10, 'sólo Administración ve la falla de verdad: «' + r.ultimo_error.error + '»');
   r = await leer(u);
   ok(r.ia.estado === 'ok' && r.ia.intentos === 2, 'y se vuelve a intentar');
   u = await subir(INE, { vence: masDias(hoy, 900) }); g.modelos = ['gemini-4.0-flash', 'gemini-3.6-flash'];
@@ -152,7 +152,7 @@ try {
   ok(r.ia.estado === 'ok', 'si no acepta la forma de la respuesta, la pide sólo con palabras');
   u = await subir(INE, { vence: masDias(hoy, 900) }); g.respuesta = 'no es json';
   r = await leer(u);
-  ok(r.ia.estado === 'error' && /no se pudo leer/.test(r.message), 'una respuesta que no se entiende no decide nada');
+  ok(r.ia.estado === 'error' && /^No se pudo leer/.test(r.message) && !/gemini|google/i.test(JSON.stringify(r)), 'una respuesta que no se entiende no decide nada, y el aviso no dice con quién se lee');
   g.respuesta = '```json\n' + JSON.stringify(bien({ titular: 'Ramiro Esteban Villarreal Duarte', fecha_vencimiento: masDias(hoy, 900), veredicto: 'aprobado', legible: 'tal vez' })) + '\n```';
   r = await leer(u);
   ok(r.ia.veredicto === 'duda' && !('veredicto' in r.ia.datos), 'un valor que no se espera cuenta como duda y lo que no se pidió se ignora');

@@ -331,8 +331,6 @@ final class AreaPruebas {
         // El área la ve el cliente: no nombra a quien hace la lectura automática (lo decidió el usuario, 29/12/2026: eso y sus alcances se tratan con el cliente en el acuerdo de confidencialidad).
         // La clave y el modelo se manejan desde la planta (prueba.html, gemini.html): esas dos páginas no se copian y las que ya estaban se quitan
         $sin = ['gemini.html', 'prueba.html'];
-        $aviso = '🤖 Al enviarlo, una inteligencia artificial (Gemini, de Google) lo lee y te dice al momento si algo no cuadra. Después lo revisa AVBA.';
-        $propios['js/documental.js'] = self::discreto($cambia((string)file_get_contents("$de/js/documental.js"), $aviso, 'Al enviarlo, el sistema te dice al momento si algo no cuadra. Después lo revisa AVBA.', 'el aviso de la ventana de subir (js/documental.js)'));
         $fuera = '#^(config/(?!\.htaccess$)|uploads/(?!(accesos/)?\.htaccess$)|vendor/|descargas/|tests/|docs/|sql/|publicado\.json$|instalar\.php$|area-version\.json$)#';
         $it = new \RecursiveIteratorIterator(new \RecursiveCallbackFilterIterator(new \RecursiveDirectoryIterator($de, \FilesystemIterator::SKIP_DOTS),
             fn($f) => !preg_match($fuera, substr($f->getPathname(), strlen($de) + 1) . ($f->isDir() ? '/' : '')) || in_array(substr($f->getPathname(), strlen($de) + 1), ['config', 'uploads', 'uploads/accesos'], true)));

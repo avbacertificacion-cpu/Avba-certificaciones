@@ -68,7 +68,7 @@ sha256. La clave va después del `#`: no llega a los registros del servidor. Par
 
 **El área no nombra a quien hace la lectura automática** (decisión del usuario, 29/12/2026: eso y sus alcances los trata AVBA directamente con el cliente, en el acuerdo de confidencialidad; más adelante quizá una casilla de
 términos y condiciones). `AreaPruebas::copiar` cambia esos textos al armar el área y no le pone `gemini.html` ni `prueba.html`; si la lectura falla, el error tampoco lo dice (`Documental::analizar`; el de verdad queda en el registro del
-servidor). La prueba `pantalla/area_mi_empresa` revisa los archivos y lo que llega al navegador. **En la planta de verdad no cambia nada**: la ventana de subir lo sigue avisando. La portada y el correo del acceso piden no subir papeles de
+servidor). La prueba `pantalla/area_mi_empresa` revisa los archivos y lo que llega al navegador. En la planta de verdad tampoco lo ven las empresas (cuidado 61). La portada y el correo del acceso piden no subir papeles de
 personas reales: no quitarlo mientras no haya acuerdo firmado, porque quien tiene acceso ve lo de todos.
 
 **La lectura con Gemini** la enciende Administración en «Acceso a la prueba» (el usuario pidió usar la misma clave de la planta, 29/12/2026: está encendida). La portada cambia sus textos según esté encendida o no

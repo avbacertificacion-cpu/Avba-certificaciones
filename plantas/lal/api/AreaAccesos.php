@@ -200,7 +200,7 @@ final class AreaAccesos {
     private static function ia(PDO $pdo, PDO $a, bool $si): array {
         $d = self::datos();
         if (!$si) { $a->exec("DELETE FROM ca_ajustes WHERE clave LIKE 'ia\\_%'"); return ['status' => 'success', 'message' => 'Apagada: en la prueba, los documentos se revisan a mano.'] + self::lista($pdo, $a); }
-        if (!(new Gemini($pdo))->prestar($a, (string)($d['DB_PASS'] ?? ''), (string)$d['DB_NAME'], self::TOPE_IA)) return self::error('Primero conecta la clave de Gemini de la planta, en «Inteligencia artificial».');
+        if (!(new Gemini($pdo))->prestar($a, (string)($d['DB_PASS'] ?? ''), (string)$d['DB_NAME'], self::TOPE_IA)) return self::error('Primero conecta la clave de la planta, en «Lectura automática».');
         return ['status' => 'success', 'message' => 'Encendida: en la prueba, cada documento se lee solo en cuanto llega (a lo más ' . self::TOPE_IA . ' al día).'] + self::lista($pdo, $a);
     }
 }

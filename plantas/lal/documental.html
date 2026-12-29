@@ -18,7 +18,7 @@
   sí cumple con la documentación aún cuando no se suba» y «se debe enviar un usuario y una contraseña… generarse automáticamente».
   · «Por revisar» (AVBA): lo que subieron las empresas, lo más viejo primero. Cada documento con sus hojas en grande, lo que escribió la
     empresa y la fecha y el vencimiento que se confirman al aprobar; «Observar» (se puede corregir) o «Rechazar» (no es el documento) con su
-    motivo: a la empresa le llega el aviso por correo. Con Gemini conectado, arriba lo que encontró en el documento.
+    motivo: a la empresa le llega el aviso por correo. Con la lectura automática conectada, arriba lo que encontró en el documento.
   · «Empresas»: cada una con cómo va; su ficha con sus datos, sus documentos y su personal (js/documental.js, el mismo código del portal del
     proveedor) y sus cuentas. Administración y la planta dan de alta empresas, suben por ellas, marcan que cumplen y mandan su acceso.
   · «Documentos que se piden»: de la empresa y de cada persona (también sólo para una actividad), su vigencia y cuántas hojas traen;
@@ -889,7 +889,7 @@
     var id = R.d.id;
     DOC.marcarLista(b).then(function (ok) { if (ok) cargarCola().then(function () { var x = COLA.filter(function (z) { return z.id === id; })[0]; if (R && R.d.id === id && x) { R.d = x; pintarIaRev(x); pintarPersonalRev(x); } }); });
   });
-  /** Lo que leyó Gemini en este documento: el dictamen, cada hallazgo y los datos (con «Usar esa fecha») */
+  /** Lo que se leyó solo en este documento: el dictamen, cada hallazgo y los datos (con «Usar esa fecha») */
   function pintarIaRev(d) {
     var c = $('rev-ia'), ia = d.ia, x = ia && ia.datos || {};
     c.hidden = !IA_ON && !(ia && ia.estado === 'ok');
@@ -979,7 +979,7 @@
     revisar(R.accion, { motivo: m });
   });
 
-  /* ── La conexión con Gemini (Administración AVBA): aquí sólo cómo va; se configura en gemini.html ── */
+  /* ── La lectura automática (Administración AVBA): aquí sólo cómo va; se configura en gemini.html ── */
   var MODOS = { aviso: 'sólo avisa', observa: 'regresa solo lo que está mal', aprueba: 'regresa lo que está mal y aprueba lo que está bien' };
   function cargarIa() {
     if (!ADMIN) return;
@@ -988,10 +988,10 @@
   function pintarIa(r) {
     var c = r.ia;
     $('ia-c').hidden = false; $('b-ia').hidden = previa;
-    $('ia-tx').innerHTML = !c.conectada ? '🤖 <b>Lectura automática:</b> sin conectar. Con la clave de Gemini, cada documento se lee solo en cuanto llega.'
+    $('ia-tx').innerHTML = !c.conectada ? '🤖 <b>Lectura automática:</b> sin conectar. Con su clave, cada documento se lee solo en cuanto llega.'
       : '🤖 <b>Lectura automática:</b> ' + (c.activa ? 'encendida, ' + MODOS[c.modo] : 'apagada') + ' · ' + r.analizados + (r.analizados === 1 ? ' documento leído' : ' documentos leídos') +
         (c.activa && c.falla ? '<br><span style="color:var(--rojo)">No está leyendo (' + esc(dmyH(c.falla.cuando)) + '): ' + esc(c.falla.texto) + '</span>' : '');
-    $('b-ia').textContent = c.conectada ? 'Configurar' : 'Conectar Gemini';
+    $('b-ia').textContent = c.conectada ? 'Configurar' : 'Conectar la lectura';
   }
 
   /* ── Empresas ── */

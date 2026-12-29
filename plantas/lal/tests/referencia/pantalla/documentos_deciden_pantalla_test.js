@@ -101,8 +101,8 @@ fs.writeFileSync('/tmp/ca-doc-lal.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> 
     await a.goto(LAL + 'index.html');
     await a.waitForSelector('#aviso-base:visible');
     let m = await mosaicos(a);
-    ok(m.slice(0, 4).join('|') === 'Control documental|Control de accesos|Tablero|Inteligencia artificial', 'el menú de Administración: primero los documentos: ' + m.slice(0, 6).join(' · '));
-    ok(/Todavía no hay nadie registrado/.test(await texto(a, '#aviso-base')) && /Falta pegar su clave/.test(await texto(a, '#m-gemini-tx')), 'dice por dónde empezar (invitar) y que falta la clave de Gemini');
+    ok(m.slice(0, 4).join('|') === 'Control documental|Control de accesos|Tablero|Lectura automática', 'el menú de Administración: primero los documentos: ' + m.slice(0, 6).join(' · '));
+    ok(/Todavía no hay nadie registrado/.test(await texto(a, '#aviso-base')) && /Falta pegar su clave/.test(await texto(a, '#m-gemini-tx')), 'dice por dónde empezar (invitar) y que falta la clave de la lectura automática');
     await foto(a, '1_menu'); ok(await deLado(a) <= 0, 'en el teléfono nada se sale de lado');
     const pl = await pagina(b, PLANTA); await pl.goto(LAL + 'index.html'); await pl.waitForSelector('#m-documental:visible'); await espera(400);
     m = await mosaicos(pl);
