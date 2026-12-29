@@ -22,9 +22,13 @@ sólo lo suyo y un documento aprobado ya no se cambia ni se quita (`Documental::
   mientras haya lectura automática.
 - El certificado médico y el antidoping son datos sensibles: por eso el aviso los nombra y la empresa confirma que su personal lo autorizó.
 
-**El texto final del usuario** (29/12/2026, un PDF: «Este es el aviso final»): está puesto tal cual, menos lo que decía el punto 4 y el primer recuadro: «se procesa y almacena exclusivamente en un servidor privado y seguro
-propiedad de AVBA. No utilizamos servicios de terceros (cloud pública, proveedores de hosting externos ni plataformas de terceros)». No es cierto: el servidor es de un hosting contratado y la lectura automática manda las hojas a un servicio
-externo (se comprobó en el servidor ese día). Se le explicó. **No ponerlo** hasta que las dos cosas cambien: un servidor de AVBA y la lectura automática apagada o dentro de ese servidor. La prueba `api/privacidad` lo cuida.
+**El texto final del usuario** (29/12/2026, un PDF: «Este es el aviso final») está puesto tal cual, menos dónde se guardan los documentos: «se procesa y almacena exclusivamente en un servidor… propiedad de AVBA. No utilizamos servicios
+de terceros». Todavía no es así: el servidor es de un hosting contratado y la lectura automática manda las hojas a un servicio externo (se comprobó ese día). El usuario explicó que es el siguiente paso: «la idea es que movamos este
+servicio a un sistema local… y podríamos instalar una inteligencia artificial también local… necesito que el aviso de privacidad ya empiece a mostrar esa información». Por eso `js/aviso-privacidad.js` tiene las dos versiones:
+
+- **Hoy (`LOCAL = false`):** anuncia que se prepara el traslado a un servidor de AVBA con proceso local y dice que, mientras, hay proveedores de tecnología.
+- **El día del traslado (`LOCAL = true`):** sale su texto, palabra por palabra. Cambiarlo sólo cuando la plataforma ya esté en el servidor de AVBA **y** la lectura automática sea local o esté apagada; ese día cambian también la fecha y `VERSION`
+  (aquí y en `api/Privacidad.php`).
 
 **En PDF:** `privacidad.html` se imprime en blanco, con el logotipo, en 2 hojas (su `@media print`).
 
