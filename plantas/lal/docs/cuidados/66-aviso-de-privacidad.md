@@ -18,15 +18,16 @@ procede a su eliminación y solo se guardan los registros. Al iniciar sesión de
 sólo lo suyo y un documento aprobado ya no se cambia ni se quita (`Documental::quitar`).
 
 - «Servidor privado y seguro», y no «totalmente seguro»: nadie puede garantizar una seguridad absoluta y en un aviso legal se vuelve una promesa.
-- **La lectura automática no se nombra** (decisión del usuario: se trata con el cliente en el acuerdo de confidencialidad). Como las hojas sí salen a un tercero, el aviso dice que se usan «proveedores de servicios de tecnología… por encargo nuestro». No quitar esa frase
-  mientras haya lectura automática.
+- **La lectura automática no se nombra** (decisión del usuario: se trata con el cliente en el acuerdo de confidencialidad). Los servicios de tecnología se dicen con sus palabras (29/12/2026: «para facilitar el acceso por medio de
+  internet y mantener los altos estándares de calidad que un servicio de firewall nos ofrece»). Como hoy también guardan y leen los documentos, se agrega «Mientras se completa el traslado, también para almacenar y procesar la
+  información»: sin eso parecería que nadie de fuera los toca. No quitarlo mientras `LOCAL` sea false. El firewall: el hosting de hoy lo incluye; en el servidor de AVBA habrá que contratar uno.
 - El certificado médico y el antidoping son datos sensibles: por eso el aviso los nombra y la empresa confirma que su personal lo autorizó.
 
 **El texto final del usuario** (29/12/2026, un PDF: «Este es el aviso final») está puesto tal cual, menos dónde se guardan los documentos: «se procesa y almacena exclusivamente en un servidor… propiedad de AVBA. No utilizamos servicios
 de terceros». Todavía no es así: el servidor es de un hosting contratado y la lectura automática manda las hojas a un servicio externo (se comprobó ese día). El usuario explicó que es el siguiente paso: «la idea es que movamos este
 servicio a un sistema local… y podríamos instalar una inteligencia artificial también local… necesito que el aviso de privacidad ya empiece a mostrar esa información». Por eso `js/aviso-privacidad.js` tiene las dos versiones:
 
-- **Hoy (`LOCAL = false`):** anuncia que se prepara el traslado a un servidor de AVBA con proceso local y dice que, mientras, hay proveedores de tecnología.
+- **Hoy (`LOCAL = false`):** anuncia que se prepara el traslado a un servidor de AVBA con proceso local y dice que, mientras, los servicios de tecnología también almacenan y procesan.
 - **El día del traslado (`LOCAL = true`):** sale su texto, palabra por palabra. Cambiarlo sólo cuando la plataforma ya esté en el servidor de AVBA **y** la lectura automática sea local o esté apagada; ese día cambian también la fecha y `VERSION`
   (aquí y en `api/Privacidad.php`).
 

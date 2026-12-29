@@ -19,11 +19,13 @@ window.CA_PRIVACIDAD = (function () {
   /* DÓNDE ESTÁ LA PLATAFORMA (cuidado 66). false: en un hosting contratado y con la lectura automática en un servicio externo; el aviso anuncia el traslado. true: en un servidor de AVBA y
      sin mandar nada a un servicio externo; sale el texto final del usuario tal cual (su PDF del 29/12/2026). Pasarlo a true SÓLO cuando las dos cosas sean ciertas: es lo que las empresas aceptan. */
   var LOCAL = false;
+  var APOYO = 'Nos apoyamos en servicios de tecnología para facilitar el acceso por internet y mantener altos estándares de calidad, con un servicio de firewall que mantiene al día la seguridad y la fiabilidad.';   // palabras del usuario (29/12/2026)
   var DONDE = LOCAL ? [
-    '<b>Toda la documentación se procesa y almacena exclusivamente en un servidor privado y seguro propiedad de AVBA. No utilizamos servicios de terceros (cloud pública, proveedores de hosting externos ni plataformas de terceros) para el almacenamiento ni el procesamiento de la información.</b>'
+    '<b>Toda la documentación se procesa y almacena exclusivamente en un servidor privado y seguro propiedad de AVBA. No utilizamos servicios de terceros (cloud pública, proveedores de hosting externos ni plataformas de terceros) para el almacenamiento ni el procesamiento de la información.</b>', APOYO
   ] : [
     'La documentación se almacena en un servidor privado y seguro.',
-    '<b>Estamos preparando el traslado de esta plataforma a un servidor propiedad de AVBA, donde toda la documentación se almacenará y procesará de manera local, sin servicios de terceros.</b> Mientras se completa, nos apoyamos en proveedores de servicios de tecnología, que tratan la información por encargo de AVBA y sólo para los fines de este aviso.'
+    '<b>Estamos preparando el traslado de esta plataforma a un servidor propiedad de AVBA, donde toda la documentación se almacenará y procesará de manera local, sin servicios de terceros para ello.</b>',
+    APOYO + ' Mientras se completa el traslado, también para almacenar y procesar la información.'
   ];
   if (LOCAL) { PUNTOS[0][1] = 'Servidor privado y exclusivo'; PUNTOS[0][2] = 'Toda la documentación se procesa y almacena únicamente en un servidor privado y seguro de AVBA. No utilizamos servicios de terceros.'; }
   /* El aviso completo: [título, párrafos (una lista va como arreglo)] */
