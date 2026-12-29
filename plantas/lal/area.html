@@ -112,7 +112,7 @@
     return A.pedir('ESTADO').then(function (r) {
       if (r.codigo === 'LLAVE') { A.llave(''); pedirLlave(r.message); return; }
       if (r.status !== 'success') throw new Error(r.message);
-      if (r.actualizada) { if (vueltas < 3) { location.reload(); return; } }
+      if (r.actualizada) { if (vueltas < 3) { decir('Poniendo la última versión… un momento.'); setTimeout(function () { location.reload(); }, 2500); return; } }
       if (!r.preparada || r.vencida) return preparar(vueltas);
       $('f-llave').hidden = true; pintar(r); decir('');
     }).catch(function (e) { decir((e && e.message) || 'No se pudo abrir.', true); });

@@ -242,6 +242,7 @@ final class AreaPruebas {
             $d = "$a/$f"; if (is_file($d) && filesize($d) === strlen($t) && md5_file($d) === md5($t)) return;
             if (!is_dir(dirname($d)) && !@mkdir(dirname($d), 0755, true) && !is_dir(dirname($d))) throw new \RuntimeException("No se pudo crear la carpeta de $f");
             $tmp = "$d.nuevo" . getmypid(); if (@file_put_contents($tmp, $t) !== strlen($t) || !@rename($tmp, $d)) { @unlink($tmp); throw new \RuntimeException("No se pudo guardar $f"); }
+            if (substr($f, -4) === '.php' && function_exists('opcache_invalidate')) @opcache_invalidate($d, true);      // PHP guarda 2 segundos el archivo de antes: se mezclarían los dos
             $n++;
         };
         $cambia = function (string $t, string $busca, string $pone, string $donde): string { if (substr_count($t, $busca) !== 1) throw new \RuntimeException("Cambió $donde: hay que ajustar AreaPruebas::copiar"); return str_replace($busca, $pone, $t); };
