@@ -72,6 +72,15 @@ class Gemini
         return $k !== '' ? $k : (defined('GEMINI_API_KEY') ? trim((string)GEMINI_API_KEY) : '');
     }
     private static function ahora(): string { return date('Y-m-d H:i:s', ControlAccesos::ahora()); }
+    /**
+     * Las lecturas que ya no están en doc_analisis y sí se cobraron: [hoy, este mes]. Sólo las hay en el área de pruebas, donde «Empezar de nuevo» vacía las tablas
+     * (AreaPruebas::vaciar las anota con recordar): sin esto, volver a empezar ponía en cero el tope del día y cualquiera con acceso podía gastar de más (29/12/2026).
+     */
+    public function previas(): array {
+        $x = json_decode($this->ajuste('ia_previas'), true); $hoy = substr(self::ahora(), 0, 10); $f = (string)($x['dia'] ?? '');
+        return [$f === $hoy ? (int)($x['hoy'] ?? 0) : 0, substr($f, 0, 7) === substr($hoy, 0, 7) ? (int)($x['mes'] ?? 0) : 0];
+    }
+    public function recordar(int $hoy, int $mes): void { $p = $this->previas(); $this->poner('ia_previas', (string)json_encode(['dia' => substr(self::ahora(), 0, 10), 'hoy' => $p[0] + $hoy, 'mes' => $p[1] + $mes])); }
     /** basico (el más barato, por omisión) | preciso | fijo (el que escogió Administración) */
     public function eleccion(): string { $e = $this->ajuste('ia_eleccion'); return in_array($e, ['preciso', 'fijo'], true) ? $e : 'basico'; }
     /** Cuántos documentos se leen, a lo más, en un día */

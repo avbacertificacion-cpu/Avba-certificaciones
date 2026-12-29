@@ -127,7 +127,7 @@ final class AreaAccesos {
         $n = $a->query("SELECT COUNT(*) FROM doc_analisis WHERE cuando >= '" . date('Y-m-01') . "'")->fetchColumn();
         $emp = $a->prepare("SELECT nombre FROM doc_empresas WHERE activo = 1 AND creado_por = ? ORDER BY id DESC LIMIT 20"); $emp->execute([AreaPruebas::DE_LA_PRUEBA]);
         return ['status' => 'success', 'accesos' => $l, 'url' => self::url(), 'correo' => Correo::config() !== null, 'empresas' => $emp->fetchAll(PDO::FETCH_COLUMN),
-                'ia' => ['activa' => ($aj['ia_clave'] ?? '') !== '' && ($aj['ia_activa'] ?? '1') !== '0', 'planta' => (new Gemini($pdo))->activo(), 'mes' => (int)$n, 'tope' => self::TOPE_IA]];
+                'ia' => ['activa' => ($aj['ia_clave'] ?? '') !== '' && ($aj['ia_activa'] ?? '1') !== '0', 'planta' => (new Gemini($pdo))->activo(), 'mes' => (int)$n + (new Gemini($a))->previas()[1], 'tope' => self::TOPE_IA]];
     }
     private static function acceso(PDO $a, int $id): ?array { $st = $a->prepare("SELECT * FROM area_accesos WHERE id = ? AND activo = 1"); $st->execute([$id]); return $st->fetch() ?: null; }
 

@@ -205,6 +205,12 @@ final class AreaPruebas {
         // Se quedan las cuentas del área con sus sesiones (quien está dentro sigue dentro) y la conexión con la inteligencia artificial
         // …y a quién se le mandó el acceso (AreaAccesos)
         $deja = array_merge(['usuarios', 'sesiones_usuario', 'ca_llaves_envio', 'ca_ajustes'], AreaAccesos::TABLAS);
+        // Lo que Gemini ya leyó se sigue contando: se cobró, y «Empezar de nuevo» no regresa el tope del día (Gemini::previas)
+        try {
+            $st = $this->pdo->prepare("SELECT COALESCE(SUM(IF(cuando >= ?, GREATEST(intentos, 1), 0)), 0), COALESCE(SUM(IF(cuando >= ?, GREATEST(intentos, 1), 0)), 0) FROM doc_analisis");
+            $hoy = date('Y-m-d', ControlAccesos::ahora()); $st->execute([$hoy . ' 00:00:00', substr($hoy, 0, 7) . '-01 00:00:00']); $n = $st->fetch(PDO::FETCH_NUM);
+            if ($n && (int)$n[1] > 0) (new Gemini($this->pdo))->recordar((int)$n[0], (int)$n[1]);
+        } catch (\PDOException $e) {}                                 // la primera vez todavía no está la tabla
         $this->pdo->exec("SET FOREIGN_KEY_CHECKS = 0");
         foreach ($this->pdo->query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'")->fetchAll(PDO::FETCH_COLUMN) as $t)
             if (!in_array($t, $deja, true) && preg_match('/^[A-Za-z0-9_]+$/', $t)) $this->pdo->exec("DELETE FROM `$t`");

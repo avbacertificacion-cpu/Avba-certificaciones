@@ -23,7 +23,7 @@ prueba» (`prueba.html`, `api/AreaAccesos.php`).
   escribir revisa que esa base tenga la señal `area_pruebas`. De la planta no se le pasa nada más.
 - **La contraseña** sólo se ve al crearla y en el correo: en la base va cifrada y en la bitácora no está. Con ella, la portada le da a ese navegador una llave que vale lo mismo que el enlace del cliente (`area_sesiones`,
   30 días). Al quitar el acceso o mandar otra contraseña, sale en ese momento. Ocho intentos fallidos: 15 minutos de espera.
-- **«Encender la lectura automática»** (`AREA_IA`): copia al área la clave de Gemini de la planta, cifrada con la llave de allá (`Gemini::prestar`), con tope propio de 100 documentos al día y sin decidir nada sola. **Lo enciende una
+- **«Encender la lectura automática»** (`AREA_IA`): copia al área la clave de Gemini de la planta, cifrada con la llave de allá (`Gemini::prestar`), con tope propio de 100 lecturas al día y sin decidir nada sola. El tope cuenta también cada «Leer otra vez» y lo leído antes de «Empezar de nuevo» (`Gemini::previas`): si no, cualquiera con acceso lo ponía en cero y se seguía cobrando. **Lo enciende una
   persona**, porque se cobra a la misma cuenta de Google y cualquiera con acceso puede subir documentos. Apagarla la borra del área.
 - «Empezar de nuevo» **no quita** los accesos ni la lectura; sí las empresas creadas y todo lo que se subió.
 

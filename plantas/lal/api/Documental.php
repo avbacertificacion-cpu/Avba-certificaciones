@@ -1973,9 +1973,10 @@ final class Documental {
         if (!$g->activo() || !$sirve($d) || self::esMarca($d)) return $nada;
         $ya = $this->analisisDe([(int)$d['id']])[(int)$d['id']] ?? null;
         if ($ya && !$otra && ($ya['estado'] === 'ok' || $ya['intentos'] >= self::IA_INTENTOS)) return $this->iaViva($d, $modo, $ya) + $nada;
-        $q = $this->pdo->prepare("SELECT COUNT(*) FROM doc_analisis WHERE cuando >= ?");
+        // En el área de pruebas también cuenta cada «Leer otra vez»: ahí cualquiera con acceso hace de AVBA (cuidado 63)
+        $q = $this->pdo->prepare("SELECT " . (defined('AREA_PRUEBAS') && AREA_PRUEBAS ? 'COALESCE(SUM(GREATEST(intentos, 1)), 0)' : 'COUNT(*)') . " FROM doc_analisis WHERE cuando >= ?");
         $q->execute([self::hoy() . ' 00:00:00']);
-        if ((int)$q->fetchColumn() >= $g->tope()) return ['message' => 'Ya se analizaron ' . $g->tope() . ' documentos hoy, el límite que puso AVBA: mañana sigue.'] + $nada;
+        if ((int)$q->fetchColumn() + $g->previas()[0] >= $g->tope()) return ['message' => 'Ya se analizaron ' . $g->tope() . ' documentos hoy, el límite que puso AVBA: mañana sigue.'] + $nada;
         // Uno a la vez: la empresa que lo acaba de subir y la fila de la revisión pueden pedirlo juntas
         $l = $this->pdo->prepare("SELECT GET_LOCK(?, 0)"); $l->execute([$candado]);
         if ((int)$l->fetchColumn() !== 1) return ['en_proceso' => true] + $nada;
