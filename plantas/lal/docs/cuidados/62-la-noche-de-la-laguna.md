@@ -22,6 +22,7 @@ claras, como antes: al guardia no le cambia nada.
 - **`noche.css` va después de `ca.css`, de `documental.css` y del `<style>` de la página**: gana por ir al final. Lo de la página va en otro `<style>` más abajo.
 - **Con `media="screen"`**: al imprimir, la página sale en blanco como antes. Un estilo de noche fuera de ahí imprimiría hojas negras.
 - **Al cambiar una hoja de estilos, sube su número** (`noche.css?v=2`) en todas las páginas que la usan: el navegador guarda las hojas de estilo (las páginas y los `.js` no, `.htaccess`).
+- **Al cambiar un dibujo, ponle otro nombre** (`laguna-2.svg`): el servidor le dice al navegador que guarde las imágenes 7 días.
 - **Las gráficas del PDF del tablero siguen en claro** (`imagenesPdf`): se dibujan con los colores de papel y luego regresan los de noche. El Excel y los PDF no cambiaron.
 - **El QR siempre va sobre blanco** y las hojas de los documentos también: la cámara y los ojos los necesitan así.
 - **`[hidden]` tiene que seguir escondiendo**: si a algo que se esconde se le pone `display:flex` o `grid`, va con `:not([hidden])` o con su propia regla `[hidden]`.
