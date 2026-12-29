@@ -1867,6 +1867,10 @@ final class Documental {
     private static function traeResultado(array $t): bool {
         return (bool)preg_match('/\b(OPINION|CUMPLIMIENTO|MEDICO|MEDICA|ANTIDOPING|DOPING|TOXICOLOGICO|APTITUD|APTO)\b/', self::claveTexto(str_replace(['.', ',', '(', ')'], ' ', (string)$t['nombre'])));
     }
+    /** Un SUA «PAGADO» o un REPSE «REGISTRO VIGENTE» no son un resultado que haya que revisar: sólo dicen que está al corriente (29/12/2026) */
+    private static function dicePagado(string $x): bool {
+        return (bool)preg_match('/^(ESTATUS |ESTADO )?(PAGAD[AO]|PAGO (REALIZADO|APLICADO|RECIBIDO|EXITOSO)|LIQUIDAD[AO]|(REGISTRO |FOLIO )?(VIGENTE|ACTIVO))$/', trim((string)preg_replace('/[^A-Z]+/', ' ', self::claveTexto($x))));
+    }
     /**
      * El dictamen: lo que leyó Gemini contra lo registrado. ['veredicto' => bien | duda | mal, 'hallazgos' => [[nivel, texto]…]].
      * $d: datosIa; $t: el tipo; $doc: fecha y vence que escribió la empresa; $pe: la persona (o null); $e: la empresa.
@@ -1881,7 +1885,7 @@ final class Documental {
         if ($d['completo'] === 'no') $h[] = ['duda', 'Parece incompleto: está cortado o le falta una hoja.'];
         elseif ($d['completo'] === 'duda') $h[] = ['duda', 'No es seguro que esté completo.'];
         if ($d['resultado'] === 'desfavorable') $h[] = ['mal', 'El resultado no es favorable' . ($d['resultado_texto'] !== '' ? ': «' . $d['resultado_texto'] . '»' : '') . '.'];
-        elseif ($d['resultado'] === 'no_aplica' && $d['resultado_texto'] !== '') $h[] = ['duda', 'Dice «' . $d['resultado_texto'] . '»: revisa si es favorable.'];
+        elseif ($d['resultado'] === 'no_aplica' && $d['resultado_texto'] !== '' && (self::traeResultado($t) || !self::dicePagado($d['resultado_texto']))) $h[] = ['duda', 'Dice «' . $d['resultado_texto'] . '»: revisa si es favorable.'];
         elseif ($d['resultado'] === 'no_aplica' && self::traeResultado($t)) $h[] = ['duda', 'No se encontró si el resultado es favorable.'];
         if ($d['firmado'] === 'no') $h[] = ['duda', 'Parece que le falta la firma o el sello.'];
         // ¿De quién es?

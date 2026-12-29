@@ -173,6 +173,12 @@ try {
   r = await pedir('DOC_ANALIZAR', 'tok-planta', { id: carta.id, otra: 1 }); m = await mio();
   ok(r.personal && r.personal.leida && per(m, 'BRENDA').acceso.motivos.includes('FALTA: SU NOMBRE EN CARTA RESPONSIVA') && sql(`SELECT estado FROM doc_documentos WHERE id=${carta.id}`) === 'A', 'ya aprobada, se le saca la lista y sigue aprobada');
 
+  // ── Un SUA «PAGADO» no es un resultado por revisar; «NO PAGADO», o un certificado sin resultado, sí ──
+  ok(execSync('php', { input: `<?php define('DB_NAME', 'x'); foreach (glob('/tmp/ca-plantas/controlaccesos-lal/api/*.php') as $f) if (!in_array(basename($f), ['index.php', 'sembrar_historial.php'], true)) require_once $f;
+    $v = function (string $tipo, string $txt): string { $d = ['es_lo_pedido' => 'si', 'que_es' => '', 'legible' => 'si', 'completo' => 'si', 'titular' => 'MONTAJES DEMO', 'curp' => '', 'nss' => '', 'rfc' => '', 'fecha_documento' => '', 'fecha_vencimiento' => '', 'resultado' => 'no_aplica', 'resultado_texto' => $txt, 'firmado' => 'no_aplica', 'observaciones' => []];
+      return Documental::juzgar($d, ['nombre' => $tipo, 'vigencia' => 'N', 'dias' => 0], [], null, ['nombre' => 'MONTAJES DEMO', 'rfc' => ''], '2026-12-29')['veredicto']; };
+    echo $v('SUA', 'PAGADO'), ' ', $v('REPSE', 'Registro vigente'), ' ', $v('SUA', 'NO PAGADO'), ' ', $v('REPSE', 'No vigente'), ' ', $v('Certificado médico', 'PAGADO');`, cwd: '/tmp' }).toString() === 'bien bien duda duda duda', 'un SUA que dice «PAGADO» o un REPSE «Registro vigente» salen bien; «NO PAGADO» o «No vigente», para revisar');
+
   // ── Antidoping: negativo es favorable ──
   ok(/antidoping es al revés/.test(JSON.stringify(g.peticiones[g.peticiones.length - 1].cuerpo.contents)), 'a Gemini se le explica que en un antidoping «negativo» es lo bueno');
   g.respuesta = bien({ titular: A1.nombre, fecha_documento: mas(-3), resultado: 'favorable' }); r = await leer(await subir(T.Antidoping, { persona_id: A1.id }));

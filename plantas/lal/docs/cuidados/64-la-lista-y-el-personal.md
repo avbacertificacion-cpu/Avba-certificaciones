@@ -98,3 +98,6 @@ el SUA y el certificado que era de otra persona, y dijo que las hojas eran «eje
 **Lo que no se pudo probar aquí:** un SUA y una carta responsiva **de verdad** (el formato cambia entre versiones del SUA). Con los primeros reales, comparar la lista leída con la hoja antes de pasar de «Sólo avisa».
 
 Pruebas: `api/lista_personal` y `pantalla/lista_personal`. Las pruebas anteriores usan la lista de 16 documentos de antes (`pantalla/lista_tipica.js`): revisan lo mismo con otros documentos.
+
+**«PAGADO» no es un resultado por revisar** (29/12/2026): a veces la lectura anota lo que dice el sello de un SUA («PAGADO») o de un REPSE («Registro vigente») como si fuera un resultado, y salía «revisa si es favorable». `Documental::dicePagado` lo deja pasar
+sólo en documentos sin resultado (no en el certificado médico, el antidoping ni una opinión); «No pagado», «No vigente» o cualquier otra cosa se sigue avisando.
