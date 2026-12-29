@@ -123,20 +123,34 @@
         (n ? '<span>' + n + '</span>' : d.estado === 'P' ? '<span>' + (ia.veredicto === 'mal' ? 'Si tiene razón, sube el correcto; si no, déjalo así: lo revisa AVBA.' : 'Falta que lo apruebe AVBA.') + '</span>' : '') + '</div>';
     }
     /* ── El personal que debe venir en un documento de la empresa: el SUA, la carta responsiva (cuidado 64) ── */
-    var ICO = { si: ['✔', 'si'], marca: ['✔', 'si'], duda: ['⚠', 'duda'], no: ['✖', 'no'], '': ['○', ''] };
-    /** Quién viene en el documento y quién no. Con 'marcar' (AVBA y la planta), «Sí está» en quien no aparece y «Quitar» en lo marcado */
+    var ICO = { si: ['✔', 'si'], marca: ['✔', 'si'], duda: ['⚠', 'duda'], no: ['✖', 'no'], ver: ['?', 'duda'], '': ['○', ''] };
+    /** Quién viene en el documento y quién no. Con 'marcar' (AVBA y la planta), «Sí está» y «No está» en quien no es seguro y «Quitar» en lo marcado */
     function htmlPersonal(d, marcar) {
       var c = d && d.personal; if (!c || !c.total) return '';
       var no = c.filas.filter(function (f) { return f.e === 'no'; }), ver = c.filas.filter(function (f) { return f.e !== 'si'; }), S = c.modo === 'S';
       if (c.leida && !c.lista) return S ? '<div class="dlista falta" data-lista="sin"><b>👥 No trae la lista del personal</b><span>' + (o.revisa ? 'No se encontraron nombres en el documento.' : 'Sube el documento donde vienen los nombres de tu personal.') + '</span></div>' : '';
-      if (!c.leida && (!S || !marcar)) return '';
+      if (!c.leida && !S) return '';
       var fila = function (f) {
-        var i = ICO[f.e] || ICO[''];
+        var cubierta = !c.leida && d.estado === 'A' && f.e === '', i = cubierta ? ICO.si : ICO[f.e] || ICO[''];       // se aprobó comparándolo a mano
+        if (cubierta) f = { id: f.id, nombre: f.nombre, e: '', tx: 'Quedó cubierta al aprobarlo' };
         return '<li class="' + i[1] + '" data-e="' + f.e + '"><span class="i" aria-hidden="true">' + i[0] + '</span><span class="n"><b>' + esc(f.nombre) + '</b>' + (f.tx ? '<small>' + esc(f.tx) + '</small>' : '') + '</span>' +
-          (marcar && !o.previa && (f.e === 'no' || f.e === 'marca') ? '<button class="btn sec chico" type="button" data-lista-si="' + (f.e === 'no' ? 1 : 0) + '" data-doc="' + d.id + '" data-per="' + f.id + '" data-nom="' + esc(f.nombre) + '">' + (f.e === 'no' ? 'Sí está' : 'Quitar') + '</button>' : '') + '</li>';
+          (marcar && !o.previa && f.e !== 'si' ? '<span class="bs">' + (f.m ? boton(f, 0, 'Quitar') : (cubierta ? '' : boton(f, 1, 'Sí está')) + (f.e === 'no' ? '' : boton(f, -1, 'No está'))) + '</span>' : '') + '</li>';
       };
-      if (!c.leida) return '<div class="dlista" data-lista="leer"><b>👥 Busca a su personal en el documento</b><span>Todavía no se lee solo. Compara estos nombres con la hoja:</span><ul>' + c.filas.map(fila).join('') + '</ul>' +
-        (DATOS && DATOS.ia_activa && !o.previa ? '<button class="btn sec chico" type="button" data-lista-leer="' + d.id + '">Leer la lista ahora</button>' : '') + '</div>';
+      var boton = function (f, v, t) { return '<button class="btn sec chico" type="button" data-lista-si="' + v + '" data-doc="' + d.id + '" data-per="' + f.id + '" data-nom="' + esc(f.nombre) + '">' + t + '</button>'; };
+      // Sin lectura automática: se compara a mano. La empresa ve a quién AVBA marcó que no está y a quién le falta buscar
+      if (!c.leida && !marcar) {
+        var dice = c.filas.filter(function (f) { return f.e === 'no' || f.e === 'ver'; }), va = c.filas.filter(function (f) { return f.e === 'ver'; }).length;
+        return dice.length ? '<div class="dlista falta" data-lista="mano"><b>👥 ' + (no.length ? (no.length === 1 ? 'Una persona no viene' : no.length + ' personas no vienen') + ' en este documento' : (va === 1 ? 'Falta buscar a una persona' : 'Falta buscar a ' + va + ' personas') + ' en este documento') + '</b><span>' +
+          (no.length ? 'Quien no viene no puede entrar. Sube uno donde venga o, si acaba de entrar a trabajar, avísale a AVBA.'
+                     : va === 1 ? 'La registraste después de que se aprobó: puede entrar en cuanto AVBA la encuentre en la hoja.' : 'Las registraste después de que se aprobó: pueden entrar en cuanto AVBA las encuentre en la hoja.') + '</span><ul>' + dice.map(fila).join('') + '</ul></div>' : '';
+      }
+      if (!c.leida) {
+        var pend = d.estado !== 'A', nuevas = c.filas.filter(function (f) { return f.e === 'ver'; }).length;
+        return '<div class="dlista' + (nuevas || no.length ? ' falta' : '') + '" data-lista="leer"><b>👥 ' + (nuevas ? (nuevas === 1 ? 'Falta buscar a una persona' : 'Falta buscar a ' + nuevas + ' personas') : 'Busca a su personal en el documento') + '</b><span>' +
+          (pend ? 'Todavía no se lee solo. Compara estos nombres con la hoja y toca «No está» en quien no venga: a esa persona se le niega el paso y los demás quedan cubiertos al aprobarlo.'
+                : nuevas ? 'Se registró después de aprobar este documento y no se leyó solo: búscala en la hoja. Mientras, no puede entrar.' : 'Se aprobó comparándolo a mano. Si alguien no viene, toca «No está»: ya no podrá entrar.') + '</span><ul>' + c.filas.map(fila).join('') + '</ul>' +
+          (DATOS && DATOS.ia_activa && !o.previa ? '<button class="btn sec chico" type="button" data-lista-leer="' + d.id + '">Leer la lista ahora</button>' : '') + '</div>';
+      }
       var todos = c.estan === c.total;
       return '<div class="dlista ' + (todos ? 'bien' : 'falta') + '" data-lista="' + (todos ? 'bien' : 'falta') + '"><b>👥 ' + (todos ? (c.total === 1 ? 'Aparece la persona registrada' : 'Aparecen las ' + c.total + ' personas registradas') : 'Aparecen ' + c.estan + ' de ' + c.total + ' personas') + '</b>' +
         (no.length && S ? '<span>' + (marcar ? 'Quien no aparece no puede entrar. Si la viste en la hoja, o acaba de entrar y trae su alta del IMSS, toca «Sí está».'
@@ -145,10 +159,10 @@
         (c.lista ? '<span data-lista-total>El documento trae ' + (c.lista === 1 ? '1 persona' : c.lista + ' personas') + '; aquí sólo se busca a quien ' + (marcar ? 'la empresa registró' : 'registraste') + ' para la planta.</span>' : '') + '</div>';
     }
     function marcarLista(b) {
-      var si = b.getAttribute('data-lista-si') === '1', nom = b.getAttribute('data-nom');
-      if (si && !confirm('¿Marcar que el documento sí cubre a ' + nom + '? Hazlo si la viste en la hoja o si trae su alta del IMSS. Queda anotado quién lo marcó.')) return Promise.resolve(false);
+      var v = +b.getAttribute('data-lista-si'), nom = b.getAttribute('data-nom');
+      if (v > 0 && !confirm('¿Marcar que el documento sí cubre a ' + nom + '? Hazlo si la viste en la hoja o si trae su alta del IMSS. Queda anotado quién lo marcó.')) return Promise.resolve(false);
       b.disabled = true;
-      return api('DOC_LISTA_MARCA', { id: +b.getAttribute('data-doc'), persona_id: +b.getAttribute('data-per'), si: si ? 1 : 0 }).then(function (r) {
+      return api('DOC_LISTA_MARCA', { id: +b.getAttribute('data-doc'), persona_id: +b.getAttribute('data-per'), si: v }).then(function (r) {
         toast(r.message || 'Listo.', r.status !== 'success'); if (r.status !== 'success') b.disabled = false; return r.status === 'success';
       }).catch(function (e) { b.disabled = false; toast(e.message || 'No se pudo conectar.', true); return false; });
     }
@@ -183,6 +197,8 @@
         else if (r.estado === 'cargando') acc.push('<button class="btn chico" type="button" data-subir="' + clave + '">Volver a subir</button>');
         else if (r.estado === 'por_vencer' && (!nuevo || nuevo.estado === 'O' || nuevo.estado === 'R')) acc.push('<button class="btn chico" type="button" data-subir="' + clave + '">Renovar</button>');
         else if (r.estado === 'revision' && nuevo && nuevo.ia && nuevo.ia.veredicto === 'mal' && !nuevo.ia.pedido) acc.push('<button class="btn chico" type="button" data-subir="' + clave + '">Subir el correcto</button>');
+        // El vigente sigue valiendo, pero el nuevo se regresó: que se pueda corregir (sin esto no había botón hasta que el vigente estuviera por vencer)
+        else if (r.cumple && nuevo && (nuevo.estado === 'O' || nuevo.estado === 'R')) acc.push('<button class="btn chico" type="button" data-subir="' + clave + '">Corregir: subir otro</button>');
         else if (r.cumple && !nuevo) acc.push('<button class="btn sec chico" type="button" data-subir="' + clave + '">' + (r.sin_archivo ? 'Subir el archivo' : 'Subir uno nuevo') + '</button>');
         // Sí cumple, aunque no haya archivo (el administrador de la planta y Administración AVBA)
         if (MARCA && !r.cumple) acc.push('<button class="btn sec chico dsi" type="button" data-cumple="' + clave + '">✔ Sí cumple</button>');
@@ -221,7 +237,7 @@
       // (fase 2) si puede entrar hoy, con la regla de la caseta (sus documentos y los de su empresa)
       if (p.activo && p.acceso && p.acceso.entra) return '<span class="dchip verde">✔ Puede entrar</span>';
       if (!s.total) return chip('falta').replace('Falta', 'Sin documentos que pedir');
-      var fuera = p.activo && p.no_viene && p.no_viene.length ? '<span class="dchip rojo" data-no-viene>No viene en ' + esc(p.no_viene.join(' ni en ')) + '</span>' : '';
+      var fuera = p.activo && p.no_viene && p.no_viene.length ? '<span class="dchip rojo" data-no-viene>No viene en ' + esc(p.no_viene.join(' ni en ')) + '</span>' : p.activo && p.por_ver && p.por_ver.length ? '<span class="dchip ambar" data-por-ver>Falta buscarla en ' + esc(p.por_ver.join(' y en ')) + '</span>' : '';
       if (s.completo) return '<span class="dchip verde">Completo</span>' + (fuera ? ' ' + fuera : p.acceso && !p.acceso.entra ? ' <span class="dchip rojo" title="Faltan documentos de la empresa">Falta lo de la empresa</span>' : '');
       var t = fuera ? [fuera] : [];
       if (s.corregir) t.push('<span class="dchip rojo">' + s.corregir + ' por corregir</span>');
@@ -239,7 +255,7 @@
       imp = '<div class="fila">' + imp + '</div>';
       if (a.entra) return '<div class="dacceso si" data-acceso="si"><b>✔ Puede entrar a la planta</b><span>' + (OFICIAL ? ENTRA_CON + ' (número <b>' + esc(p.carnet) + '</b>).' : 'Su carnet <b>' + esc(p.carnet) + '</b> ya entra en la caseta.') +
         (a.avisos.length ? ' Vence pronto: ' + esc(a.avisos.join(' · ')) + '.' : '') + '</span>' + imp + '</div>';
-      if (p.no_viene && p.no_viene.length) a = { motivos: a.motivos.slice().sort(function (x, y) { return /SU NOMBRE EN /i.test(y) - /SU NOMBRE EN /i.test(x); }) };  // lo que menos se espera, primero
+      if (p.no_viene && p.no_viene.length || p.por_ver && p.por_ver.length) a = { motivos: a.motivos.slice().sort(function (x, y) { return /SU NOMBRE EN /i.test(y) - /SU NOMBRE EN /i.test(x); }) };  // lo que menos se espera, primero
       var m = a.motivos.slice(0, 4).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + (a.motivos.length > 4 ? '<li>y ' + (a.motivos.length - 4) + ' más</li>' : '');
       return '<div class="dacceso no" data-acceso="no"><b>⛔ Todavía no entra</b><span>' + (OFICIAL ? 'Va a entrar con su INE, su licencia o su pasaporte (número <b>' + esc(p.carnet) + '</b>), pero en la caseta le niegan la entrada hasta que ' : 'Ya tiene su QR <b>' + esc(p.carnet) + '</b> y lo puedes descargar, pero en la caseta le niegan la entrada hasta que ') + (MARCA ? 'se apruebe o se marque' : 'AVBA apruebe') + ' lo que falta:</span>' +
         '<ul>' + m + '</ul>' + imp + '</div>';
@@ -742,7 +758,7 @@
       $('dsub-foto').disabled = $('dsub-elegir').disabled = false;
       pintarHojas();
       $('dsub').hidden = false; document.body.classList.add('dv-abierto');
-      document.dispatchEvent(new CustomEvent('ca-subir', { detail: { req: req, persona: persona } }));      // el área de pruebas ofrece un documento de ejemplo (cuidado 63)
+      document.dispatchEvent(new CustomEvent('ca-subir', { detail: { req: req, persona: persona, empresa_id: DATOS && DATOS.empresa ? DATOS.empresa.id : 0 } }));      // el área de pruebas ofrece un documento de ejemplo (cuidado 63)
     }
     function cerrarSubir() {
       if (S && S.enviando) return;

@@ -13,8 +13,12 @@
 <link rel="stylesheet" href="css/noche.css?v=1" media="screen">
 <!--
   La portada del ÁREA DE PRUEBAS (cuidado 63; pedido del usuario, 29/12/2026: «Genérame un área de pruebas para que el cliente revise cómo se suben los
-  documento y se validan»). Se abre con el enlace que trae la clave (gestion.avba.com.mx/pruebas/#clave) y desde aquí se entra con cada papel, sin
-  contraseñas. En la planta de verdad esta página no hace nada: manda al inicio de sesión.
+  documento y se validan»). Se abre con el enlace que trae la clave (gestion.avba.com.mx/pruebas/#clave) o con el usuario y la contraseña que Administración
+  manda por correo (prueba.html de la planta; api/AreaAccesos.php), y desde aquí se entra con cada papel. En la planta de verdad esta página no hace nada:
+  manda al inicio de sesión.
+  · 1 La empresa: «El cliente deberá poder crear una empresa y subir la documentación que le corresponda. Y de ahí comenzar toda la validación» (29/12/2026):
+    #f-empresa la crea (EMPRESA) y entra a su portal; #empresas elige con cuál se sigue (CA_AREA.empresa: la recuerda este navegador).
+  · 2 Los papeles; y los pasos, con su empresa (#propia) o, en 5 minutos, con la de ejemplo (#rapida; data-ejemplo: con ésa, sea cual sea la elegida).
 -->
 <style>
   .sec-t{font-size:clamp(21px,2.4vw,27px);font-weight:800;letter-spacing:-.025em;margin:34px 0 14px;color:#fff;text-wrap:balance}
@@ -44,7 +48,20 @@
   .gente .v span{display:block;font-weight:400;font-size:14px;color:var(--sub);line-height:1.45;margin-top:2px}
   .aparte{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between}
   .aparte>div:first-child{flex:1 1 420px}
-  #f-llave{max-width:460px}
+  #f-entrar{max-width:460px}
+  #f-entrar details{margin-top:18px;border-top:1px solid var(--borde);padding-top:14px}#f-entrar summary,#rapida>summary{cursor:pointer;color:var(--sub)}
+  .dos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:16px;align-items:stretch}
+  .dos .card{margin:0}
+  .dos .campo{margin:12px 0 0}
+  .noche .emp{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:24px minmax(0,1fr);gap:2px 12px;align-items:start;width:100%;padding:13px 14px;border-radius:14px;border:1px solid var(--borde);margin-top:10px;color:var(--sub);font-size:14px;line-height:1.45}
+  .noche .emp:hover{border-color:#ffcf85}.noche .emp:focus-visible{outline:3px solid #ffcf85;outline-offset:2px}
+  .noche .emp::before{content:"";width:20px;height:20px;border-radius:50%;border:2px solid #8b97c4;box-sizing:border-box;margin-top:1px}
+  .noche .emp[aria-pressed=true]{border-color:#ffcf85;background:rgba(255,207,133,.1)}.noche .emp[aria-pressed=true]::before{border:6px solid #ffcf85}
+  .noche .emp b{color:#fff;font-size:15.5px;overflow-wrap:anywhere}.noche .emp span{display:block}
+  #empresas{max-height:330px;overflow:auto;margin:0 -4px;padding:0 4px 4px}
+  #rapida{margin-top:30px}#rapida>summary{font-weight:700;font-size:17px;color:#ffe3ac}#rapida .pasos{margin-top:14px}
+  #b-salir{margin-left:auto}
+  @media(max-width:900px){.dos{grid-template-columns:minmax(0,1fr)}}
   #estado{min-height:24px}
   @media(max-width:900px){.tres{grid-template-columns:minmax(0,1fr)}}
   @media(max-width:700px){.gente li{grid-template-columns:minmax(0,1fr)}.sec-t{margin-top:28px}}
@@ -53,7 +70,7 @@
 <body class="noche">
 <header class="portada">
   <div class="paisaje" aria-hidden="true"><div class="pan"><img src="assets/paisaje/laguna.svg" width="1600" height="560" alt=""><i class="humo"></i><i class="humo"></i><i class="humo"></i><i class="humo"></i><i class="humo"></i><i class="humo"></i><b class="faro"></b><b class="faro"></b></div></div>
-  <div class="barra-n"><span class="marca"><img src="assets/logos/avba.png" alt="AVBA" width="440" height="321"></span></div>
+  <div class="barra-n"><span class="marca"><img src="assets/logos/avba.png" alt="AVBA" width="440" height="321"></span><button class="btn sec chico" type="button" id="b-salir" hidden>Salir</button></div>
   <div class="dentro-p">
     <h1><span class="titulo-n">Área de pruebas</span></h1>
     <p class="bajo-n">Planta La Laguna. Así suben sus documentos las empresas y así se validan. Todo es inventado: sube, aprueba y rechaza con confianza.</p>
@@ -62,37 +79,65 @@
 <main class="sobre">
   <p class="aviso info" id="estado" role="status">Abriendo el área de pruebas…</p>
 
-  <form class="card" id="f-llave" hidden>
-    <h2>Escribe la clave del área</h2>
-    <p>Viene en el enlace que te mandó AVBA. Si lo abres completo, no hace falta escribirla.</p>
-    <div class="campo" style="margin-top:12px"><label for="llave">Clave</label><input id="llave" autocomplete="off" autocapitalize="none" spellcheck="false" required></div>
-    <button class="btn" type="submit">Entrar</button>
-  </form>
+  <div class="card" id="f-entrar" hidden>
+    <h2>Entra a la prueba</h2>
+    <p>Con el usuario y la contraseña que te llegaron por correo.</p>
+    <form id="f-login" novalidate>
+      <div class="campo" style="margin-top:14px"><label for="usuario">Usuario</label><input id="usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="50"></div>
+      <div class="campo"><label for="password">Contraseña</label><input id="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="100"></div>
+      <button class="btn" type="submit" id="b-login">Entrar</button>
+    </form>
+    <details><summary>Tengo un enlace con clave</summary>
+      <form id="f-llave"><p style="margin-top:10px">Si abres el enlace completo, entra solo. Si no, escribe aquí la clave que trae después del «#».</p>
+        <div class="campo" style="margin-top:12px"><label for="llave">Clave</label><input id="llave" autocomplete="off" autocapitalize="none" spellcheck="false" required></div>
+        <button class="btn sec" type="submit">Usar la clave</button></form></details>
+  </div>
 
   <div id="todo" hidden>
-    <h2 class="sec-t" style="margin-top:0">Elige qué papel quieres ver</h2>
+    <h2 class="sec-t" style="margin-top:0">1. ¿Con qué empresa vas a probar?</h2>
+    <div class="dos">
+      <form class="card" id="f-empresa" novalidate><h2>Crea tu empresa</h2>
+        <p>Entras a su portal, registras a tu gente y subes sus documentos, igual que en la planta.</p>
+        <div class="campo"><label for="e-nombre">Nombre de la empresa</label><input id="e-nombre" maxlength="200" autocomplete="organization" placeholder="Por ejemplo, Montajes del Norte"></div>
+        <div class="campo"><label for="e-rfc">RFC (si lo tienes)</label><input id="e-rfc" maxlength="15" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
+        <p class="aviso mal" id="e-err" role="alert" hidden style="margin-top:12px"></p>
+        <button class="btn" type="submit" id="b-empresa" style="margin-top:14px">Crear y entrar</button></form>
+      <div class="card"><h2 id="t-empresas">O sigue con una que ya está</h2><div id="empresas" role="group" aria-labelledby="t-empresas"></div></div>
+    </div>
+
+    <h2 class="sec-t">2. Elige qué papel quieres ver</h2>
     <div class="mosaicos">
-      <button class="mosaico con-dibujo" type="button" id="m-documental" data-papel="empresa"><span class="paso">1</span><b>La empresa sube</b><span>Registra a su gente y manda sus documentos, con foto o PDF.</span></button>
+      <button class="mosaico con-dibujo" type="button" id="m-documental" data-papel="empresa"><span class="paso">1</span><b>La empresa sube</b><span>Registra a su gente y manda sus documentos, con foto o PDF.</span><span class="cuantos" id="n-emp"></span></button>
       <button class="mosaico con-dibujo" type="button" id="m-gemini" data-papel="avba"><span class="paso">2</span><b>AVBA revisa</b><span>Abre cada documento y lo aprueba, lo observa o lo rechaza con su motivo.</span><span class="cuantos" id="n-rev" hidden></span></button>
       <button class="mosaico con-dibujo" type="button" id="m-tablero" data-papel="planta"><span class="paso">3</span><b>La planta da seguimiento</b><span>Ve cómo va cada empresa y quién puede entrar.</span></button>
       <button class="mosaico con-dibujo" type="button" id="m-accesos" data-papel="caseta"><span class="paso">4</span><b>La caseta decide</b><span>Lee el QR: verde si todo está aprobado, rojo si falta algo.</span></button>
     </div>
     <p style="color:var(--sub)">Dentro de cada página, la franja amarilla de arriba te cambia de papel con un toque.</p>
 
-    <h2 class="sec-t">El proceso completo, en 5 pasos</h2>
-    <ol class="pasos card">
-      <li><div><b>En la caseta, haz pasar a Lucía</b><span>Sale en rojo: le falta su DC-3. No hace falta cámara: en el recuadro amarillo toca su nombre.</span></div><button class="btn sec" type="button" data-papel="caseta">Ir a la caseta</button></li>
-      <li><div><b>Como la empresa, sube lo que le falta</b><span>En «Personal», abre a Lucía y toca «Subir» en DC-3. Usa el documento de ejemplo «Correcto» y envíalo.</span></div><button class="btn sec" type="button" data-papel="empresa">Ir a la empresa</button></li>
-      <li><div><b>Sube también el SUA de 300 personas</b><span>En «Documentos de la empresa», toca «Renovar» en el SUA y elige «SUA de 300 personas». Sólo se busca a las 4 que la empresa registró para la planta.</span></div><button class="btn sec" type="button" data-papel="empresa">Ir a la empresa</button></li>
-      <li><div><b>Como AVBA, valida los documentos</b><span>En «Por revisar», abre el DC-3 de Lucía y el SUA, compáralos con sus datos y apruébalos.</span></div><button class="btn sec" type="button" data-papel="avba">Ir a la validación</button></li>
-      <li><div><b>Regresa a la caseta y haz pasar a Lucía</b><span>Con el mismo QR ahora sale en verde y queda registrada su entrada. Si la vuelves a pasar un rato después, registra su salida.</span></div><button class="btn sec" type="button" data-papel="caseta">Ir a la caseta</button></li>
+    <h2 class="sec-t">Tu empresa, de principio a fin</h2>
+    <ol class="pasos card" id="propia">
+      <li><div><b>Crea tu empresa y registra a tu personal</b><span>En «Personal», toca «Registrar persona»: su nombre y su puesto. No hace falta registrar a todos los de tu SUA, sólo a quien va a entrar a la planta.</span></div><button class="btn sec" type="button" data-papel="empresa">Ir a la empresa</button></li>
+      <li><div><b>Sube los documentos de la empresa</b><span>SUA, REPSE y carta responsiva: se suben una vez y sirven para todos. En el SUA y en la carta se busca a cada persona que registraste.</span></div><button class="btn sec" type="button" data-papel="empresa">Ir a la empresa</button></li>
+      <li><div><b>Sube los de cada persona</b><span>INE, certificado médico, antidoping y DC-3. A seguristas y paramédicos también se les pide su CV.</span></div><button class="btn sec" type="button" data-papel="empresa">Ir a la empresa</button></li>
+      <li><div><b>Como AVBA, valida</b><span>Abre cada documento, compáralo con los datos y apruébalo. En el SUA y en la carta se busca a cada persona registrada: en quien no venga, toca «No está».</span></div><button class="btn sec" type="button" data-papel="avba">Ir a la validación</button></li>
+      <li><div><b>Haz pasar a tu gente por la caseta</b><span>Toca su nombre en el recuadro amarillo: verde si puede entrar, rojo si le falta algo.</span></div><button class="btn sec" type="button" data-papel="caseta">Ir a la caseta</button></li>
+      <li><div><b>Agrega a alguien más</b><span>Regístralo cuando el SUA ya esté aprobado. Los demás siguen entrando; a esa persona se le niega el paso hasta que venga en el SUA.</span></div><button class="btn sec" type="button" data-papel="empresa">Ir a la empresa</button></li>
     </ol>
 
-    <h2 class="sec-t">Otras pruebas de un minuto</h2>
+    <details id="rapida"><summary>¿Con prisa? La demostración de 5 minutos, con la empresa de ejemplo</summary>
+    <ol class="pasos card">
+      <li><div><b>En la caseta, haz pasar a Lucía</b><span>Sale en rojo: le falta su DC-3. No hace falta cámara: en el recuadro amarillo toca su nombre.</span></div><button class="btn sec" type="button" data-ejemplo data-papel="caseta">Ir a la caseta</button></li>
+      <li><div><b>Como la empresa, sube lo que le falta</b><span>En «Personal», abre a Lucía y toca «Subir» en DC-3. Usa el documento de ejemplo «Correcto» y envíalo.</span></div><button class="btn sec" type="button" data-ejemplo data-papel="empresa">Ir a la empresa</button></li>
+      <li><div><b>Sube también el SUA de 300 personas</b><span>En «Documentos de la empresa», toca «Renovar» en el SUA y elige «SUA de 300 personas». Sólo se busca a las 4 que la empresa registró para la planta.</span></div><button class="btn sec" type="button" data-ejemplo data-papel="empresa">Ir a la empresa</button></li>
+      <li><div><b>Como AVBA, valida los documentos</b><span>En «Por revisar», abre el DC-3 de Lucía y el SUA, compáralos con sus datos y apruébalos.</span></div><button class="btn sec" type="button" data-ejemplo data-papel="avba">Ir a la validación</button></li>
+      <li><div><b>Regresa a la caseta y haz pasar a Lucía</b><span>Con el mismo QR ahora sale en verde y queda registrada su entrada. Si la vuelves a pasar un rato después, registra su salida.</span></div><button class="btn sec" type="button" data-ejemplo data-papel="caseta">Ir a la caseta</button></li>
+    </ol></details>
+
+    <h2 class="sec-t">Otras pruebas de un minuto, con la empresa de ejemplo</h2>
     <div class="tres">
-      <div class="card"><h2>Deja entrar a Omar</h2><p>Ya subió todo y sólo su certificado médico espera revisión. Ábrelo en «Por revisar», compáralo con sus datos y apruébalo.</p><button class="btn" type="button" data-papel="avba">Revisar como AVBA</button></div>
-      <div class="card"><h2>Un SUA donde falta alguien</h2><p>En el SUA elige el ejemplo «Falta una persona». Los demás entran; a quien no viene en la lista, la caseta le niega el paso.</p><button class="btn" type="button" data-papel="empresa">Subir como la empresa</button></div>
-      <div class="card"><h2>Intenta pasar uno malo</h2><p>Sube el ejemplo «Vencido»: el sistema no lo recibe. Sube el «De otra persona»: AVBA lo rechaza y la empresa ve el motivo.</p><button class="btn" type="button" data-papel="empresa">Probar con uno malo</button></div>
+      <div class="card"><h2>Deja entrar a Omar</h2><p>Ya subió todo y sólo su certificado médico espera revisión. Ábrelo en «Por revisar», compáralo con sus datos y apruébalo.</p><button class="btn" type="button" data-ejemplo data-papel="avba">Revisar como AVBA</button></div>
+      <div class="card"><h2>Un SUA donde falta alguien</h2><p>En el SUA elige el ejemplo «Falta una persona». Al revisarlo, AVBA la marca «No está»: los demás entran y a ella la caseta le niega el paso.</p><button class="btn" type="button" data-ejemplo data-papel="empresa">Subir como la empresa</button></div>
+      <div class="card"><h2>Intenta pasar uno malo</h2><p>Sube el ejemplo «Vencido»: el sistema no lo recibe. Sube el «De otra persona»: AVBA lo rechaza y la empresa ve el motivo.</p><button class="btn" type="button" data-ejemplo data-papel="empresa">Probar con uno malo</button></div>
     </div>
 
     <h2 class="sec-t">¿Quién puede entrar ahora?</h2>
@@ -105,7 +150,7 @@
       <div class="card"><h2>Al llegar, la caseta</h2><ul><li>Que todo lo suyo y lo de su empresa esté <strong>aprobado y vigente</strong> ese día.</li><li>Si algo vence, el mismo QR pasa a rojo solo y dice qué falta.</li></ul></div>
     </div>
 
-    <div class="card aparte" style="margin-top:34px"><div><h2>Antes de probar</h2><p>Usa los documentos de ejemplo: no subas papeles de personas reales. De aquí no sale ningún correo y nada llega a la planta. Quien tenga el enlace ve lo mismo que tú. A los <span id="dias">7</span> días, al abrirla, empieza de nuevo.</p></div>
+    <div class="card aparte" style="margin-top:34px"><div><h2>Antes de probar</h2><p>Usa los documentos de ejemplo: no subas papeles de personas reales. De aquí no sale ningún correo y nada llega a la planta. Quien tenga acceso ve lo mismo que tú, también tu empresa. Si nadie entra en <span id="dias">7</span> días, empieza de nuevo.</p></div>
       <button class="btn sec" type="button" id="b-nuevo">Empezar de nuevo</button></div>
     <div class="card aparte" id="c-avba" hidden><div><h2>Sólo AVBA</h2><p>Con este enlace también entras como Administración: conecta aquí la inteligencia artificial para que el área lea los documentos sola.</p></div>
       <button class="btn sec" type="button" data-papel="admin">Entrar como Administración</button></div>
@@ -121,7 +166,7 @@
   var h = decodeURIComponent((location.hash || '').slice(1)).trim();
   if (h) { A.llave(h); try { history.replaceState(null, '', location.pathname); } catch (e) {} }
 
-  function pedirLlave(t) { $('todo').hidden = true; $('f-llave').hidden = false; decir(t || '', !!t); }
+  function pedirLlave(t) { $('todo').hidden = true; $('b-salir').hidden = true; $('f-entrar').hidden = false; decir(t || '', !!t); if (!t && matchMedia('(hover:hover)').matches) $('usuario').focus(); }
   function cargar(vueltas) {
     if (!A.llave()) { pedirLlave(''); return Promise.resolve(); }
     return A.pedir('ESTADO').then(function (r) {
@@ -129,7 +174,7 @@
       if (r.status !== 'success') throw new Error(r.message);
       if (r.actualizada) { if (vueltas < 3) { decir('Poniendo la última versión… un momento.'); setTimeout(function () { location.reload(); }, 2500); return; } }
       if (!r.preparada || r.vencida) return preparar(vueltas);
-      $('f-llave').hidden = true; pintar(r); decir('');
+      $('f-entrar').hidden = true; pintar(r); decir('');
     }).catch(function (e) { decir((e && e.message) || 'No se pudo abrir.', true); });
   }
   function preparar(vueltas) {
@@ -141,23 +186,48 @@
     });
   }
   function pintar(r) {
-    $('todo').hidden = false; $('c-avba').hidden = !r.avba; $('dias').textContent = r.dias;
+    $('todo').hidden = false; $('b-salir').hidden = false; $('c-avba').hidden = !r.avba; EJEMPLO = (r.empresas.filter(function (x) { return x.ejemplo; })[0] || {}).id || 0;
+    A.empresa(r.empresa_id); $('n-emp').textContent = 'Con ' + r.empresa;
+    $('empresas').innerHTML = r.empresas.map(function (x) {
+      return '<button class="emp" type="button" data-emp="' + x.id + '" aria-pressed="' + (x.id === r.empresa_id) + '"><span><b>' + esc(x.nombre) + '</b><span>' + (x.ejemplo ? 'De ejemplo, a medio camino. ' : x.creada ? '' : 'De ejemplo. ') + x.documentos[0] + ' de ' + x.documentos[1] + ' documentos · ' +
+        (x.personas === 1 ? '1 persona' : x.personas + ' personas') + (x.personas ? ', ' + x.entran + (x.entran === 1 ? ' puede entrar' : ' pueden entrar') : '') + (x.por_revisar ? ' · ' + x.por_revisar + ' por revisar' : '') + '</span></span></button>';
+    }).join(''); $('dias').textContent = r.dias;
     $('n-rev').hidden = !r.por_revisar; $('n-rev').textContent = r.por_revisar === 1 ? '1 documento espera' : r.por_revisar + ' documentos esperan';
     $('g-empresa').textContent = 'El personal de ' + r.empresa + ', como lo vería la caseta en este momento.';
     $('gente').innerHTML = r.personas.map(function (p) {
       var m = p.motivos, t = m.slice(0, 2).map(esc).join(' · ') + (m.length > 2 ? ' · y ' + (m.length - 2) + ' más' : '');
       return '<li><div><b>' + esc(p.nombre) + '</b><small>' + esc(p.puesto) + '</small></div><div class="v ' + (p.entra ? 'si">✔ Puede entrar' : 'no">✖ No puede entrar<span>' + t + '</span>') + '</div></li>';
-    }).join('');
+    }).join('') || '<li><div><b>Todavía no hay nadie registrado</b><small>Entra como la empresa y toca «Registrar persona».</small></div></li>';
     $('ia-tx').textContent = r.ia ? 'La inteligencia artificial compara esto mismo en cuanto se sube y le avisa a la empresa y a AVBA.' : 'La lectura automática con inteligencia artificial compara esto mismo antes que AVBA. En esta área todavía no está conectada.';
   }
+  var EJEMPLO = 0;
+  function ir(papel) {
+    var l = [].slice.call(document.querySelectorAll('[data-papel],#b-empresa')); l.forEach(function (x) { x.disabled = true; });
+    return A.entrar(papel).catch(function (e) { l.forEach(function (x) { x.disabled = false; }); decir(e.message, true); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  }
   document.addEventListener('click', function (ev) {
-    var b = ev.target.closest('[data-papel]'); if (!b) return;
-    var l = [].slice.call(document.querySelectorAll('[data-papel]')); l.forEach(function (x) { x.disabled = true; });
-    A.entrar(b.getAttribute('data-papel')).catch(function (e) { l.forEach(function (x) { x.disabled = false; }); decir(e.message, true); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+    var b = ev.target.closest('[data-papel]'), m = ev.target.closest('[data-emp]');
+    if (b) { if (b.hasAttribute('data-ejemplo') && EJEMPLO) A.empresa(EJEMPLO); ir(b.getAttribute('data-papel')); }
+    if (m) { A.empresa(m.getAttribute('data-emp')); cargar(0); }
   });
+  $('f-empresa').addEventListener('submit', function (ev) {
+    ev.preventDefault(); var n = $('e-nombre').value.trim(), e = $('e-err'), b = $('b-empresa'), mal = function (t) { b.disabled = false; e.textContent = t; e.hidden = false; };
+    e.hidden = true; if (n.length < 3) { mal('Escribe el nombre de tu empresa.'); $('e-nombre').focus(); return; }
+    b.disabled = true;
+    A.pedir('EMPRESA', { nombre: n, rfc: $('e-rfc').value.trim() }).then(function (r) { if (r.status !== 'success') { mal(r.message || 'No se pudo crear.'); return; } A.empresa(r.empresa_id); return ir('empresa'); })
+      .catch(function (x) { mal(x.message || 'No se pudo crear.'); });
+  });
+  $('f-login').addEventListener('submit', function (ev) {
+    ev.preventDefault(); var b = $('b-login'); b.disabled = true; decir('Entrando…');
+    A.pedir('LOGIN', { usuario: $('usuario').value, password: $('password').value }).then(function (r) {
+      b.disabled = false; if (r.status !== 'success') { decir(r.message || 'No se pudo entrar.', true); return; }
+      $('password').value = ''; A.empresa(0); A.llave(r.llave); return cargar(0);
+    }).catch(function (e) { b.disabled = false; decir(e.message, true); });
+  });
+  $('b-salir').addEventListener('click', function () { A.llave(''); A.empresa(0); try { localStorage.removeItem('ca_sesion'); } catch (e) {} location.reload(); });
   $('f-llave').addEventListener('submit', function (ev) { ev.preventDefault(); A.llave($('llave').value.trim().replace(/^.*#/, '')); decir('Abriendo…'); cargar(0); });
   $('b-nuevo').addEventListener('click', function () {
-    if (!confirm('Se borra lo que se haya subido y todo vuelve a como estaba al principio, para todos los que tengan el enlace. ¿Empezar de nuevo?')) return;
+    if (!confirm('Se borran las empresas que se crearon y lo que se haya subido, y todo vuelve a como estaba al principio, para todos los que tienen acceso. ¿Empezar de nuevo?')) return;
     window.scrollTo({ top: 0 }); $('todo').hidden = true; preparar(0).catch(function (e) { decir(e.message, true); $('todo').hidden = false; });
   });
   // Al regresar con «atrás», lo de este momento

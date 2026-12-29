@@ -8,8 +8,24 @@ instalación** de La Laguna: su carpeta, su base de datos, su `config.php` y sus
 
 **Qué se puede hacer:** desde la portada (`area.html`) o la franja amarilla se entra, sin contraseñas, con cuatro papeles: la empresa sube, AVBA revisa, la planta da
 seguimiento y la caseta decide. En la ventana de subir hay **documentos de ejemplo** (correcto, vencido, de otra persona, foto borrosa y, en el SUA y la carta responsiva, uno donde falta una persona; cuidado 64), dibujados en ese momento con la fecha del día.
-«Empezar de nuevo» deja todo como al principio; a los 7 días de armada, al abrirla, empieza de nuevo sola. También cuando cambia lo que se siembra (`AreaPruebas::SIEMBRA`: súbele el
-número al cambiar la lista o las personas).
+«Empezar de nuevo» deja todo como al principio; si pasan 7 días sin que nadie entre, o un mes de armada, empieza de nuevo sola al abrirla. También cuando cambia lo que se siembra
+(`AreaPruebas::SIEMBRA`: súbele el número al cambiar la lista o las personas; **se pierde lo que el cliente lleve**: avisar antes).
+
+**El cliente crea su empresa** (pedido del usuario, 29/12/2026: «El cliente deberá poder crear una empresa y subir la documentación que le corresponda. Y de ahí comenzar toda la validación… Al final también debe
+funcionar para el sistema general»): en la portada, «Crea tu empresa» (`EMPRESA`, `AreaPruebas::empresaNueva`) usa la misma alta de la planta (`Documental::empresaGuardar`) y abre su portal, vacío. El navegador se
+acuerda de con cuál se prueba (`ca_area_emp`, `CA_AREA.empresa`): con ésa entra «La empresa», se arman los documentos de ejemplo (con la gente registrada **en ese momento**: a quien se agregue después no la traen) y sale
+primero en la cámara de prueba. Cada empresa tiene su cuenta (`prueba.e<id>`), que nadie escribe. En el sistema general esto ya existe: Administración y la planta la crean o la invitan por correo (cuidado 51).
+
+**El acceso por correo** (mismo pedido: «desde administrador debe existir la opción de ingresar un correo para enviarle el usuario y la contraseña de la prueba»): el menú de Administración **de la planta** → «Acceso a la
+prueba» (`prueba.html`, `api/AreaAccesos.php`).
+
+- **Se manda desde la planta** porque el área no manda correos (`SIN_CORREO`). La cuenta se guarda en la base **del área** (`area_accesos`), que la planta abre con los datos de su `config.php`, leídos sin ejecutarlo; antes de
+  escribir revisa que esa base tenga la señal `area_pruebas`. De la planta no se le pasa nada más.
+- **La contraseña** sólo se ve al crearla y en el correo: en la base va cifrada y en la bitácora no está. Con ella, la portada le da a ese navegador una llave que vale lo mismo que el enlace del cliente (`area_sesiones`,
+  30 días). Al quitar el acceso o mandar otra contraseña, sale en ese momento. Ocho intentos fallidos: 15 minutos de espera.
+- **«Encender la lectura automática»** (`AREA_IA`): copia al área la clave de Gemini de la planta, cifrada con la llave de allá (`Gemini::prestar`), con tope propio de 100 documentos al día y sin decidir nada sola. **Lo enciende una
+  persona**, porque se cobra a la misma cuenta de Google y cualquiera con acceso puede subir documentos. Apagarla la borra del área.
+- «Empezar de nuevo» **no quita** los accesos ni la lectura; sí las empresas creadas y todo lo que se subió.
 
 **La demostración completa** (pedido del usuario, 29/12/2026: «se la tengo que presentar al cliente… Si él puede subir documentos, irse a la pestaña de validación de documentos y posterior a ello irse también a la
 ventana de ingresos para que vea el proceso completo»): la portada la explica en 5 pasos (`.pasos`): la caseta niega a Lucía (le falta su DC-3), la empresa lo sube, AVBA lo aprueba y la caseta la deja pasar con el
@@ -36,7 +52,8 @@ mismo QR. Dos cosas la hacen posible en una computadora, sin papeles:
 |---|---|
 | `api/AreaPruebas.php` | los papeles, sembrar, vaciar, `copiar()` (arma el área con el código de la planta) y `alDia()` |
 | `api/AreaEjemplos.php` | dibuja los documentos de ejemplo. Sin escudos ni formatos de ninguna dependencia y con «EJEMPLO · SIN VALIDEZ» de lado a lado: así deben seguir |
-| `area.php` | su servidor: `ESTADO`, `ENTRAR`, `EJEMPLO`, `QR`, `EMPEZAR`. Pide la clave del enlace en cada petición |
+| `api/AreaAccesos.php`, `prueba.html` | el acceso con usuario y contraseña: en la planta lo manda Administración; en el área se entra con él |
+| `area.php` | su servidor: `LOGIN`, `ESTADO`, `ENTRAR`, `EMPRESA`, `EJEMPLO`, `QR`, `EMPEZAR`. Pide la clave del enlace (o la llave de quien entró con su usuario) en cada petición |
 | `area.html` | la portada |
 | `js/area-pruebas.js` | la franja, la cámara de prueba y los ejemplos en la ventana de subir (evento `ca-subir` de `js/documental.js`). `copiar()` lo pega al final del `js/planta.js` **del área** |
 
@@ -48,7 +65,7 @@ ajustarlo ahí. La prueba lo avisa antes de publicar. Cada PHP copiado se quita 
 **Los dos enlaces:** el del cliente (`AREA_LLAVE`) y el de AVBA (`AREA_LLAVE_AVBA`), que además entra como Administración, por ejemplo para conectar la inteligencia artificial. En `config.php` sólo está su
 sha256. La clave va después del `#`: no llega a los registros del servidor. Para cambiar un enlace, se cambia su sha256. **Las claves no van en el repositorio.**
 
-**La lectura con Gemini** está apagada en el área hasta que se pegue ahí una clave (es otra base: no usa la de la planta). La portada lo dice. «Empezar de nuevo» no la borra. Los ejemplos dicen «SIN VALIDEZ» y Gemini
+**La lectura con Gemini** está apagada en el área hasta que Administración la encienda en «Acceso a la prueba» (o pegue ahí otra clave). La portada lo dice. «Empezar de nuevo» no la borra. Los ejemplos dicen «SIN VALIDEZ» y Gemini
 lo nota: sólo en el área (`AREA_PRUEBAS`) se le dice que es a propósito (`Documental::pregunta`); en la planta de verdad lo reporta, como debe ser.
 
 **Instalarla otra vez** (o en otro hosting): crear su base vacía; `pruebas/controlaccesos-laguna/config/config.php` con lo de arriba (la cabecera de `api/AreaPruebas.php` dice cada constante); `php -r
@@ -56,4 +73,4 @@ lo nota: sólo en el área (`AREA_PRUEBAS`) se le dice que es a propósito (`Doc
 
 **Lo que no se pudo probar aquí:** la cámara de un equipo leyendo un QR del área en papel, un iPhone de verdad.
 
-La prueba: `pantalla/area_pruebas`.
+Las pruebas: `pantalla/area_pruebas` (que está aparte, el recorrido y que se actualiza sola) y `pantalla/area_mi_empresa` (el acceso por correo, la empresa del cliente y la persona que se agrega después).

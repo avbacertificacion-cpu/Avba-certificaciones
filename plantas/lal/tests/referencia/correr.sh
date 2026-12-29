@@ -195,6 +195,7 @@ correr sigue api/lista_personal      "con_plantas node $T/pantalla/api_lista_per
 correr sigue pantalla/lista_personal "con_plantas node $T/pantalla/lista_personal_pantalla_test.js"
 # El área de pruebas del cliente (cuidado 63): aparte de la planta, con su clave, el recorrido completo, sin correos y «Empezar de nuevo»
 correr sigue pantalla/area_pruebas   "con_plantas node $T/pantalla/area_pruebas_pantalla_test.js"
+correr sigue pantalla/area_mi_empresa "con_plantas node $T/pantalla/area_mi_empresa_pantalla_test.js"
 # Una planta recién instalada, sin tablas: cada acción de la API, en las tres plantas
 correr sigue api/planta_vacia         "PLANTAS=lal con_plantas node $T/pantalla/api_planta_vacia_test.mjs LAL"
 

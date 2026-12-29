@@ -11,7 +11,11 @@
 
    doc_tipos_lista: qué documentos la traen. S: tiene que venir cada persona (quien no viene, no entra); O: si trae nombres, se avisa quién falta, sin detener
    a nadie (el REPSE casi nunca los trae: es de la empresa).  doc_lista: lo que se leyó.  doc_lista_si: «sí está cubierta», lo que marcó una persona de AVBA o
-   de la planta en ese documento (la lectura se equivocó, o acaba de entrar y trae su alta del IMSS). Con el siguiente documento se vuelve a buscar.
+   de la planta en ese documento (la lectura se equivocó, o acaba de entrar y trae su alta del IMSS). doc_lista_no: lo contrario, «no está» (la buscó en la hoja y no
+   viene). Con el siguiente documento se vuelve a buscar.
+
+   SIN LECTURA AUTOMÁTICA (Gemini apagado, o no pudo) la lista se compara a mano: al aprobar, quien no se marque «No está» queda cubierto. A quien la empresa
+   registra DESPUÉS nadie la buscó todavía: queda «por ver» y no entra hasta que alguien toque «Sí está» o «No está» (cuidado 64).
    ══════════════════════════════════════════════════════════════ */
 final class ListaPersonal {
     public const MODOS = ['S', 'O'];
@@ -26,6 +30,9 @@ final class ListaPersonal {
             documento_id INT NOT NULL, n SMALLINT NOT NULL, nombre VARCHAR(150) NOT NULL DEFAULT '', nss VARCHAR(11) NOT NULL DEFAULT '', curp VARCHAR(18) NOT NULL DEFAULT '',
             PRIMARY KEY (documento_id, n)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         $pdo->exec("CREATE TABLE IF NOT EXISTS doc_lista_si (
+            documento_id INT NOT NULL, persona_id INT NOT NULL, cuando DATETIME NOT NULL, por VARCHAR(150) NOT NULL DEFAULT '',
+            PRIMARY KEY (documento_id, persona_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $pdo->exec("CREATE TABLE IF NOT EXISTS doc_lista_no (
             documento_id INT NOT NULL, persona_id INT NOT NULL, cuando DATETIME NOT NULL, por VARCHAR(150) NOT NULL DEFAULT '',
             PRIMARY KEY (documento_id, persona_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         $hecho[$k] = true;
@@ -70,21 +77,24 @@ final class ListaPersonal {
             $pdo->prepare("INSERT INTO doc_lista (documento_id, n, nombre, nss, curp) VALUES " . implode(',', array_fill(0, count($parte), '(?,?,?,?,?)')))->execute($v);
         }
     }
-    /** Lo leído y lo marcado de unos documentos: [documento_id => [renglones], …] y [documento_id => [persona_id => [por, cuando]]] */
+    /** Lo leído y lo marcado de unos documentos: [documento_id => [renglones], …] y [documento_id => [persona_id => [por, cuando, si | no]]] */
     public static function de(PDO $pdo, array $ids): array {
         $l = []; $si = [];
         foreach (array_chunk(array_values(array_unique(array_map('intval', $ids))), 300) as $p) {
             $q = implode(',', array_fill(0, count($p), '?'));
             $st = $pdo->prepare("SELECT documento_id, nombre, nss, curp FROM doc_lista WHERE documento_id IN ($q) ORDER BY documento_id, n"); $st->execute($p);
             foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $x) $l[(int)$x['documento_id']][] = [(string)$x['nombre'], (string)$x['nss'], (string)$x['curp']];
-            $st = $pdo->prepare("SELECT documento_id, persona_id, por, cuando FROM doc_lista_si WHERE documento_id IN ($q)"); $st->execute($p);
-            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $x) $si[(int)$x['documento_id']][(int)$x['persona_id']] = [(string)$x['por'], (string)$x['cuando']];
+            foreach (['si', 'no'] as $que) {
+                $st = $pdo->prepare("SELECT documento_id, persona_id, por, cuando FROM doc_lista_$que WHERE documento_id IN ($q)"); $st->execute($p);
+                foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $x) $si[(int)$x['documento_id']][(int)$x['persona_id']] = [(string)$x['por'], (string)$x['cuando'], $que];
+            }
         }
         return [$l, $si];
     }
-    public static function marcar(PDO $pdo, int $documentoId, int $personaId, bool $si, string $por, string $cuando): void {
-        if ($si) $pdo->prepare("INSERT INTO doc_lista_si (documento_id, persona_id, cuando, por) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE cuando = VALUES(cuando), por = VALUES(por)")->execute([$documentoId, $personaId, $cuando, mb_substr($por, 0, 150)]);
-        else $pdo->prepare("DELETE FROM doc_lista_si WHERE documento_id = ? AND persona_id = ?")->execute([$documentoId, $personaId]);
+    /** $que: si (está cubierta) | no (no viene) | '' (quitar la marca) */
+    public static function marcar(PDO $pdo, int $documentoId, int $personaId, string $que, string $por, string $cuando): void {
+        foreach (['si', 'no'] as $x) if ($x !== $que) $pdo->prepare("DELETE FROM doc_lista_$x WHERE documento_id = ? AND persona_id = ?")->execute([$documentoId, $personaId]);
+        if ($que === 'si' || $que === 'no') $pdo->prepare("INSERT INTO doc_lista_$que (documento_id, persona_id, cuando, por) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE cuando = VALUES(cuando), por = VALUES(por)")->execute([$documentoId, $personaId, $cuando, mb_substr($por, 0, 150)]);
     }
 
     /* ── ¿Está esta persona en la lista? ── */
@@ -143,22 +153,26 @@ final class ListaPersonal {
         return ['no', 'No aparece'];
     }
     /**
-     * Todo el personal contra un documento. $ia: su análisis (o null). ['modo', 'leida' (¿se leyó la lista?), 'lista' (cuántos trae), 'total', 'estan', 'filas' =>
-     * [{id, nombre, e: si | marca | duda | no | '' (sin leer), tx}], 'otros' (cuántos trae que no están registrados)]
+     * Todo el personal contra un documento. $ia: su análisis (o null); $aprobado: cuándo se aprobó ('' si todavía no). ['modo', 'leida' (¿se leyó la lista?), 'lista'
+     * (cuántos trae), 'total', 'estan', 'filas' => [{id, nombre, e: si | marca | duda | no | ver (se registró después de aprobarlo a mano: falta buscarla) | '' (sin leer),
+     * tx, m: lo marcó una persona}], 'otros' (cuántos trae que no están registrados)]
      */
-    public static function cruce(string $modo, ?array $ia, array $personas, array $l, array $si): array {
+    public static function cruce(string $modo, ?array $ia, array $personas, array $l, array $si, string $aprobado = ''): array {
         $leida = $ia !== null && ($ia['estado'] ?? '') === 'ok' && isset($ia['datos']['lista']);
         $r = ['modo' => $modo, 'leida' => $leida, 'lista' => $leida ? count($l) : 0, 'total' => count($personas), 'estan' => 0, 'filas' => [], 'otros' => 0];
         foreach ($personas as $p) {
             $m = $si[(int)$p['id']] ?? null;
             [$e, $tx] = $leida && $l ? self::buscar($p, $l) : ['', ''];
-            if ($m && $e !== 'si') { $e = 'marca'; $tx = 'Lo marcó ' . $m[0]; }
-            if ($e !== '' && $e !== 'no') $r['estan']++;
-            $r['filas'][] = ['id' => (int)$p['id'], 'nombre' => (string)$p['nombre'], 'e' => $e, 'tx' => $tx];
+            if ($m && $m[2] === 'no') { $e = 'no'; $tx = 'No está: lo marcó ' . $m[0]; }
+            elseif ($m && $e !== 'si') { $e = 'marca'; $tx = 'Lo marcó ' . $m[0]; }
+            else $m = null;
+            if ($e === '' && !$leida && $modo === 'S' && $aprobado !== '' && (string)($p['creado'] ?? '') > $aprobado) { $e = 'ver'; $tx = 'Se registró después de aprobarlo'; }
+            if (!in_array($e, ['', 'no', 'ver'], true)) $r['estan']++;
+            $r['filas'][] = ['id' => (int)$p['id'], 'nombre' => (string)$p['nombre'], 'e' => $e, 'tx' => $tx, 'm' => $m !== null];
         }
         if ($leida && $l) $r['otros'] = max(0, count($l) - count(array_filter($r['filas'], fn($f) => $f['e'] === 'si' || $f['e'] === 'duda')));
         // Primero quien falta: es lo que hay que ver
-        $o = ['no' => 0, 'duda' => 1, '' => 2, 'marca' => 3, 'si' => 4];
+        $o = ['no' => 0, 'ver' => 1, 'duda' => 2, '' => 3, 'marca' => 4, 'si' => 5];
         usort($r['filas'], fn($a, $b) => [$o[$a['e']], $a['nombre']] <=> [$o[$b['e']], $b['nombre']]);
         return $r;
     }

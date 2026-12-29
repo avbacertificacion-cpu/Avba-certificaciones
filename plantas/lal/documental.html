@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#120824">
 <link rel="preload" href="css/fuentes/inter-latin-800.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/ca.css">
-<link rel="stylesheet" href="css/documental.css?v=2">
+<link rel="stylesheet" href="css/documental.css?v=3">
 <!--
   EL CONTROL DOCUMENTAL (Administración AVBA, la revisión documental —REVISOR— y el administrador de la planta —PLANTA—; sólo la planta
   con la regla documental: TMZ; cuidado 51; api/Documental.php). Pedidos del usuario (21/12/2026): «todo lo que ya tenemos inclusive el
@@ -438,6 +438,7 @@
         <p id="cola-tx">Cargando…</p>
         <div class="ia-barra" id="ia-c" hidden><span id="ia-tx"></span><a class="btn sec chico" id="b-ia" href="gemini.html">Configurar</a></div>
       </div>
+      <div class="lista rejilla" id="por-buscar" hidden></div>  <!-- (cuidado 64) a quién falta buscar en un SUA o una carta ya aprobados sin lectura automática -->
       <div class="lista rejilla" id="cola"></div>
     </section>
 
@@ -801,7 +802,7 @@
       $('p-cola').classList.toggle('listo', !r.total);
       $('cola-tx').textContent = r.total ? (r.total + (r.total === 1 ? ' documento espera' : ' documentos esperan') + ' revisión, lo más viejo primero. ' + (r.revisados_hoy ? 'Hoy revisaste ' + r.revisados_hoy + '.' : ''))
                                          : '✔ No hay documentos por revisar.' + (r.revisados_hoy ? ' Hoy revisaste ' + r.revisados_hoy + '.' : '');
-      pintarCola();
+      pintarCola(); pintarPorBuscar(r.por_buscar || []);
       seguirRev();
       leerPendientes();
     }).catch(function (e) { $('cola-tx').textContent = e.message; sinCifras(['cf-rev']); });
@@ -815,6 +816,16 @@
         chipIa(d) + '<span class="ir">Revisar ›</span></span></span></button>';
     }).join('');
   }
+  /** Quien se registró después de aprobar un SUA o una carta que no se leyó solo: se busca en la hoja, en la ficha de su empresa */
+  function pintarPorBuscar(l) {
+    $('por-buscar').hidden = !l.length;
+    $('por-buscar').innerHTML = l.map(function (x) {
+      var n = x.personas, uno = n.length === 1;
+      return '<button class="item doc" type="button" data-buscar="' + x.empresa_id + '">' + ico(I_PERSONA) + '<span class="n"><b>Busca a ' + (uno ? esc(n[0]) : n.length + ' personas') + ' en: ' + esc(x.tipo) + '</b><small class="de-q">' + esc(x.empresa) + '</small>' +
+        '<small>' + (uno ? 'Se registró' : esc(n.slice(0, 4).join(', ') + (n.length > 4 ? ' y ' + (n.length - 4) + ' más' : '')) + '. Se registraron') + ' después de aprobarlo. Mientras, no ' + (uno ? 'puede' : 'pueden') + ' entrar.</small><span class="pie"><span class="dchip ambar">Falta buscar</span><span class="ir">Abrir ›</span></span></span></button>';
+    }).join('');
+  }
+  $('por-buscar').addEventListener('click', function (ev) { var b = ev.target.closest('[data-buscar]'); if (b) { FICHA = +b.getAttribute('data-buscar'); irTab('emp'); window.scrollTo({ top: 0 }); } });
   $('cola').addEventListener('click', function (ev) { var b = ev.target.closest('[data-rev]'); if (b) abrirRev(+b.getAttribute('data-rev')); });
 
   // R.d: el documento que se está VIENDO (lo que se aprueba es siempre éste); R.i: su lugar en la fila, que cambia sola

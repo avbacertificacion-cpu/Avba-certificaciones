@@ -55,10 +55,11 @@ class Gemini
         $this->pdo->prepare("INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE valor = VALUES(valor), actualizado = VALUES(actualizado)")
                   ->execute([$k, mb_substr($v, 0, 255), $ahora]);
     }
-    private static function llave(): string { return hash('sha256', 'gemini|' . (defined('DB_PASS') ? DB_PASS : '') . '|' . (defined('DB_NAME') ? DB_NAME : ''), true); }
-    private static function cifrar(string $t): string {
+    private static function llaveDe(string $pass, string $base): string { return hash('sha256', 'gemini|' . $pass . '|' . $base, true); }
+    private static function llave(): string { return self::llaveDe(defined('DB_PASS') ? (string)DB_PASS : '', defined('DB_NAME') ? (string)DB_NAME : ''); }
+    private static function cifrar(string $t, string $llave = ''): string {
         $iv = random_bytes(12); $tag = '';
-        $c = openssl_encrypt($t, 'aes-256-gcm', self::llave(), OPENSSL_RAW_DATA, $iv, $tag);
+        $c = openssl_encrypt($t, 'aes-256-gcm', $llave !== '' ? $llave : self::llave(), OPENSSL_RAW_DATA, $iv, $tag);
         return base64_encode($iv . $tag . $c);
     }
     private static function descifrar(string $t): string {
@@ -142,6 +143,19 @@ class Gemini
     }
     public function desconectar(): void {
         $this->pdo->exec("DELETE FROM ca_ajustes WHERE clave IN ('ia_clave', 'ia_modelo', 'ia_por', 'ia_fecha', 'ia_eleccion', 'ia_fijo', 'ia_revisado', 'ia_cambio', 'ia_ok', 'ia_falla', 'ia_nota', 'ia_lista', 'ia_modelo_lista', 'ia_lista_rev')");
+    }
+
+    /**
+     * El área de pruebas lee con la clave de esta planta (AreaAccesos::ia, cuidado 63; lo enciende Administración): se guarda en SU base ($alla), cifrada con la llave de
+     * allá, con los mismos modelos, sin decidir nada sola y con su propio tope al día. false si aquí no hay clave.
+     */
+    public function prestar(PDO $alla, string $pass, string $base, int $tope): bool {
+        $k = $this->clave(); if ($k === '') return false;
+        $otra = new self($alla); $alla->exec("DELETE FROM ca_ajustes WHERE clave LIKE 'ia\\_%'");
+        $otra->poner('ia_clave', self::cifrar($k, self::llaveDe($pass, $base)));
+        foreach (['ia_eleccion', 'ia_fijo', 'ia_modelo', 'ia_revisado', 'ia_lista', 'ia_modelo_lista', 'ia_lista_rev'] as $x) if (($v = $this->ajuste($x)) !== '') $otra->poner($x, $v);
+        foreach (['ia_modo' => 'aviso', 'ia_activa' => '1', 'ia_tope' => (string)$tope, 'ia_por' => 'La planta', 'ia_fecha' => self::ahora()] as $x => $v) $otra->poner($x, $v);
+        return true;
     }
 
     /* ── Las peticiones ── */

@@ -328,6 +328,11 @@ final class Correo {
         if (!filter_var($para, FILTER_VALIDATE_EMAIL)) return ['ok' => false, 'message' => 'No es un correo válido.'];
         return $this->enviar($usr, 'invitacion', [$para], $asunto, self::cuerpo($titulo, $dentro, $usr, $nota), $texto, [], [$id], ['tipo' => 'invitacion']);
     }
+    /** El acceso al área de pruebas (api/AreaAccesos.php, cuidado 63): su usuario y su contraseña. En la bitácora como «acceso_prueba» (sólo el id; la contraseña no se guarda) */
+    public function accesoPrueba(array $usr, string $para, string $asunto, string $dentro, string $texto, int $id): array {
+        if (!filter_var($para, FILTER_VALIDATE_EMAIL)) return ['ok' => false, 'message' => 'No es un correo válido.'];
+        return $this->enviar($usr, 'acceso_prueba', [$para], $asunto, self::cuerpo($asunto, $dentro, $usr, ''), $texto, [], [$id], ['tipo' => 'acceso_prueba']);
+    }
     /** Cuántos correos de un tipo mandó la cuenta en los últimos $segundos (el tope de las invitaciones) */
     public function cuantos(array $usr, string $tipo, int $segundos): int {
         $st = $this->pdo->prepare("SELECT COUNT(*) FROM correos_envios WHERE usuario = ? AND tipo = ? AND cuando >= ?");

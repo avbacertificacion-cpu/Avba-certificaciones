@@ -68,8 +68,8 @@ date_default_timezone_set('America/Mexico_City');`;
   const b = await chromium.launch(), err = [];
   const ctx = await b.newContext({ viewport: { width: 1280, height: 860 }, timezoneId: 'America/Mexico_City' }), p = await ctx.newPage(); p.setDefaultTimeout(12000);
   p.on('pageerror', x => err.push(p.url().split('/').pop() + ': ' + x.message)); p.on('console', m => { if (m.type() === 'error') err.push(p.url().split('/').pop() + ': ' + m.text()); }); p.on('dialog', d => d.accept());
-  await p.goto(A + 'proveedor.html'); await p.waitForURL('**/area.html'); await p.waitForSelector('#f-llave:not([hidden])');
-  ok(true, 'sin el enlace, cualquier página manda a la portada y pide la clave');
+  await p.goto(A + 'proveedor.html'); await p.waitForURL('**/area.html'); await p.waitForSelector('#f-login');
+  ok(await p.locator('#f-entrar details').count() === 1, 'sin el enlace, cualquier página manda a la portada y pide el usuario y la contraseña (o la clave del enlace)');
   await p.goto('about:blank'); await p.goto(A + 'area.html#' + CL); await p.waitForSelector('#gente li');
   ok(!p.url().includes('#') && await p.isHidden('#c-avba') && await p.locator('#gente li').count() === 4, 'con el enlace se abre sola, y la clave no se queda en la dirección');
   await p.click('#m-documental'); await p.waitForURL('**/proveedor.html'); await p.waitForSelector('[data-dtab]');
@@ -127,8 +127,9 @@ date_default_timezone_set('America/Mexico_City');`;
   ok(h1 > hojas() && fs.existsSync(AREA + '/uploads/accesos/.htaccess'), 'también borra los archivos que se subieron, y la carpeta sigue cerrada');
   const vive = await fetch(A + 'api/index.php?action=DOC_EMPRESAS', { headers: { Authorization: 'Bearer ' + tok } });
   ok(vive.status === 200, 'quien estaba dentro sigue dentro');
-  sql("UPDATE ca_ajustes SET valor = '2026-01-01 00:00:00' WHERE clave = 'area_creada'");
-  ok((await pedir('ESTADO')).vencida === true, 'a los 7 días avisa que toca empezar de nuevo (la portada lo hace sola)');
+  const hace = (k, d) => sql(`UPDATE ca_ajustes SET valor = DATE_SUB(NOW(), INTERVAL ${d} DAY) WHERE clave = '${k}'`), vence = async () => (await pedir('ESTADO')).vencida;
+  hace('area_creada', 8); const v8 = await vence(); await pedir('ENTRAR', { papel: 'planta' }); const vu = await vence(); hace('area_uso', 8); const vs = await vence(); await pedir('ENTRAR', { papel: 'planta' }); hace('area_creada', 31);
+  ok(v8 === true && vu === false && vs === true && await vence() === true, 'empieza de nuevo a los 7 días sin que nadie entre, o al mes de armada (la portada lo hace sola)');
 
   /* ── Trae lo que se publica ── */
   const pub = x => fs.writeFileSync(LAL + '/publicado.json', JSON.stringify({ planta: 'lal', huella: x })), lg = fs.readFileSync(LAL + '/login.html', 'utf8');

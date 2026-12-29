@@ -11,12 +11,19 @@
 
    config.php del área:  AREA_PRUEBAS true · AREA_ORIGEN la carpeta de la planta · AREA_LLAVE y AREA_LLAVE_AVBA, sha256 de la clave del enlace del
    cliente y del de AVBA · AREA_SECRETO al azar (de ahí salen las contraseñas de sus cuentas; nadie las escribe) · SIN_CORREO true.
+
+   Además del enlace, se entra con el usuario y la contraseña que Administración AVBA manda por correo desde la planta (api/AreaAccesos.php).
+   Quien prueba puede CREAR SU EMPRESA (empresaNueva): entra a su portal con «La empresa», agrega a su gente y sube lo que le toca (29/12/2026: «El cliente
+   deberá poder crear una empresa y subir la documentación que le corresponda. Y de ahí comenzar toda la validación»).
    ══════════════════════════════════════════════════════════════ */
 require_once __DIR__ . '/AreaEjemplos.php';
+require_once __DIR__ . '/AreaAccesos.php';
 
 final class AreaPruebas {
     public const CLAVE = 'laguna';
-    public const DIAS = 7;                       // a los cuántos días de armada, al abrirla, empieza de nuevo (lo que alguien subió no se queda)
+    public const DIAS = 7;                       // a los cuántos días SIN USARSE, al abrirla, empieza de nuevo
+    public const DIAS_TODO = 30;                 // y a los cuántos de armada, aunque se use: lo que alguien subió no se queda para siempre
+    public const MAX_EMPRESAS = 40;
     /** Los papeles: con qué cuenta entra cada uno y a qué página llega. «admin», sólo con el enlace de AVBA */
     public const PAPELES = [
         'empresa' => ['usuario' => 'prueba.empresa', 'rol' => 'PROVEEDOR', 'nombre' => 'MONTAJES EJEMPLO DEL NAZAS', 'ir' => 'proveedor.html'],
@@ -25,7 +32,7 @@ final class AreaPruebas {
         'caseta'  => ['usuario' => 'prueba.caseta',  'rol' => 'ACCESOS',   'nombre' => 'CASETA DE EJEMPLO',          'ir' => 'accesos.html'],
         'admin'   => ['usuario' => 'prueba.admin',   'rol' => 'ADMIN',     'nombre' => 'ADMINISTRACIÓN AVBA',        'ir' => 'gemini.html'],
     ];
-    private const SIEMBRA = '3';                 // al cambiar lo que se siembra o la lista de documentos, súbelo: la portada empieza de nuevo sola
+    private const SIEMBRA = '4';                 // al cambiar lo que se siembra o la lista de documentos, súbelo: la portada empieza de nuevo sola (se pierde lo que el cliente lleve: avísale)
     private const SENAL = 'area_pruebas';        // en ca_ajustes: esta base es de un área de pruebas (sin ella no se vacía nada)
 
     private PDO $pdo;
@@ -58,52 +65,98 @@ final class AreaPruebas {
     }
 
     /* ── Lo que enseña la portada (area.html) ── */
-    public function estado(string $quien): array {
+    /** ¿Ya toca empezar de nuevo? Una semana sin que nadie entre, un mes de armada, o cambió lo que se siembra */
+    private function vencida(string $creada): bool {
+        $dias = fn(int $n): string => date('Y-m-d H:i:s', time() - $n * 86400);
+        return $creada !== '' && (max($creada, $this->ajuste('area_uso')) < $dias(self::DIAS) || $creada < $dias(self::DIAS_TODO) || $this->ajuste('area_siembra') !== self::SIEMBRA);
+    }
+    /** $empresaId: con cuál se está probando (0 o una que ya no está: la de ejemplo) */
+    public function estado(string $quien, int $empresaId = 0, string $nombre = ''): array {
         if (!$this->esMia()) return self::error('Esta base no es del área de pruebas.');
         $creada = $this->ajuste('area_creada');
-        $r = ['status' => 'success', 'avba' => $quien === 'avba', 'preparada' => $creada !== '', 'vencida' => $creada !== '' && ($creada < date('Y-m-d H:i:s', time() - self::DIAS * 86400) || $this->ajuste('area_siembra') !== self::SIEMBRA), 'dias' => self::DIAS,
-              'ia' => (new Gemini($this->pdo))->activo(), 'personas' => [], 'por_revisar' => 0, 'empresa' => ''];
+        $r = ['status' => 'success', 'avba' => $quien === 'avba', 'nombre' => $nombre, 'preparada' => $creada !== '', 'vencida' => $this->vencida($creada), 'dias' => self::DIAS,
+              'ia' => (new Gemini($this->pdo))->activo(), 'personas' => [], 'por_revisar' => 0, 'empresa' => '', 'empresa_id' => 0, 'empresas' => []];
         if (!$r['preparada']) return $r;
         $r['por_revisar'] = (int)$this->pdo->query("SELECT COUNT(*) FROM doc_documentos d JOIN doc_empresas e ON e.id = d.empresa_id WHERE d.estado = 'P' AND e.activo = 1")->fetchColumn();
-        $e = (new Documental($this->pdo))->empresa(['id' => (int)$this->ajuste('area_empresa')], $this->usuario('admin'));
+        $doc = new Documental($this->pdo); $adm = $this->usuario('admin'); $mia = (int)$this->ajuste('area_empresa');
+        foreach ($doc->empresas($adm)['empresas'] ?? [] as $x) if ($x['activo']) {
+            $z = $x['resumen'];
+            $r['empresas'][] = ['id' => (int)$x['id'], 'nombre' => $x['nombre'], 'ejemplo' => (int)$x['id'] === $mia, 'creada' => (string)$x['creado_por'] === self::DE_LA_PRUEBA, 'documentos' => [(int)$z['documentos']['cumple'], (int)$z['documentos']['total']],
+                                'personas' => (int)$z['personas'], 'entran' => (int)$z['entran'], 'por_revisar' => (int)$z['por_revisar']];
+        }
+        // Las que creó quien prueba, primero; después la de ejemplo
+        usort($r['empresas'], fn($x, $y) => [$y['creada'], $y['ejemplo'], $y['id']] <=> [$x['creada'], $x['ejemplo'], $x['id']]);
+        $id = in_array($empresaId, array_column($r['empresas'], 'id'), true) ? $empresaId : $mia;
+        $e = $doc->empresa(['id' => $id], $adm);
         if (($e['status'] ?? '') === 'success') {
-            $r['empresa'] = $e['empresa']['nombre'];
+            $r['empresa'] = $e['empresa']['nombre']; $r['empresa_id'] = $id;
             foreach ($e['personas'] as $p) if ($p['activo']) $r['personas'][] = ['nombre' => $p['nombre'], 'puesto' => $p['puesto'], 'entra' => $p['acceso']['entra'], 'motivos' => $p['acceso']['motivos']];
         }
         return $r;
     }
 
+    /* ── «Crear mi empresa»: la misma alta que hace Administración o la planta (Documental::empresaGuardar) ── */
+    public const DE_LA_PRUEBA = 'QUIEN PRUEBA';
+    public function empresaNueva(string $nombre, string $rfc): array {
+        if (!$this->esMia() || $this->ajuste('area_creada') === '') return self::error('El área de pruebas todavía se está preparando: espera un momento.');
+        if ((int)$this->pdo->query("SELECT COUNT(*) FROM doc_empresas WHERE activo = 1")->fetchColumn() >= self::MAX_EMPRESAS) return self::error('Ya hay muchas empresas en la prueba: usa una de las que están o toca «Empezar de nuevo».');
+        $r = (new Documental($this->pdo))->empresaGuardar(['nombre' => $nombre, 'rfc' => $rfc, 'contacto' => '', 'correos' => ''], ['nombre' => self::DE_LA_PRUEBA] + $this->usuario('admin'), $this->auth);
+        if (($r['status'] ?? '') !== 'success') return $r;
+        $this->poner('area_uso', date('Y-m-d H:i:s'));
+        return ['status' => 'success', 'empresa_id' => (int)$r['id'], 'message' => $r['message']];
+    }
+    /** ¿Esa empresa está en el área y activa? Su id; si no, la de ejemplo */
+    private function cual(int $empresaId): int {
+        if ($empresaId > 0) { $st = $this->pdo->prepare("SELECT id FROM doc_empresas WHERE id = ? AND activo = 1"); $st->execute([$empresaId]); if ($id = (int)$st->fetchColumn()) return $id; }
+        return (int)$this->ajuste('area_empresa');
+    }
+
     /* ── Entrar con un papel: su sesión, como si hubiera escrito su usuario y su contraseña ── */
-    public function entrar(string $papel, string $quien): array {
+    public function entrar(string $papel, string $quien, int $empresaId = 0): array {
         $x = self::PAPELES[$papel] ?? null;
         if (!$x || ($papel === 'admin' && $quien !== 'avba')) return self::error('Ese papel no está en el área de pruebas.');
         if (!$this->esMia() || $this->ajuste('area_creada') === '') return self::error('El área de pruebas todavía se está preparando: espera un momento.');
-        $this->cuenta($papel);
-        $r = $this->auth->login(['usuario' => $x['usuario'], 'password' => self::clave($papel), 'dispositivo_desc' => 'Área de pruebas']);
-        return ($r['status'] ?? '') === 'success' ? $r + ['papel' => $papel, 'ir' => $x['ir']] : $r;
+        $id = 0; $llave = $papel;
+        if ($papel === 'empresa' && ($id = $this->cual($empresaId)) !== (int)$this->ajuste('area_empresa')) { [$x, $llave] = $this->cuentaEmpresa($id); }
+        else $this->cuenta($papel);
+        $this->poner('area_uso', date('Y-m-d H:i:s'));
+        $r = $this->auth->login(['usuario' => $x['usuario'], 'password' => self::clave($llave), 'dispositivo_desc' => 'Área de pruebas']);
+        return ($r['status'] ?? '') === 'success' ? $r + ['papel' => $papel, 'ir' => $x['ir']] + ($id ? ['empresa_id' => $id] : []) : $r;
     }
     /** Su cuenta, activa y con su contraseña (alguien pudo desactivarla o cambiarla mientras probaba). Regresa su id */
-    private function cuenta(string $papel): int {
-        $x = self::PAPELES[$papel];
+    private function cuenta(string $papel): int { return $this->cuentaCon(self::PAPELES[$papel], $papel); }
+    /** La cuenta de una empresa que creó quien prueba: [cómo es, de qué sale su contraseña] */
+    private function cuentaEmpresa(int $id): array {
+        $st = $this->pdo->prepare("SELECT nombre FROM doc_empresas WHERE id = ?"); $st->execute([$id]);
+        $x = ['usuario' => 'prueba.e' . $id, 'nombre' => mb_substr((string)$st->fetchColumn(), 0, 150)] + self::PAPELES['empresa'];
+        $u = $this->cuentaCon($x, 'e' . $id);
+        $st = $this->pdo->prepare("SELECT empresa_id FROM doc_cuentas WHERE usuario_id = ?"); $st->execute([$u]);
+        if ((int)$st->fetchColumn() !== $id) {
+            $this->pdo->prepare("DELETE FROM doc_cuentas WHERE usuario_id = ?")->execute([$u]);
+            $this->pdo->prepare("INSERT INTO doc_cuentas (usuario_id, empresa_id, creado, creado_por) VALUES (?, ?, NOW(), ?)")->execute([$u, $id, self::DE_LA_PRUEBA]);
+        }
+        return [$x, 'e' . $id];
+    }
+    private function cuentaCon(array $x, string $llave): int {
         $st = $this->pdo->prepare("SELECT id, password_hash, rol, nombre, activo FROM usuarios WHERE usuario = ?"); $st->execute([$x['usuario']]);
         $u = $st->fetch(PDO::FETCH_ASSOC);
         if (!$u) {
-            $this->pdo->prepare("INSERT INTO usuarios (usuario, password_hash, rol, nombre, activo) VALUES (?, ?, ?, ?, 1)")->execute([$x['usuario'], password_hash(self::clave($papel), PASSWORD_DEFAULT), $x['rol'], $x['nombre']]);
+            $this->pdo->prepare("INSERT INTO usuarios (usuario, password_hash, rol, nombre, activo) VALUES (?, ?, ?, ?, 1)")->execute([$x['usuario'], password_hash(self::clave($llave), PASSWORD_DEFAULT), $x['rol'], $x['nombre']]);
             return (int)$this->pdo->lastInsertId();
         }
-        if ($u['rol'] !== $x['rol'] || $u['nombre'] !== $x['nombre'] || !(int)$u['activo'] || !password_verify(self::clave($papel), (string)$u['password_hash']))
-            $this->pdo->prepare("UPDATE usuarios SET password_hash = ?, rol = ?, nombre = ?, activo = 1 WHERE id = ?")->execute([password_hash(self::clave($papel), PASSWORD_DEFAULT), $x['rol'], $x['nombre'], (int)$u['id']]);
+        if ($u['rol'] !== $x['rol'] || $u['nombre'] !== $x['nombre'] || !(int)$u['activo'] || !password_verify(self::clave($llave), (string)$u['password_hash']))
+            $this->pdo->prepare("UPDATE usuarios SET password_hash = ?, rol = ?, nombre = ?, activo = 1 WHERE id = ?")->execute([password_hash(self::clave($llave), PASSWORD_DEFAULT), $x['rol'], $x['nombre'], (int)$u['id']]);
         $this->pdo->prepare("DELETE FROM login_intentos WHERE usuario = ?")->execute([$x['usuario']]);
         return (int)$u['id'];
     }
     private function usuario(string $papel): array { $x = self::PAPELES[$papel]; return ['id' => $this->cuenta($papel), 'usuario' => $x['usuario'], 'rol' => $x['rol'], 'nombre' => $x['nombre']]; }
 
     /* ── El documento de ejemplo para la ventana de subir ── */
-    public function ejemplo(int $tipoId, int $personaId, string $caso): array {
+    public function ejemplo(int $tipoId, int $personaId, string $caso, int $empresaId = 0): array {
         if (!$this->esMia()) return self::error('Esta base no es del área de pruebas.');
         $st = $this->pdo->prepare("SELECT * FROM doc_tipos WHERE id = ?"); $st->execute([$tipoId]); $t = $st->fetch(PDO::FETCH_ASSOC);
         if (!$t) return self::error('Ese documento ya no está en la lista.');
-        $p = null; $eid = (int)$this->ajuste('area_empresa');
+        $p = null; $eid = $this->cual($empresaId);
         if ($personaId > 0) {
             $st = $this->pdo->prepare("SELECT * FROM doc_personas WHERE id = ?"); $st->execute([$personaId]); $p = $st->fetch(PDO::FETCH_ASSOC) ?: null;
             if (!$p) return self::error('Esa persona ya no está.');
@@ -111,16 +164,19 @@ final class AreaPruebas {
         }
         $st = $this->pdo->prepare("SELECT nombre, rfc FROM doc_empresas WHERE id = ?"); $st->execute([$eid]); $e = $st->fetch(PDO::FETCH_ASSOC);
         if (!$e) return self::error('Esa empresa ya no está.');
-        $t['lista'] = ListaPersonal::modos($this->pdo)[$tipoId] ?? '';
-        $r = AreaEjemplos::hacer($t, $e, $p, $caso, date('Y-m-d', ControlAccesos::ahora()), $p ? [] : $this->gente($eid));
+        $t['lista'] = ListaPersonal::modos($this->pdo)[$tipoId] ?? ''; $g = $p ? [] : $this->gente($eid);
+        // El SUA y la carta de ejemplo se arman con la gente registrada en ese momento: a quien se agregue después no la traen
+        if ($t['lista'] === 'S' && !$g) return self::error('Primero registra a tu personal, en «Personal»: este documento de ejemplo trae los nombres de tu gente.');
+        if ($caso === 'falta' && count($g) < 2) return self::error('Para este ejemplo registra al menos a dos personas: el documento trae a todas menos a una.');
+        $r = AreaEjemplos::hacer($t, $e, $p, $caso, date('Y-m-d', ControlAccesos::ahora()), $g);
         $r['hojas'] = array_map(fn($h) => ['nombre' => $h[0], 'jpg' => base64_encode($h[1])], $r['hojas']);
         return ['status' => 'success'] + $r;
     }
 
     /** El QR de cada persona, para la cámara de prueba de la caseta (js/area-pruebas.js): el mismo que descarga su empresa */
-    public function qr(): array {
+    public function qr(int $empresaId = 0): array {
         if (!$this->esMia()) return self::error('Esta base no es del área de pruebas.');
-        $l = $this->pdo->query("SELECT p.nombre, p.puesto, p.codigo, e.nombre AS empresa FROM doc_personas p JOIN doc_empresas e ON e.id = p.empresa_id WHERE p.activo = 1 AND e.activo = 1 AND p.codigo <> '' ORDER BY e.id, p.id LIMIT 24")->fetchAll(PDO::FETCH_ASSOC);
+        $st = $this->pdo->prepare("SELECT p.nombre, p.puesto, p.codigo, e.nombre AS empresa FROM doc_personas p JOIN doc_empresas e ON e.id = p.empresa_id WHERE p.activo = 1 AND e.activo = 1 AND p.codigo <> '' ORDER BY e.id = ? DESC, e.id, p.id LIMIT 24"); $st->execute([$this->cual($empresaId)]); $l = $st->fetchAll(PDO::FETCH_ASSOC);
         return ['status' => 'success', 'personas' => array_map(fn($x) => ['nombre' => $x['nombre'], 'puesto' => $x['puesto'], 'empresa' => $x['empresa'], 'qr' => Personal::caminoQr(Documental::carnetDe((string)$x['codigo']))], $l)];
     }
 
@@ -147,7 +203,8 @@ final class AreaPruebas {
     }
     private function vaciar(): void {
         // Se quedan las cuentas del área con sus sesiones (quien está dentro sigue dentro) y la conexión con la inteligencia artificial
-        $deja = ['usuarios', 'sesiones_usuario', 'ca_llaves_envio', 'ca_ajustes'];
+        // …y a quién se le mandó el acceso (AreaAccesos)
+        $deja = array_merge(['usuarios', 'sesiones_usuario', 'ca_llaves_envio', 'ca_ajustes'], AreaAccesos::TABLAS);
         $this->pdo->exec("SET FOREIGN_KEY_CHECKS = 0");
         foreach ($this->pdo->query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'")->fetchAll(PDO::FETCH_COLUMN) as $t)
             if (!in_array($t, $deja, true) && preg_match('/^[A-Za-z0-9_]+$/', $t)) $this->pdo->exec("DELETE FROM `$t`");
@@ -232,6 +289,7 @@ final class AreaPruebas {
             $f = fn(int $s) => date('Y-m-d H:i:s', ControlAccesos::ahora() - $s);
             $this->pdo->prepare("UPDATE doc_documentos SET subido = ?, completo = ?, revisado = ? WHERE revisado IS NOT NULL")->execute([$f(2 * 86400 + 5400), $f(2 * 86400 + 5400), $f(2 * 86400)]);
             $this->pdo->prepare("UPDATE doc_documentos SET subido = ?, completo = ? WHERE estado = 'P'")->execute([$f(2400), $f(2400)]);
+            $this->pdo->prepare("UPDATE doc_personas SET creado = ?")->execute([$f(3 * 86400)]);      // antes de aprobar su SUA: a quien se registra después falta buscarla (cuidado 64)
         } finally { @unlink($tmp); }
     }
 

@@ -834,7 +834,8 @@ final class Documental {
     /**
      * El personal de una empresa contra la lista de sus documentos (ListaPersonal, cuidado 64). A cada requisito de la empresa que la trae le pone 'personal' en lo aprobado y
      * en lo que espera revisión. Regresa lo que eso le niega a cada persona: [persona_id => [renglones de dc]]: no viene en uno APROBADO y vigente que la debe traer. A quien se
-     * parece (otro orden, un error de dedo) no se le niega: quien aprobó lo tuvo a la vista.
+     * parece (otro orden, un error de dedo) no se le niega: quien aprobó lo tuvo a la vista. Si el documento se aprobó sin leerse solo, a quien se registró después nadie la
+     * buscó: espera («EN REVISIÓN: SU NOMBRE EN SUA») hasta que alguien toque «Sí está» o «No está».
      */
     private function cruzar(array &$reqE, array $personas): array {
         $ids = [];
@@ -844,9 +845,9 @@ final class Documental {
         $ia = $this->analisisDe($ids); [$l, $si] = ListaPersonal::de($this->pdo, $ids); $falta = [];
         foreach ($reqE as &$r) {
             if (($r['lista'] ?? '') === '') continue;
-            foreach (['actual', 'nuevo'] as $k) if (!empty($r[$k]['hojas'])) $r[$k]['personal'] = ListaPersonal::cruce($r['lista'], $ia[$r[$k]['id']] ?? null, $act, $l[$r[$k]['id']] ?? [], $si[$r[$k]['id']] ?? []);
+            foreach (['actual', 'nuevo'] as $k) if (!empty($r[$k]['hojas'])) $r[$k]['personal'] = ListaPersonal::cruce($r['lista'], $ia[$r[$k]['id']] ?? null, $act, $l[$r[$k]['id']] ?? [], $si[$r[$k]['id']] ?? [], $k === 'actual' ? (string)($r[$k]['revisado'] ?? '') : '');
             if ($r['lista'] === 'S' && $r['cumple'] && !empty($r['actual']['personal']))
-                foreach ($r['actual']['personal']['filas'] as $f) if ($f['e'] === 'no') $falta[$f['id']][] = [self::SU_NOMBRE . $r['nombre'], 'falta', '', self::AVISO_DIAS];
+                foreach ($r['actual']['personal']['filas'] as $f) if ($f['e'] === 'no' || $f['e'] === 'ver') $falta[$f['id']][] = [self::SU_NOMBRE . $r['nombre'], $f['e'] === 'no' ? 'falta' : 'rev', '', self::AVISO_DIAS];
         }
         unset($r);
         return $falta;
@@ -854,7 +855,7 @@ final class Documental {
     /** «FALTA: SU NOMBRE EN SUA» */
     public const SU_NOMBRE = 'Su nombre en ';
     /** En qué documentos aprobados de su empresa no viene: ['SUA'] */
-    private static function noViene(array $dc): array { return array_map(fn($x) => mb_substr($x[0], mb_strlen(self::SU_NOMBRE)), $dc); }
+    private static function noViene(array $dc, string $e = 'falta'): array { return array_values(array_map(fn($x) => mb_substr($x[0], mb_strlen(self::SU_NOMBRE)), array_filter($dc, fn($x) => $x[1] === $e))); }
     private static function acceso(array $fila, array $dcE, array $e, string $hoy, bool $hayLista): array {
         $l = Requisitos::estadoDocumentos(self::qDe($fila, $dcE, $e, $hayLista), $hoy);
         $mot = array_values(array_map(fn($x) => $x[2], array_filter($l, fn($x) => $x[1] === 'critico')));
@@ -899,7 +900,7 @@ final class Documental {
         $personas = []; $activas = 0; $completas = 0; $corregir = 0; $faltan = 0; $entran = 0; $sinArchivo = 0; $pendP = 0;
         foreach ($gente as $p) {
             $f = self::filaPersona($p, $tiposP, $grupos, $hojas, $hoy, $historial);
-            $f['no_viene'] = self::noViene($noVienen[(int)$p['id']] ?? []);
+            $f['no_viene'] = self::noViene($noVienen[(int)$p['id']] ?? []); $f['por_ver'] = self::noViene($noVienen[(int)$p['id']] ?? [], 'rev');
             $f['acceso'] = self::acceso($f, array_merge($noVienen[(int)$p['id']] ?? [], $dcE), $e, $hoy, (bool)$tipos);         // (fase 2) ¿puede entrar hoy? (la regla de la caseta)
             if ($f['activo']) {
                 $activas++;
@@ -994,7 +995,7 @@ final class Documental {
         foreach ($tipos as $t) if ($t['ambito'] === 'E') $reqE[] = self::req($t, $grupos['0:' . (int)$t['id']] ?? [], $hojas, $hoy, false);
         $f = self::filaPersona($pe, $tiposP, $grupos, $hojas, $hoy, true);
         $noVienen = $this->cruzar($reqE, $this->personalDe((int)$e['id']));
-        $f['no_viene'] = self::noViene($noVienen[(int)$pe['id']] ?? []);
+        $f['no_viene'] = self::noViene($noVienen[(int)$pe['id']] ?? []); $f['por_ver'] = self::noViene($noVienen[(int)$pe['id']] ?? [], 'rev');
         $f['acceso'] = self::acceso($f, array_merge($noVienen[(int)$pe['id']] ?? [], self::dc($reqE, self::DE_LA_EMPRESA)), $e, $hoy, (bool)$tipos);
         $fe = self::filaEmpresa($e);
         if (self::esProveedor($usr)) unset($fe['nota']);                        // la nota es de la planta y de AVBA
@@ -1645,7 +1646,26 @@ final class Documental {
             'ia' => ListaPersonal::enIa($ia[(int)$f['id']] ?? null, $personal[(int)$f['id']] ?? null)], $filas);
         $st = $this->pdo->prepare("SELECT COUNT(*) FROM doc_documentos WHERE revisor_usuario = ? AND revisado >= ? AND esperados > 0");
         $st->execute([(string)($usr['usuario'] ?? ''), self::hoy() . ' 00:00:00']);
-        return ['status' => 'success', 'total' => $total, 'cola' => $cola, 'revisados_hoy' => (int)$st->fetchColumn(), 'ia_activa' => (new Gemini($this->pdo))->activo()] + self::limites();
+        return ['status' => 'success', 'total' => $total, 'cola' => $cola, 'revisados_hoy' => (int)$st->fetchColumn(), 'ia_activa' => (new Gemini($this->pdo))->activo(), 'por_buscar' => $this->porBuscar()] + self::limites();
+    }
+    /**
+     * A quién falta buscar a mano: la empresa la registró después de aprobarse un documento que trae la lista y que no se leyó solo. [{empresa_id, empresa, tipo, id (del
+     * documento), personas: [nombres]}]. Con la lectura automática no hay nadie: se le busca sola en lo ya leído.
+     */
+    private function porBuscar(): array {
+        $em = $this->pdo->query("SELECT DISTINCT d.empresa_id FROM doc_documentos d JOIN doc_empresas e ON e.id = d.empresa_id AND e.activo = 1 JOIN doc_tipos_lista l ON l.tipo_id = d.tipo_id AND l.modo = 'S'
+                                   JOIN doc_personas p ON p.empresa_id = d.empresa_id AND p.activo = 1 AND p.creado > d.revisado
+                                   LEFT JOIN doc_analisis a ON a.documento_id = d.id AND a.estado = 'ok'
+                                  WHERE d.estado = 'A' AND d.persona_id = 0 AND a.documento_id IS NULL LIMIT 60")->fetchAll(PDO::FETCH_COLUMN);
+        $tipos = $em ? $this->tiposActivos() : []; $out = [];
+        foreach ($em as $id) {
+            $e = $this->empresaPorId((int)$id); if (!$e) continue;
+            foreach ($this->armar($e, $tipos, false)['req'] as $r) {
+                $n = array_values(array_map(fn($f) => $f['nombre'], array_filter($r['actual']['personal']['filas'] ?? [], fn($f) => $f['e'] === 'ver')));
+                if ($n && $r['cumple']) $out[] = ['empresa_id' => (int)$e['id'], 'empresa' => (string)$e['nombre'], 'tipo' => $r['nombre'], 'id' => $r['actual']['id'], 'personas' => $n];
+            }
+        }
+        return $out;
     }
 
     /**
@@ -2016,7 +2036,7 @@ final class Documental {
         return ['ia' => ListaPersonal::enIa($ia, $c), 'personal' => $c];
     }
     /**
-     * DOC_LISTA_MARCA {id (del documento), persona_id, si: 1|0} (la revisión, Administración y el administrador de la planta): ese documento sí cubre a esa persona aunque
+     * DOC_LISTA_MARCA {id (del documento), persona_id, si: 1 (sí está) | -1 (no está) | 0 (quitar la marca)} (la revisión, Administración y el administrador de la planta): ese documento sí cubre a esa persona aunque
      * la lectura no la encontró (la vio en la hoja, o acaba de entrar y trae su alta del IMSS). Vale para ese documento: con el siguiente se vuelve a buscar.
      */
     public function listaMarca(array $p, array $usr): array {
@@ -2027,10 +2047,11 @@ final class Documental {
         $d = $st->fetch(PDO::FETCH_ASSOC);
         $pe = $this->personaPorId((int)($p['persona_id'] ?? 0));
         if (!$d || !$pe || (int)$pe['empresa_id'] !== (int)$d['empresa_id'] || !isset(ListaPersonal::modos($this->pdo)[(int)$d['tipo_id']])) return self::error('Ese documento o esa persona ya no están.');
-        $si = !empty($p['si']);
-        ListaPersonal::marcar($this->pdo, (int)$d['id'], (int)$pe['id'], $si, self::quien($usr), self::ahoraTxt());
+        $n = (int)($p['si'] ?? 0); $que = $n > 0 ? 'si' : ($n < 0 ? 'no' : '');
+        ListaPersonal::marcar($this->pdo, (int)$d['id'], (int)$pe['id'], $que, self::quien($usr), self::ahoraTxt());
         $this->alDia((int)$d['empresa_id'], (int)$pe['id']);
-        return ['status' => 'success', 'message' => $si ? 'Marcado: «' . $d['tipo_nombre'] . '» sí cubre a ' . $pe['nombre'] . '.' : 'Se quitó la marca de ' . $pe['nombre'] . '.'];
+        return ['status' => 'success', 'message' => $que === 'si' ? 'Marcado: «' . $d['tipo_nombre'] . '» sí cubre a ' . $pe['nombre'] . '.'
+                : ($que === 'no' ? 'Marcado: ' . $pe['nombre'] . ' no viene en «' . $d['tipo_nombre'] . '»' . ($d['estado'] === 'A' ? ': no puede entrar.' : '. Al aprobarlo, los demás quedan cubiertos y a esa persona se le niega el paso.') : 'Se quitó la marca de ' . $pe['nombre'] . '.')];
     }
 
     /** DOC_PEDIR_REVISION {id}: lo que se regresó solo vuelve a la fila para que lo decida una persona de AVBA */
@@ -2217,7 +2238,7 @@ final class Documental {
         return $u . '.' . bin2hex(random_bytes(3));
     }
     /** Una contraseña al azar fácil de escribir en un teléfono: 3 grupos de 4, sin las letras y números que se confunden (i, l, o, 0, 1) */
-    private static function claveAlAzar(): string {
+    public static function claveAlAzar(): string {
         $abc = 'abcdefghjkmnpqrstuvwxyz23456789'; $t = '';
         for ($i = 0; $i < 12; $i++) $t .= ($i && $i % 4 === 0 ? '-' : '') . $abc[random_int(0, strlen($abc) - 1)];
         return $t;

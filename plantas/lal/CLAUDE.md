@@ -159,6 +159,7 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - `css/noche.css`, `css/documental-noche.css`, `assets/paisaje/` — El aspecto de noche: inicio de sesión, menú, tablero, portal y control documental · [detalle](docs/cuidados/62-la-noche-de-la-laguna.md)
 - `js/documental.js`, `css/documental.css` — Los documentos de una empresa y de su personal (la pantalla) · [detalle](docs/archivos/js-documental.md)
 - `area.html`, `area.php`, `api/AreaPruebas.php`, `api/AreaEjemplos.php`, `js/area-pruebas.js` — El área de pruebas del cliente (en la planta de verdad no hacen nada) · [detalle](docs/cuidados/63-area-de-pruebas.md)
+- `prueba.html`, `api/AreaAccesos.php` — «Acceso a la prueba»: Administración escribe un correo y le manda el usuario y la contraseña del área de pruebas · [detalle](docs/cuidados/63-area-de-pruebas.md)
 - `asistencia.html` — El control de asistencia AVBA: pase de lista, llegadas, semana, pagos, colaboradores · [detalle](docs/archivos/asistencia.md)
 - `api/Asistencia.php` — La asistencia (servidor): automática, semana, plantilla, turnos, apoyo · [detalle](docs/archivos/api-Asistencia.md)
 - `api/Pagos.php` — Los pagos de nómina: sueldos, comprobantes y datos de pago · [detalle](docs/archivos/api-Pagos.md)

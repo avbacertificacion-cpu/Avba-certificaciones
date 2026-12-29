@@ -5,7 +5,8 @@
      · la franja de arriba: que esto es una prueba, con qué papel se está viendo y cambiar de papel con un toque;
      · en la caseta, la cámara de prueba: el lector «ve» el QR de la persona que se toca, sin cámara ni papel (para enseñarlo en una computadora);
      · «¿Sin documento a la mano?»: los documentos de ejemplo en la ventana de subir (el evento «ca-subir» de js/documental.js);
-     · sin el enlace, ninguna página se abre: manda a area.html.
+     · la empresa con la que se está probando: la de ejemplo o la que creó quien prueba (CA_AREA.empresa);
+     · sin el enlace o sin haber entrado con su usuario, ninguna página se abre: manda a area.html.
    ══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
@@ -14,12 +15,13 @@
   var pagina = (location.pathname.split('/').pop() || 'index.html').toLowerCase(), LLAVE = '', PAPEL = '';
   function leer(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  LLAVE = leer('ca_area');
+  LLAVE = leer('ca_area'); var EMP = +leer('ca_area_emp') || 0;
+  function guarda(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} }
   if (pagina !== 'area.html' && !LLAVE) { location.replace('area.html'); return; }
   try { PAPEL = (JSON.parse(leer('ca_sesion') || 'null') || {}).papel || ''; } catch (e) {}
 
   function pedir(accion, mas) {
-    var b = Object.assign({ accion: accion, llave: LLAVE }, mas || {});
+    var b = Object.assign({ accion: accion, llave: LLAVE, empresa_id: EMP }, mas || {});
     return fetch('area.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })
       .then(function (r) { return r.json(); }, function () { throw new Error('No se pudo conectar: revisa tu internet.'); });
   }
@@ -27,6 +29,7 @@
   function entrar(papel) {
     return pedir('ENTRAR', { papel: papel }).then(function (r) {
       if (r.status !== 'success') throw new Error(r.message || 'No se pudo entrar.');
+      if (r.empresa_id) { EMP = r.empresa_id; guarda('ca_area_emp', EMP); }
       var o = { turno: '', modo: '', llave_envio: '', base_local: false, plantas: [] };
       Object.keys(r).forEach(function (k) { if (k !== 'status' && k !== 'message' && r[k] !== null) o[k] = r[k]; });
       localStorage.setItem('ca_sesion', JSON.stringify(o)); localStorage.setItem('ca_ya_entro', '1');
@@ -34,7 +37,8 @@
       location.href = r.ir;
     });
   }
-  window.CA_AREA = { pedir: pedir, entrar: entrar, PAPELES: PAPELES, llave: function (v) { if (v !== undefined) { LLAVE = v; try { if (v) localStorage.setItem('ca_area', v); else localStorage.removeItem('ca_area'); } catch (e) {} } return LLAVE; } };
+  window.CA_AREA = { pedir: pedir, entrar: entrar, PAPELES: PAPELES, llave: function (v) { if (v !== undefined) { LLAVE = v; guarda('ca_area', v); } return LLAVE; },
+                     empresa: function (v) { if (v !== undefined) { EMP = +v || 0; guarda('ca_area_emp', EMP); } return EMP; } };
   if (pagina === 'area.html') return;
 
   /* ── La franja ── */
@@ -69,7 +73,7 @@
     var f = document.getElementById('dsub-f'), req = ev.detail.req, per = ev.detail.persona; if (!f) return;
     var c = document.getElementById('area-ej');
     if (!c) { c = document.createElement('div'); c.id = 'area-ej'; f.insertBefore(c, f.firstChild); c.addEventListener('click', usar); }
-    c.CA = { tipo_id: req.tipo_id, persona_id: per ? per.id : 0, vigencia: req.vigencia };
+    c.CA = { tipo_id: req.tipo_id, persona_id: per ? per.id : 0, vigencia: req.vigencia, empresa_id: ev.detail.empresa_id || 0 };
     var l = [['bien', 'Correcto'], ['vencido', 'Vencido'], ['otra', per ? 'De otra persona' : 'De otra empresa'], ['falta', 'Falta una persona'], ['grande', 'SUA de 300 personas'], ['borroso', 'Foto borrosa']]
       .filter(function (x) { return (x[0] !== 'vencido' || req.vigencia !== 'N') && (x[0] !== 'grande' || !per && /\bSUA\b/.test(req.nombre)) && (x[0] !== 'falta' || req.lista === 'S'); });
     c.innerHTML = '<b>¿Sin documento a la mano? Usa uno de ejemplo:</b><div>' + l.map(function (x) { return '<button type="button" data-caso="' + x[0] + '" aria-pressed="false">' + x[1] + '</button>'; }).join('') + '</div><p role="status"></p>';
@@ -79,7 +83,7 @@
     var b = ev.target.closest('[data-caso]'); if (!b) return;
     var c = document.getElementById('area-ej'), D = c.CA, bs = [].slice.call(c.querySelectorAll('button')), p = c.querySelector('p'), n = ++PIDE;
     bs.forEach(function (x) { x.disabled = true; x.setAttribute('aria-pressed', String(x === b)); }); p.textContent = 'Preparando el documento…';
-    pedir('EJEMPLO', { tipo_id: D.tipo_id, persona_id: D.persona_id, caso: b.getAttribute('data-caso') }).then(function (r) {
+    pedir('EJEMPLO', { empresa_id: D.empresa_id || EMP, tipo_id: D.tipo_id, persona_id: D.persona_id, caso: b.getAttribute('data-caso') }).then(function (r) {
       if (n !== PIDE) return;                                              // ya se abrió otra ventana
       if (r.status !== 'success') throw new Error(r.message || 'No se pudo preparar.');
       // Se quitan las hojas que hubiera y entra ésta como si se hubiera elegido del teléfono

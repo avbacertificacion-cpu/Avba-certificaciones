@@ -36,8 +36,19 @@ empresa entran normal.
 **Quien acaba de entrar a trabajar** todavía no viene en el SUA (es del mes pasado). La empresa le enseña a AVBA su alta del IMSS y AVBA o la planta tocan **«Sí está»** en ese renglón (`DOC_LISTA_MARCA`, tabla
 `doc_lista_si`, con quién lo marcó). Vale para **ese** documento: en el siguiente SUA se vuelve a buscar.
 
-**Si la lista no se ha leído** (sin Gemini, o la lectura falló) **no se le niega a nadie**: la revisión enseña los nombres para buscarlos a mano en la hoja. Un documento aprobado antes se puede leer después con
+**Si la lista no se ha leído** (sin Gemini, o la lectura falló) se compara a mano: la revisión enseña los nombres junto a la hoja y se toca **«No está»** en quien no venga (`DOC_LISTA_MARCA` con `si: -1`, tabla `doc_lista_no`). Al
+aprobar, los demás quedan cubiertos. Un documento aprobado antes se puede leer después con
 «Leer la lista ahora» (`DOC_ANALIZAR` con `otra: 1`): sólo saca su lista, no cambia lo que se decidió.
+
+**A quien la empresa agrega después** (pedido del usuario, 29/12/2026: «la empresa puede ir agregando más personas dentro de su lista de trabajadores. Todas las demás entran excepto la que no esté dada… se tiene que hacer la
+validación del personal que agregó»):
+
+- Si el SUA se leyó solo, se le busca en ese momento en lo ya leído: entra si viene; si no, «FALTA: SU NOMBRE EN SUA».
+- Si se aprobó a mano, nadie la ha buscado: **«EN REVISIÓN: SU NOMBRE EN SUA»** (`e: 'ver'`, quien se registró después de `revisado`) y no entra. AVBA la ve arriba de su fila («Busca a … en: SUA», `por_buscar` de `DOC_COLA`), la abre en la
+  ficha de su empresa y toca «Sí está» o «No está». En el portal, su tarjeta dice «Falta buscarla en SUA».
+- A los demás de la empresa no les cambia nada. Igual con la carta responsiva. Los documentos de cada persona (INE, certificado…) son sólo suyos.
+
+**Un documento nuevo que se regresa** no quita el vigente: la empresa ve «Corregir: subir otro» y mientras tanto sigue valiendo el de antes.
 
 **Nunca se aprueba solo** un documento donde falta alguien, aunque Gemini esté en «Aprueba solo»: lo decide una persona. Si no aparece nadie de la empresa, el dictamen es «Algo no está bien».
 

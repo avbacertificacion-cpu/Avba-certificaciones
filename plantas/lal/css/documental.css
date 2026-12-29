@@ -154,4 +154,5 @@ form.pregunta>:not(.dotra){display:none}
 .dlista li{display:flex;align-items:center;gap:9px;padding:6px 0;border-top:1px solid rgba(120,140,180,.22)}
 .dlista li .i{flex:none;width:18px;text-align:center;font-weight:800;color:var(--sub)}.dlista li.no .i{color:var(--rojo)}.dlista li.duda .i{color:var(--ambar)}.dlista li.si .i{color:var(--verde)}
 .dlista li .n{flex:1;min-width:0}.dlista li b{display:block;font-weight:700;overflow-wrap:anywhere}.dlista li small{color:var(--sub);font-size:12px}
-.dlista li .btn{flex:none}
+.dlista li .btn{flex:none}.dlista li .bs{flex:none;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:520px){.dlista li{flex-wrap:wrap}.dlista li .bs{width:100%;justify-content:flex-start;padding-left:27px}}

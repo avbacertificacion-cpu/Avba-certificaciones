@@ -43,6 +43,7 @@ require_once __DIR__ . '/ReportesInduccion.php';
 require_once __DIR__ . '/Gemini.php';
 require_once __DIR__ . '/Documental.php';
 require_once __DIR__ . '/BaseEmpresas.php';
+require_once __DIR__ . '/AreaAccesos.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -347,7 +348,7 @@ try {
                  'CORREO_DESTINO_GUARDAR', 'CORREO_DESTINO_QUITAR', 'CORREO_PRUEBA', 'INC_CORREO', 'CARNETS_CORREO', 'CARNETS_PDF',
                  'BASE_EMPRESAS_CARGAR', 'BASE_EMPRESAS_ENVIAR', 'BASE_EMPRESA_GUARDAR', 'BASE_EMPRESA_QUITAR', 'BASE_PERSONA_GUARDAR', 'BASE_PERSONA_APTO', 'BASE_PERSONA_QUITAR',
                  'BASE_HOJA_CLAVE', 'BASE_HOJA_FORZAR', 'CASETA_APTO'];
-    $soloPost = array_merge($soloPost, Documental::SOLO_POST);
+    $soloPost = array_merge($soloPost, Documental::SOLO_POST, AreaAccesos::SOLO_POST);
     if ($metodo !== 'POST' && in_array($accion, $soloPost, true)) respuesta(['status' => 'error', 'message' => 'Método no permitido.'], 405);
 
     $esAdmin = ($usr['rol'] ?? '') === 'ADMIN';
@@ -372,6 +373,7 @@ try {
                       // (TMZ) El control documental: Administración AVBA lo ve en su menú (la revisión y el proveedor entran directo a su página)
                       + (Documental::disponible() && in_array((string)$usr['rol'], ['ADMIN', Documental::REVISOR], true) ? ['documental' => true] : [])
                       + (Documental::disponible() && (string)$usr['rol'] === 'ADMIN' && empty($usr['vista_previa']) ? ['gemini_alerta' => Documental::alertaIa($pdo)] : [])   // su menú: si Gemini dejó de leer
+                      + (empty($usr['vista_previa']) && AreaAccesos::puede($usr) ? ['area_pruebas' => true] : [])      // (LAL, cuidado 63) manda el acceso a la prueba
                       // (TMZ) …y el administrador de la planta: las empresas, su personal, sus documentos y las invitaciones (no la revisión)
                       + (Documental::disponible() && (string)$usr['rol'] === 'PLANTA' ? ['documental' => true, 'documental_invita' => true] : [])
                       // (TMZ) la base de personal por empresa (cuidado 54): Administración AVBA y el administrador de la planta
@@ -609,6 +611,11 @@ try {
                 respuesta(['status' => 'error', 'message' => ($usr['rol'] ?? '') === 'PLANTA' ? 'La revisión de los documentos y la lista de lo que se pide son de AVBA.'
                     : 'El control documental lo ven la revisión documental de AVBA, Administración AVBA, el administrador de la planta y cada empresa.'], 403);
             respuesta((new Documental($pdo))->accion($accion, $datos, $_FILES['archivo'] ?? [], $usr, $auth));
+
+        // ── El acceso al área de pruebas (AreaAccesos.php, cuidado 63): Administración AVBA manda por correo un usuario y una contraseña ──
+        case 'AREA_ACCESOS': case 'AREA_INVITAR': case 'AREA_REENVIAR': case 'AREA_QUITAR': case 'AREA_ABRIR': case 'AREA_IA':
+            if (!$esAdmin) respuesta(['status' => 'error', 'message' => 'El acceso a la prueba lo manda Administración AVBA.'], 403);
+            respuesta(AreaAccesos::accion($pdo, $accion, $datos, $usr));
 
         // ── Control de asistencia AVBA (Asistencia.php): plantas, colaboradores y pase de lista ──
         case 'ASIS_INICIO':              respuesta((new Asistencia($pdo))->inicio($datos, $usr));

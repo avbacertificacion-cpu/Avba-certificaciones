@@ -154,6 +154,21 @@ try {
   u = await subir(T['Carta responsiva']); await leer(u); await pedir('DOC_REVISAR', 'tok-admin', { id: idDe(u), accion: 'aprobar' });
   m = await mio(); const carta = m.req.find(x => x.nombre === 'Carta responsiva').actual;
   ok(carta.personal.leida === false && !m.personas.some(p => p.acceso.motivos.some(x => /CARTA/.test(x) && /NOMBRE/.test(x))), 'sin leer, nadie se queda fuera por la lista: se busca a mano');
+  // Sin lectura automática, la empresa agrega a alguien DESPUÉS: a esa persona falta buscarla; a los demás no les cambia nada
+  const listaDe = (mm, n) => per(mm, n).acceso.motivos.filter(x => /SU NOMBRE EN CARTA/.test(x)).join(), otros0 = JSON.stringify(m.personas.filter(p => p.activo).map(p => [p.nombre, p.acceso.motivos]));
+  await new Promise(x => setTimeout(x, 1100));
+  const A9 = await alta('Hugo Abel Ibarra Cantú', 'Soldador'); m = await mio();
+  ok(listaDe(m, 'HUGO') === 'EN REVISIÓN: SU NOMBRE EN CARTA RESPONSIVA' && JSON.stringify(per(m, 'HUGO').por_ver) === '["Carta responsiva"]' && JSON.stringify(m.personas.filter(p => p.activo && !/^HUGO/.test(p.nombre)).map(p => [p.nombre, p.acceso.motivos])) === otros0,
+     'quien se registra después espera a que la busquen; los demás siguen igual');
+  r = await pedir('DOC_COLA', 'tok-admin', {}, 'GET');
+  ok(r.por_buscar.length === 1 && r.por_buscar[0].tipo === 'Carta responsiva' && /^HUGO/.test(r.por_buscar[0].personas.join()), 'AVBA ve en su fila a quién falta buscar');
+  r = await pedir('DOC_LISTA_MARCA', 'tok-planta', { id: carta.id, persona_id: A9.id, si: -1 }); m = await mio();
+  ok(listaDe(m, 'HUGO') === 'FALTA: SU NOMBRE EN CARTA RESPONSIVA' && /no viene en/.test(r.message) && per(m, 'HUGO').no_viene.includes('Carta responsiva'), '«No está»: sólo a esa persona se le niega (' + r.message + ')');
+  await pedir('DOC_LISTA_MARCA', 'tok-planta', { id: carta.id, persona_id: A9.id, si: 1 }); m = await mio();
+  ok(listaDe(m, 'HUGO') === '' && (await pedir('DOC_COLA', 'tok-admin', {}, 'GET')).por_buscar.length === 0, '«Sí está»: queda cubierta y sale de la fila');
+  await pedir('DOC_LISTA_MARCA', 'tok-planta', { id: carta.id, persona_id: A9.id, si: 0 }); ok(/^EN REVISIÓN/.test(listaDe(await mio(), 'HUGO')), 'quitar la marca la regresa a «falta buscarla»');
+  ok((await pedir('DOC_LISTA_MARCA', P, { id: carta.id, persona_id: A9.id, si: 1 })).status === 'error', 'la empresa no se puede marcar sola');
+  await pedir('DOC_PERSONA_BAJA', P, { id: A9.id, activo: 0 });
   await pedir('DOC_IA_GUARDAR', 'tok-admin', { activa: 1 }); g.respuesta = base({ personas: TODOS.slice(0, 4) });
   r = await pedir('DOC_ANALIZAR', 'tok-planta', { id: carta.id, otra: 1 }); m = await mio();
   ok(r.personal && r.personal.leida && per(m, 'BRENDA').acceso.motivos.includes('FALTA: SU NOMBRE EN CARTA RESPONSIVA') && sql(`SELECT estado FROM doc_documentos WHERE id=${carta.id}`) === 'A', 'ya aprobada, se le saca la lista y sigue aprobada');

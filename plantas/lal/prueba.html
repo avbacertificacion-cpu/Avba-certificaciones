@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Acceso a la prueba · Control de Accesos · AVBA</title>
+<script src="js/planta.js"></script>  <!-- primero: de qué planta es y sus datos aparte en el navegador -->
+<script src="js/vista-previa.js"></script>
+<link rel="icon" href="assets/logos/avba.png">
+<meta name="theme-color" content="#0B2545">
+<link rel="stylesheet" href="css/ca.css">
+<!--
+  El acceso al ÁREA DE PRUEBAS — sólo Administración AVBA, en La Laguna (cuidado 63).
+  Pedido del usuario (29/12/2026): «desde administrador debe existir la opción de ingresar un correo para enviarle el usuario y la contraseña de la prueba».
+  · 1 Se escribe el correo y a quién es: le llegan su usuario y su contraseña, y aquí se ven una vez para copiarlos (AREA_INVITAR).
+  · 2 A quién se le dio, si ya entró, mandarle otra contraseña o quitárselo (AREA_ACCESOS, AREA_REENVIAR, AREA_QUITAR).
+  · 3 Que la prueba lea los documentos con el Gemini de la planta (AREA_IA): se cobra a la misma cuenta; por eso lo enciende una persona.
+  La cuenta vive en la base del área, no aquí. Servidor: api/AreaAccesos.php.
+-->
+<style>
+  main.ancho{max-width:720px}
+  .btn{text-decoration:none}
+  .ayuda{font-size:12.5px;color:var(--sub);line-height:1.45;margin-top:5px;display:block}
+  .datos{background:#F3F8FD;border:1.5px solid #CFE0F3;border-radius:12px;padding:14px 16px;margin-top:16px}
+  .datos h3{font-size:16px;margin:0 0 6px}
+  .datos dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:10px 0 14px;align-items:baseline}
+  .datos dt{font-size:13px;color:var(--sub)}
+  .datos dd{margin:0;font:700 17px/1.4 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+  .datos dd.dir{font-size:14px;font-weight:600}
+  .lista-a{list-style:none;margin:12px 0 0;padding:0}
+  .lista-a li{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:14px 0;border-top:1px solid var(--borde)}
+  .lista-a li>div:first-child{flex:1 1 260px;min-width:0}
+  .lista-a b{display:block;font-size:15.5px;overflow-wrap:anywhere}
+  .lista-a small{display:block;font-size:13px;color:var(--sub);line-height:1.5;overflow-wrap:anywhere}
+  .lista-a .mal{color:var(--rojo)}
+  .fila.botones{margin-top:14px}
+  .aparte{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+  .aparte>div{flex:1 1 300px}
+  @media (max-width:480px){.fila.botones .btn,.aparte .btn{flex:1 1 100%}}
+</style>
+</head>
+<body>
+<header class="barra">
+  <a class="atras" href="index.html" aria-label="Regresar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <div><h1>Acceso a la prueba</h1><div class="sub">Área de pruebas · <span data-planta="siempre"></span></div></div>
+</header>
+<main class="ancho">
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal" id="sp-tx">Sólo Administración AVBA manda el acceso a la prueba.</p><a class="btn sec" href="index.html">Regresar</a></div>
+  <div id="todo" hidden>
+    <section class="card">
+      <h2>Manda el acceso por correo</h2>
+      <p>Le llegan su usuario, su contraseña y el botón para entrar. Ahí puede crear su empresa, subir sus documentos, validarlos y pasar por la caseta. Todo es de prueba: nada llega a la planta.</p>
+      <form id="f-inv" novalidate>
+        <div class="campo" style="margin-top:14px"><label for="correo">Correo</label><input id="correo" type="email" inputmode="email" maxlength="190" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="nombre@empresa.com"></div>
+        <div class="campo"><label for="nombre">¿Quién va a probar?</label><input id="nombre" maxlength="200" autocomplete="off" placeholder="Nombre de la persona o de la empresa"><span class="ayuda">De aquí sale su usuario.</span></div>
+        <p class="aviso mal" id="i-err" role="alert" hidden></p>
+        <button class="btn" type="submit" id="b-inv">Enviar usuario y contraseña</button>
+      </form>
+      <div class="datos" id="listo" role="status" hidden>
+        <h3 id="l-tit"></h3><p id="l-tx"></p>
+        <dl><dt>Usuario</dt><dd id="l-u"></dd><dt>Contraseña</dt><dd id="l-c"></dd><dt>Dirección</dt><dd class="dir" id="l-d"></dd></dl>
+        <button class="btn sec chico" type="button" id="b-copiar">Copiar todo</button>
+        <span class="ayuda">La contraseña sólo se ve esta vez. Si se pierde, manda otra desde la lista.</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Quién tiene acceso</h2>
+      <p id="a-tx"></p>
+      <ul class="lista-a" id="accesos"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Que la prueba lea los documentos sola</h2>
+      <p id="ia-tx"></p>
+      <div class="fila botones"><button class="btn" type="button" id="b-ia"></button></div>
+    </section>
+
+    <section class="card aparte"><div><h2>Abre tú la prueba</h2><p>Entras con todos los papeles, también Administración.</p></div><button class="btn sec" type="button" id="b-abrir">Abrir el área de pruebas</button></section>
+  </div>
+</main>
+<div class="toast" id="toast" role="status" hidden></div>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion', ses = null;
+  try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
+  if (!ses || !ses.token) { location.replace('login.html?volver=prueba.html'); return; }
+  if (ses.rol !== 'ADMIN') { $('sin-permiso').hidden = false; return; }
+  var esc = function (t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  function cuando(t) { var m = /^(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d)/.exec(t || ''); return m ? 'el ' + m[3] + '/' + m[2] + '/' + m[1] + ' a las ' + m[4] : ''; }
+  var tt = 0;
+  function toast(t) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(function () { $('toast').hidden = true; }, 5000); }
+  function api(a, p) {
+    var h = { Authorization: 'Bearer ' + ses.token }, o = { headers: h, cache: 'no-store' }, u = API;
+    if (p === undefined) u += '?action=' + a; else { h['Content-Type'] = 'application/json'; o.method = 'POST'; o.body = JSON.stringify({ action: a, payload: p }); }
+    return fetch(u, o).catch(function () { throw new Error('No hay conexión. Revisa el internet e inténtalo otra vez.'); }).then(function (r) {
+      return r.json().catch(function () { throw new Error('El servidor no contestó bien. Inténtalo de nuevo.'); });
+    }).then(function (r) {
+      if (r.codigo === 'SIN_SESION') { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=prueba.html'); throw new Error('Tu sesión venció.'); }
+      return r;
+    });
+  }
+  function ocupado(b, t) { if (!b.dataset.t) b.dataset.t = b.textContent; b.disabled = !!t; b.textContent = t || b.dataset.t; if (!t) delete b.dataset.t; }
+  function error(t) { $('i-err').textContent = t || ''; $('i-err').hidden = !t; }
+  var IA = false, DATOS = null;
+
+  function pintar(r) {
+    var l = r.accesos;
+    $('a-tx').textContent = l.length ? (l.length === 1 ? 'Una persona.' : l.length + ' personas. Todas entran a la misma prueba y ven lo mismo.') : 'Todavía no le has dado acceso a nadie.';
+    if (r.empresas.length) $('a-tx').textContent += (r.empresas.length === 1 ? ' Empresa creada en la prueba: ' : ' Empresas creadas en la prueba: ') + r.empresas.join(', ') + '.';
+    $('accesos').innerHTML = l.map(function (x) {
+      return '<li><div><b>' + esc(x.nombre) + '</b><small>' + esc(x.correo) + ' · usuario <b style="display:inline;font-size:13px">' + esc(x.usuario) + '</b></small>' +
+        '<small' + (x.envio === 'error' ? ' class="mal"' : '') + '>' + (x.envio === 'error' ? 'El correo no salió: mándale otra contraseña o dásela por otro medio.' : x.entro ? '✔ Entró por última vez ' + esc(cuando(x.entro)) : 'Se le mandó ' + esc(cuando(x.enviado)) + '. Todavía no entra.') + '</small></div>' +
+        '<div class="fila"><button class="btn sec chico" type="button" data-otra="' + x.id + '" data-n="' + esc(x.correo) + '">Mandar otra contraseña</button><button class="btn peligro chico" type="button" data-quitar="' + x.id + '" data-n="' + esc(x.nombre) + '">Quitar</button></div></li>';
+    }).join('');
+    IA = r.ia.activa;
+    $('ia-tx').innerHTML = IA ? '<b>Encendida.</b> Gemini lee cada documento que se suba en la prueba y busca a cada persona en el SUA y en la carta responsiva. Este mes ha leído ' + r.ia.mes + '; a lo más ' + r.ia.tope + ' al día. Se cobra a tu cuenta de Google.'
+      : r.ia.planta ? 'Apagada: en la prueba, los documentos se revisan a mano. Si la enciendes, usa la misma clave de Gemini de la planta y cada documento se cobra a tu cuenta de Google (a lo más ' + r.ia.tope + ' al día).'
+      : 'Apagada: en la prueba, los documentos se revisan a mano. Para encenderla, primero conecta la clave en «Inteligencia artificial».';
+    $('b-ia').textContent = IA ? 'Apagar' : 'Encender la lectura automática'; $('b-ia').className = 'btn' + (IA ? ' sec' : ''); $('b-ia').disabled = !IA && !r.ia.planta;
+    if (!r.correo) error('No hay correo de salida: revisa la «Configuración de correo» del Sistema de Gestión. El acceso se crea, pero tendrás que copiarlo y mandarlo tú.');
+  }
+  function cargar() {
+    return api('AREA_ACCESOS').then(function (r) {
+      if (r.status !== 'success') { $('sp-tx').textContent = r.message || 'No se pudo abrir.'; $('sin-permiso').hidden = false; $('todo').hidden = true; return; }
+      $('todo').hidden = false; pintar(r);
+    }).catch(function (e) { $('sp-tx').textContent = e.message; $('sin-permiso').hidden = false; });
+  }
+  /** El usuario y la contraseña, que sólo se ven ahora */
+  function listo(r) {
+    DATOS = r; $('l-tit').textContent = r.enviado ? '✔ Se envió a ' + r.correo : 'El acceso quedó listo, pero el correo no salió';
+    $('l-tx').textContent = r.enviado ? 'Esto es lo que le llegó a ' + r.nombre + ':' : r.message;
+    $('l-u').textContent = r.usuario; $('l-c').textContent = r.clave; $('l-d').textContent = r.url;
+    $('listo').hidden = false; $('listo').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  function invitar(aunque) {
+    var b = $('b-inv'), p = { correo: $('correo').value.trim(), nombre: $('nombre').value.trim() }; if (aunque) p.aunque = 1;
+    error(''); $('listo').hidden = true;
+    if (!p.correo) { error('Escribe el correo.'); $('correo').focus(); return; }
+    if (!p.nombre) { error('Escribe quién va a probar.'); $('nombre').focus(); return; }
+    ocupado(b, 'Enviando…');
+    api('AREA_INVITAR', p).then(function (r) {
+      ocupado(b);
+      if (r.codigo === 'YA_CORREO') { if (confirm(r.message)) invitar(true); return; }
+      if (r.status !== 'success') { error(r.message); return; }
+      $('correo').value = $('nombre').value = ''; listo(r); return cargar();
+    }).catch(function (e) { ocupado(b); error(e.message); });
+  }
+  $('f-inv').addEventListener('submit', function (ev) { ev.preventDefault(); invitar(false); });
+  $('b-copiar').addEventListener('click', function () {
+    var t = 'Área de pruebas de AVBA: ' + DATOS.url + '\nUsuario: ' + DATOS.usuario + '\nContraseña: ' + DATOS.clave;
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast('Copiado: pégalo en un mensaje.'); }, function () { prompt('Copia el acceso:', t); });
+  });
+  $('accesos').addEventListener('click', function (ev) {
+    var o = ev.target.closest('[data-otra]'), q = ev.target.closest('[data-quitar]'), b = o || q; if (!b) return;
+    if (!confirm(o ? '¿Mandar una contraseña nueva a ' + o.getAttribute('data-n') + '? La anterior deja de servir.' : '¿Quitarle el acceso a ' + q.getAttribute('data-n') + '? Lo que haya hecho en la prueba se queda.')) return;
+    ocupado(b, o ? 'Enviando…' : 'Quitando…');
+    api(o ? 'AREA_REENVIAR' : 'AREA_QUITAR', { id: +b.getAttribute(o ? 'data-otra' : 'data-quitar') }).then(function (r) {
+      ocupado(b); if (r.status !== 'success') { toast(r.message); return; }
+      if (o) listo(r); else toast(r.message); return cargar();
+    }).catch(function (e) { ocupado(b); toast(e.message); });
+  });
+  $('b-ia').addEventListener('click', function () {
+    var b = this;
+    if (!IA && !confirm('¿Encender la lectura automática en la prueba? Usa la clave de Gemini de la planta: cada documento que alguien suba ahí se cobra a tu cuenta de Google.')) return;
+    b.disabled = true;
+    api('AREA_IA', { activa: IA ? 0 : 1 }).then(function (r) { b.disabled = false; toast(r.message || 'Listo.'); if (r.status === 'success') pintar(r); }).catch(function (e) { b.disabled = false; toast(e.message); });
+  });
+  $('b-abrir').addEventListener('click', function () {
+    var b = this; ocupado(b, 'Abriendo…');
+    api('AREA_ABRIR', {}).then(function (r) { ocupado(b); if (r.status !== 'success') { toast(r.message); return; } location.href = r.url; }).catch(function (e) { ocupado(b); toast(e.message); });
+  });
+  window.addEventListener('pageshow', function (ev) { if (ev.persisted) cargar(); });
+  cargar();
+})();
+</script>
+</body>
+</html>

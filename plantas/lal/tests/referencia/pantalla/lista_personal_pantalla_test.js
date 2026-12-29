@@ -147,6 +147,37 @@ fs.writeFileSync(HOJA, '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer <
     await personal();
     ok(!/SU NOMBRE EN|No viene en/i.test(await texto(p, deB)), 'y a la empresa ya no le falta');
     ok(await deLado(p) <= 0 && await deLado(a) <= 0, 'nada se sale de lado');
+
+    // ── 6) Sin lectura automática, todo a mano: quién no viene, y a quién se agrega después de aprobarlo («la empresa puede ir agregando más personas… todas las demás entran excepto la que no esté») ──
+    await api('DOC_IA_GUARDAR', 'tok-admin', { activa: 0 });
+    const cola = async () => { await a.reload(); await a.click('[data-tab=cola]'); await a.waitForTimeout(500); }, revisa = async () => { await cola(); await a.locator('#cola .item', { hasText: 'SUA' }).click(); await a.waitForSelector('#rev-personal:not([hidden])'); };
+    await p.click('[data-dtab=docs]'); await subir(dia(hoy, -2)); await revisa();
+    await a.locator('#rev-personal li', { hasText: 'BRENDA' }).locator('[data-lista-si="-1"]').click();
+    await a.waitForSelector('#rev-personal li.no:has-text("BRENDA")');
+    ok(/No está: lo marcó/.test(await texto(a, '#rev-personal li.no')) && (await a.locator('#rev-personal li.no [data-lista-si="0"]').count()) === 1 && (await a.locator('#rev-personal [data-lista-si="1"]').count()) === 2, 'AVBA marca «No está» a quien no viene en la hoja, y lo puede quitar');
+    await foto(a, 'lista-8-a-mano');
+    a.preguntas.length = 0; await a.click('#rv-aprobar'); await a.waitForFunction(() => !document.querySelector('#cola .item'));
+    ok(/No aparece BRENDA/.test(a.preguntas.join()), 'al aprobar se pregunta con su nombre');
+    await p.reload(); await p.click('[data-dtab=docs]'); await p.waitForSelector(SUA + ' [data-lista=mano]');
+    ok(/Una persona no viene en este documento/.test(await texto(p, SUA + ' [data-lista]')) && !/RAMIRO/.test(await texto(p, SUA + ' [data-lista]')), 'la empresa ve quién no viene');
+    await p.waitForTimeout(1100); await api('DOC_PERSONA_GUARDAR', PT, { nombre: 'Hugo Abel Ibarra Cantú', puesto: 'Soldador' });
+    await personal();
+    ok((await p.locator('.dper', { hasText: 'HUGO' }).locator('[data-por-ver]').count()) === 1 && (await p.locator('.dper', { hasText: 'RAMIRO' }).locator('[data-por-ver],[data-no-viene]').count()) === 0, 'a quien agrega después: «Falta buscarla en SUA»; a los demás no les cambia nada');
+    await foto(p, 'lista-9-agregada');
+    await cola(); await a.waitForSelector('#por-buscar [data-buscar]');
+    ok(/Busca a HUGO/.test(await texto(a, '#por-buscar')), 'AVBA lo ve en su fila');
+    await foto(a, 'lista-10-buscar');
+    await a.click('#por-buscar [data-buscar]'); await a.waitForSelector('#ficha:not([hidden]) li:has-text("HUGO") [data-lista-si="1"]');
+    ok(/Quedó cubierta al aprobarlo/.test(await texto(a, '#ficha li:has-text("RAMIRO")')) && (await a.locator('#ficha li:has-text("RAMIRO") [data-lista-si="1"]').count()) === 0, 'en la ficha, los demás dicen «Quedó cubierta al aprobarlo»');
+    await foto(a, 'lista-11-ficha');
+    await a.click('#ficha li:has-text("HUGO") [data-lista-si="1"]'); await a.waitForSelector('#ficha li.si:has-text("HUGO") [data-lista-si="0"]');
+    await personal(); ok((await p.locator('.dper', { hasText: 'HUGO' }).locator('[data-por-ver],[data-no-viene]').count()) === 0, 'toca «Sí está» y a esa persona ya no le falta');
+    // El nuevo se regresa y el vigente sigue: se puede corregir
+    await p.click('[data-dtab=docs]'); await subir(dia(hoy, -1)); await revisa();
+    await a.click('#rv-observar'); await a.fill('#rv-motivo', 'Falta una hoja'); await a.click('#rv-confirmar'); await a.waitForFunction(() => !document.querySelector('#cola .item'));
+    await p.reload(); await p.click('[data-dtab=docs]'); await p.waitForSelector(SUA);
+    ok(/Corregir: subir otro/.test(await texto(p, SUA)) && /Vigente hasta/.test(await texto(p, SUA)), 'si AVBA regresa el nuevo, el de antes sigue valiendo y la empresa puede corregirlo');
+    ok(await deLado(p) <= 0 && await deLado(a) <= 0, 'nada se sale de lado');
   } catch (e) { for (const [i, c] of b.contexts().entries()) for (const x of c.pages()) await x.screenshot({ path: `/tmp/ca-falla-${process.pid}-${i}.png` }).catch(() => {}); console.log('capturas: /tmp/ca-falla-' + process.pid + '-*.png'); throw e;
   } finally { await b.close(); await g.cerrar(); fs.writeFileSync(CONFIG, orig); }
   console.log(fallas ? `\n${fallas} FALLAS` : '\nTodo bien');
