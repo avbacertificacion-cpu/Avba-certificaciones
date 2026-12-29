@@ -39,11 +39,12 @@ ajustarlo ahí. La prueba lo avisa antes de publicar.
 **Los dos enlaces:** el del cliente (`AREA_LLAVE`) y el de AVBA (`AREA_LLAVE_AVBA`), que además entra como Administración, por ejemplo para conectar la inteligencia artificial. En `config.php` sólo está su
 sha256. La clave va después del `#`: no llega a los registros del servidor. Para cambiar un enlace, se cambia su sha256. **Las claves no van en el repositorio.**
 
-**La lectura con Gemini** está apagada en el área hasta que se pegue ahí una clave (es otra base: no usa la de la planta). La portada lo dice. «Empezar de nuevo» no la borra.
+**La lectura con Gemini** está apagada en el área hasta que se pegue ahí una clave (es otra base: no usa la de la planta). La portada lo dice. «Empezar de nuevo» no la borra. Los ejemplos dicen «SIN VALIDEZ» y Gemini
+lo nota: sólo en el área (`AREA_PRUEBAS`) se le dice que es a propósito (`Documental::pregunta`); en la planta de verdad lo reporta, como debe ser.
 
 **Instalarla otra vez** (o en otro hosting): crear su base vacía; `pruebas/controlaccesos-laguna/config/config.php` con lo de arriba (la cabecera de `api/AreaPruebas.php` dice cada constante); `php -r
 'define("DB_NAME","x"); require "controlaccesos-lal/api/AreaPruebas.php"; echo AreaPruebas::copiar("<ruta>/controlaccesos-lal", "<ruta>/pruebas/controlaccesos-laguna");'`; y abrir el enlace.
 
-**Lo que no se pudo probar aquí:** la cámara leyendo un QR del área, un iPhone de verdad y la lectura de Gemini con los documentos de ejemplo.
+**Lo que no se pudo probar aquí:** la cámara leyendo un QR del área, un iPhone de verdad.
 
 La prueba: `pantalla/area_pruebas`.

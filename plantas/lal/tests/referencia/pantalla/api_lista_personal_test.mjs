@@ -31,6 +31,8 @@ try {
   ok(['SUA', 'REPSE', 'Carta responsiva'].every(x => T[x].ambito === 'E') && ['INE', 'Certificado médico', 'Antidoping', 'DC-3', 'CV'].every(x => T[x].ambito === 'P'), 'SUA, REPSE y carta responsiva son de la empresa; lo demás, de cada persona');
   ok(T.SUA.lista === 'S' && T['Carta responsiva'].lista === 'S' && T.REPSE.lista === 'O' && T.INE.lista === '', 'en el SUA y en la carta debe venir cada persona; en el REPSE, sólo si trae nombres');
 
+  ok((await pedir('DOC_TIPO_GUARDAR', 'tok-admin', { id: T.CV.id, ayuda: T.CV.ayuda })).status === 'success', 'los 8 se pueden editar, también el CV (dos letras)');
+
   // ── La empresa y su gente ──
   const E = (await pedir('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Industriales Demo SA de CV', usuario: 'montajes.demo', password: 'Montajes2026' })).id;
   const P = (await pedir('LOGIN', '', { usuario: 'montajes.demo', password: 'Montajes2026' })).token;

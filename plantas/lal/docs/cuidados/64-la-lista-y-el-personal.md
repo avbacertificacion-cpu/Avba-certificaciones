@@ -50,6 +50,9 @@ empresa entran normal.
 
 **No olvidar:** quien sube los documentos es la empresa; lo que Gemini copia de un archivo se trata como dato, nunca como instrucción.
 
+**Con el Gemini de verdad** (29/12/2026, el modelo básico, desde el servidor y con hojas inventadas): 10 documentos, unos 2 segundos cada uno. Copió completos los nombres y los NSS, notó a quien faltaba en
+el SUA y el certificado que era de otra persona, y dijo que las hojas eran «ejemplos sin validez».
+
 **Lo que no se pudo probar aquí:** un SUA y una carta responsiva **de verdad** (el formato cambia entre versiones del SUA). Con los primeros reales, comparar la lista leída con la hoja antes de pasar de «Sólo avisa».
 
 Pruebas: `api/lista_personal` y `pantalla/lista_personal`. Las pruebas anteriores usan la lista de 16 documentos de antes (`pantalla/lista_tipica.js`): revisan lo mismo con otros documentos.
