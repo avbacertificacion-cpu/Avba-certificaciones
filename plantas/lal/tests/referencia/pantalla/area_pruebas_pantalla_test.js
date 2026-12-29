@@ -135,6 +135,10 @@ date_default_timezone_set('America/Mexico_City');`;
   const pub = x => fs.writeFileSync(LAL + '/publicado.json', JSON.stringify({ planta: 'lal', huella: x })), lg = fs.readFileSync(LAL + '/login.html', 'utf8');
   fs.writeFileSync(LAL + '/login.html', lg + '<!-- nuevo -->'); pub('en camino'); const a1 = await pedir('ESTADO'); pub('huella-2'); const a2 = await pedir('ESTADO'), a3 = await pedir('ESTADO');
   ok(!a1.actualizada && a2.actualizada === true && !a3.actualizada && fs.readFileSync(AREA + '/login.html', 'utf8').endsWith('<!-- nuevo -->'), 'lo que se publica en la planta llega solo al área, y nunca a media publicación');
+  // Si la versión nueva trae otro copiar(), el de antes la copió con sus reglas: a la siguiente se vuelve a copiar con las nuevas, y ahí se queda
+  const ap = fs.readFileSync(LAL + '/api/AreaPruebas.php', 'utf8'); fs.writeFileSync(LAL + '/api/AreaPruebas.php', ap.replace("$sin = ['gemini.html', 'prueba.html'];", "$sin = ['gemini.html', 'prueba.html', 'medico.html'];")); pub('v3');
+  const b1 = await pedir('ESTADO'), queda = fs.existsSync(AREA + '/medico.html'); await espera(2500); const b2 = await pedir('ESTADO'), ya = !fs.existsSync(AREA + '/medico.html'); await espera(2500); const b3 = await pedir('ESTADO');
+  ok(b1.actualizada === true && queda && ya && b2.status === 'success' && !b3.actualizada, 'si cambian las reglas de copiado, se aplican solas a la siguiente vez'); fs.writeFileSync(LAL + '/api/AreaPruebas.php', ap);
   fs.writeFileSync(LAL + '/login.html', lg); fs.unlinkSync(LAL + '/publicado.json');
   ok(fs.readFileSync(AREA + '/config/config.php', 'utf8') === cfg, 'su configuración sigue intacta');
 

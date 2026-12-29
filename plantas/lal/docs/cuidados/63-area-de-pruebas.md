@@ -59,7 +59,8 @@ mismo QR. Dos cosas la hacen posible en una computadora, sin papeles:
 
 **Se actualiza sola:** cada vez que alguien abre la portada, `alDia()` compara `publicado.json` de la planta con `area-version.json`; si es otra versión, copia los archivos que cambiaron. A media
 publicación («en camino») espera. Si se cambia la tabla de `js/planta.js` o el carnet de `lal.json`, `copiar()` se detiene sin copiar nada y lo anota en el registro de errores: hay que
-ajustarlo ahí. La prueba lo avisa antes de publicar. Cada PHP copiado se quita de la memoria de PHP (`opcache_invalidate`): si no, por
+ajustarlo ahí. La prueba lo avisa antes de publicar. Si lo que cambió es el propio `copiar()`, la primera
+vez lo copia el de antes, con sus reglas: `area-version.json` anota con cuál se armó (`con`) y la siguiente vez se copia otra vez con el nuevo. Cada PHP copiado se quita de la memoria de PHP (`opcache_invalidate`): si no, por
 2 segundos se mezclaban archivos nuevos con viejos y salía un error (pasó el 29/12/2026).
 
 **Los dos enlaces:** el del cliente (`AREA_LLAVE`) y el de AVBA (`AREA_LLAVE_AVBA`), que además entra como Administración, por ejemplo para conectar la inteligencia artificial. En `config.php` sólo está su

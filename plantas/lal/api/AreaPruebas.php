@@ -349,12 +349,14 @@ final class AreaPruebas {
             $p = json_decode((string)@file_get_contents("$de/publicado.json"), true); $v = (string)($p['huella'] ?? '');
             if ($v === '' || $v === 'en camino') return false;                        // a media publicación: la siguiente vez
             $ya = json_decode((string)@file_get_contents("$a/area-version.json"), true);
-            if (($ya['huella'] ?? '') === $v) return false;
+            // Con qué copiar() se armó: si esta versión trae otro, lo copió el de antes, con sus reglas, y hay que pasar otra vez (29/12/2026: los textos cambiados no salían)
+            $con = (string)md5_file(__FILE__);
+            if (($ya['huella'] ?? '') === $v && ($ya['con'] ?? '') === $con) return false;
             $c = @fopen(sys_get_temp_dir() . '/area-' . md5($a) . '.candado', 'c'); if (!$c || !flock($c, LOCK_EX | LOCK_NB)) return false;
             $n = self::copiar($de, $a);
             $p = json_decode((string)@file_get_contents("$de/publicado.json"), true);
             if (($p['huella'] ?? '') !== $v) return $n > 0;                            // se publicó otra mientras se copiaba: la siguiente vez se completa
-            file_put_contents("$a/area-version.json", json_encode(['huella' => $v, 'cuando' => date('c')]));
+            file_put_contents("$a/area-version.json", json_encode(['huella' => $v, 'con' => $con, 'cuando' => date('c')]));
             return $n > 0;
         } catch (\Throwable $e) { error_log('[area] ' . $e->getMessage()); return false; }
     }
