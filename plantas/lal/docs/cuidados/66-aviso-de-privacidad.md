@@ -26,7 +26,7 @@ sólo lo suyo y un documento aprobado ya no se cambia ni se quita (`Documental::
 
 ## Pendiente
 
-- **El domicilio de AVBA**, que un aviso de privacidad debe llevar, y si su razón social termina en «S.A. de C.V.» u otra (el usuario dio «AVBA Inspections and Maintenance», 29/12/2026). Que lo revise quien les lleve lo legal.
+- **El domicilio de AVBA**, que un aviso de privacidad debe llevar, y si su razón social termina en «S.A. de C.V.» u otra (el usuario dio «AVBA Inspections, Certifications and Maintenance», 29/12/2026). Que lo revise quien les lleve lo legal.
 - **La eliminación al término del proyecto:** el aviso la promete y el sistema todavía no tiene cómo hacerla (borrar los archivos y dejar los registros). Hay que construirla antes de que termine el primer proyecto.
 
 Pruebas: `api/privacidad` y `pantalla/privacidad`. Las demás entran al portal sin pasar por el aviso (`SIN_AVISO_PRIVACIDAD` en `tests/referencia/plantas.sh`; sólo cuenta con `MODO_PRUEBAS`).
