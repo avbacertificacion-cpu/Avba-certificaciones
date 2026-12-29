@@ -2394,8 +2394,11 @@ final class Documental {
                 . 'padding:13px 24px;border-radius:8px;font-size:16px">Entrar al portal</a></p>'
                 . '<p style="margin:0 0 16px;font-size:12px;color:#5a6072;text-align:center">Si el botón no abre, copia esta dirección en tu navegador:<br>'
                 . '<a href="' . $h($url) . '" style="color:#1565C0;word-break:break-all">' . $h($url) . '</a></p>'
+                // El aviso de privacidad, a la vista (cuidado 66): en un correo no hay casillas que funcionen; la casilla sale al entrar la primera vez
+                . ($otra || !Privacidad::sePide() ? '' : '<div style="border:1px solid #b9cdea;background:#f1f6fd;border-radius:10px;padding:13px 15px;margin:0 0 18px"><b>☑ Aviso de privacidad</b><br>'
+                . 'La primera vez que entres, marca la casilla para aceptarlo. Puedes leerlo desde ahora:<br><a href="' . $h(self::urlPrivacidad()) . '" style="display:inline-block;margin-top:7px;color:#1565C0;font-weight:bold">Leer el aviso de privacidad</a></div>')
                 . ($otra ? '' : '<p style="margin:0 0 4px;font-weight:bold">Cómo funciona</p><ol style="margin:4px 0 14px;padding-left:20px">'
-                . '<li style="margin:3px 0">Entra con tu usuario y tu contraseña, desde el teléfono o la computadora.' . (Privacidad::sePide() ? ' La primera vez se te pide aceptar el <a href="' . $h(self::urlPrivacidad()) . '" style="color:#1565C0">aviso de privacidad</a>.' : '') . '</li>'
+                . '<li style="margin:3px 0">Entra con tu usuario y tu contraseña, desde el teléfono o la computadora.' . '</li>'
                 . '<li style="margin:3px 0">Registra a tu personal con su nombre' . ($ine ? ' (completo, como viene en su INE)' : '') . ' y su puesto' . (self::conBase() && !$ine ? ': en ese momento puedes descargar el QR de cada quien' : '') . '.</li>'
                 . '<li style="margin:3px 0">Sube los documentos de tu empresa y de cada persona: una foto con la cámara o un PDF.</li>'
                 . ($con !== '' ? '<li style="margin:3px 0">Son los de <b>tu</b> empresa: tu personal debe venir en tu propio SUA y en tu carta responsiva, no en los de ' . $h($con) . '. Para que entren, las dos empresas deben tener sus documentos en regla.</li>' : '')
@@ -2416,7 +2419,7 @@ final class Documental {
     /** Lo que ve quien invitó: el usuario y la contraseña (sólo ahora) y si el correo salió */
     private function acceso1(array $f, string $empresa, string $clave, array $r, string $listo): array {
         return ['status' => 'success', 'id' => (int)$f['id'], 'empresa_id' => (int)$f['empresa_id'], 'empresa' => $empresa, 'correo' => (string)$f['correo'], 'url' => self::urlPortal(), 'planta' => Planta::nombrePublico(),
-                'usuario' => (string)$f['cuenta'], 'clave' => $clave, 'enviado' => $r['ok'],
+                'usuario' => (string)$f['cuenta'], 'clave' => $clave, 'enviado' => $r['ok'], 'privacidad' => Privacidad::sePide() ? self::urlPrivacidad() : '',
                 'message' => $r['ok'] ? $listo : 'El acceso de «' . $empresa . '» quedó listo, pero el correo no salió. ' . $r['message'] . ' Cópialo y mándaselo por otro medio.'];
     }
 

@@ -44,7 +44,8 @@ try {
   // ── La invitación lo anuncia ──
   await pedir('DOC_TIPOS_TIPICOS', 'tok-admin'); let r = await pedir('DOC_INVITAR', 'tok-planta', { correo: 'contacto@montajes-demo.com', empresa: 'Montajes Industriales Demo SA de CV' }); const E = r.empresa_id, US = r.usuario, CL = r.clave;
   await new Promise(x => setTimeout(x, 200)); const m = smtp.mensajes.find(x => x.para.includes('contacto@montajes-demo.com'));
-  ok(m && m.html.includes('controlaccesos-lal/privacidad.html') && /La primera vez se te pide aceptar el/.test(m.html) && /aviso de privacidad: http/.test(m.texto), 'el correo de la invitación avisa que se le va a pedir, con la liga para leerlo');
+  if (process.env.CA_CAPTURAS && m) fs.writeFileSync(process.env.CA_CAPTURAS + '/correo.html', m.html);
+  ok(m && m.html.includes('controlaccesos-lal/privacidad.html') && /La primera vez que entres, marca la casilla para aceptarlo/.test(m.html) && /Leer el aviso de privacidad<\/a>/.test(m.html) && r.privacidad.endsWith('/controlaccesos-lal/privacidad.html') && /aviso de privacidad: http/.test(m.texto), 'el correo de la invitación avisa que se le va a pedir, con la liga para leerlo');
 
   // ── Antes de aceptar: nada ──
   let L = await pedir('LOGIN', '', { usuario: US, password: CL }); ok(L.status === 'success', 'entra con lo que le llegó');

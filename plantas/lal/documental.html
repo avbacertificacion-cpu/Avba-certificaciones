@@ -1143,7 +1143,8 @@
     abrirV('acc-v'); $('acc-copiar').focus();
   }
   function textoAcceso(r) {
-    return 'Acceso de ' + r.empresa + ' para subir sus documentos (planta ' + (r.planta || (window.CA_PLANTA ? window.CA_PLANTA.nombre : '')) + '):\n' + r.url + '\nUsuario: ' + r.usuario + '\nContraseña: ' + r.clave;
+    return 'Acceso de ' + r.empresa + ' para subir sus documentos (planta ' + (r.planta || (window.CA_PLANTA ? window.CA_PLANTA.nombre : '')) + '):\n' + r.url + '\nUsuario: ' + r.usuario + '\nContraseña: ' + r.clave +
+      (r.privacidad ? '\nLa primera vez que entres, acepta el aviso de privacidad. Puedes leerlo aquí: ' + r.privacidad : '');
   }
   function cerrarAcceso() { AC = null; ['acc-url', 'acc-usuario', 'acc-clave'].forEach(function (x) { $(x).textContent = ''; }); $('acc-wa').removeAttribute('href'); cerrarV('acc-v'); }
   $('acc-x').addEventListener('click', cerrarAcceso);

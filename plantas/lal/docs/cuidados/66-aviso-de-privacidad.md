@@ -9,7 +9,8 @@ procede a su eliminación y solo se guardan los registros. Al iniciar sesión de
 - **La primera vez que entra la cuenta de una empresa** (`proveedor.html`) sale el aviso: lo principal en 4 puntos, «Leer el aviso completo», la casilla y «Aceptar y entrar». Mientras no lo acepta, el servidor no le da ni le recibe nada
   (`AVISO_PRIVACIDAD` en `api/index.php`); sí puede salir y cambiar su contraseña.
 - **Una vez por cuenta:** no se vuelve a pedir en otro equipo ni con una contraseña nueva. Otra cuenta de la misma empresa acepta el suyo. Queda quién, cuándo y qué versión (`doc_privacidad`, `api/Privacidad.php`) y se ve en la ficha de la empresa.
-- **Se puede leer sin cuenta** en `privacidad.html`: la liga está en el inicio de sesión de las empresas, en el correo de la invitación y en «Tu cuenta» del portal.
+- **Se puede leer sin cuenta** en `privacidad.html`: la liga está en el inicio de sesión de las empresas, en el correo de la invitación (un recuadro bajo el botón: en un correo no hay casillas
+  que funcionen, la casilla sale al entrar), en el acceso que se copia o se manda por WhatsApp y en «Tu cuenta» del portal.
 - **En el área de pruebas no se pide** (el usuario: «para prueba no lo debemos aplicar»); la página sí se puede leer.
 
 ## El texto (`js/aviso-privacidad.js`)
