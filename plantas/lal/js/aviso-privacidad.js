@@ -18,7 +18,7 @@ window.CA_PRIVACIDAD = (function () {
   ];
   /* El aviso completo: [título, párrafos (una lista va como arreglo)] */
   var TEXTO = [
-    ['Quién es responsable de tus datos', ['AVBA Inspections, Certifications and Maintenance (AVBA). Opera el control documental y de accesos de esta planta para Quantum Energía.']],
+    ['Quién es responsable de tus datos', ['AVBA Inspections and Maintenance (AVBA). Opera el control documental y de accesos de esta planta para Quantum Energía.']],
     ['Qué datos pedimos', [[
       '<b>De tu empresa:</b> nombre, RFC, contacto, SUA, REPSE y carta responsiva.',
       '<b>De tu personal:</b> nombre, puesto, CURP, número de seguridad social, identificación oficial, constancias DC-3 y, en algunos puestos, su currículum.',

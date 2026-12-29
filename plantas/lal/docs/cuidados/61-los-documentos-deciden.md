@@ -38,7 +38,7 @@ directamente con el cliente para la firma de confidencialidad y los alcances»; 
 decide solo firma «REVISIÓN AUTOMÁTICA» y si la lectura falla el aviso no nombra a nadie (`Documental::sinNombre`; el error de verdad se guarda y se ve en `gemini.html`). Sólo Administración AVBA lo ve, en
 su menú → «Lectura automática» (`gemini.html`). La prueba `pantalla/documental_ia` revisa que `proveedor.html` y `js/documental.js` no lo digan.
 
-**Antes de invitar a empresas de verdad:** el acuerdo de confidencialidad con el cliente y el aviso de privacidad ([cuidado 66](66-aviso-de-privacidad.md): ya se pide al entrar; le faltan la razón social y el domicilio de AVBA) y qué
+**Antes de invitar a empresas de verdad:** el acuerdo de confidencialidad con el cliente y el aviso de privacidad ([cuidado 66](66-aviso-de-privacidad.md): ya se pide al entrar; le falta el domicilio de AVBA) y qué
 se decide solo: `ia_modo` en `gemini.html` («Sólo avisa», «Regresa lo que está mal» o «…y aprueba lo que está bien»; con la última, una persona puede entrar sin que nadie de AVBA haya visto sus documentos).
 
 **Lo que no se pudo probar aquí:** la lectura de Gemini de verdad con documentos reales (la prueba usa uno simulado), el correo que llega a la bandeja de una
