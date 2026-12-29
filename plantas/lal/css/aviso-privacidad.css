@@ -13,7 +13,7 @@
 .ap-texto p{margin:8px 0 0}
 .ap-texto ul{margin:8px 0 0;padding-left:22px}
 .ap-texto li{margin:5px 0;list-style:disc}
-.ap-texto li b{color:var(--texto)}
+.ap-texto li b,.ap-texto p b{color:var(--texto)}
 .ap-texto a{color:var(--azul);overflow-wrap:anywhere}
 .ap-texto .ap-fecha{font-size:14px!important;border-top:1px solid var(--borde);padding-top:16px;max-width:none}
 @media print{.ap-puntos b,.ap-texto h2,.ap-texto h3,.ap-texto p,.ap-texto li,.ap-puntos span{color:#111!important}.ap-puntos svg,.ap-texto h2>span,.ap-texto h3>span{color:#333}.ap-texto section{break-inside:avoid}}

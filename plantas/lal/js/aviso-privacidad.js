@@ -11,34 +11,37 @@ window.CA_PRIVACIDAD = (function () {
   function ico(d) { return '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; }
   /* Lo principal, a la vista */
   var PUNTOS = [
-    ['<rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 018 0v3"/>', 'Servidor privado y seguro', 'Tus documentos viajan cifrados y no se abren sin una cuenta autorizada.'],
-    ['<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 11.5l2 2 3.5-4"/>', 'Sólo personas autorizadas', 'Quantum Energía autoriza a quienes tienen acceso.'],
-    ['<path d="M3 7h18v4H3zM5 11v9h14v-9"/><path d="M10 15h4"/>', 'Archivo muerto y congelado', 'Ya validados, los documentos no se cambian.'],
-    ['<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', 'Se eliminan al terminar', 'Al término del proyecto sólo quedan los registros.']
+    ['<rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 018 0v3"/>', 'Servidor privado y seguro', 'Los archivos viajan cifrados y no pueden abrirse sin una cuenta autorizada.'],
+    ['<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 11.5l2 2 3.5-4"/>', 'Sólo personas autorizadas', 'Quantum Energía autoriza a quienes tienen acceso. Cada usuario entra con su propia cuenta.'],
+    ['<path d="M3 7h18v4H3zM5 11v9h14v-9"/><path d="M10 15h4"/>', 'Archivo muerto y congelado', 'Una vez validados, los documentos quedan congelados y no se modifican.'],
+    ['<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', 'Se eliminan al terminar', 'Al término del proyecto sólo se conservan los registros necesarios.']
   ];
-  /* El aviso completo: [título, párrafos (una lista va como arreglo)] */
+  /* El aviso completo: [título, párrafos (una lista va como arreglo)]. Es la versión final del usuario (su PDF del 29/12/2026) menos dos frases del punto 4, que no son ciertas mientras
+     la plataforma esté en un hosting contratado y la lectura automática mande las hojas a un servicio externo: «servidor… propiedad de AVBA» y «no utilizamos servicios de terceros» (cuidado 66) */
   var TEXTO = [
-    ['Quién es responsable de tus datos', ['AVBA Inspections, Certifications and Maintenance (AVBA). Opera el control documental y de accesos de esta planta para Quantum Energía.']],
+    ['Quién es responsable de tus datos', ['AVBA Inspections, Certifications and Maintenance (AVBA) es el responsable del tratamiento de los datos personales. Opera el control documental y de accesos de esta planta para Quantum Energía.']],
     ['Qué datos pedimos', [[
       '<b>De tu empresa:</b> nombre, RFC, contacto, SUA, REPSE y carta responsiva.',
       '<b>De tu personal:</b> nombre, puesto, CURP, número de seguridad social, identificación oficial, constancias DC-3 y, en algunos puestos, su currículum.',
-      '<b>Datos sensibles:</b> el certificado médico y el antidoping. Sólo se usan para saber si la persona puede entrar a la planta.',
-      '<b>Sus entradas y salidas</b> de la planta.'], 'La lista de documentos que se te piden está siempre en tu portal.']],
+      '<b>Datos sensibles:</b> el certificado médico y el antidoping. Sólo se usan para determinar si la persona puede ingresar a la planta.',
+      '<b>Registros de acceso:</b> entradas y salidas de la planta.'], 'La lista completa de documentos requeridos está siempre disponible en tu portal.']],
     ['Para qué los usamos', [[
-      'Revisar que los documentos estén completos y vigentes.', 'Autorizar la entrada a la planta y registrar entradas y salidas.', 'Avisarte si falta algo, si hay que corregirlo o si está por vencer.'],
-      'No los usamos para publicidad ni los vendemos.']],
+      'Revisar que los documentos estén completos y vigentes.', 'Autorizar la entrada a la planta y registrar entradas y salidas.', 'Avisarte si falta algún documento, si hay que corregirlo o si está por vencer.'],
+      '<b>No utilizamos tus datos para publicidad, marketing ni los vendemos a terceros.</b>']],
     ['Dónde se guardan y quién los ve', [
-      'La documentación se almacena en un servidor privado y seguro. Mantenemos altos estándares de seguridad en la transferencia y en el almacenamiento: los archivos viajan cifrados y no se pueden abrir sin una cuenta autorizada.',
-      'Las personas que tienen acceso están autorizadas por Quantum Energía. Cada una entra con su propio usuario y contraseña, y cada empresa ve sólo sus propios documentos.',
-      'Para guardar y procesar la información nos apoyamos en proveedores de servicios de tecnología, que la tratan por encargo nuestro y sólo para estos fines. Fuera de eso, sólo la entregamos si una autoridad la pide conforme a la ley.']],
+      'La documentación se almacena en un servidor privado y seguro. Para guardarla y procesarla nos apoyamos en proveedores de servicios de tecnología, que la tratan por encargo de AVBA y sólo para los fines de este aviso.',
+      'Mantenemos altos estándares de seguridad en la transferencia y el almacenamiento: los archivos viajan cifrados y no pueden abrirse sin una cuenta autorizada. Cada persona autorizada por Quantum Energía entra con su propio usuario y contraseña, y cada empresa visualiza únicamente sus propios documentos.',
+      'AVBA está comprometida con la seguridad y la privacidad de la información que nos confías. Aplicamos medidas técnicas y organizativas para protegerla contra acceso no autorizado, pérdida, alteración o divulgación indebida.',
+      'Fuera de los accesos autorizados, sólo entregamos información si una autoridad competente la solicita conforme a la ley aplicable.']],
     ['Cuánto tiempo se conservan', [
-      'Una vez validada la información y capturados los títulos y las vigencias, los documentos pasan a un archivo muerto: quedan congelados, sin cambios, hasta el término del proyecto.',
-      'Entonces se eliminan y sólo se guardan los registros: de quién era cada documento, su título, su vigencia, y las entradas y salidas.']],
-    ['Tus derechos', [
-      'Tú y tu personal pueden pedir ver, corregir o eliminar sus datos, oponerse a que se usen o retirar su autorización. Escribe a <a href="mailto:' + CORREO + '">' + CORREO + '</a> con tu nombre, el de tu empresa y lo que necesitas.',
-      'Sin sus documentos vigentes, una persona no puede entrar a la planta.']],
-    ['Lo que confirma tu empresa', ['Al aceptar, tu empresa confirma que su personal conoce este aviso y que autorizó compartir sus documentos, incluidos el certificado médico y el antidoping.']],
-    ['Si este aviso cambia', ['Publicaremos la versión nueva en esta misma página, con su fecha.']]
+      'Una vez validada la información y capturados los títulos y las vigencias, los documentos pasan a un archivo muerto: quedan congelados, sin posibilidad de modificación, hasta el término del proyecto.',
+      'Al finalizar el proyecto se eliminan los documentos y sólo se conservan los registros: de quién era cada documento, su título, su vigencia, y las entradas y salidas correspondientes.']],
+    ['Tus derechos (ARCO)', [
+      'Tú y tu personal pueden ejercer en cualquier momento los derechos de Acceso, Rectificación, Cancelación y Oposición (ARCO), así como retirar su consentimiento o limitar el uso de sus datos.',
+      'Para ejercer estos derechos escribe a <a href="mailto:' + CORREO + '">' + CORREO + '</a> indicando tu nombre completo, el de tu empresa y la solicitud concreta.',
+      '<b>Importante:</b> sin documentos vigentes, una persona no puede ingresar a la planta.']],
+    ['Lo que confirma tu empresa', ['Al aceptar este aviso, tu empresa confirma que su personal conoce el contenido del mismo y que autorizó el tratamiento de sus datos personales, incluidos el certificado médico y el antidoping, para las finalidades aquí descritas.']],
+    ['Si este aviso cambia', ['Cualquier modificación a este aviso se publicará en esta misma página, indicando la fecha de la nueva versión.']]
   ];
   return {
     VERSION: VERSION, FECHA: FECHA,

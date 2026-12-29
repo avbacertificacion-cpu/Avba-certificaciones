@@ -22,6 +22,10 @@ sólo lo suyo y un documento aprobado ya no se cambia ni se quita (`Documental::
   mientras haya lectura automática.
 - El certificado médico y el antidoping son datos sensibles: por eso el aviso los nombra y la empresa confirma que su personal lo autorizó.
 
+**El texto final del usuario** (29/12/2026, un PDF: «Este es el aviso final»): está puesto tal cual, menos lo que decía el punto 4 y el primer recuadro: «se procesa y almacena exclusivamente en un servidor privado y seguro
+propiedad de AVBA. No utilizamos servicios de terceros (cloud pública, proveedores de hosting externos ni plataformas de terceros)». No es cierto: el servidor es de un hosting contratado y la lectura automática manda las hojas a un servicio
+externo (se comprobó en el servidor ese día). Se le explicó. **No ponerlo** hasta que las dos cosas cambien: un servidor de AVBA y la lectura automática apagada o dentro de ese servidor. La prueba `api/privacidad` lo cuida.
+
 **En PDF:** `privacidad.html` se imprime en blanco, con el logotipo, en 2 hojas (su `@media print`).
 
 **Para cambiarlo:** el texto y `VERSION` en `js/aviso-privacidad.js`, y la misma `VERSION` en `api/Privacidad.php`. Lo ya aceptado no se vuelve a pedir.
