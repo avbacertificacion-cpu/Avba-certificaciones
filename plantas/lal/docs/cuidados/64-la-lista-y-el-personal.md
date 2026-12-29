@@ -56,6 +56,9 @@ laborando en Quantum». Así funciona: **se busca a quien la empresa registró; 
 | 3.8 Flash | 300 de 300 en 66 s | 300 de 300 en 64–131 s | |
 | **4 Hydrogen, «piensa poco»** (el preciso de hoy) | | **300 de 300 en 35 s** (62 s sin «piensa poco») | 0.10 dólares |
 
+Ya publicado, con el código de producción: el escaneado de 8 hojas, los 300 números de seguridad social en 58 s; y uno más parecido al de verdad (13 hojas, con RFC, CURP y dos renglones por persona), 300 de 300 en
+29 a 81 s, entre 0.15 y 0.30 dólares (a veces copia también las CURP, y eso es lo que más tarda y cuesta).
+
 Un renglón que el básico se salta es una persona a la que la caseta le niega el paso sin razón: por eso el preciso. Los documentos de una hoja (INE, certificado, DC-3…) siguen con el básico: los lee bien y
 cuestan menos de un centavo.
 
