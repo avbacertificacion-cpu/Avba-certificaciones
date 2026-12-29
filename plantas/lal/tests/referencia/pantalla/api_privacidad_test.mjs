@@ -39,7 +39,7 @@ try {
   ok(!/no utilizamos servicios de terceros|propiedad de AVBA|(exclusivamente|únicamente) en un servidor|traslado|manera local/i.test(T + A.puntos()), 'no dice que no hay terceros, ni anuncia un traslado');
   const php = q => execSync('php', { input: `<?php ${q}` }).toString().trim(), PRI = `require '${CARPETA}/api/Privacidad.php'; `;
   ok(php(PRI + 'echo Privacidad::VERSION;') === A.VERSION, 'la misma versión en la página y en el servidor: ' + A.VERSION);
-  ok(php("define('SIN_AVISO_PRIVACIDAD', true); " + PRI + 'echo Privacidad::sePide() ? 1 : 0;') === '1', 'en la planta no se puede apagar con la configuración de las pruebas'); ok(php("define('AREA_PRUEBAS', true); " + PRI + 'echo Privacidad::sePide() ? 1 : 0;') === '0', 'en el área de pruebas no se pide');
+  ok(php("define('SIN_AVISO_PRIVACIDAD', true); " + PRI + 'echo Privacidad::sePide() ? 1 : 0;') === '1', 'en la planta no se puede apagar con la configuración de las pruebas'); ok(php("define('AREA_PRUEBAS', true); " + PRI + 'echo Privacidad::sePide() ? 1 : 0;') === '1', 'en el área de pruebas también se pide');
 
   // ── La invitación lo anuncia ──
   await pedir('DOC_TIPOS_TIPICOS', 'tok-admin'); let r = await pedir('DOC_INVITAR', 'tok-planta', { correo: 'contacto@montajes-demo.com', empresa: 'Montajes Industriales Demo SA de CV' }); const E = r.empresa_id, US = r.usuario, CL = r.clave;
@@ -49,7 +49,7 @@ try {
 
   // ── Antes de aceptar: nada ──
   let L = await pedir('LOGIN', '', { usuario: US, password: CL }); ok(L.status === 'success', 'entra con lo que le llegó');
-  r = await pedir('DOC_MIO', L.token, {}, 'GET'); ok(r.http === 403 && r.codigo === 'AVISO_PRIVACIDAD' && /La Laguna/.test(r.planta_publica) && !('req' in r) && !('personas' in r), 'antes de aceptar no ve nada: «' + r.message + '»');
+  r = await pedir('DOC_MIO', L.token, {}, 'GET'); ok(r.http === 200 && r.status === 'error' && r.codigo === 'AVISO_PRIVACIDAD' && /La Laguna/.test(r.planta_publica) && !('req' in r) && !('personas' in r), 'antes de aceptar no ve nada: «' + r.message + '»');
   for (const [a, p] of [['DOC_PERSONA_GUARDAR', { nombre: 'Ramiro Esteban Villarreal Duarte', puesto: 'Soldador' }], ['DOC_SUBIR', { uid: 'priv-doc-0001', tipo_id: 1, archivos: 1 }], ['DOC_MI_EMPRESA', { rfc: 'MID010203AB1', correos: 'a@demo.com' }], ['DOC_SUB_AGREGAR', { empresa: 'Otra Demo', correo: 'b@demo.com' }], ['CARNETS_INGRESO', {}]]) {
     r = await pedir(a, L.token, p); ok(r.http === 403 && r.codigo === 'AVISO_PRIVACIDAD', a + ': tampoco');
   }

@@ -14,6 +14,8 @@ const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + '
 const sql = (q, b = BASE) => execSync('mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ' + b, { input: q }).toString().trim();
 const h = t => crypto.createHash('sha256').update(t).digest('hex'), espera = ms => new Promise(r => setTimeout(r, ms));
 const pedir = async (accion, mas = {}) => { const r = await fetch(A + 'area.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion, llave: 'clave-del-cliente-1', ...mas }) }); return { http: r.status, ...(await r.json()) }; };
+/** La primera vez con cada empresa sale el aviso de privacidad (cuidado 66): lo lee, marca la casilla y entra */
+const acepta = async p => { await p.waitForSelector('#c-privacidad:not([hidden])'); const t = await p.textContent('#c-privacidad'); await p.check('#priv-ok'); await p.click('#b-priv'); await p.waitForSelector('[data-dtab]'); return t; };
 const api = async (accion, tok, payload = {}, base = L) => { const r = await fetch(base + 'api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: accion, payload }) }); return { http: r.status, ...(await r.json()) }; };
 const CAP = process.env.CA_CAPTURAS, foto = async (p, n) => { if (CAP) await p.screenshot({ path: `${CAP}/${n}.png`, fullPage: true }); };
 const cabe = p => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -68,7 +70,9 @@ date_default_timezone_set('America/Mexico_City');`);
     await p.click('#b-empresa'); await p.waitForSelector('#e-err:not([hidden])'); await p.fill('#e-nombre', 'Montajes Ejemplo del Nazas, S.A. de C.V.'); await p.click('#b-empresa'); await p.waitForFunction(() => /Ya está la empresa/.test(document.querySelector('#e-err').textContent));
     ok(true, 'sin nombre, o con el de una que ya está, lo dice');
     await foto(p, 'mi-3-portada');
-    await p.fill('#e-nombre', 'Soldaduras Demo del Desierto'); await p.click('#b-empresa'); await p.waitForURL('**/proveedor.html'); await p.waitForSelector('[data-dtab]');
+    await p.fill('#e-nombre', 'Soldaduras Demo del Desierto'); await p.click('#b-empresa'); await p.waitForURL('**/proveedor.html');
+    const av = await acepta(p); ok(/Es una prueba: así se lo va a pedir la planta a cada empresa/.test(av) && /Leí el aviso de privacidad y lo acepto/.test(av), 'la primera vez que entra, también en la prueba: el aviso de privacidad con su casilla, y que ahí no compromete a nadie');
+    await p.reload(); await p.waitForSelector('[data-dtab]'); ok(!(await p.isVisible('#c-privacidad')), 'y sólo esa vez');
     ok(/Soldaduras Demo del Desierto/i.test(await p.textContent('body')) && !/LUCIA/.test(await p.textContent('body')), 'crea su empresa y entra a su portal, vacío');
     const E = sql("SELECT id FROM doc_empresas WHERE nombre LIKE 'Soldaduras Demo%'"), tok = async (papel, emp = +E) => (await pedir('ENTRAR', { papel, empresa_id: emp })).token;
     const tipo = n => +sql(`SELECT id FROM doc_tipos WHERE nombre = '${n}' AND activo = 1`), persona = n => +sql(`SELECT id FROM doc_personas WHERE nombre LIKE '${n}%' AND empresa_id = ${E}`);
@@ -113,7 +117,7 @@ date_default_timezone_set('America/Mexico_City');`);
     await sube('SUA', 0, 'grande'); await sube('Carta responsiva', 0); for (const id of sql(`SELECT id FROM doc_documentos WHERE empresa_id = ${E} AND estado = 'P'`).split('\n')) await api('DOC_REVISAR', tr, { id: +id, accion: 'aprobar' }, A);
     ok((await pedir('ESTADO', { empresa_id: +E })).personas.every(x => x.entra), 'con un SUA y una carta nuevos donde ya viene, entran las tres');
     await p.goto(A + 'area.html'); await p.waitForSelector('#gente li'); ok(/IVAN/.test(await p.textContent('#gente')) && (await p.locator('.emp[aria-pressed=true]').textContent()).includes('3 pueden entrar'), 'la portada se acuerda de con cuál empresa está probando'); await foto(p, 'mi-6-portada');
-    await p.locator('.emp', { hasText: 'Montajes Ejemplo' }).click(); await p.waitForFunction(() => /LUCIA/.test(document.querySelector('#gente').textContent)); await p.click('#m-documental'); await p.waitForURL('**/proveedor.html'); await p.waitForSelector('[data-dtab]');
+    await p.locator('.emp', { hasText: 'Montajes Ejemplo' }).click(); await p.waitForFunction(() => /LUCIA/.test(document.querySelector('#gente').textContent)); await p.click('#m-documental'); await p.waitForURL('**/proveedor.html'); await acepta(p);
     ok(/Montajes Ejemplo/i.test(await p.textContent('body')), 'y puede cambiar a la de ejemplo');
 
     /* ── 4 bis) Registra a una que subcontrató (cuidado 65): sin correo, y sale en la portada con quién la contrató ── */
@@ -150,7 +154,8 @@ date_default_timezone_set('America/Mexico_City');`);
     await pedir('EMPEZAR'); ok((await pedir('LOGIN', { usuario, password: clave, llave: '' })).status === 'success' && sql("SELECT COUNT(*) FROM doc_empresas WHERE nombre LIKE 'Soldaduras Demo%'") === '0' && (await pedir('ESTADO', { empresa_id: +E })).empresa.startsWith('Montajes') && (await pedir('ESTADO')).ia, '«Empezar de nuevo» quita las empresas creadas, no los accesos ni la lectura');
     // El tope del día no se regresa al empezar de nuevo, y «Leer otra vez» también cuenta: cada lectura se cobra
     const pre = JSON.parse(sql("SELECT valor FROM ca_ajustes WHERE clave = 'ia_previas'")), mes0 = (await api('AREA_ACCESOS', 'tok-admin')).ia.mes, ajusta = n => sql(`UPDATE ca_ajustes SET valor = '${n}' WHERE clave = 'ia_tope'`), ultimo = () => sql('SELECT id, uid FROM doc_documentos ORDER BY id DESC LIMIT 1').split('\t');
-    te = await tok('empresa', 0); g.respuesta = bien({ que_es: 'SUA', titular: 'MONTAJES EJEMPLO DEL NAZAS' }); await sube('SUA', 0);
+    te = await tok('empresa', 0); ok((await api('DOC_SUBIR', te, { uid: 'mia-sin-aviso-01', tipo_id: tipo('SUA'), archivos: 1 }, A)).codigo === 'AVISO_PRIVACIDAD', 'y el aviso de privacidad se vuelve a pedir');
+    await api('DOC_PRIVACIDAD', te, { acepto: 1, version: execSync('php', { input: `<?php require '${LAL}/api/Privacidad.php'; echo Privacidad::VERSION;` }).toString() }, A); g.respuesta = bien({ que_es: 'SUA', titular: 'MONTAJES EJEMPLO DEL NAZAS' }); await sube('SUA', 0);
     ajusta(pre.hoy); const t1 = await api('DOC_ANALIZAR', te, { uid: ultimo()[1] }, A); ajusta(pre.hoy + 2); const t2 = await api('DOC_ANALIZAR', te, { uid: ultimo()[1] }, A), tr2 = await tok('avba', 0), t3 = await api('DOC_ANALIZAR', tr2, { id: +ultimo()[0], otra: 1 }, A), t4 = await api('DOC_ANALIZAR', tr2, { id: +ultimo()[0], otra: 1 }, A); ajusta(100);
     ok(pre.hoy >= 4 && mes0 === pre.mes && /el límite que puso AVBA/.test(t1.message) && t2.ia && t2.ia.estado === 'ok' && t3.ia && /el límite que puso AVBA/.test(t4.message), '«Empezar de nuevo» no regresa el tope de lecturas del día (' + pre.hoy + ' ya hechas), y volver a leer también cuenta');
     await p.goto(A + 'area.html'); await p.waitForSelector('#gente li'); ok(true, 'y quien estaba dentro sigue dentro');

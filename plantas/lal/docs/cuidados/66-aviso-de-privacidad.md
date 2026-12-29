@@ -11,7 +11,7 @@ procede a su eliminación y solo se guardan los registros. Al iniciar sesión de
 - **Una vez por cuenta:** no se vuelve a pedir en otro equipo ni con una contraseña nueva. Otra cuenta de la misma empresa acepta el suyo. Queda quién, cuándo y qué versión (`doc_privacidad`, `api/Privacidad.php`) y se ve en la ficha de la empresa.
 - **Se puede leer sin cuenta** en `privacidad.html`: la liga está en el inicio de sesión de las empresas, en el correo de la invitación (un recuadro bajo el botón: en un correo no hay casillas
   que funcionen, la casilla sale al entrar), en el acceso que se copia o se manda por WhatsApp y en «Tu cuenta» del portal.
-- **En el área de pruebas no se pide** (el usuario: «para prueba no lo debemos aplicar»); la página sí se puede leer.
+- **En el área de pruebas también se pide** (al principio no; el 29/12/2026 dijo que sí): una vez por empresa, con una nota de que es una prueba. «Empezar de nuevo» lo borra y se vuelve a pedir.
 
 ## El texto (`js/aviso-privacidad.js`)
 

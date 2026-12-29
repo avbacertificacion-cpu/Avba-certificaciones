@@ -260,6 +260,7 @@
   <section class="card" id="c-privacidad" aria-labelledby="t-priv" hidden>
     <h2 id="t-priv">Antes de empezar, el aviso de privacidad</h2>
     <p>Así cuidamos los documentos de tu empresa y de tu personal. Sólo se te pide esta vez.</p>
+    <p class="aviso info" id="priv-prueba" hidden style="margin-top:12px">Es una prueba: así se lo va a pedir la planta a cada empresa. Aceptarlo aquí no compromete a nadie.</p>
     <div id="priv-puntos"></div>
     <details id="priv-leer"><summary>Leer el aviso completo</summary><div class="ap-texto" id="priv-texto"></div></details>
     <form id="f-priv" novalidate>
@@ -431,6 +432,7 @@
     if (!$('c-privacidad').hidden) return;
     $('hola').innerHTML = '<span class="titulo-n">Te damos la bienvenida</span>' + (r.planta_publica ? '<span class="sep"> · </span><span class="lugar">Planta ' + esc(r.planta_publica) + '</span>' : '');
     $('priv-puntos').innerHTML = CA_PRIVACIDAD.puntos(); $('priv-texto').innerHTML = CA_PRIVACIDAD.texto(3);
+    $('priv-prueba').hidden = !window.CA_AREA;      // el área de pruebas (cuidado 63)
     $('c-privacidad').hidden = false;
   }
   $('f-priv').addEventListener('submit', function (ev) {

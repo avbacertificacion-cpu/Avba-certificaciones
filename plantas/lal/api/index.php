@@ -330,7 +330,7 @@ try {
     }
     // (cuidado 66) La primera vez, la empresa acepta el aviso de privacidad: antes no ve ni sube nada
     if (Documental::esProveedor($usr) && !in_array($accion, ['SESION', 'CAMBIAR_MI_CONTRASENA', 'APP_DIAGNOSTICO', 'DOC_PRIVACIDAD'], true) && (new Privacidad($pdo))->falta($usr)) {
-        respuesta(['status' => 'error', 'codigo' => 'AVISO_PRIVACIDAD', 'message' => 'Antes de seguir, lee y acepta el aviso de privacidad.', 'planta_publica' => Planta::nombrePublico()], 403);
+        respuesta(['status' => 'error', 'codigo' => 'AVISO_PRIVACIDAD', 'message' => 'Antes de seguir, lee y acepta el aviso de privacidad.', 'planta_publica' => Planta::nombrePublico()], $accion === 'DOC_MIO' ? 200 : 403);      // el portal pregunta con DOC_MIO: no es un error, es su primera vez
     }
     if (Documental::esRevisor($usr) && !in_array($accion, array_merge(['SESION', 'CAMBIAR_MI_CONTRASENA', 'APP_DIAGNOSTICO', 'CARNETS_INGRESO'], Documental::ACCIONES_REVISOR), true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo hace la revisión documental.'], 403);

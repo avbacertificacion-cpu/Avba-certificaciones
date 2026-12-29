@@ -15,6 +15,8 @@ const php = t => { try { return execSync('php', { input: '<?php ' + t, cwd: '/tm
 const h = t => crypto.createHash('sha256').update(t).digest('hex'), CL = 'clave-del-cliente-1', AV = 'clave-de-avba-2';
 const pedir = async (accion, mas = {}, base = A) => { const r = await fetch(base + 'area.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion, llave: CL, ...mas }) }); return { http: r.status, ...(await r.json()) }; };
 const espera = ms => new Promise(r => setTimeout(r, ms));
+/** La primera vez con cada empresa sale el aviso de privacidad (cuidado 66): lo lee, marca la casilla y entra */
+const acepta = async p => { await p.waitForSelector('#c-privacidad:not([hidden])'); const t = await p.textContent('#c-privacidad'); await p.check('#priv-ok'); await p.click('#b-priv'); await p.waitForSelector('[data-dtab]'); return t; };
 const COPIAR = `define('DB_NAME', 'x'); require '${LAL}/api/AreaPruebas.php'; try { echo AreaPruebas::copiar('${LAL}', '%s'); } catch (Throwable $e) { echo 'NO: ' . $e->getMessage(); }`;
 const copiar = a => php(COPIAR.replace('%s', a));
 const huella = () => execSync(`cd ${LAL} && find . -type f -not -path './vendor/*' -exec md5sum {} + | sort | md5sum`).toString();
@@ -72,7 +74,7 @@ date_default_timezone_set('America/Mexico_City');`;
   ok(await p.locator('#f-entrar details').count() === 1, 'sin el enlace, cualquier página manda a la portada y pide el usuario y la contraseña (o la clave del enlace)');
   await p.goto('about:blank'); await p.goto(A + 'area.html#' + CL); await p.waitForSelector('#gente li');
   ok(!p.url().includes('#') && await p.isHidden('#c-avba') && await p.locator('#gente li').count() === 4, 'con el enlace se abre sola, y la clave no se queda en la dirección');
-  await p.click('#m-documental'); await p.waitForURL('**/proveedor.html'); await p.waitForSelector('[data-dtab]');
+  await p.click('#m-documental'); await p.waitForURL('**/proveedor.html'); await acepta(p);
   const llaves = await p.evaluate(() => { const l = []; for (let i = 0; i < localStorage.length; i++) l.push(localStorage.key(i)); return l; });
   ok(llaves.length > 1 && llaves.every(k => k.startsWith('ca_laguna_')), 'lo del navegador queda aparte del de las plantas');
   const abrirLucia = async () => {

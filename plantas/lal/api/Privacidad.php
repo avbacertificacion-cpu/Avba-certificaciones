@@ -5,7 +5,7 @@
    Pedido del usuario (29/12/2026): «Al iniciar sesión deberá pedir aceptar el aviso de privacidad o también podrán leerlo. Eso solamente la primera vez que acepten la invitación.»
    La cuenta de una empresa (PROVEEDOR) no ve ni sube nada hasta que lo acepta (api/index.php responde AVISO_PRIVACIDAD y proveedor.html enseña la pantalla). Una vez por cuenta: no se
    vuelve a pedir aunque se le mande otra contraseña. Queda quién, cuándo y qué versión. El texto está en js/aviso-privacidad.js.
-   En el área de pruebas no se pide (el usuario: «para prueba no lo debemos aplicar»).
+   En el área de pruebas también se pide (el usuario, 29/12/2026: «Sí»; antes no): una vez por empresa, y otra vez al «Empezar de nuevo».
    ══════════════════════════════════════════════════════════════ */
 final class Privacidad {
     public const VERSION = '2026-12-29';         // la misma que js/aviso-privacidad.js
@@ -23,7 +23,7 @@ final class Privacidad {
     }
     /** SIN_AVISO_PRIVACIDAD sólo cuenta en las pruebas de esta computadora (MODO_PRUEBAS): en la planta no se puede apagar */
     public static function sePide(): bool {
-        return !(defined('AREA_PRUEBAS') && AREA_PRUEBAS) && !(defined('MODO_PRUEBAS') && MODO_PRUEBAS && defined('SIN_AVISO_PRIVACIDAD') && SIN_AVISO_PRIVACIDAD);
+        return !(defined('MODO_PRUEBAS') && MODO_PRUEBAS && defined('SIN_AVISO_PRIVACIDAD') && SIN_AVISO_PRIVACIDAD);
     }
     /** ¿A esta cuenta le falta aceptarlo? La vista previa de los perfiles sólo mira: no se le pide */
     public function falta(array $usr): bool {
