@@ -189,7 +189,7 @@
     $('todo').hidden = false; $('b-salir').hidden = false; $('c-avba').hidden = !r.avba; EJEMPLO = (r.empresas.filter(function (x) { return x.ejemplo; })[0] || {}).id || 0;
     A.empresa(r.empresa_id); $('n-emp').textContent = 'Con ' + r.empresa;
     $('empresas').innerHTML = r.empresas.map(function (x) {
-      return '<button class="emp" type="button" data-emp="' + x.id + '" aria-pressed="' + (x.id === r.empresa_id) + '"><span><b>' + esc(x.nombre) + '</b><span>' + (x.ejemplo ? 'De ejemplo, a medio camino. ' : x.creada ? '' : 'De ejemplo. ') + x.documentos[0] + ' de ' + x.documentos[1] + ' documentos · ' +
+      return '<button class="emp" type="button" data-emp="' + x.id + '" aria-pressed="' + (x.id === r.empresa_id) + '"><span><b>' + esc(x.nombre) + '</b><span>' + (x.ejemplo ? 'De ejemplo, a medio camino. ' : x.contrato ? 'Subcontratada por ' + esc(x.contrato) + ' · ' : x.creada ? '' : 'De ejemplo. ') + x.documentos[0] + ' de ' + x.documentos[1] + ' documentos · ' +
         (x.personas === 1 ? '1 persona' : x.personas + ' personas') + (x.personas ? ', ' + x.entran + (x.entran === 1 ? ' puede entrar' : ' pueden entrar') : '') + (x.por_revisar ? ' · ' + x.por_revisar + ' por revisar' : '') + '</span></span></button>';
     }).join(''); $('dias').textContent = r.dias;
     $('n-rev').hidden = !r.por_revisar; $('n-rev').textContent = r.por_revisar === 1 ? '1 documento espera' : r.por_revisar + ' documentos esperan';

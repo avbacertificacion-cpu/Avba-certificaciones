@@ -256,7 +256,9 @@
       if (a.entra) return '<div class="dacceso si" data-acceso="si"><b>✔ Puede entrar a la planta</b><span>' + (OFICIAL ? ENTRA_CON + ' (número <b>' + esc(p.carnet) + '</b>).' : 'Su carnet <b>' + esc(p.carnet) + '</b> ya entra en la caseta.') +
         (a.avisos.length ? ' Vence pronto: ' + esc(a.avisos.join(' · ')) + '.' : '') + '</span>' + imp + '</div>';
       if (p.no_viene && p.no_viene.length || p.por_ver && p.por_ver.length) a = { motivos: a.motivos.slice().sort(function (x, y) { return /SU NOMBRE EN /i.test(y) - /SU NOMBRE EN /i.test(x); }) };  // lo que menos se espera, primero
-      var m = a.motivos.slice(0, 4).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + (a.motivos.length > 4 ? '<li>y ' + (a.motivos.length - 4) + ' más</li>' : '');
+      // Lo de la empresa que la contrató (cuidado 65), «REPSE (DE …)», se dice completo: no depende de ella
+      var tope = a.motivos.some(function (x) { return / \(DE (?!LA EMPRESA\))/i.test(x); }) ? 9 : 4;
+      var m = a.motivos.slice(0, tope).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + (a.motivos.length > tope ? '<li>y ' + (a.motivos.length - tope) + ' más</li>' : '');
       return '<div class="dacceso no" data-acceso="no"><b>⛔ Todavía no entra</b><span>' + (OFICIAL ? 'Va a entrar con su INE, su licencia o su pasaporte (número <b>' + esc(p.carnet) + '</b>), pero en la caseta le niegan la entrada hasta que ' : 'Ya tiene su QR <b>' + esc(p.carnet) + '</b> y lo puedes descargar, pero en la caseta le niegan la entrada hasta que ') + (MARCA ? 'se apruebe o se marque' : 'AVBA apruebe') + ' lo que falta:</span>' +
         '<ul>' + m + '</ul>' + imp + '</div>';
     }

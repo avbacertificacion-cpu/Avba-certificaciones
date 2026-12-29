@@ -116,6 +116,12 @@ date_default_timezone_set('America/Mexico_City');`);
     await p.locator('.emp', { hasText: 'Montajes Ejemplo' }).click(); await p.waitForFunction(() => /LUCIA/.test(document.querySelector('#gente').textContent)); await p.click('#m-documental'); await p.waitForURL('**/proveedor.html'); await p.waitForSelector('[data-dtab]');
     ok(/Montajes Ejemplo/i.test(await p.textContent('body')), 'y puede cambiar a la de ejemplo');
 
+    /* ── 4 bis) Registra a una que subcontrató (cuidado 65): sin correo, y sale en la portada con quién la contrató ── */
+    const sb = await api('DOC_SUB_AGREGAR', te, { empresa: 'Andamios Cerro Alto Demo', correo: 'contacto@cerroalto-demo.com' }, A);
+    ok(sb.status === 'success' && sb.enviado !== true && /toca «Ver la guía» y elígela en la lista/.test(sb.message) && !/correo/.test(sb.message), 'su empresa registra a una subcontratada: «' + sb.message + '»');
+    await p.goto(A + 'area.html'); await p.waitForSelector('#gente li'); ok(/Subcontratada por .+ · 0 de 3 documentos/.test(await p.locator('.emp', { hasText: 'Cerro Alto' }).textContent()), 'la portada la enseña con quién la subcontrató');
+    await p.locator('.emp', { hasText: 'Montajes Ejemplo' }).click(); await p.waitForFunction(() => /LUCIA/.test(document.querySelector('#gente').textContent));
+
     /* ── 5) El Gemini de la planta, sólo si Administración lo enciende ── */
     ok((await api('AREA_IA', 'tok-admin', { activa: 1 })).status === 'error' && !(await pedir('ESTADO')).ia, 'sin clave en la planta no hay qué prestar');
     await api('DOC_IA_GUARDAR', 'tok-admin', { clave: g.clave });

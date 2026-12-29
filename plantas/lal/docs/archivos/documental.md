@@ -27,3 +27,4 @@ El control documental de AVBA: por revisar, empresas, lista e invitaciones.
 
 - **El personal en el documento** (cuidado 64): `#rev-personal`, junto a la lectura, lo pinta `DOC.htmlPersonal(d, true)`; al aprobar con alguien fuera se pregunta con su nombre. En el tipo, `#t-lista` («¿Trae los
   nombres del personal?») sólo sale en los de la empresa.
+- **La subcontratación** (cuidado 65): `#f-sub` en la ficha (`pintarSub`): quién la contrató, con lo que le falta, y a quiénes subcontrató; «+ Empresa subcontratada» abre el alta con `#e-padre` ya puesto. En «Invitaciones», `#i-padre`.

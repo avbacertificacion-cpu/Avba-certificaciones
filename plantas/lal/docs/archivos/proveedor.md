@@ -15,3 +15,4 @@ El portal del proveedor.
 - **El avance** (`#cifras`): dos anillos (función `aro`), documentos de la empresa vigentes y personas que pueden entrar (`#c-entran`), y dos cifras, por corregir y en revisión.
 - **Los avisos** (`#c-avisos`): a la vista lo que hay que corregir y lo último (hasta 5); «Ver los N avisos» abre los demás. En computadora se quedan a un lado de los documentos (`fijarLado`).
 - **Sin internet al abrir**, el mensaje se queda con el botón «Volver a intentar» (`#b-otra-vez`).
+- **La subcontratación** (cuidado 65): `#c-contrato` avisa si a la que la contrató le falta algo; `#c-subs` lista a las que subcontrató con su avance y «+ Registrar subcontratada» (`#sub-v`, `DOC_SUB_AGREGAR`).

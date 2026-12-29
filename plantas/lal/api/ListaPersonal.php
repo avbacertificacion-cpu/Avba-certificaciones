@@ -186,6 +186,8 @@ final class ListaPersonal {
         $lista = fn(array $x) => implode(', ', array_slice($x, 0, 6)) . (count($x) > 6 ? ' y ' . (count($x) - 6) . ' más' : '');
         if ($no) $h[] = count($no) === $c['total'] ? [$c['modo'] === 'S' ? 'mal' : 'duda', $c['total'] === 1 ? 'No aparece ' . $no[0] . '.' : 'No aparece ninguna de las ' . $c['total'] . ' personas registradas.']
                                                    : ['duda', 'No ' . (count($no) === 1 ? 'aparece' : 'aparecen') . ' ' . count($no) . ' de ' . $c['total'] . ': ' . $lista($no) . '.'];
+        // (cuidado 65) de quien viene en el de otra empresa de su cadena, en cuál
+        foreach (array_slice(array_filter($c['filas'], fn($f) => ($f['otra'] ?? '') !== ''), 0, 4) as $f) $h[] = ['duda', $f['nombre'] . ' viene en el de «' . $f['otra'] . '»: regístrala con esa empresa.'];
         foreach (array_slice($du, 0, 4) as $f) $h[] = ['duda', $f['nombre'] . ': ' . mb_strtolower(mb_substr($f['tx'], 0, 1)) . mb_substr($f['tx'], 1) . '.'];
         if (!$no && !$du) $h[] = ['bien', $c['total'] === 1 ? 'Aparece la persona registrada.' : 'Aparecen las ' . $c['total'] . ' personas registradas.'];
         return $h;

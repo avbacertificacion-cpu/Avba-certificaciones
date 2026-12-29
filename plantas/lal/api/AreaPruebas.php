@@ -81,7 +81,7 @@ final class AreaPruebas {
         $doc = new Documental($this->pdo); $adm = $this->usuario('admin'); $mia = (int)$this->ajuste('area_empresa');
         foreach ($doc->empresas($adm)['empresas'] ?? [] as $x) if ($x['activo']) {
             $z = $x['resumen'];
-            $r['empresas'][] = ['id' => (int)$x['id'], 'nombre' => $x['nombre'], 'ejemplo' => (int)$x['id'] === $mia, 'creada' => (string)$x['creado_por'] === self::DE_LA_PRUEBA, 'documentos' => [(int)$z['documentos']['cumple'], (int)$z['documentos']['total']],
+            $r['empresas'][] = ['id' => (int)$x['id'], 'nombre' => $x['nombre'], 'ejemplo' => (int)$x['id'] === $mia, 'creada' => (string)$x['creado_por'] === self::DE_LA_PRUEBA || $x['contrato'] !== '', 'contrato' => (string)$x['contrato'], 'documentos' => [(int)$z['documentos']['cumple'], (int)$z['documentos']['total']],
                                 'personas' => (int)$z['personas'], 'entran' => (int)$z['entran'], 'por_revisar' => (int)$z['por_revisar']];
         }
         // Las que creó quien prueba, primero; después la de ejemplo

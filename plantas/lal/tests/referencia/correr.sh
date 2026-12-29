@@ -193,6 +193,9 @@ correr sigue pantalla/noche          "con_plantas node $T/pantalla/noche_pantall
 # La lista de La Laguna y que cada persona venga en el SUA y en la carta responsiva (cuidado 64), con un Gemini de prueba
 correr sigue api/lista_personal      "con_plantas node $T/pantalla/api_lista_personal_test.mjs"
 correr sigue pantalla/lista_personal "con_plantas node $T/pantalla/lista_personal_pantalla_test.js"
+# Las empresas subcontratadas (cuidado 65): cada una con sus documentos y su gente; la de la subcontratada necesita lo de las dos
+correr sigue api/subcontratos        "con_plantas node $T/pantalla/api_subcontratos_test.mjs"
+correr sigue pantalla/subcontratos   "con_plantas node $T/pantalla/subcontratos_pantalla_test.js"
 # El área de pruebas del cliente (cuidado 63): aparte de la planta, con su clave, el recorrido completo, sin correos y «Empezar de nuevo»
 correr sigue pantalla/area_pruebas   "con_plantas node $T/pantalla/area_pruebas_pantalla_test.js"
 correr sigue pantalla/area_mi_empresa "con_plantas node $T/pantalla/area_mi_empresa_pantalla_test.js"

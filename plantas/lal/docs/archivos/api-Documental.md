@@ -23,3 +23,7 @@ El control documental de contratistas (servidor).
 **La lista y el personal** (29/12/2026, cuidado 64): `LA_LISTA` son los 8 documentos del cliente (`DOC_TIPOS_TIPICOS` agrega los que no estén); cada tipo lleva `lista` (`S`, `O` o vacío; `DOC_TIPO_GUARDAR` lo acepta
 sólo en los de la empresa). `cruzar` busca a cada persona en lo que se leyó de esos documentos (`api/ListaPersonal.php`) y regresa a quién le falta: entra en `dc` como «Su nombre en SUA» (`SU_NOMBRE`), así que la
 caseta lo niega sin saber nada nuevo. Cada persona lleva `no_viene`. `DOC_LISTA_MARCA` {id, persona_id, si} es el «Sí está» (1), el «No está» (-1) o quitar la marca (0); `por_buscar` de `DOC_COLA` (`porBuscar`), a quién falta buscar a mano. `DOC_ANALIZAR` con `sigue` sólo dice si ya terminó la lectura (`en_proceso`), sin empezar otra. `actividadesDe` agrega lo que se pide por el puesto (`Planta::actividadPorPuesto`).
+
+**Las subcontratadas** (29/12/2026, cuidado 65): `padre_id` en `DOC_EMPRESA_GUARDAR` y `DOC_INVITAR` (0: la contrató la planta; sin mandarlo, no cambia) y `DOC_SUB_AGREGAR` {empresa, correo, aunque?} para la cuenta de la principal (`MI_CORREO`: pregunta
+antes; nunca regresa la contraseña). `dcArriba` agrega a la gente de la subcontratada los documentos de la que la contrató, «REPSE (de …)»; `cruce` dice en el de cuál otra empresa viene quien falta; `subcontratacion` va en `DOC_MIO` y `DOC_EMPRESA`:
+`contrato` (la que la contrató, con lo que le falta) y `subs` (el avance de las que contrató, sin su gente). `alDia` de una empresa rehace también a las que subcontrató.

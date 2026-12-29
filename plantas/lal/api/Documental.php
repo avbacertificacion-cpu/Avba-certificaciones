@@ -42,6 +42,7 @@
  * por descargar.php (tipo=doc_hoja): Administración y la revisión, cualquiera; el proveedor, sólo los de su empresa.
  */
 require_once __DIR__ . '/ListaPersonal.php';
+require_once __DIR__ . '/Subcontratos.php';
 
 final class Documental {
     public const PROVEEDOR = 'PROVEEDOR';
@@ -64,7 +65,7 @@ final class Documental {
                              'DOC_CUENTA_EDITAR', 'DOC_TIPOS', 'DOC_TIPO_GUARDAR', 'DOC_TIPO_ORDEN', 'DOC_TIPOS_TIPICOS', 'DOC_PERSONA',
                              'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR', 'DOC_CUMPLE', 'DOC_CUMPLE_QUITAR', 'DOC_QR', 'DOC_MI_EMPRESA',
                              'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_LISTA_MARCA', 'DOC_IA', 'DOC_IA_GUARDAR', 'DOC_IA_MODELOS', 'DOC_IA_PROBAR',
-                             'DOC_INVITAR', 'DOC_INVITACIONES', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR'];
+                             'DOC_INVITAR', 'DOC_SUB_AGREGAR', 'DOC_INVITACIONES', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR'];
     /** Lo que hace el administrador de la planta: las empresas (alta, cuentas, personal, subir por ellas), marcar que cumplen sin archivo y
      *  las invitaciones; la lista de documentos sólo la ve. No revisa (DOC_COLA, DOC_REVISAR) ni cambia la lista: eso es de AVBA */
     public const ACCIONES_PLANTA = ['DOC_EMPRESAS', 'DOC_EMPRESA', 'DOC_EMPRESA_GUARDAR', 'DOC_CUENTA_CREAR', 'DOC_CUENTA_EDITAR', 'DOC_TIPOS',
@@ -74,7 +75,7 @@ final class Documental {
     public const POR_HORA_INVITAR = 30;         // invitaciones por cuenta por hora
     public const MAX_INVITACIONES = 300;        // las que enseña la lista
     /** Lo único que puede pedir el proveedor (además de su sesión y su contraseña) */
-    public const ACCIONES_PROVEEDOR = ['DOC_MIO', 'DOC_MI_EMPRESA', 'DOC_PERSONA', 'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_QR', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION'];
+    public const ACCIONES_PROVEEDOR = ['DOC_MIO', 'DOC_MI_EMPRESA', 'DOC_PERSONA', 'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_QR', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_SUB_AGREGAR'];
     /** Lo único que puede pedir la revisión documental: revisar, ver las empresas y su personal y subir por la empresa */
     public const ACCIONES_REVISOR = ['DOC_COLA', 'DOC_REVISAR', 'DOC_EMPRESAS', 'DOC_EMPRESA', 'DOC_PERSONA', 'DOC_PERSONA_GUARDAR',
                                      'DOC_PERSONA_BAJA', 'DOC_QR', 'DOC_TIPOS', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_LISTA_MARCA'];
@@ -82,7 +83,7 @@ final class Documental {
     public const SOLO_POST = ['DOC_REVISAR', 'DOC_EMPRESA_GUARDAR', 'DOC_CUENTA_CREAR', 'DOC_CUENTA_EDITAR', 'DOC_TIPO_GUARDAR', 'DOC_TIPO_ORDEN',
                               'DOC_TIPOS_TIPICOS', 'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR',
                               'DOC_CUMPLE', 'DOC_CUMPLE_QUITAR', 'DOC_MI_EMPRESA', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_LISTA_MARCA', 'DOC_IA_GUARDAR', 'DOC_IA_PROBAR',
-                              'DOC_INVITAR', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR'];
+                              'DOC_INVITAR', 'DOC_SUB_AGREGAR', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR'];
 
     /**
      * La lista que pide La Laguna (cuidado 64; la mandó el usuario el 29/12/2026): «SUA, CERTIFICADO MEDICO, ANTIDOPING, DC-3, CV (SEGURISTAS/PARAMEDICOS), REPSE, CARTA
@@ -327,6 +328,7 @@ final class Documental {
             case 'DOC_QR':              return $this->qr($p, $usr);
             case 'DOC_MI_EMPRESA':      return $this->miEmpresa($p, $usr);
             case 'DOC_INVITAR':         return $this->invitar($p, $usr, $auth);
+            case 'DOC_SUB_AGREGAR':     return $this->subAgregar($p, $usr, $auth);
             case 'DOC_INVITACIONES':    return $this->invitaciones($usr);
             case 'DOC_INVITACION_REENVIAR': return $this->invitacionReenviar($p, $usr, $auth);
             case 'DOC_INVITACION_CANCELAR': return $this->invitacionCancelar($p, $usr, $auth);
@@ -430,7 +432,73 @@ final class Documental {
     private static function filaEmpresa(array $e): array {
         return ['id' => (int)$e['id'], 'nombre' => (string)$e['nombre'], 'rfc' => (string)$e['rfc'], 'contacto' => (string)$e['contacto'],
                 'correos' => (string)$e['correos'], 'telefono' => (string)$e['telefono'], 'nota' => (string)$e['nota'], 'activo' => (int)$e['activo'] === 1,
-                'creado' => (string)$e['creado'], 'creado_por' => (string)$e['creado_por']];
+                'creado' => (string)$e['creado'], 'creado_por' => (string)$e['creado_por'], 'padre_id' => (int)$e['padre_id']];
+    }
+
+    /* ── Subcontratadas (cuidado 65; quién contrató a quién, en api/Subcontratos.php) ── */
+    private ?array $mapa = null;                 // el mapa de las empresas y los documentos de cada contratante, para no leerlos por cada persona ni por cada empresa de la lista
+    private array $dcDe = [];
+    private function mapa(): array { return $this->mapa ??= Subcontratos::mapa($this->pdo); }
+    /** Cambió algo de una empresa o de sus documentos: se vuelve a leer */
+    private function olvidar(): void { $this->mapa = null; $this->dcDe = []; $this->listasDe = []; }
+    /** Los documentos de la empresa que la contrató (y de la que contrató a ésa) como requisitos de SU gente: «FALTA: REPSE (DE CONSTRUCTORA…)». [] si la contrató la planta */
+    private function dcArriba(int $empresaId, array $tipos): array {
+        $out = [];
+        foreach (Subcontratos::arriba($this->mapa(), $empresaId) as $x) $out = array_merge($out, $this->dcDe[$x['id']] ??= $this->dcDeContratante($x, $tipos));
+        return $out;
+    }
+    private function dcDeContratante(array $x, array $tipos): array {
+        $de = Subcontratos::corto($x['nombre']);
+        if (!$x['activo']) return [['Que ' . $de . ', que la contrató, esté activa', 'falta', '', self::AVISO_DIAS]];
+        [$grupos, $hojas] = $this->documentosDe($x['id']);
+        $req = [];
+        foreach ($tipos as $t) if ($t['ambito'] === 'E') $req[] = self::req($t, $grupos['0:' . (int)$t['id']] ?? [], $hojas, self::hoy(), false);
+        return self::dc($req, ' (de ' . $de . ')');
+    }
+    /** Lo que se ve de su subcontratación: quién la contrató y si esa ya tiene sus documentos, y cómo van las que ella contrató. null si no hay nada */
+    private function subcontratacion(int $id, array $tipos): ?array {
+        $m = $this->mapa(); $arriba = Subcontratos::arriba($m, $id); $subs = [];
+        foreach (Subcontratos::directas($m, $id) as $x) {
+            $e = $this->empresaPorId($x['id']); $a = $this->armar($e, $tipos, false); $r = $a['resumen'];
+            $st = $this->pdo->prepare("SELECT MAX(u.ultimo_acceso) FROM doc_cuentas c JOIN usuarios u ON u.id = c.usuario_id WHERE c.empresa_id = ?"); $st->execute([$x['id']]);
+            $subs[] = ['id' => $x['id'], 'nombre' => $x['nombre'], 'activo' => $x['activo'], 'correos' => (string)$e['correos'], 'entro' => (string)$st->fetchColumn(), 'documentos' => ['cumple' => (int)$r['documentos']['cumple'], 'total' => (int)$r['documentos']['total']],
+                       'personas' => (int)$r['personas'], 'entran' => (int)$r['entran'], 'completa' => (bool)$r['completa'], 'falta' => self::queFalta($a['req'])];
+        }
+        usort($subs, fn($a, $b) => [$b['activo'], $a['nombre']] <=> [$a['activo'], $b['nombre']]);
+        if (!$arriba && !$subs) return null;
+        $con = [];
+        foreach ($arriba as $x) {
+            $de = ' (de ' . Subcontratos::corto($x['nombre']) . ')'; $como = ['falta' => '', 'rev' => ' (en revisión)', 'cor' => ' (por corregir)', 'rec' => ' (rechazado)', 'ok' => ' (vencido)']; $falta = [];
+            foreach ($this->dcDe[$x['id']] ??= $this->dcDeContratante($x, $tipos) as $q) if ($q[1] !== 'ok' || ($q[2] !== '' && $q[2] < self::hoy())) $falta[] = $x['activo'] ? str_replace($de, '', $q[0]) . $como[$q[1]] : 'está desactivada en la planta';
+            $con[] = ['id' => $x['id'], 'nombre' => $x['nombre'], 'activo' => $x['activo'], 'falta' => $falta];
+        }
+        return ['contrato' => $con, 'subs' => $subs];
+    }
+    /** Los documentos de la empresa que todavía no cumplen: ['SUA', 'REPSE'] */
+    private static function queFalta(array $req): array { return array_values(array_map(fn($r) => (string)$r['nombre'], array_filter($req, fn($r) => !$r['cumple']))); }
+    /** Los nombres que se leyeron en los documentos de las demás de su cadena: [tipo_id => [[empresa, renglones]…]] (el que espera revisión y el aprobado) */
+    private array $listasDe = [];
+    private function listasDeLaCadena(int $empresaId): array {
+        if (isset($this->listasDe[$empresaId])) return $this->listasDe[$empresaId];
+        $c = array_column(Subcontratos::cadena($this->mapa(), $empresaId), 'nombre', 'id'); $r = [];
+        if ($c) {
+            $st = $this->pdo->prepare("SELECT id, empresa_id, tipo_id FROM doc_documentos WHERE persona_id = 0 AND estado IN ('P', 'A') AND empresa_id IN (" . implode(',', array_fill(0, count($c), '?')) . ") ORDER BY id DESC");
+            $st->execute(array_keys($c)); $d = $st->fetchAll(PDO::FETCH_ASSOC);
+            [$l] = ListaPersonal::de($this->pdo, array_map(fn($x) => (int)$x['id'], $d));
+            foreach ($d as $x) if (!empty($l[(int)$x['id']])) $r[(int)$x['tipo_id']][] = [$c[(int)$x['empresa_id']], $l[(int)$x['id']]];
+        }
+        return $this->listasDe[$empresaId] = $r;
+    }
+    /** ListaPersonal::cruce y, de quien no viene en el de su empresa, si viene en el de otra de su cadena: ahí está la discrepancia */
+    private function cruce(int $empresaId, int $tipoId, string $modo, ?array $ia, array $personas, array $l, array $si, string $aprobado = ''): array {
+        $c = ListaPersonal::cruce($modo, $ia, $personas, $l, $si, $aprobado);
+        $no = array_filter($c['filas'], fn($f) => $f['e'] === 'no' && !$f['m']);
+        if (!$no || !($otras = $this->listasDeLaCadena($empresaId)[$tipoId] ?? [])) return $c;
+        $por = array_column($personas, null, 'id');
+        foreach ($no as $i => $f) foreach ($otras as [$nombre, $ren]) if (ListaPersonal::buscar($por[$f['id']], $ren)[0] === 'si') {
+            $c['filas'][$i]['otra'] = $nombre; $c['filas'][$i]['tx'] = 'No viene en éste, pero sí en el de «' . Subcontratos::corto($nombre) . '»: regístrala con la empresa que la tiene asegurada'; break;
+        }
+        return $c;
     }
     /** Los correos de la empresa (los avisos le llegan ahí) */
     private static function correosDe(string $t): array {
@@ -454,7 +522,7 @@ final class Documental {
         $tot = ['empresas' => 0, 'completas' => 0, 'personas' => 0, 'personas_completas' => 0, 'entran' => 0, 'por_revisar' => 0];
         foreach ($filas as $e) {
             $a = $this->armar($e, $tipos, false);
-            $out[] = self::filaEmpresa($e) + ['cuentas' => $cuentas[(int)$e['id']] ?? 0, 'resumen' => $a['resumen']];
+            $out[] = self::filaEmpresa($e) + ['cuentas' => $cuentas[(int)$e['id']] ?? 0, 'contrato' => (string)($this->mapa()[(int)$e['padre_id']]['nombre'] ?? ''), 'subs' => count(Subcontratos::directas($this->mapa(), (int)$e['id'])), 'resumen' => $a['resumen']];
             if ((int)$e['activo']) {
                 $tot['empresas']++;
                 if ($a['resumen']['completa']) $tot['completas']++;
@@ -479,7 +547,7 @@ final class Documental {
         $cuentas = array_map(fn($c) => ['id' => (int)$c['id'], 'usuario' => (string)$c['usuario'], 'nombre' => (string)$c['nombre'],
                                         'activo' => (int)$c['activo'] === 1, 'ultimo_acceso' => (string)($c['ultimo_acceso'] ?? '')], $st->fetchAll(PDO::FETCH_ASSOC));
         return ['status' => 'success', 'administra' => self::administra($usr), 'gestiona' => self::gestiona($usr), 'ia_activa' => (new Gemini($this->pdo))->activo(), 'cuentas' => $cuentas,
-                'invitacion' => $this->invitacionDe((int)$e['id'])] + $this->armar($e, $this->tiposActivos(), true) + self::limites();
+                'invitacion' => $this->invitacionDe((int)$e['id']), 'subcontratacion' => $this->subcontratacion((int)$e['id'], $this->tiposActivos())] + $this->armar($e, $this->tiposActivos(), true) + self::limites();
     }
 
     /** DOC_EMPRESA_GUARDAR (Administración AVBA y el administrador de la planta) {id?, nombre, rfc, contacto, correos, telefono, nota, activo; al darla de alta, su cuenta: usuario, password} */
@@ -507,11 +575,15 @@ final class Documental {
         $tel = textoLibre($p['telefono'] ?? ($antes['telefono'] ?? ''), 40);
         $nota = textoLibre($p['nota'] ?? ($antes['nota'] ?? ''), 500);
         $activo = array_key_exists('activo', $p) ? (!empty($p['activo']) ? 1 : 0) : (int)($antes['activo'] ?? 1);
+        $padre = array_key_exists('padre_id', $p) ? max(0, (int)$p['padre_id']) : (int)($antes['padre_id'] ?? 0);      // la que la contrató (0: la planta, directo)
+        $this->olvidar();
+        if ($padre !== (int)($antes['padre_id'] ?? 0) && ($m = Subcontratos::problema($this->mapa(), $id, $padre)) !== '') return self::error($m);
         $ahora = self::ahoraTxt();
         if ($antes) {
-            $this->pdo->prepare("UPDATE doc_empresas SET nombre = ?, clave = ?, rfc = ?, contacto = ?, correos = ?, telefono = ?, nota = ?, activo = ?, cambiado = ?, cambiado_por = ? WHERE id = ?")
-                      ->execute([$nombre, $clave, $rfc, $contacto, implode(', ', $correos), $tel, $nota, $activo, $ahora, self::quien($usr), $id]);
-            $msg = 'Se guardó «' . $nombre . '».' . ((int)$antes['activo'] !== $activo ? ($activo ? ' Está activa otra vez.' : ' Quedó desactivada: su cuenta ya no entra al portal y su personal ya no entra a la planta.') : '');
+            $this->pdo->prepare("UPDATE doc_empresas SET nombre = ?, clave = ?, rfc = ?, contacto = ?, correos = ?, telefono = ?, nota = ?, activo = ?, padre_id = ?, cambiado = ?, cambiado_por = ? WHERE id = ?")
+                      ->execute([$nombre, $clave, $rfc, $contacto, implode(', ', $correos), $tel, $nota, $activo, $padre ?: null, $ahora, self::quien($usr), $id]);
+            $msg = 'Se guardó «' . $nombre . '».' . ((int)$antes['activo'] !== $activo ? ($activo ? ' Está activa otra vez.' : ' Quedó desactivada: su cuenta ya no entra al portal y su personal ya no entra a la planta' . (Subcontratos::directas($this->mapa(), $id) ? ', ni el de las empresas que subcontrató' : '') . '.') : '')
+                 . ($padre !== (int)$antes['padre_id'] ? ($padre ? ' Quedó como subcontratada de «' . $this->mapa()[$padre]['nombre'] . '»: a su gente también se le exigen los documentos de esa empresa.' : ' Ya no está subcontratada: la contrató la planta.') : '');
             $this->alDia($id);                          // (fase 2) el nombre de la empresa en la base y si su gente entra
             return ['status' => 'success', 'id' => $id, 'message' => $msg];
         }
@@ -519,10 +591,10 @@ final class Documental {
         $usuario = trim((string)($p['usuario'] ?? ''));
         $this->empezar();
         try {
-            $this->pdo->prepare("INSERT INTO doc_empresas (nombre, clave, rfc, contacto, correos, telefono, nota, activo, creado, creado_por) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)")
-                      ->execute([$nombre, $clave, $rfc, $contacto, implode(', ', $correos), $tel, $nota, $ahora, self::quien($usr)]);
+            $this->pdo->prepare("INSERT INTO doc_empresas (nombre, clave, rfc, contacto, correos, telefono, nota, activo, padre_id, creado, creado_por) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)")
+                      ->execute([$nombre, $clave, $rfc, $contacto, implode(', ', $correos), $tel, $nota, $padre ?: null, $ahora, self::quien($usr)]);
             $id = (int)$this->pdo->lastInsertId();
-            $msg = 'Se dio de alta «' . $nombre . '».';
+            $msg = 'Se dio de alta «' . $nombre . '»' . ($padre ? ', subcontratada por «' . $this->mapa()[$padre]['nombre'] . '»' : '') . '.';
             if ($usuario !== '') {
                 $r = $this->crearCuenta($id, $p, $usr, $auth);
                 if (($r['status'] ?? '') !== 'success') { $this->pdo->rollBack(); return $r; }
@@ -533,6 +605,7 @@ final class Documental {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             throw $e;
         }
+        $this->olvidar();
         return ['status' => 'success', 'id' => $id, 'message' => $msg];
     }
 
@@ -842,10 +915,11 @@ final class Documental {
         foreach ($reqE as $r) if (($r['lista'] ?? '') !== '') foreach (['actual', 'nuevo'] as $k) if (!empty($r[$k]['hojas'])) $ids[] = $r[$k]['id'];
         if (!$ids) return [];
         $act = array_values(array_filter($personas, fn($p) => (int)$p['activo'] === 1));
+        if (!$personas) return [];
         $ia = $this->analisisDe($ids); [$l, $si] = ListaPersonal::de($this->pdo, $ids); $falta = [];
         foreach ($reqE as &$r) {
             if (($r['lista'] ?? '') === '') continue;
-            foreach (['actual', 'nuevo'] as $k) if (!empty($r[$k]['hojas'])) $r[$k]['personal'] = ListaPersonal::cruce($r['lista'], $ia[$r[$k]['id']] ?? null, $act, $l[$r[$k]['id']] ?? [], $si[$r[$k]['id']] ?? [], $k === 'actual' ? (string)($r[$k]['revisado'] ?? '') : '');
+            foreach (['actual', 'nuevo'] as $k) if (!empty($r[$k]['hojas'])) $r[$k]['personal'] = $this->cruce((int)$personas[0]['empresa_id'], (int)$r['tipo_id'], $r['lista'], $ia[$r[$k]['id']] ?? null, $act, $l[$r[$k]['id']] ?? [], $si[$r[$k]['id']] ?? [], $k === 'actual' ? (string)($r[$k]['revisado'] ?? '') : '');
             if ($r['lista'] === 'S' && $r['cumple'] && !empty($r['actual']['personal']))
                 foreach ($r['actual']['personal']['filas'] as $f) if ($f['e'] === 'no' || $f['e'] === 'ver') $falta[$f['id']][] = [self::SU_NOMBRE . $r['nombre'], $f['e'] === 'no' ? 'falta' : 'rev', '', self::AVISO_DIAS];
         }
@@ -896,7 +970,7 @@ final class Documental {
         foreach ($tiposE as $t) $reqE[] = self::req($t, $grupos['0:' . (int)$t['id']] ?? [], $hojas, $hoy, $historial);
         $gente = $this->personalDe((int)$e['id']);
         $noVienen = $this->cruzar($reqE, $gente);
-        $dcE = self::dc($reqE, self::DE_LA_EMPRESA);
+        $dcE = array_merge(self::dc($reqE, self::DE_LA_EMPRESA), $this->dcArriba((int)$e['id'], $tipos));
         $personas = []; $activas = 0; $completas = 0; $corregir = 0; $faltan = 0; $entran = 0; $sinArchivo = 0; $pendP = 0;
         foreach ($gente as $p) {
             $f = self::filaPersona($p, $tiposP, $grupos, $hojas, $hoy, $historial);
@@ -953,6 +1027,9 @@ final class Documental {
                                        'revisado' => (string)$x['revisado'], 'motivo' => (string)$x['motivo'], 'tipo' => (string)$x['tipo'],
                                        'persona_id' => (int)$x['persona_id'], 'persona' => (string)($x['persona'] ?? '')], $st->fetchAll(PDO::FETCH_ASSOC));
         unset($a['empresa']['nota']);                                           // la nota es de la planta y de AVBA
+        // Su subcontratación: de la que la contrató, sólo si le falta algo de sus documentos; de las que contrató, su avance (nunca los papeles de su gente)
+        $a['subcontratacion'] = $this->subcontratacion((int)$e['id'], $this->tiposActivos());
+        $a['subcontrata'] = Subcontratos::problema($this->mapa(), 0, (int)$e['id']) === '';
         return ['status' => 'success', 'planta_publica' => Planta::nombrePublico(), 'avisos' => $avisos, 'clave_inicial' => $this->claveInicial($usr), 'usuario' => (string)($usr['usuario'] ?? ''), 'ia_activa' => (new Gemini($this->pdo))->activo()] + $a + self::limites();
     }
 
@@ -996,7 +1073,7 @@ final class Documental {
         $f = self::filaPersona($pe, $tiposP, $grupos, $hojas, $hoy, true);
         $noVienen = $this->cruzar($reqE, $this->personalDe((int)$e['id']));
         $f['no_viene'] = self::noViene($noVienen[(int)$pe['id']] ?? []); $f['por_ver'] = self::noViene($noVienen[(int)$pe['id']] ?? [], 'rev');
-        $f['acceso'] = self::acceso($f, array_merge($noVienen[(int)$pe['id']] ?? [], self::dc($reqE, self::DE_LA_EMPRESA)), $e, $hoy, (bool)$tipos);
+        $f['acceso'] = self::acceso($f, array_merge($noVienen[(int)$pe['id']] ?? [], self::dc($reqE, self::DE_LA_EMPRESA), $this->dcArriba((int)$e['id'], $tipos)), $e, $hoy, (bool)$tipos);
         $fe = self::filaEmpresa($e);
         if (self::esProveedor($usr)) unset($fe['nota']);                        // la nota es de la planta y de AVBA
         return ['status' => 'success', 'persona' => $f, 'empresa' => $fe, 'actividades' => self::actividades($tipos)] + self::limites();
@@ -1104,6 +1181,9 @@ final class Documental {
                     ? 'Ya está ' . $o['nombre'] . ($k !== '' ? ' con el QR ' . $k : '') . '. ¿Es otra persona que se llama igual?'
                     : $o['nombre'] . ' está en «Dadas de baja»' . ($k !== '' ? ' con el QR ' . $k : '') . ': si es la misma persona, regresa y toca «Reactivar» (conserva su QR). ¿Es otra persona que se llama igual?'];
             }
+            // Cada quien se registra sólo con la empresa que lo tiene asegurado (cuidado 65)
+            foreach (Subcontratos::cadena($this->mapa(), (int)$e['id']) as $x) foreach ($this->personalDe($x['id']) as $o) if ((int)$o['activo'] && self::claveTexto((string)$o['nombre']) === self::claveTexto($nombre))
+                return ['status' => 'error', 'codigo' => 'MISMO_NOMBRE', 'message' => $o['nombre'] . ' ya está registrado con «' . $x['nombre'] . '». Cada persona va sólo con la empresa que la trae en su SUA. ¿Es otra persona que se llama igual?'];
         }
         // Quien ya tiene documentos aprobados no cambia de nombre ni de CURP desde el portal del proveedor (que no se pase lo aprobado a otra persona)
         if ($antes && self::esProveedor($usr) && ($nombre !== (string)$antes['nombre'] || $curp !== (string)$antes['curp']) && $this->tieneAprobados((int)$antes['id']))
@@ -1247,7 +1327,7 @@ final class Documental {
         foreach ($tipos as $t) if ($t['ambito'] === 'E') $reqE[] = self::req($t, $grupos['0:' . (int)$t['id']] ?? [], $hojas, $hoy, false);
         $todas = $soloPersona > 0 ? $this->personalDe($empresaId) : $personas;
         $noVienen = $this->cruzar($reqE, $todas);
-        $dcE = self::dc($reqE, self::DE_LA_EMPRESA);
+        $dcE = array_merge(self::dc($reqE, self::DE_LA_EMPRESA), $this->dcArriba($empresaId, $tipos));
         $empresa = mb_substr(textoEstandar((string)$e['nombre']), 0, 150);
         $sel = $this->pdo->prepare("SELECT nombre, empresa, cargo FROM personal WHERE clave = ?");
         $ins = $this->pdo->prepare("INSERT INTO personal (clave, codigo, nombre, empresa, cargo, creado, actualizado, actualizado_por) VALUES (?, ?, ?, ?, ?, NOW(), NOW(), ?)");
@@ -1282,7 +1362,10 @@ final class Documental {
     }
     /** sincronizar sin detener lo que se estaba haciendo (si algo falla, queda en el registro de errores y se pone al día la próxima vez) */
     private function alDia(int $empresaId, int $soloPersona = 0): void {
-        try { $this->sincronizar($empresaId, $soloPersona); }
+        $this->olvidar();
+        // Lo de la empresa (no lo de una persona) también cuenta para la gente de las que subcontrató
+        $ids = [$empresaId]; if (!$soloPersona) try { $ids = array_merge($ids, array_column(Subcontratos::abajo($this->mapa(), $empresaId), 'id')); } catch (\Throwable $x) { error_log('[documental] subcontratadas: ' . $x->getMessage()); }
+        foreach ($ids as $id) try { $this->sincronizar($id, $id === $empresaId ? $soloPersona : 0); }
         catch (\Throwable $x) { error_log('[documental] base del personal: ' . $x->getMessage()); }
     }
     /** Al abrir la empresa: si alguien activo todavía no tiene carnet (se registró antes de la fase 2), se pone al día */
@@ -1626,7 +1709,7 @@ final class Documental {
         foreach ($deLista as $f) {
             $id = (int)$f['id']; $em = (int)$f['empresa_id'];
             $gente[$em] = $gente[$em] ?? array_values(array_filter($this->personalDe($em), fn($p) => (int)$p['activo'] === 1));
-            $personal[$id] = ListaPersonal::cruce($modos[(int)$f['tipo_id']], $ia[$id] ?? null, $gente[$em], $leido[$id] ?? [], $si[$id] ?? []);
+            $personal[$id] = $this->cruce($em, (int)$f['tipo_id'], $modos[(int)$f['tipo_id']], $ia[$id] ?? null, $gente[$em], $leido[$id] ?? [], $si[$id] ?? []);
         }
         // El aprobado que tiene ahora ese requisito (para comparar una renovación)
         $ant = [];
@@ -1638,7 +1721,7 @@ final class Documental {
             }
         }
         $cola = array_map(fn($f) => self::filaDoc($f, $hojas) + [
-            'empresa_id' => (int)$f['empresa_id'], 'empresa' => (string)$f['empresa'], 'persona_id' => (int)$f['persona_id'], 'persona' => (string)($f['persona'] ?? ''),
+            'empresa_id' => (int)$f['empresa_id'], 'empresa' => (string)$f['empresa'], 'contrato' => (string)($this->mapa()[$this->mapa()[(int)$f['empresa_id']]['padre_id'] ?? 0]['nombre'] ?? ''), 'persona_id' => (int)$f['persona_id'], 'persona' => (string)($f['persona'] ?? ''),
             'curp' => (string)($f['curp'] ?? ''), 'nss' => (string)($f['nss'] ?? ''), 'puesto' => (string)($f['puesto'] ?? ''),
             'tipo_id' => (int)$f['tipo_id'], 'tipo' => (string)$f['tipo_nombre'], 'ambito' => (string)$f['ambito'], 'vigencia' => (string)$f['vigencia'],
             'dias' => (int)$f['dias'], 'vigencia_texto' => self::textoVigencia((string)$f['vigencia'], (int)$f['dias']), 'ayuda' => (string)$f['ayuda'],
@@ -1912,11 +1995,16 @@ final class Documental {
         } else {
             $rfcD = self::rfcValido($d['rfc']) ? $d['rfc'] : '';
             $igual = $rfcD !== '' && $rfcD === (string)$e['rfc'];
-            if ($igual) $h[] = ['bien', 'El RFC coincide.'];
+            // De otra empresa de su cadena de subcontratación (cuidado 65): se dice de cuál
+            $deOtra = '';
+            foreach ($e['cadena'] ?? [] as $x) if (($rfcD !== '' && $rfcD === $x['rfc'] && !$igual) || ($d['titular'] !== '' && self::mismaEmpresa($d['titular'], (string)$e['nombre']) !== 'igual' && self::mismaEmpresa($d['titular'], $x['nombre']) === 'igual')) { $deOtra = $x['nombre']; break; }
+            if ($deOtra !== '') $h[] = ['mal', 'Es de «' . $deOtra . '»: aquí va el de «' . $e['nombre'] . '». Cada empresa sube el suyo.'];
+            elseif ($igual) $h[] = ['bien', 'El RFC coincide.'];
             elseif ($rfcD !== '' && (string)$e['rfc'] !== '') $h[] = ['mal', 'El RFC del documento (' . $rfcD . ') no es el de la empresa (' . $e['rfc'] . ').'];
             // El nombre siempre cuenta, aunque el RFC coincida: el RFC registrado lo puede escribir la empresa
             $nom = $d['titular'] === '' ? '' : self::mismaEmpresa($d['titular'], (string)$e['nombre']);
-            if ($nom === '') $h[] = ['duda', 'No se encontró el nombre de la empresa en el documento.'];
+            if ($deOtra !== '') { }                                                  // ya se dijo
+            elseif ($nom === '') $h[] = ['duda', 'No se encontró el nombre de la empresa en el documento.'];
             elseif ($nom === 'igual') $h[] = ['bien', 'La empresa coincide: ' . $d['titular'] . '.'];
             else $h[] = ['duda', 'El documento está a nombre de «' . $d['titular'] . '» y la empresa registrada es «' . $e['nombre'] . '»' . ($nom === 'parecida' ? ': confirma que es la misma.' : '.')];
         }
@@ -2006,7 +2094,7 @@ final class Documental {
                 $datos = $this->datosIa($r['datos']);
                 if (defined('AREA_PRUEBAS') && AREA_PRUEBAS) $datos = AreaEjemplos::leido($datos, (string)$t['nombre']);      // sólo en /pruebas (cuidado 63)
                 if ($modo !== '') { $nom = ListaPersonal::limpiar($r['datos']['personas'] ?? []); ListaPersonal::guardar($this->pdo, (int)$d['id'], $nom); $datos['lista'] = count($nom); }
-                $j = self::juzgar($datos, $t, $d, $pe, $e, self::hoy());
+                $j = self::juzgar($datos, $t, $d, $pe, $e + ['cadena' => Subcontratos::cadena($this->mapa(), (int)$e['id'])], self::hoy());
                 if ($r['enviadas'] < count($hojas)) { array_unshift($j['hallazgos'], ['duda', 'Sólo se analizaron ' . $r['enviadas'] . ' de ' . count($hojas) . ' hojas (el archivo pesa mucho).']); if ($j['veredicto'] === 'bien') $j['veredicto'] = 'duda'; }
             }
             $json = $r['ok'] ? json_encode(['datos' => $datos, 'hallazgos' => $j['hallazgos']], JSON_UNESCAPED_UNICODE) : '';
@@ -2043,7 +2131,7 @@ final class Documental {
         if (!$ia || $modo === '') return ['ia' => $ia, 'personal' => null];
         [$l, $si] = ListaPersonal::de($this->pdo, [(int)$d['id']]);
         $act = array_values(array_filter($this->personalDe((int)$d['empresa_id']), fn($p) => (int)$p['activo'] === 1));
-        $c = ListaPersonal::cruce($modo, $ia, $act, $l[(int)$d['id']] ?? [], $si[(int)$d['id']] ?? []);
+        $c = $this->cruce((int)$d['empresa_id'], (int)$d['tipo_id'], $modo, $ia, $act, $l[(int)$d['id']] ?? [], $si[(int)$d['id']] ?? []);
         return ['ia' => ListaPersonal::enIa($ia, $c), 'personal' => $c];
     }
     /**
@@ -2274,6 +2362,10 @@ final class Documental {
         $planta = Planta::nombrePublico(); $corta = Planta::nombrePublico(false);      // «La Laguna (Gómez Palacio, Durango)»; en los títulos, sin el lugar
         $quien = self::quien($usr);
         $cargo = self::administra($usr) ? 'Administración AVBA' : 'administración de accesos de la planta ' . $corta;
+        // Una subcontratada (cuidado 65): quién la contrató y con qué empresa va su gente
+        $con = (string)($this->mapa()[(int)($this->mapa()[(int)$f['empresa_id']]['padre_id'] ?? 0)]['nombre'] ?? '');
+        $te = self::esProveedor($usr) ? '<b>' . $h($con) . '</b> te subcontrató y te pide' : '<b>' . $h($quien) . '</b> (' . $h($cargo) . ') te invita a';
+        $porque = $con !== '' && !self::esProveedor($usr) ? ', como empresa subcontratada por <b>' . $h($con) . '</b>' : '';
         $tipos = $this->tiposActivos();
         $li = function (string $amb) use ($h, $tipos): string {
             $l = array_filter($tipos, fn($t) => $t['ambito'] === $amb);
@@ -2285,7 +2377,7 @@ final class Documental {
         $ine = self::conBase() && Planta::documentoOficial();                   // se entra con la INE, la licencia o el pasaporte (cuidado 53)
         $dentro = '<p style="margin:0 0 12px">Hola, <b>' . $h($empresa) . '</b>: '
                 . ($otra ? 'esta es la <b>contraseña nueva</b> de tu cuenta en el portal de proveedores de la planta ' . $h($planta) . '. La anterior ya no sirve.'
-                         : '<b>' . $h($quien) . '</b> (' . $h($cargo) . ') te invita a subir los documentos de tu empresa y de tu personal para trabajar en la planta ' . $h($planta) . '.') . '</p>'
+                         : $te . ' subir los documentos de tu empresa y de tu personal para trabajar en la planta ' . $h($planta) . $porque . '.') . '</p>'
                 . '<table style="border-collapse:collapse;width:100%;background:#f3f6fa;border-radius:10px;margin:0 0 14px;font-size:15px">'
                 . '<tr><td style="padding:12px 14px 4px;color:#5a6072;font-size:13px">Tu usuario</td></tr><tr><td style="padding:0 14px 8px;font-family:Consolas,Menlo,monospace;font-size:20px;font-weight:bold">' . $h($f['cuenta']) . '</td></tr>'
                 . '<tr><td style="padding:4px 14px;color:#5a6072;font-size:13px">Tu contraseña</td></tr><tr><td style="padding:0 14px 12px;font-family:Consolas,Menlo,monospace;font-size:20px;font-weight:bold">' . $h($clave) . '</td></tr></table>'
@@ -2297,11 +2389,12 @@ final class Documental {
                 . '<li style="margin:3px 0">Entra con tu usuario y tu contraseña, desde el teléfono o la computadora.</li>'
                 . '<li style="margin:3px 0">Registra a tu personal con su nombre' . ($ine ? ' (completo, como viene en su INE)' : '') . ' y su puesto' . (self::conBase() && !$ine ? ': en ese momento puedes descargar el QR de cada quien' : '') . '.</li>'
                 . '<li style="margin:3px 0">Sube los documentos de tu empresa y de cada persona: una foto con la cámara o un PDF.</li>'
+                . ($con !== '' ? '<li style="margin:3px 0">Son los de <b>tu</b> empresa: tu personal debe venir en tu propio SUA y en tu carta responsiva, no en los de ' . $h($con) . '. Para que entren, las dos empresas deben tener sus documentos en regla.</li>' : '')
                 . '<li style="margin:3px 0">AVBA los revisa. Si hay que corregir algo, te llega un aviso a este correo. Mientras falte un documento o no esté aprobado, ' . ($ine ? 'esa persona no puede' : 'el QR no deja') . ' entrar a la planta.</li>'
                 . ($ine ? '<li style="margin:3px 0">Para entrar, cada quien enseña en la caseta su INE (también sirve su licencia o su pasaporte): no hace falta imprimir nada. Si quieres un QR de respaldo, puedes descargar el QR de cada quien en tu portal.</li>' : '') . '</ol>'
                 . '<p style="margin:0 0 2px;font-weight:bold">Lo que se pide</p><p style="margin:6px 0 0">De la empresa:</p>' . $li('E') . '<p style="margin:6px 0 0">De cada persona:</p>' . $li('P'))
                 . '<p style="margin:12px 0 0;font-size:13px;color:#5a6072">No compartas estos datos. Al entrar, cambia tu contraseña en tu portal. Si no esperabas este correo, ignóralo.</p>';
-        $texto = 'Hola, ' . $empresa . ': ' . ($otra ? 'esta es la contraseña nueva de tu cuenta en el portal de proveedores de la planta ' . $planta . '.' : $quien . ' (' . $cargo . ') te invita a subir los documentos de tu empresa y de tu personal para la planta ' . $planta . '.')
+        $texto = 'Hola, ' . $empresa . ': ' . ($otra ? 'esta es la contraseña nueva de tu cuenta en el portal de proveedores de la planta ' . $planta . '.' : (self::esProveedor($usr) ? $con . ' te subcontrató y te pide' : $quien . ' (' . $cargo . ') te invita a') . ' subir los documentos de tu empresa y de tu personal para la planta ' . $planta . ($porque !== '' ? ', como empresa subcontratada por ' . $con : '') . '.')
                . ' Entra a ' . $url . ' con tu usuario: ' . $f['cuenta'] . ' y tu contraseña: ' . $clave . ' . Al entrar, cámbiala.';
         $asunto = ($otra ? 'Tu contraseña nueva' : 'Tu acceso para subir documentos') . ' · ' . $empresa . ' · Planta ' . $corta;
         $r = (new Correo($this->pdo))->invitacionDocumental($usr, (string)$f['correo'], mb_substr($asunto, 0, 250), ($otra ? 'Tu contraseña nueva' : 'Tu acceso al portal de proveedores') . ' · Planta ' . $corta,
@@ -2326,6 +2419,38 @@ final class Documental {
     public function invitar(array $p, array $usr, Auth $auth): array {
         if (!empty($usr['vista_previa'])) return self::error('Vista previa: aquí sólo se ve.');
         if (!self::invita($usr)) return self::error('Las invitaciones las manda el administrador de la planta o Administración AVBA.');
+        return $this->invitar1($p, $usr, $auth);
+    }
+    /**
+     * DOC_SUB_AGREGAR (la cuenta de una empresa) {empresa, correo, aunque?}: registra a una que subcontrató (cuidado 65) y le manda su usuario y su contraseña. Con su propio correo,
+     * los recibe ella y sube los documentos de las dos (pregunta antes: MI_CORREO). La contraseña no se le enseña a quien la contrató. Si esa empresa ya está en la planta, la liga AVBA.
+     */
+    public function subAgregar(array $p, array $usr, Auth $auth): array {
+        if (!empty($usr['vista_previa'])) return self::error('Vista previa: aquí sólo se ve.');
+        if (!self::esProveedor($usr)) return self::error('Esto lo hace la empresa que subcontrató, en su portal. Tú la registras en «Invitaciones» o en «Empresas».');
+        [$e, $mal] = $this->empresaPara([], $usr);
+        if (!$e) return self::error($mal);
+        $nombre = textoLibre($p['empresa'] ?? '', 200);
+        if (mb_strlen($nombre) < 3) return self::error('Escribe el nombre de la empresa que subcontrataste.');
+        $correo = mb_strtolower(trim((string)($p['correo'] ?? ''), " \t\r\n<>\"'"));
+        if ($correo === '' || mb_strlen($correo) > 190 || !filter_var($correo, FILTER_VALIDATE_EMAIL)) return self::error('Escribe un correo válido (por ejemplo, contacto@empresa.com).');
+        $this->olvidar();
+        // Con «SA de CV» o sin él, es la misma
+        $o = null; foreach ($this->mapa() as $x) if ($x['activo'] && self::mismaEmpresa($nombre, $x['nombre']) === 'igual') { $o = $x; if ($x['padre_id'] === (int)$e['id'] || $x['id'] === (int)$e['id']) break; }
+        if ($o) return self::error((int)$o['id'] === (int)$e['id'] ? 'Ésa es tu empresa: escribe el nombre de la que subcontrataste.'
+            : ((int)$o['padre_id'] === (int)$e['id'] ? '«' . $o['nombre'] . '» ya está en tu lista.' : '«' . $nombre . '» ya está registrada en la planta: pídele a AVBA que la ligue con tu empresa.'));
+        $st = $this->pdo->prepare("SELECT COUNT(*) FROM doc_empresas WHERE padre_id = ? AND creado >= ?"); $st->execute([(int)$e['id'], date('Y-m-d H:i:s', ControlAccesos::ahora() - 86400)]);
+        if ((int)$st->fetchColumn() >= self::SUBS_AL_DIA) return self::error('Hoy ya registraste ' . self::SUBS_AL_DIA . ' empresas: sigue mañana o pídele a AVBA que las registre.');
+        if (empty($p['aunque']) && in_array($correo, self::correosDe((string)$e['correos']), true))
+            return ['status' => 'error', 'codigo' => 'MI_CORREO', 'message' => 'Ése es el correo de tu empresa: ahí te llegarán el usuario y la contraseña de «' . $nombre . '», y tú subes sus documentos. ¿Así lo quieres?'];
+        $r = $this->invitar1(['empresa' => $nombre, 'correo' => $correo, 'padre_id' => (int)$e['id'], 'aunque' => 1], $usr, $auth);
+        if (($r['status'] ?? '') !== 'success') return $r;
+        $sig = defined('AREA_PRUEBAS') && AREA_PRUEBAS ? ' Para subir sus documentos, toca «Ver la guía» y elígela en la lista de empresas.' : '';
+        return ['status' => 'success', 'empresa_id' => $r['empresa_id'], 'enviado' => $r['enviado'], 'message' => 'Se registró «' . $nombre . '». '
+            . ($r['enviado'] ? 'Su usuario y su contraseña van en camino a ' . $correo . '.' : ($sig !== '' ? trim($sig) : 'Pero su correo no salió: pídele a AVBA que se lo mande otra vez.'))];
+    }
+    public const SUBS_AL_DIA = 10;
+    private function invitar1(array $p, array $usr, Auth $auth): array {
         $correo = mb_strtolower(trim((string)($p['correo'] ?? ''), " \t\r\n<>\"'"));
         if ($correo === '' || mb_strlen($correo) > 190 || !filter_var($correo, FILTER_VALIDATE_EMAIL)) return self::error('Escribe un correo válido (por ejemplo, contacto@empresa.com).');
         $nota = textoLibre($p['nota'] ?? '', 500);
@@ -2355,15 +2480,20 @@ final class Documental {
                         . self::fechaHoraTxt((string)$cuenta['ultimo_acceso']) . '). ¿Le mandas una contraseña nueva a ' . $correo . '? La que tiene deja de servir.'];
         }
         $otra = $cuenta && $cuenta['ultimo_acceso'];
+        // La que la contrató (cuidado 65)
+        $this->olvidar();
+        $padre = array_key_exists('padre_id', $p) ? max(0, (int)$p['padre_id']) : (int)($e['padre_id'] ?? 0); $liga = $padre !== (int)($e['padre_id'] ?? 0);
+        if ($liga && ($m = Subcontratos::problema($this->mapa(), (int)($e['id'] ?? 0), $padre)) !== '') return self::error($m);
         $ahora = self::ahoraTxt();
         $clave = self::claveAlAzar();
         $this->empezar();
         try {
             if (!$e) {
-                $this->pdo->prepare("INSERT INTO doc_empresas (nombre, clave, correos, activo, creado, creado_por) VALUES (?, ?, ?, 1, ?, ?)")
-                          ->execute([$nombre, self::claveEmpresa($nombre), $correo, $ahora, self::quien($usr)]);
+                $this->pdo->prepare("INSERT INTO doc_empresas (nombre, clave, correos, activo, padre_id, creado, creado_por) VALUES (?, ?, ?, 1, ?, ?, ?)")
+                          ->execute([$nombre, self::claveEmpresa($nombre), $correo, $padre ?: null, $ahora, self::quien($usr)]);
                 $e = $this->empresaPorId((int)$this->pdo->lastInsertId());
             } else {
+                if ($liga) $this->pdo->prepare("UPDATE doc_empresas SET padre_id = ?, cambiado = ?, cambiado_por = ? WHERE id = ?")->execute([$padre ?: null, $ahora, self::quien($usr), (int)$e['id']]);
                 $correos = self::correosDe((string)$e['correos']);
                 if (!in_array($correo, $correos, true) && count($correos) < self::MAX_CORREOS)
                     $this->pdo->prepare("UPDATE doc_empresas SET correos = ? WHERE id = ?")->execute([mb_substr(implode(', ', array_merge($correos, [$correo])), 0, 600), (int)$e['id']]);
@@ -2381,6 +2511,7 @@ final class Documental {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             throw $x;
         }
+        if ($liga) $this->alDia((int)$e['id']); else $this->olvidar();
         $f = $this->invPorId($id);
         $r = $this->mandarInvitacion($f, $nombre, $clave, $usr, (bool)$otra);
         return $this->acceso1($f, $nombre, $clave, $r, $otra ? 'Se mandó una contraseña nueva a ' . $correo . '.' : 'Se mandó la invitación a ' . $correo . ' con su usuario «' . $f['cuenta'] . '» y su contraseña.');
@@ -2402,7 +2533,7 @@ final class Documental {
                 $s = $this->armar($e, $tipos, false)['resumen'];
                 $emp[(int)$e['id']] = ['id' => (int)$e['id'], 'nombre' => (string)$e['nombre'], 'activo' => (int)$e['activo'] === 1,
                                        'documentos' => ['cumple' => (int)$s['documentos']['cumple'], 'total' => (int)$s['documentos']['total']],
-                                       'personas' => (int)$s['personas'], 'entran' => (int)$s['entran'], 'por_revisar' => (int)$s['por_revisar'],
+                                       'personas' => (int)$s['personas'], 'entran' => (int)$s['entran'], 'por_revisar' => (int)$s['por_revisar'], 'contrato' => (string)($this->mapa()[(int)$e['padre_id']]['nombre'] ?? ''),
                                        'corregir' => (int)$s['corregir'], 'faltan' => (int)$s['faltan'], 'completa' => (bool)$s['completa']];
             }
         }

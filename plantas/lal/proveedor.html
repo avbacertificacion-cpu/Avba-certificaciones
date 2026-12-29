@@ -55,6 +55,9 @@
   .pasos li.hecho .num{background:var(--verde)}
   .pasos .tx{flex:1 1 200px;min-width:0;font-size:14.5px;font-weight:700;line-height:1.35}
   .pasos .tx small{display:block;font-weight:500;color:var(--sub);font-size:12.5px;margin-top:1px}
+  .subs{list-style:none;margin:8px 0 0;padding:0}.subs:empty{display:none}
+  .subs li{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;border-top:1px solid var(--borde);padding:12px 0}.subs li:first-child{border-top:0}.subs li:last-child{padding-bottom:0}
+  .subs .n{flex:1 1 220px;min-width:0}.subs .n b{overflow-wrap:anywhere}.subs .n small{display:block;font-size:13px;line-height:1.45;color:var(--sub);margin-top:2px;overflow-wrap:anywhere}
   /* al imprimir, sin el paisaje, los anillos ni los botones de arriba */
   .paisaje,.barra-n,.aro-g svg,.como svg,#c-listo,#bienvenida,#b-avisos,.dper-ini{display:none}
   .cifra i{font-style:normal}
@@ -173,6 +176,10 @@
   .avisos .btn{min-height:42px}
   #b-avisos:not([hidden]){display:inline-flex;margin-top:12px;width:100%}
 
+  /* ── Quién la contrató y a quién contrató ── */
+  #c-contrato{margin:0}#c-subs{padding:22px}#c-subs h2{font-size:21px;letter-spacing:-.02em}#c-subs .cab{align-items:center;gap:12px 20px}#c-subs .cab p{font-size:14.5px;max-width:62em}
+  .subs .n b{font-size:16.5px;color:#fff}.subs .n small{font-size:14px}
+
   /* ── Los documentos y el personal: sin otra caja alrededor ── */
   #todo>#c-doc{background:none;border:0;box-shadow:none;padding:0}
   #c-cuenta h2{margin-bottom:12px}
@@ -244,6 +251,9 @@
       <button class="btn chico" type="button" id="b-clave" style="margin-top:10px">Cambiarla ahora</button>
     </section>
 
+    <!-- (cuidado 65) Quién la contrató, si esa empresa también tiene que tener lo suyo en regla -->
+    <p class="aviso" id="c-contrato" hidden></p>
+
     <section class="card" id="c-pasos" aria-labelledby="t-pasos" hidden>
       <h2 id="t-pasos">Empieza aquí</h2>
       <p id="bienvenida" hidden>Te damos la bienvenida. Con estos tres pasos, tu gente entra a la planta.</p>
@@ -263,6 +273,12 @@
       <div><h2 id="t-listo">¡Todo listo!</h2>
       <p>Tu gente ya puede entrar a la planta. Cuando un documento esté por vencer, aquí lo verás para renovarlo a tiempo.</p>
       <button class="btn" type="button" id="b-listo">Ver a mi personal</button></div>
+    </section>
+
+    <!-- (cuidado 65) Las empresas que subcontrató: cada una con sus documentos y su gente; aquí sólo su avance (pintarSubs) -->
+    <section class="card" id="c-subs" aria-labelledby="t-subs" hidden>
+      <div class="cab"><div><h2 id="t-subs">Empresas que subcontrataste</h2><p id="subs-tx"></p></div><button class="btn sec chico" type="button" id="b-sub">+ Registrar subcontratada</button></div>
+      <ul class="subs" id="subs"></ul>
     </section>
 
     <!-- En computadora, a un lado de los documentos; en el teléfono, los avisos antes y la cuenta al final -->
@@ -291,6 +307,20 @@
     <section class="card" id="c-doc"><div id="doc"></div></section>
   </div>
 </main>
+
+<!-- Registrar a una empresa subcontratada (cuidado 65) -->
+<div class="dfondo" id="sub-v" hidden>
+  <div class="dventana" role="dialog" aria-modal="true" aria-labelledby="sub-tit">
+    <h3 id="sub-tit">Empresa subcontratada</h3><p class="de">Recibe su propio usuario para subir su SUA, su REPSE, su carta responsiva y los documentos de su gente.</p>
+    <form id="f-sub" autocomplete="off" novalidate>
+      <div class="campo"><label for="s-nombre">Nombre de la empresa</label><input id="s-nombre" maxlength="200" placeholder="Como viene en su SUA"></div>
+      <div class="campo"><label for="s-correo">Su correo</label><input id="s-correo" type="email" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="190" placeholder="contacto@empresa.com">
+        <small>Ahí le llegan su usuario y su contraseña. Si tú vas a subir sus documentos, escribe tu propio correo.</small></div>
+      <div class="aviso mal" id="s-err" hidden role="alert"></div>
+      <div class="fila"><button class="btn" type="submit" id="s-ok">Registrarla</button><button class="btn sec" type="button" id="s-no">Cancelar</button></div>
+    </form>
+  </div>
+</div>
 
 <!-- Los datos de la empresa -->
 <div class="dfondo" id="dat-v" hidden>
@@ -358,7 +388,7 @@
       $('sin-permiso').hidden = true; $('todo').hidden = false;
       $('c-clave').hidden = !r.clave_inicial || previa;
       $('b-datos').hidden = previa;
-      momento(r); pintarPasos(r); pintarResumen(r);
+      momento(r); pintarPasos(r); pintarResumen(r); pintarSubs(r);
       DOC.pintar($('doc'), r);
     }).catch(function (e) {
       var t = e.message || 'No se pudo conectar.';
@@ -420,6 +450,42 @@
       if (r.status !== 'success') { $('d-err').textContent = r.message || 'No se pudo guardar.'; $('d-err').hidden = false; return; }
       cerrarDatos(); toast(r.message); cargar();
     }).catch(function (e) { $('d-ok').disabled = false; $('d-err').textContent = e.message; $('d-err').hidden = false; });
+  });
+
+  /* ── La subcontratación (cuidado 65): quién la contrató y a quién contrató ella ── */
+  function pintarSubs(r) {
+    var x = r.subcontratacion || { contrato: [], subs: [] }, l = x.subs, c = x.contrato, mal = c.filter(function (k) { return k.falta.length; });
+    $('c-contrato').hidden = !c.length;
+    $('c-contrato').className = 'aviso ' + (mal.length ? 'mal' : 'info');
+    $('c-contrato').innerHTML = !c.length ? '' : mal.length ? mal.map(function (k) { return '<b>' + esc(k.nombre) + '</b>, que ' + (k === c[0] ? 'te contrató' : 'contrató a ' + esc(c[0].nombre)) + (k.activo ? ', no tiene en regla: ' + k.falta.map(esc).join(' · ') : ', está desactivada en la planta') + '.'; }).join('<br>') + ' Mientras, tu gente no puede entrar aunque tus documentos estén bien: avísale.'
+      : 'Te contrató <b>' + esc(c[0].nombre) + '</b>, que tiene sus documentos en regla. Sube los de <b>tu</b> empresa: tu gente debe venir en tu propio SUA y en tu carta responsiva.';
+    $('c-subs').hidden = !l.length && (previa || !r.subcontrata);
+    $('b-sub').hidden = previa || !r.subcontrata;
+    $('subs-tx').textContent = l.length ? 'Cada una sube sus documentos y su gente va en su propio SUA. Para que su gente entre, tú y ella deben tener lo suyo en regla; a la tuya no le afecta lo que les falte.'
+      : '¿Otra empresa trabaja contigo en la planta? Regístrala: sube sus propios documentos y su gente va en su SUA, no en el tuyo.';
+    $('subs').innerHTML = l.map(function (k) {
+      var d = k.documentos;
+      return '<li data-sub="' + k.id + '"><span class="n"><b>' + esc(k.nombre) + '</b><small>Documentos de la empresa ' + d.cumple + '/' + d.total + ' · ' + (k.personas ? k.entran + ' de ' + k.personas + (k.personas === 1 ? ' persona puede' : ' personas pueden') + ' entrar' : 'todavía sin personal registrado') +
+        (k.falta.length ? '<br>Le falta: ' + k.falta.map(esc).join(', ') : '') + (k.entro ? '' : '<br>Todavía no entra a su portal' + (k.correos ? ' (' + esc(k.correos) + ')' : '')) + '</small></span>' +
+        '<span class="dchip ' + (!k.activo ? '' : k.completa ? 'verde' : 'ambar') + '">' + (!k.activo ? 'Desactivada' : k.completa ? 'Al día' : 'Le falta algo') + '</span></li>';
+    }).join('');
+  }
+  function cerrarSub() { $('sub-v').hidden = true; document.body.classList.remove('dv-abierto'); }
+  $('b-sub').addEventListener('click', function () { $('f-sub').reset(); $('s-err').hidden = true; $('sub-v').hidden = false; document.body.classList.add('dv-abierto'); $('s-nombre').focus(); });
+  $('s-no').addEventListener('click', cerrarSub);
+  $('sub-v').addEventListener('click', function (ev) { if (ev.target === this) cerrarSub(); });
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !$('sub-v').hidden) cerrarSub(); });
+  function registrarSub(p) {
+    return api('DOC_SUB_AGREGAR', p).then(function (r) { return r.codigo === 'MI_CORREO' ? (confirm(r.message) ? registrarSub(Object.assign({}, p, { aunque: 1 })) : { status: 'no' }) : r; });
+  }
+  $('f-sub').addEventListener('submit', function (ev) {
+    ev.preventDefault(); $('s-ok').disabled = true; $('s-err').hidden = true;
+    registrarSub({ empresa: $('s-nombre').value.trim(), correo: $('s-correo').value.trim() }).then(function (r) {
+      $('s-ok').disabled = false;
+      if (r.status === 'no') return;
+      if (r.status !== 'success') { $('s-err').textContent = r.message || 'No se pudo registrar.'; $('s-err').hidden = false; return; }
+      cerrarSub(); toast(r.message); cargar();
+    }).catch(function (e) { $('s-ok').disabled = false; $('s-err').textContent = e.message; $('s-err').hidden = false; });
   });
 
   /** Un anillo de avance: cuántos de cuántos («2/8»), con su texto; completo, en verde */

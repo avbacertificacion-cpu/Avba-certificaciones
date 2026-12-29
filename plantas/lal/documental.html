@@ -119,6 +119,12 @@
   .acceso small{display:block;font-size:12px;font-weight:700;color:var(--sub);margin-bottom:2px}
   .acceso b{display:block;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:19px;color:var(--texto);overflow-wrap:anywhere;user-select:all}
   .acceso b.dir{font-size:13px;font-weight:600}
+  /* La subcontratación (cuidado 65) */
+  .liga{border:0;background:none;padding:0;font:inherit;font-weight:800;color:inherit;text-decoration:underline;cursor:pointer;text-align:left}
+  .subs{list-style:none;margin:8px 0 0;padding:0}
+  .subs li{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;border-top:1px solid var(--borde);padding:12px 0}
+  .subs li:first-child{border-top:0}
+  .subs .n{flex:1 1 240px;min-width:0}.subs .n b{overflow-wrap:anywhere}.subs .n small{display:block;font-size:13px;line-height:1.45;color:var(--sub);margin-top:2px;overflow-wrap:anywhere}
   /* al imprimir: sin el paisaje, los dibujos ni los botones de arriba */
   @media print{.paisaje,.barra-n,.cifras,.tabs,.ico,.anillo,.avance,.ir{display:none!important}.portada{max-width:900px;margin:0 auto 10px;padding:0 16px}main.sobre{max-width:900px;margin-top:0}.ficha-av{display:none}
     .item .pie{display:block}.item .pie .dchip{margin-right:6px}.item .arriba{flex:1;min-width:0}.item .gente{flex:0 0 190px}.item.emp .der{flex:0 0 100px}}
@@ -236,6 +242,7 @@
   @media(min-width:900px){.noche .ficha-n{grid-template-columns:minmax(0,1fr) auto;gap:14px 32px;padding:26px 30px}
     .ficha-n .ficha-cab>div:first-child,.ficha-n #f-estado,.ficha-n .ficha-cab>.fila{grid-column:1}.ficha-n .ficha-av{grid-column:2;grid-row:1/span 3;align-self:center;gap:26px;flex-wrap:nowrap}.ficha-n #f-acceso{grid-column:1/-1}
     .ficha-av>div{flex-direction:column;gap:9px;width:132px;text-align:center}.anillo.g{width:118px;height:118px}.noche .anillo.g b{font-size:36px;letter-spacing:-.05em}.anillo.g b i{font-size:18px}}
+  #f-sub .aviso{margin:10px 0 0}#f-sub>p:not(.aviso){margin-top:8px}.noche .subs .n b{font-size:16px;color:#fff}.noche .subs .n small{font-size:14px}
   .noche .cta{border-color:var(--borde);padding:14px 0}
   .noche .cta .n{font-size:15px}.noche .cta .n small{font-size:13.5px;margin-top:2px}
   #f-c-cuentas p{margin-bottom:8px}#f-url{overflow-wrap:anywhere;color:#fff}
@@ -462,6 +469,7 @@
           <div class="ficha-av" id="f-avance"></div>
           <p class="aviso info" id="f-acceso" hidden style="margin-top:10px"></p>
         </section>
+        <section class="card" id="f-sub" hidden></section>  <!-- (cuidado 65) quién la contrató y a quién subcontrató -->
         <div class="ficha-dos">
         <section class="card"><div id="f-doc"></div></section>
         <section class="card" id="f-c-cuentas">
@@ -501,6 +509,8 @@
             <input id="i-empresa" maxlength="200" placeholder="Ej. Montajes Industriales del Norte"><small>De aquí sale su usuario (por ejemplo, «montajes»).</small></div>
           <div class="campo"><label for="i-correo">Correo de la empresa</label>
             <input id="i-correo" type="email" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="190" placeholder="contacto@empresa.com"></div>
+          <div class="campo"><label for="i-padre">¿La subcontrató otra empresa?</label><select id="i-padre"><option value="0">No: la contrató la planta</option></select>
+        <small>Si la contrató otra empresa y no la planta, elige cuál.</small></div>
           <div class="campo"><label for="i-nota">Mensaje (opcional)</label>
             <textarea class="t" id="i-nota" maxlength="500" placeholder="Ej. Necesitamos sus documentos antes del lunes para su ingreso."></textarea></div>
           <div class="aviso mal" id="i-err" hidden role="alert"></div>
@@ -574,6 +584,8 @@
       <div class="campo"><label for="e-contacto">Contacto (opcional)</label><input id="e-contacto" maxlength="150" placeholder="Quién ve los documentos en la empresa"></div>
       <div class="campo"><label for="e-correos">Correos para los avisos</label><input id="e-correos" maxlength="600" placeholder="uno@empresa.com, otro@empresa.com" autocapitalize="none" spellcheck="false">
         <small>Les llega un correo cuando un documento se observa o se rechaza (hasta 6, separados por coma).</small></div>
+      <div class="campo"><label for="e-padre">¿La subcontrató otra empresa?</label><select id="e-padre"><option value="0">No: la contrató la planta</option></select>
+        <small>Cada una sube sus propios documentos y su gente va en su propio SUA. Para que la gente de la subcontratada entre, las dos deben tener lo suyo en regla.</small></div>
       <div class="campo"><label for="e-nota">Nota (opcional)</label><textarea class="t" id="e-nota" maxlength="500"></textarea></div>
       <div id="e-c-cuenta">
         <span class="dlbl">¿Quién sube sus documentos?</span>
@@ -756,7 +768,7 @@
     if (t === 'cola') cargarCola();
     if (t === 'emp') { if (FICHA) cargarFicha(FICHA); else cargarEmpresas(); }
     if (t === 'tipos') cargarTipos();
-    if (t === 'inv') cargarInv();
+    if (t === 'inv') { cargarInv(); ponerPadres($('i-padre'), 0, +$('i-padre').value || 0); }
   }
   document.querySelector('.tabs').addEventListener('click', function (ev) { var b = ev.target.closest('[data-tab]'); if (b) irTab(b.getAttribute('data-tab')); });
 
@@ -865,7 +877,7 @@
     }).join('') || '<p class="vacio">Sin hojas.</p>';
     var vigTx = d.vigencia === 'V' ? 'Trae su fecha de vencimiento' : d.vigencia_texto;
     $('rev-quien').innerHTML = '<h2>' + esc(d.tipo) + '</h2>' + (d.ayuda ? '<p style="margin-bottom:8px">' + esc(d.ayuda) + '</p>' : '') +
-      '<dl class="dl"><dt>Empresa</dt><dd>' + esc(d.empresa) + '</dd>' +
+      '<dl class="dl"><dt>Empresa</dt><dd>' + esc(d.empresa) + (d.contrato ? '<small style="display:block;font-weight:500;color:var(--sub)">Subcontratada por ' + esc(d.contrato) + ': aquí va el de ' + esc(d.empresa) + '</small>' : '') + '</dd>' +
       (d.persona ? '<dt>Persona</dt><dd>' + esc(d.persona) + '</dd><dt>CURP</dt><dd>' + (esc(d.curp) || 'todavía no la escriben') + '</dd>' + (d.nss ? '<dt>NSS</dt><dd>' + esc(d.nss) + '</dd>' : '') + (d.puesto ? '<dt>Puesto</dt><dd>' + esc(d.puesto) + '</dd>' : '') : '<dt>De</dt><dd>La empresa</dd>') +
       '<dt>Vigencia</dt><dd>' + esc(vigTx) + '</dd>' +
       '<dt>La empresa dice</dt><dd>' + (d.fecha ? 'fecha ' + esc(DOC.dmy(d.fecha)) : '') + (d.fecha && d.vence ? ' · ' : '') + (d.vence ? 'vale hasta ' + esc(DOC.dmy(d.vence)) : '') + (!d.fecha && !d.vence ? '—' : '') + '</dd>' +
@@ -1020,11 +1032,11 @@
     $('emp-filtros').hidden = EMPRESAS.length < 2;
     $('emp-filtros').innerHTML = [['todas', 'Todas'], ['falta', 'Les falta algo'], ['al_dia', 'Al día'], ['apagada', 'Desactivadas']].filter(function (x) { return x[0] === 'todas' || c[x[0]]; })
       .map(function (x) { return '<button type="button" data-fe="' + x[0] + '" aria-pressed="' + (FE === x[0]) + '">' + x[1] + ' (' + c[x[0]] + ')</button>'; }).join('');
-    var l = EMPRESAS.filter(function (e) { return (FE === 'todas' || vaEmpresa(e) === FE) && (!q || (e.nombre + ' ' + e.rfc).toUpperCase().indexOf(q) >= 0); });
+    var l = EMPRESAS.filter(function (e) { return (FE === 'todas' || vaEmpresa(e) === FE) && (!q || (e.nombre + ' ' + e.rfc + ' ' + e.contrato).toUpperCase().indexOf(q) >= 0); });
     $('emp-lista').innerHTML = l.length ? l.map(function (e) {
       var s = e.resumen, d = s.documentos;
       // los datos chicos, sin huecos: sólo lo que haya
-      var mas = [e.rfc ? 'RFC ' + esc(e.rfc) : '', s.sin_archivo ? s.sin_archivo + ' sin archivo' : '', e.cuentas ? '' : 'sin cuenta en el portal'].filter(Boolean).join(' · ');
+      var mas = [e.contrato ? 'Subcontratada por ' + esc(e.contrato) : '', e.subs ? 'Subcontrata a ' + e.subs + (e.subs === 1 ? ' empresa' : ' empresas') : '', e.rfc ? 'RFC ' + esc(e.rfc) : '', s.sin_archivo ? s.sin_archivo + ' sin archivo' : '', e.cuentas ? '' : 'sin cuenta en el portal'].filter(Boolean).join(' · ');
       return '<button class="item emp' + (e.activo ? '' : ' inactiva') + '" type="button" data-emp="' + e.id + '"><span class="arriba">' + anillo(d.cumple, d.total) +
         '<span class="n"><b>' + esc(e.nombre) + '</b><small>Documentos de la empresa ' + d.cumple + '/' + d.total + '</small>' + (mas ? '<small>' + mas + '</small>' : '') + '</span></span>' +
         '<span class="gente"><small>' + (s.personas ? s.entran + ' de ' + s.personas + (s.personas === 1 ? ' persona puede' : ' personas pueden') + ' entrar' : 'sin personal registrado') + '</small>' + avance(s.entran, s.personas) + '</span>' +
@@ -1072,8 +1084,40 @@
           (GESTIONA ? '<button class="btn sec chico" type="button" data-cta-pass="' + c.id + '">Nueva contraseña</button>' +
             '<button class="btn ' + (c.activo ? 'peligro' : 'sec') + ' chico" type="button" data-cta-act="' + c.id + '" data-v="' + (c.activo ? 0 : 1) + '">' + (c.activo ? 'Desactivar' : 'Activar') + '</button>' : '') + '</div>';
       }).join('') : '<p class="vacio">' + (GESTIONA ? 'Sin cuenta: la empresa no entra al portal (tú subes sus documentos o marcas que cumple). Para que ella los suba, toca «Mandarle su acceso».' : 'Sin cuenta todavía.') + '</p>';
+      pintarSub(r);
       DOC.pintar($('f-doc'), r);
     }).catch(function (e) { toast(e.message, true); });
+  }
+  /** (cuidado 65) La subcontratación de esta empresa: la que la contrató, con lo que le falta (detiene a la gente de ésta), y las que ella contrató */
+  function pintarSub(r) {
+    var x = r.subcontratacion || { contrato: [], subs: [] }, e = r.empresa, c = x.contrato, l = x.subs;
+    $('f-sub').hidden = !c.length && !l.length && !(GESTIONA && e.activo);
+    $('f-sub').innerHTML = '<h2>Subcontratación</h2>' + c.map(function (k, i) {
+      return '<p class="aviso ' + (k.falta.length ? 'mal' : 'bien') + '" data-contrato="' + k.id + '">' + (i ? 'A ésa la contrató' : 'La contrató') + ' <button class="liga" type="button" data-emp-ir="' + k.id + '">' + esc(k.nombre) + '</button><br>' +
+        (k.falta.length ? 'Le falta algo y nadie de ' + esc(e.nombre) + ' puede entrar hasta que lo tenga: <b>' + k.falta.map(esc).join(' · ') + '</b>' : '✔ Tiene sus documentos en regla.') + '</p>';
+    }).join('') + (l.length ? '<p>Las que subcontrató. Cada una con sus documentos y su gente:</p><ul class="subs">' + l.map(filaSub).join('') + '</ul>'
+      : c.length ? '' : '<p>Si subcontrató a otra empresa, regístrala aquí: sube sus propios documentos y su gente va en su propio SUA.</p>') +
+      (GESTIONA && e.activo ? '<button class="btn sec chico" type="button" id="b-sub-nueva" style="margin-top:10px">+ Empresa subcontratada</button>' : '');
+  }
+  function filaSub(k) {
+    var d = k.documentos;
+    return '<li><span class="n"><b>' + esc(k.nombre) + '</b><small>Documentos de la empresa ' + d.cumple + '/' + d.total + ' · ' + (k.personas ? k.entran + ' de ' + k.personas + (k.personas === 1 ? ' persona puede' : ' personas pueden') + ' entrar' : 'sin personal registrado') +
+      (k.falta.length ? '<br>Le falta: ' + k.falta.map(esc).join(', ') : '') + '</small></span>' + (!k.activo ? '<span class="dchip">Desactivada</span>' : k.completa ? '<span class="dchip verde">Al día</span>' : '') +
+      '<button class="btn sec chico" type="button" data-emp-ir="' + k.id + '">Ver</button></li>';
+  }
+  $('f-sub').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-emp-ir]');
+    if (b) { cargarFicha(+b.getAttribute('data-emp-ir')).then(function () { window.scrollTo({ top: 0, behavior: 'smooth' }); }); return; }
+    if (ev.target.closest('#b-sub-nueva')) abrirEmpresa(null, FD.empresa.id);
+  });
+  /** Las empresas que pudieron contratarla: todas las activas menos ella misma (el servidor revisa que no se haga un círculo) */
+  function ponerPadres(sel, propia, actual) {
+    var pinta = function () {
+      sel.innerHTML = '<option value="0">No: la contrató la planta</option>' + EMPRESAS.filter(function (e) { return e.id !== propia && (e.activo || e.id === actual); }).map(function (e) { return '<option value="' + e.id + '">Sí: ' + esc(e.nombre) + '</option>'; }).join('');
+      sel.value = String(actual || 0); if (sel.selectedIndex < 0) sel.value = '0';
+    };
+    pinta();
+    return api('DOC_EMPRESAS', null, 'GET').then(function (r) { if (r.status === 'success') { var v = +sel.value; EMPRESAS = r.empresas || []; if (v) actual = v; pinta(); } }).catch(function () {});
   }
 
   /* Su acceso al portal: el usuario (sale de su nombre) y la contraseña (al azar) que se crean y se mandan por correo (DOC_INVITAR) */
@@ -1082,7 +1126,7 @@
   function mandarAcceso(p) {
     return api('DOC_INVITAR', p).then(function (r) {
       if (r.status === 'success' || !r.codigo) return r;
-      if (r.codigo === 'YA_EMPRESA') return confirm(r.message + '\n\n¿Mandarle su acceso a ' + p.correo + '?') ? mandarAcceso({ correo: p.correo, nota: p.nota, empresa_id: r.empresa_id }) : { status: 'no' };
+      if (r.codigo === 'YA_EMPRESA') return confirm(r.message + '\n\n¿Mandarle su acceso a ' + p.correo + '?') ? mandarAcceso(Object.assign({ correo: p.correo, nota: p.nota, empresa_id: r.empresa_id }, p.padre_id ? { padre_id: p.padre_id } : {})) : { status: 'no' };
       if (r.codigo === 'YA_CORREO' || r.codigo === 'YA_ENTRO') return confirm(r.message) ? mandarAcceso(Object.assign({}, p, { aunque: 1 })) : { status: 'no' };
       return r;
     });
@@ -1142,9 +1186,10 @@
   /* Alta y datos de una empresa (Administración AVBA y el administrador de la planta) */
   var EE = null;
   function quienSube() { var i = document.querySelector('input[name=e-quien]:checked'); return i ? i.value : 'yo'; }
-  function abrirEmpresa(e) {
+  function abrirEmpresa(e, padre) {
     EE = e || null;
-    $('emp-v-tit').textContent = e ? 'Datos de ' + e.nombre : 'Nueva empresa';
+    $('emp-v-tit').textContent = e ? 'Datos de ' + e.nombre : padre ? 'Empresa subcontratada' : 'Nueva empresa';
+    ponerPadres($('e-padre'), e ? e.id : 0, e ? e.padre_id : padre || 0);
     $('e-nombre').value = e ? e.nombre : ''; $('e-rfc').value = e ? e.rfc : ''; $('e-tel').value = e ? e.telefono : '';
     $('e-contacto').value = e ? e.contacto : ''; $('e-correos').value = e ? e.correos : ''; $('e-nota').value = e ? e.nota : '';
     document.querySelector('input[name=e-quien][value=correo]').checked = true;
@@ -1157,7 +1202,7 @@
   $('e-no').addEventListener('click', function () { cerrarV('emp-v'); });
   $('f-emp').addEventListener('submit', function (ev) {
     ev.preventDefault();
-    var p = { nombre: $('e-nombre').value, rfc: $('e-rfc').value, telefono: $('e-tel').value, contacto: $('e-contacto').value, correos: $('e-correos').value, nota: $('e-nota').value };
+    var p = { nombre: $('e-nombre').value, rfc: $('e-rfc').value, telefono: $('e-tel').value, contacto: $('e-contacto').value, correos: $('e-correos').value, nota: $('e-nota').value, padre_id: +$('e-padre').value || 0 };
     var como = EE ? '' : quienSube(), correo1 = p.correos.split(/[\s,;]+/).filter(Boolean)[0] || '';
     if (EE) { p.id = EE.id; p.activo = $('e-activo').checked ? 1 : 0; }
     if (como === 'correo' && !correo1) { $('e-err').textContent = 'Escribe el correo de la empresa: ahí le llegan su usuario y su contraseña.'; $('e-err').hidden = false; $('e-correos').focus(); return; }
@@ -1335,6 +1380,7 @@
     var l = INV.filter(function (i) { return !q || (i.correo + ' ' + i.empresa + ' ' + i.cuenta).toLowerCase().indexOf(q) >= 0; });
     $('inv-lista').innerHTML = l.length ? l.map(function (i) {
       var chip, det = [], acc = '', g = i.registrada;
+      if (g && g.contrato) det.push('<span class="reg">Subcontratada por ' + esc(g.contrato) + '</span>');
       if (g && i.estado !== 'cancelada') acc += '<button class="btn sec chico" type="button" data-inv-emp="' + g.id + '">Ver empresa</button>';
       if (i.estado === 'aceptada') {
         chip = '<span class="dchip verde">✔ Ya entró</span>';
@@ -1363,11 +1409,11 @@
     if (emp.length < 3) { invErr('Escribe el nombre de la empresa: de ahí sale su usuario.'); $('i-empresa').focus(); return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) { invErr('Escribe un correo válido (por ejemplo, contacto@empresa.com).'); $('i-correo').focus(); return; }
     $('i-ok').disabled = true; invErr('');
-    mandarAcceso({ correo: correo, empresa: emp, nota: $('i-nota').value.trim() }).then(function (r) {
+    mandarAcceso(Object.assign({ correo: correo, empresa: emp, nota: $('i-nota').value.trim() }, +$('i-padre').value ? { padre_id: +$('i-padre').value } : {})).then(function (r) {
       $('i-ok').disabled = false;
       if (r.status === 'no') return;
       if (r.status !== 'success') { invErr(r.message || 'No se pudo mandar.'); return; }
-      $('f-inv').reset(); verAcceso(r); cargarInv();
+      $('f-inv').reset(); ponerPadres($('i-padre'), 0, 0); verAcceso(r); cargarInv();
     }).catch(function (e) { $('i-ok').disabled = false; invErr(e.message); });
   });
   $('inv-lista').addEventListener('click', function (ev) {
