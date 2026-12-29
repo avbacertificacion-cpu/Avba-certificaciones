@@ -39,6 +39,30 @@ final class AreaEjemplos {
         for ($d = 0; $d < 10; $d++) if (Documental::nssValido($n10 . $d)) return $n10 . $d;
         return $n10;
     }
+    /** A quien se registró sin CURP o sin NSS, su documento de ejemplo se los inventa: siempre los mismos, con buena forma y de nadie. Sin ellos la lectura avisa que faltan (29/12/2026) */
+    public static function completar(array $p): array {
+        $k = crc32(self::clave((string)($p['nombre'] ?? '')));
+        if (trim((string)($p['nss'] ?? '')) === '') $p['nss'] = self::nss(sprintf('%02d%02d%02d%04d', 3 + $k % 46, 75 + $k % 24, 60 + $k % 39, 1000 + $k % 8999));
+        if (trim((string)($p['curp'] ?? '')) === '') {
+            $w = array_values(array_filter(explode(' ', (string)preg_replace('/[^A-Z ]/', '', self::clave((string)($p['nombre'] ?? '')))), 'strlen')); $n = count($w);
+            $x = $n > 2 ? [$w[$n - 2], $w[$n - 1], $w[0]] : [$w[1] ?? 'X', 'X', $w[0] ?? 'X'];
+            $den = fn(string $t, string $re): string => preg_match($re, substr($t, 1), $m) ? $m[0] : 'X';
+            $i = $x[0][0] . $den($x[0], '/[AEIOU]/') . $x[1][0] . $x[2][0];
+            if (preg_match('/^(BUEI|CAC[AO]|CAG[AO]|CAKA|COGE|COJ[AEIO]|CULO|FETO|GUEY|JOTO|KAC[AO]|KAG[AO]|KAKA|KOGE|KOJO|KULO|MAM[EO]|MEAR|MEON|MION|MOCO|MULA|PED[AO]|PENE|PUT[AO]|QULO|RATA|RUIN)$/', $i)) $i[1] = 'X';      // como lo hace el Renapo
+            $p['curp'] = self::curp($i . sprintf('%02d%02d%02d', 70 + $k % 30, 1 + $k % 12, 1 + $k % 28) . (substr($x[2], -1) === 'A' ? 'M' : 'H') . 'DG' . $den($x[0], '/[B-DF-HJ-NP-TV-Z]/') . $den($x[1], '/[B-DF-HJ-NP-TV-Z]/') . $den($x[2], '/[B-DF-HJ-NP-TV-Z]/') . '0');
+        }
+        return $p;
+    }
+    /**
+     * Lo que leyó la inteligencia artificial en el área (Documental::analizar), sin lo que sólo dice que la hoja es de ejemplo: se le explica que es un ensayo, pero el modelo
+     * económico a veces lo reporta de todos modos y un documento «Correcto» salía con avisos. Todo lo demás (de quién es, si se lee, si venció, quién falta) queda igual.
+     */
+    public static function leido(array $d, string $nombre): array {
+        $ej = fn(string $t): bool => (bool)preg_match('/\b(EJEMPLOS?|SIN VALIDEZ|INVENTAD[AO]S?|FICTICI[AO]S?|ENSAYO|AREA DE PRUEBAS)\b/', self::clave($t));
+        $d['observaciones'] = array_values(array_filter((array)($d['observaciones'] ?? []), fn($o) => !$ej((string)$o)));
+        if (($d['es_lo_pedido'] ?? '') !== 'si' && $ej((string)($d['que_es'] ?? '')) && preg_match('/IDENTIFICACION|CREDENCIAL|TARJETA/', self::clave((string)$d['que_es'])) && preg_match('/\bINE\b|IDENTIFICACION/', self::clave($nombre))) $d['es_lo_pedido'] = 'si';
+        return $d;
+    }
     private static function dias(string $f, int $n): string { return date('Y-m-d', strtotime($f . ' 12:00:00 ' . ($n >= 0 ? '+' : '') . $n . ' days')); }
     private static function dmy(string $f): string {
         $m = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -48,7 +72,7 @@ final class AreaEjemplos {
     /** $gente: el personal de la empresa ([nombre, nss, curp]), para los documentos que traen su lista */
     public static function hacer(array $t, array $e, ?array $p, string $caso, string $hoy, array $gente = []): array {
         if (!isset(self::CASOS[$caso])) $caso = 'bien';
-        $sin = '';
+        $sin = ''; $gente = array_map([self::class, 'completar'], $gente); if ($p) $p = self::completar($p);
         if ($caso === 'falta') { if ($p || count($gente) < 2 || ($t['lista'] ?? '') !== 'S') $caso = 'bien'; else $sin = (string)array_pop($gente)['nombre']; }
         if ($caso === 'grande') { if ($p || !$gente || strpos(self::clave((string)$t['nombre']), 'SUA') === false) $caso = 'bien'; else return self::suaGrande($e, $gente, self::dias($hoy, -3)); }
         $vig = (string)$t['vigencia'];

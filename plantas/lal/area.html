@@ -119,7 +119,7 @@
       <li><div><b>Crea tu empresa y registra a tu personal</b><span>En «Personal», toca «Registrar persona»: su nombre y su puesto. No hace falta registrar a todos los de tu SUA, sólo a quien va a entrar a la planta.</span></div><button class="btn sec" type="button" data-papel="empresa">Ir a la empresa</button></li>
       <li><div><b>Sube los documentos de la empresa</b><span>SUA, REPSE y carta responsiva: se suben una vez y sirven para todos. En el SUA y en la carta se busca a cada persona que registraste.</span></div><button class="btn sec" type="button" data-papel="empresa">Ir a la empresa</button></li>
       <li><div><b>Sube los de cada persona</b><span>INE, certificado médico, antidoping y DC-3. A seguristas y paramédicos también se les pide su CV.</span></div><button class="btn sec" type="button" data-papel="empresa">Ir a la empresa</button></li>
-      <li><div><b>Como AVBA, valida</b><span>Abre cada documento, compáralo con los datos y apruébalo. En el SUA y en la carta se busca a cada persona registrada: en quien no venga, toca «No está».</span></div><button class="btn sec" type="button" data-papel="avba">Ir a la validación</button></li>
+      <li><div><b>Como AVBA, valida</b><span id="p-valida">Abre cada documento, compáralo con los datos y apruébalo. En el SUA y en la carta se busca a cada persona registrada: en quien no venga, toca «No está».</span></div><button class="btn sec" type="button" data-papel="avba">Ir a la validación</button></li>
       <li><div><b>Haz pasar a tu gente por la caseta</b><span>Toca su nombre en el recuadro amarillo: verde si puede entrar, rojo si le falta algo.</span></div><button class="btn sec" type="button" data-papel="caseta">Ir a la caseta</button></li>
       <li><div><b>Agrega a alguien más</b><span>Regístralo cuando el SUA ya esté aprobado. Los demás siguen entrando; a esa persona se le niega el paso hasta que venga en el SUA.</span></div><button class="btn sec" type="button" data-papel="empresa">Ir a la empresa</button></li>
     </ol>
@@ -136,7 +136,7 @@
     <h2 class="sec-t">Otras pruebas de un minuto, con la empresa de ejemplo</h2>
     <div class="tres">
       <div class="card"><h2>Deja entrar a Omar</h2><p>Ya subió todo y sólo su certificado médico espera revisión. Ábrelo en «Por revisar», compáralo con sus datos y apruébalo.</p><button class="btn" type="button" data-ejemplo data-papel="avba">Revisar como AVBA</button></div>
-      <div class="card"><h2>Un SUA donde falta alguien</h2><p>En el SUA elige el ejemplo «Falta una persona». Al revisarlo, AVBA la marca «No está»: los demás entran y a ella la caseta le niega el paso.</p><button class="btn" type="button" data-ejemplo data-papel="empresa">Subir como la empresa</button></div>
+      <div class="card"><h2>Un SUA donde falta alguien</h2><p id="p-falta">En el SUA elige el ejemplo «Falta una persona». Al revisarlo, AVBA la marca «No está»: los demás entran y a ella la caseta le niega el paso.</p><button class="btn" type="button" data-ejemplo data-papel="empresa">Subir como la empresa</button></div>
       <div class="card"><h2>Intenta pasar uno malo</h2><p>Sube el ejemplo «Vencido»: el sistema no lo recibe. Sube el «De otra persona»: AVBA lo rechaza y la empresa ve el motivo.</p><button class="btn" type="button" data-ejemplo data-papel="empresa">Probar con uno malo</button></div>
     </div>
 
@@ -152,7 +152,7 @@
 
     <div class="card aparte" style="margin-top:34px"><div><h2>Antes de probar</h2><p>Usa los documentos de ejemplo: no subas papeles de personas reales. De aquí no sale ningún correo y nada llega a la planta. Quien tenga acceso ve lo mismo que tú, también tu empresa. Si nadie entra en <span id="dias">7</span> días, empieza de nuevo.</p></div>
       <button class="btn sec" type="button" id="b-nuevo">Empezar de nuevo</button></div>
-    <div class="card aparte" id="c-avba" hidden><div><h2>Sólo AVBA</h2><p>Con este enlace también entras como Administración: conecta aquí la inteligencia artificial para que el área lea los documentos sola.</p></div>
+    <div class="card aparte" id="c-avba" hidden><div><h2>Sólo AVBA</h2><p id="p-avba">Con este enlace también entras como Administración: conecta aquí la inteligencia artificial para que el área lea los documentos sola.</p></div>
       <button class="btn sec" type="button" data-papel="admin">Entrar como Administración</button></div>
   </div>
 </main>
@@ -198,6 +198,11 @@
       var m = p.motivos, t = m.slice(0, 2).map(esc).join(' · ') + (m.length > 2 ? ' · y ' + (m.length - 2) + ' más' : '');
       return '<li><div><b>' + esc(p.nombre) + '</b><small>' + esc(p.puesto) + '</small></div><div class="v ' + (p.entra ? 'si">✔ Puede entrar' : 'no">✖ No puede entrar<span>' + t + '</span>') + '</div></li>';
     }).join('') || '<li><div><b>Todavía no hay nadie registrado</b><small>Entra como la empresa y toca «Registrar persona».</small></div></li>';
+    if (r.ia) {                                                    // con la lectura encendida (Administración, «Acceso a la prueba»), los pasos dicen lo que de verdad pasa
+      $('p-valida').textContent = 'La inteligencia artificial ya leyó cada documento y te dice si cuadra, si es de otra persona o quién no viene en el SUA y en la carta. Ábrelo, confírmalo y apruébalo: tú decides.';
+      $('p-falta').textContent = 'En el SUA elige el ejemplo «Falta una persona». En unos segundos la lectura dice quién no viene: los demás entran y a esa persona la caseta le niega el paso.';
+      $('p-avba').textContent = 'Con este enlace también entras como Administración. La lectura automática está encendida.';
+    }
     $('ia-tx').textContent = r.ia ? 'La inteligencia artificial compara esto mismo en cuanto se sube y le avisa a la empresa y a AVBA.' : 'La lectura automática con inteligencia artificial compara esto mismo antes que AVBA. En esta área todavía no está conectada.';
   }
   var EJEMPLO = 0;

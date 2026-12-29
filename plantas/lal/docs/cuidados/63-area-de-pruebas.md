@@ -65,8 +65,10 @@ ajustarlo ahí. La prueba lo avisa antes de publicar. Cada PHP copiado se quita 
 **Los dos enlaces:** el del cliente (`AREA_LLAVE`) y el de AVBA (`AREA_LLAVE_AVBA`), que además entra como Administración, por ejemplo para conectar la inteligencia artificial. En `config.php` sólo está su
 sha256. La clave va después del `#`: no llega a los registros del servidor. Para cambiar un enlace, se cambia su sha256. **Las claves no van en el repositorio.**
 
-**La lectura con Gemini** está apagada en el área hasta que Administración la encienda en «Acceso a la prueba» (o pegue ahí otra clave). La portada lo dice. «Empezar de nuevo» no la borra. Los ejemplos dicen «SIN VALIDEZ» y Gemini
-lo nota: sólo en el área (`AREA_PRUEBAS`) se le dice que es a propósito (`Documental::pregunta`); en la planta de verdad lo reporta, como debe ser.
+**La lectura con Gemini** la enciende Administración en «Acceso a la prueba» (el usuario pidió usar la misma clave de la planta, 29/12/2026: está encendida). La portada cambia sus textos según esté encendida o no
+(`area.html`, `r.ia`). «Empezar de nuevo» no la borra. Los ejemplos dicen «SIN VALIDEZ» y Gemini lo nota: sólo en el área (`AREA_PRUEBAS`) se le dice que es a propósito (`Documental::pregunta`) y, como el modelo económico a
+veces lo reporta de todos modos (la INE de ejemplo salía «No es INE»), lo que sólo dice eso se quita de lo leído (`AreaEjemplos::leido`): de quién es, si se lee, si venció y quién falta quedan igual. A quien se registró sin CURP
+o sin NSS, sus hojas de ejemplo se los inventan (`AreaEjemplos::completar`); vacíos, la lectura avisaba que faltaban. En la planta de verdad nada de esto aplica: una hoja que diga «ejemplo» se reporta, como debe ser.
 
 **Instalarla otra vez** (o en otro hosting): crear su base vacía; `pruebas/controlaccesos-laguna/config/config.php` con lo de arriba (la cabecera de `api/AreaPruebas.php` dice cada constante); `php -r
 'define("DB_NAME","x"); require "controlaccesos-lal/api/AreaPruebas.php"; echo AreaPruebas::copiar("<ruta>/controlaccesos-lal", "<ruta>/pruebas/controlaccesos-laguna");'`; y abrir el enlace.

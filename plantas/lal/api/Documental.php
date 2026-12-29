@@ -1994,6 +1994,7 @@ final class Documental {
             $datos = null; $j = ['veredicto' => '', 'hallazgos' => []];
             if ($r['ok']) {
                 $datos = $this->datosIa($r['datos']);
+                if (defined('AREA_PRUEBAS') && AREA_PRUEBAS) $datos = AreaEjemplos::leido($datos, (string)$t['nombre']);      // sólo en /pruebas (cuidado 63)
                 if ($modo !== '') { $nom = ListaPersonal::limpiar($r['datos']['personas'] ?? []); ListaPersonal::guardar($this->pdo, (int)$d['id'], $nom); $datos['lista'] = count($nom); }
                 $j = self::juzgar($datos, $t, $d, $pe, $e, self::hoy());
                 if ($r['enviadas'] < count($hojas)) { array_unshift($j['hallazgos'], ['duda', 'Sólo se analizaron ' . $r['enviadas'] . ' de ' . count($hojas) . ' hojas (el archivo pesa mucho).']); if ($j['veredicto'] === 'bien') $j['veredicto'] = 'duda'; }
