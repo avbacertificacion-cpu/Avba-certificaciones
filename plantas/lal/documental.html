@@ -696,7 +696,7 @@
   function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 6000); }
   function leer(r) {
     if (r.status === 401) { fuera(); throw new Error('Tu sesión venció.'); }
-    return r.json().catch(function () { return { status: 'error', message: 'El servidor no respondió bien (' + r.status + ').' }; });
+    return r.json().catch(function () { return { status: 'error', http: r.status, message: 'El servidor no respondió bien (' + r.status + ').' }; });
   }
   function api(accion, payload, metodo) {
     var h = { Authorization: 'Bearer ' + ses.token };
@@ -776,7 +776,7 @@
   function leerDoc(d, otra) {
     LEYENDO = d.id; pintarCola();
     if (R && R.d.id === d.id) { pintarIaRev(d); pintarPersonalRev(d); }
-    return api('DOC_ANALIZAR', { id: d.id, otra: otra ? 1 : 0 }).then(function (r) {
+    return CA_DOC.leerDocumento(api, { id: d.id, otra: otra ? 1 : 0 }).then(function (r) {
       LEYENDO = 0;
       if (r.status !== 'success') { if (otra) toast(r.message, true); pintarCola(); return; }
       if (r.ia) { [d, R && R.d.id === d.id ? R.d : d].forEach(function (x) { x.ia = r.ia; if (r.personal) x.personal = r.personal; }); }

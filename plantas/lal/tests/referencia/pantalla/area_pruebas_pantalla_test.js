@@ -61,6 +61,9 @@ date_default_timezone_set('America/Mexico_City');`;
   const ine = await ej('INE', 'bien'), jpg = Buffer.from(ine.hojas[0].jpg, 'base64');
   ok(ine.hojas.length === 2 && jpg[0] === 0xff && jpg.length > 20000 && ine.vence > '2027', 'la identificación de ejemplo trae frente y reverso, en foto');
 
+  const gr = await pedir('EJEMPLO', { tipo_id: +sql("SELECT id FROM doc_tipos WHERE nombre = 'SUA'"), persona_id: 0, caso: 'grande' }), pdf = Buffer.from(gr.hojas[0].jpg, 'base64');
+  ok(gr.hojas.length === 1 && /\.pdf$/.test(gr.hojas[0].nombre) && pdf.slice(0, 5).toString() === '%PDF-' && /trae 300 personas y sólo 4/.test(gr.texto), 'el SUA de 300 personas, en PDF: sólo 4 son de la planta');
+
   /* ── El recorrido, en la pantalla ── */
   const b = await chromium.launch(), err = [];
   const ctx = await b.newContext({ viewport: { width: 1280, height: 860 }, timezoneId: 'America/Mexico_City' }), p = await ctx.newPage(); p.setDefaultTimeout(12000);
@@ -96,6 +99,13 @@ date_default_timezone_set('America/Mexico_City');`;
   const ver = async q => { await p.fill('#buscar-q', q); await p.click('#buscar-form button[type=submit]'); await p.waitForSelector('#per-vered:not([hidden])'); await espera(700); const t = (await p.textContent('#per-vered')).replace(/\s+/g, ' '); return t; };
   const v1 = await ver('PRU-0002'), dentro = /tiene todo|puede entrar/i.test(v1);
   ok(dentro && !/falta/i.test(v1), 'la caseta la deja pasar: «' + v1.trim().slice(0, 70) + '»');
+
+  // La cámara de prueba: el lector de verdad «ve» el QR de quien se toca, sin cámara
+  const lee = async (sel, n) => { await p.locator(sel, { hasText: n }).click(); await p.waitForFunction(() => { const x = document.querySelector('#lqr .lqr-panel'); return x && !x.hidden; }, null, { timeout: 15000 }); const t = (await p.textContent('#lqr .lqr-panel')).replace(/\s+/g, ' '); await p.waitForFunction(() => { const x = document.querySelector('#lqr .lqr-panel'); return !x || x.hidden; }, null, { timeout: 15000 }); return t; };
+  await p.goto(A + 'accesos.html'); await p.waitForSelector('#area-cam button'); await espera(1200); const k1 = await lee('#area-cam button', 'LUCIA'), k2 = await lee('#area-cam-b button', 'BRENDA');
+  ok(/ENTRADA REGISTRADA/.test(k1) && /LUCIA/.test(k1), 'con la cámara de prueba, Lucía pasa en verde: ' + k1.slice(0, 60));
+  ok(/NO AUTORIZADO/.test(k2) && /FALTA/.test(k2) && sql("SELECT COUNT(*) FROM accesos_registros") === '1', 'y Brenda, a quien le faltan documentos, no entra ni se registra: ' + k2.slice(0, 60));
+  await p.goto(A + 'accesos.html');
 
   /* ── Sin correos ── */
   const tok = (await pedir('ENTRAR', { papel: 'planta' })).token;

@@ -10,4 +10,6 @@ La conexión con Gemini, que lee los documentos.
 
 **En LAL** (cuidado 61), `alerta` también dice que falta la clave: aquí leer los documentos es lo principal. Si Administración apagó la lectura, no avisa.
 
-**`leer(…, $espera)`** (cuidado 64): los documentos con lista de personal esperan hasta 150 s, porque copiar muchos nombres tarda más.
+**Las listas de personal** (cuidado 64): `leer(…, $lista)` en `true` (el SUA, la carta responsiva) usa el modelo **preciso** aunque la elección sea el básico: `paraListas` (`ia_lista`: `preciso`, por omisión, o `mismo`) y
+`modeloLista` (`ia_modelo_lista`; lo elige con la misma prueba y lo revisa una vez al día, `ia_lista_rev`). Se le pide que «piense poco» (`thinkingLevel: low`; si no lo acepta, sin eso) y se le espera hasta 170 s
+(`ESPERA_LISTA`). Si no contesta, se lee con el de siempre. En la familia «preciso» cuentan los que se llaman «flash» o «hydrogen». `estado` regresa `lista` y `modelo_lista`; «Probar ahora» también lo vuelve a elegir. `paciencia`: la conexión a la base espera mientras Gemini lee (el hosting la cierra a los 20 s).

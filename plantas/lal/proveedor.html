@@ -335,7 +335,7 @@
   function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 5000); }
   function leer(r) {
     if (r.status === 401) { fuera(); throw new Error('Tu sesión venció.'); }
-    return r.json().catch(function () { return { status: 'error', message: 'El servidor no respondió bien (' + r.status + ').' }; });
+    return r.json().catch(function () { return { status: 'error', http: r.status, message: 'El servidor no respondió bien (' + r.status + ').' }; });
   }
   function api(accion, payload, metodo) {
     var h = { Authorization: 'Bearer ' + ses.token };

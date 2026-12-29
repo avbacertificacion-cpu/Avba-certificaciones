@@ -5,6 +5,7 @@
        ESTADO                     lo que enseña area.html (y trae el código nuevo si la planta se publicó)
        ENTRAR {papel}             la sesión de ese papel
        EJEMPLO {tipo_id, persona_id, caso}   un documento de ejemplo para la ventana de subir
+       QR                         el QR de cada persona, para la cámara de prueba de la caseta
        EMPEZAR                    deja todo como al principio
    ══════════════════════════════════════════════════════════════ */
 ob_start();
@@ -35,6 +36,7 @@ try {
         case 'ESTADO':  respuesta($area->estado($quien));
         case 'ENTRAR':  respuesta($area->entrar((string)($d['papel'] ?? ''), $quien));
         case 'EJEMPLO': respuesta($area->ejemplo((int)($d['tipo_id'] ?? 0), (int)($d['persona_id'] ?? 0), (string)($d['caso'] ?? 'bien')));
+        case 'QR':      respuesta($area->qr());
         case 'EMPEZAR': respuesta($area->empezar());
     }
     respuesta(['status' => 'error', 'message' => 'Acción no reconocida.'], 400);

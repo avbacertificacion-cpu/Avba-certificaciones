@@ -52,6 +52,18 @@
     var p = String(n || '').toUpperCase().split(/\s+/).filter(function (x) { return x && !/^(DE|DEL|LA|LAS|LOS|Y)$/.test(x); });
     return ((p[0] || '?').charAt(0) + (p.length > 1 ? p[p.length > 2 ? p.length - 2 : 1].charAt(0) : ''));
   }
+  /** Pide que se lea un documento (DOC_ANALIZAR) y espera a que termine. Un SUA de cientos de nombres puede tardar más de los 60 segundos en que el
+      hosting corta la respuesta: el servidor lo sigue leyendo y aquí se pregunta cada 5 segundos si ya está ('sigue'), hasta 6 minutos */
+  function leerDocumento(api, p) {
+    var t0 = Date.now(), quien = { sigue: 1 }, fallas = 0;
+    if (p.id) quien.id = p.id; else quien.uid = p.uid;
+    function falta(r) { return (r.en_proceso || r.http >= 500) && Date.now() - t0 < 360000; }
+    function pregunta() {
+      return new Promise(function (ok) { setTimeout(ok, 5000); }).then(function () { return api('DOC_ANALIZAR', quien); })
+        .then(function (r) { fallas = 0; return falta(r) ? pregunta() : r; }, function (e) { if (++fallas > 4) throw e; return pregunta(); });
+    }
+    return api('DOC_ANALIZAR', p).then(function (r) { return falta(r) ? pregunta() : r; }, pregunta);
+  }
   var LADO = 2000, CALIDAD = 0.85;
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function dmy(f) { f = String(f || ''); return f ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4) : ''; }
@@ -100,7 +112,7 @@
     var ANALIZANDO = {};
     function htmlIa(d) {
       if (!d || !d.hojas.length) return '';
-      if (ANALIZANDO[d.uid]) return '<div class="dia va" data-ia="va">🤖 Leyendo el documento… (unos segundos)</div>';
+      if (ANALIZANDO[d.uid]) return '<div class="dia va" data-ia="va">🤖 Leyendo el documento… (unos segundos; si trae cientos de nombres, hasta un minuto)</div>';
       var ia = d.ia;
       if (!ia || (d.estado !== 'P' && !(d.estado === 'O' && ia.auto === 'O'))) return '';
       if (ia.estado !== 'ok') return o.revisa ? '<div class="dia va" data-ia="error">🤖 No se pudo analizar: ' + esc(ia.error) + '</div>' : '';
@@ -130,7 +142,7 @@
         (no.length && S ? '<span>' + (marcar ? 'Quien no aparece no puede entrar. Si la viste en la hoja, o acaba de entrar y trae su alta del IMSS, toca «Sí está».'
                                              : 'Quien no aparece no puede entrar. Sube uno donde venga o, si acaba de entrar a trabajar, avísale a AVBA.') + '</span>' : '') +
         (ver.length ? '<ul>' + ver.map(fila).join('') + '</ul>' : '') +
-        (marcar && c.otros ? '<span>El documento trae ' + (c.otros === 1 ? 'a otra persona que no está registrada' : 'a otras ' + c.otros + ' personas que no están registradas') + ' en esta empresa.</span>' : '') + '</div>';
+        (c.lista ? '<span data-lista-total>El documento trae ' + (c.lista === 1 ? '1 persona' : c.lista + ' personas') + '; aquí sólo se busca a quien ' + (marcar ? 'la empresa registró' : 'registraste') + ' para la planta.</span>' : '') + '</div>';
     }
     function marcarLista(b) {
       var si = b.getAttribute('data-lista-si') === '1', nom = b.getAttribute('data-nom');
@@ -145,8 +157,7 @@
       if (!DATOS || !DATOS.ia_activa || o.previa) return;
       ANALIZANDO[uidDoc] = true; pintar();
       function fin() { delete ANALIZANDO[uidDoc]; return o.recargar(); }
-      api('DOC_ANALIZAR', { uid: uidDoc }).then(function (r) {
-        if (r.en_proceso) { setTimeout(fin, 15000); return; }
+      leerDocumento(api, { uid: uidDoc }).then(function (r) {
         fin();
         if (r.status === 'success' && r.ia && r.ia.estado === 'ok') toast('🤖 «' + nombre + '»: ' + (r.decidio === 'A' ? 'aprobado.' : r.ia.veredicto === 'bien' ? 'todo cuadra. Falta que lo apruebe AVBA.' : r.ia.hallazgos[0][1]), r.ia.veredicto === 'mal');
       }).catch(fin);
@@ -330,7 +341,7 @@
       if (ls) { marcarLista(ls).then(function (ok) { if (ok) o.recargar(); }); return; }
       if (ll) {
         ll.disabled = true; ll.textContent = 'Leyendo… (puede tardar un minuto)';
-        api('DOC_ANALIZAR', { id: +ll.getAttribute('data-lista-leer'), otra: 1 }).then(function (r) { toast(r.message || (r.ia ? 'Se leyó.' : 'No se pudo leer.'), r.status !== 'success' || !r.ia || r.ia.estado !== 'ok'); return o.recargar(); })
+        leerDocumento(api, { id: +ll.getAttribute('data-lista-leer'), otra: 1 }).then(function (r) { toast(r.message || (r.ia ? 'Se leyó.' : 'No se pudo leer.'), r.status !== 'success' || !r.ia || r.ia.estado !== 'ok'); return o.recargar(); })
           .catch(function (e) { toast(e.message || 'No se pudo conectar.', true); o.recargar(); });
         return;
       }
@@ -716,7 +727,7 @@
       $('dsub-motivo').textContent = mot ? (n.estado === 'O' ? 'Se observó: ' : 'Se rechazó: ') + mot : '';
       var nPer = DATOS && DATOS.personas ? DATOS.personas.filter(function (p) { return p.activo; }).length : 0;
       var ay = [req.ayuda, req.vigencia_texto, req.paginas > 1 ? 'Trae ' + hojasTxt(req.paginas) + ': toma una foto de cada una.' : '',
-                req.lista === 'S' && nPer ? 'Ahí se busca a ' + (nPer === 1 ? 'la persona que registraste' : 'las ' + nPer + ' personas que registraste') + ': quien no venga no puede entrar.' : ''].filter(Boolean).join(' · ');
+                req.lista === 'S' && nPer ? 'Ahí se busca a ' + (nPer === 1 ? 'la persona que registraste' : 'las ' + nPer + ' personas que registraste') + ': quien no venga no puede entrar. No importa que traiga a más gente de tu empresa.' : ''].filter(Boolean).join(' · ');
       $('dsub-ayuda').textContent = ay; $('dsub-ayuda').hidden = !ay;
       $('dsub-c-fecha').hidden = req.vigencia === 'V';
       $('dsub-l-fecha').textContent = req.vigencia === 'D' ? 'Fecha del documento (la que dice)' : 'Fecha del documento (opcional)';
@@ -748,7 +759,7 @@
       var malas = lista.filter(function (f) { return !esPdf(f) && !esFoto(f); });
       lista = lista.filter(function (f) { return esPdf(f) || esFoto(f); });
       if (malas.length) err('El documento va en foto o en PDF: «' + (malas[0].name || 'ese archivo') + '» no se agregó.');
-      if (lista.length > lugar) { err('Son ' + MAXH + ' hojas a lo más: ' + (lugar > 0 ? 'se agregan las primeras ' + lugar + '.' : 'ya no caben más.')); lista = lista.slice(0, Math.max(0, lugar)); }
+      if (lista.length > lugar) { err('Son ' + MAXH + ' hojas a lo más: ' + (lugar > 0 ? 'se agregan las primeras ' + lugar + '.' : 'ya no caben más.') + ' Si tu documento trae más, súbelo en un solo PDF.'); lista = lista.slice(0, Math.max(0, lugar)); }
       lista.forEach(function (f) {
         var x = { id: ++SEQ, prep: true, nombre: f.name || '' };
         S.hojas.push(x);
@@ -896,5 +907,5 @@
              irA: function (pestana, personaId) { PESTANA = pestana; if (personaId) ABIERTAS[personaId] = true; pintar(); },
              reqDe: function (personaId, tipoId) { return REQS[(personaId || 0) + ':' + tipoId] || null; } };
   }
-  window.CA_DOC = { iniciar: iniciar, ESTADO: ESTADO };
+  window.CA_DOC = { iniciar: iniciar, ESTADO: ESTADO, leerDocumento: leerDocumento };
 })();

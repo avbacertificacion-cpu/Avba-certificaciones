@@ -30,6 +30,12 @@
   .tres .card ul{margin:2px 0 0;padding-left:19px;color:var(--sub);line-height:1.5}
   .tres .card li{margin:5px 0}
   .tres .card strong{color:#fff}
+  .pasos{list-style:none;margin:0;padding:6px 22px;counter-reset:p}
+  .pasos li{counter-increment:p;display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:6px 16px;align-items:center;padding:15px 0;border-top:1px solid var(--borde)}
+  .pasos li:first-child{border-top:0}
+  .pasos li::before{content:counter(p);width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(180deg,#ffe9c2,#ffc56b);color:#2a1a00;font-weight:800;font-size:17px}
+  .pasos b{display:block;color:#fff;font-size:16.5px}.pasos span{display:block;color:var(--sub);line-height:1.5;margin-top:3px}
+  @media(max-width:700px){.pasos{padding:6px 16px}.pasos li{grid-template-columns:40px minmax(0,1fr)}.pasos .btn{grid-column:2;justify-self:start}}
   .gente{list-style:none;margin:0;padding:0}
   .gente li{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.5fr);gap:4px 22px;align-items:center;padding:14px 0;border-top:1px solid var(--borde)}
   .gente li:first-child{border-top:0;padding-top:2px}
@@ -73,10 +79,19 @@
     </div>
     <p style="color:var(--sub)">Dentro de cada página, la franja amarilla de arriba te cambia de papel con un toque.</p>
 
-    <h2 class="sec-t">Tres pruebas de un minuto</h2>
+    <h2 class="sec-t">El proceso completo, en 5 pasos</h2>
+    <ol class="pasos card">
+      <li><div><b>En la caseta, haz pasar a Lucía</b><span>Sale en rojo: le falta su DC-3. No hace falta cámara: en el recuadro amarillo toca su nombre.</span></div><button class="btn sec" type="button" data-papel="caseta">Ir a la caseta</button></li>
+      <li><div><b>Como la empresa, sube lo que le falta</b><span>En «Personal», abre a Lucía y toca «Subir» en DC-3. Usa el documento de ejemplo «Correcto» y envíalo.</span></div><button class="btn sec" type="button" data-papel="empresa">Ir a la empresa</button></li>
+      <li><div><b>Sube también el SUA de 300 personas</b><span>En «Documentos de la empresa», toca «Renovar» en el SUA y elige «SUA de 300 personas». Sólo se busca a las 4 que la empresa registró para la planta.</span></div><button class="btn sec" type="button" data-papel="empresa">Ir a la empresa</button></li>
+      <li><div><b>Como AVBA, valida los documentos</b><span>En «Por revisar», abre el DC-3 de Lucía y el SUA, compáralos con sus datos y apruébalos.</span></div><button class="btn sec" type="button" data-papel="avba">Ir a la validación</button></li>
+      <li><div><b>Regresa a la caseta y haz pasar a Lucía</b><span>Con el mismo QR ahora sale en verde y queda registrada su entrada. Si la vuelves a pasar un rato después, registra su salida.</span></div><button class="btn sec" type="button" data-papel="caseta">Ir a la caseta</button></li>
+    </ol>
+
+    <h2 class="sec-t">Otras pruebas de un minuto</h2>
     <div class="tres">
       <div class="card"><h2>Deja entrar a Omar</h2><p>Ya subió todo y sólo su certificado médico espera revisión. Ábrelo en «Por revisar», compáralo con sus datos y apruébalo.</p><button class="btn" type="button" data-papel="avba">Revisar como AVBA</button></div>
-      <div class="card"><h2>Sube lo que le falta a Lucía</h2><p>En «Personal», abre a Lucía y sube su DC-3 con el documento de ejemplo «Correcto». Después apruébalo como AVBA.</p><button class="btn" type="button" data-papel="empresa">Subir como la empresa</button></div>
+      <div class="card"><h2>Un SUA donde falta alguien</h2><p>En el SUA elige el ejemplo «Falta una persona». Los demás entran; a quien no viene en la lista, la caseta le niega el paso.</p><button class="btn" type="button" data-papel="empresa">Subir como la empresa</button></div>
       <div class="card"><h2>Intenta pasar uno malo</h2><p>Sube el ejemplo «Vencido»: el sistema no lo recibe. Sube el «De otra persona»: AVBA lo rechaza y la empresa ve el motivo.</p><button class="btn" type="button" data-papel="empresa">Probar con uno malo</button></div>
     </div>
 

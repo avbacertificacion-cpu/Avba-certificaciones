@@ -90,7 +90,7 @@ final class Documental {
      * [ámbito, nombre, vigencia, días, hojas, actividad, ayuda, ¿trae la lista del personal? (S | O: ListaPersonal)]
      */
     public const LA_LISTA = [
-        ['E', 'SUA', 'D', 45, 2, '', 'La cédula de determinación, con el nombre de todos tus trabajadores, y el comprobante de pago del mes más reciente.', 'S'],
+        ['E', 'SUA', 'D', 45, 2, '', 'La cédula de determinación, con el nombre de todos tus trabajadores, y el comprobante de pago del mes más reciente. Si son muchas hojas, súbelo en PDF.', 'S'],
         ['E', 'REPSE', 'V', 0, 1, '', 'El registro vigente ante la STPS: escribe hasta cuándo vale (dura 3 años).', 'O'],
         ['E', 'Carta responsiva', 'N', 0, 1, '', 'En hoja membretada, firmada y con el nombre completo de cada persona que va a entrar a la planta.', 'S'],
         ['P', 'INE', 'V', 0, 2, '', 'Frente y reverso. Escribe hasta qué año vale (la vigencia que trae la credencial).', ''],
@@ -1375,7 +1375,7 @@ final class Documental {
         } else $vence = '';
         $n = (int)($p['archivos'] ?? 0);
         if ($n < 1) return self::error('Agrega la foto o el PDF del documento.');
-        if ($n > self::MAX_HOJAS) return self::error('Son ' . self::MAX_HOJAS . ' hojas a lo más por documento.');
+        if ($n > self::MAX_HOJAS) return self::error('Son ' . self::MAX_HOJAS . ' hojas a lo más por documento. Si son más, súbelas juntas en un PDF.');
         $nota = textoLibre($p['nota'] ?? '', 500);
         $ahora = self::ahoraTxt();
         try {
@@ -1923,6 +1923,8 @@ final class Documental {
     /**
      * DOC_ANALIZAR {uid | id, otra? (la revisión: otra vez)}: analiza un documento que espera revisión. Responde 'ia' (el análisis; null si
      * Gemini no está conectado), 'decidio' (O | A: lo que se decidió solo) y 'message'. Uno ya analizado responde lo que ya se tenía.
+     * Con 'sigue', sólo dice si ya terminó la lectura que se pidió antes, sin empezar otra: el hosting corta la respuesta a los 60 segundos (504) y
+     * una lista de cientos de nombres puede tardar más; el servidor la termina de todos modos y la página vuelve a preguntar.
      */
     public function analizar(array $p, array $usr): array {
         if (!empty($usr['vista_previa'])) return self::error('Vista previa: aquí sólo se ve.');
@@ -1935,6 +1937,14 @@ final class Documental {
         $otra = !empty($p['otra']) && (self::revisa($usr) || ($d['estado'] === 'A' && self::ve($usr)));
         // Uno ya aprobado sólo se vuelve a leer para sacar la lista del personal (se aprobó antes de conectar a Gemini o de pedirle la lista); no se decide nada
         $modo = (int)$d['persona_id'] ? '' : (ListaPersonal::modos($this->pdo)[(int)$d['tipo_id']] ?? '');
+        $candado = 'doc_ia_' . (int)$d['id'] . '_' . substr(md5(defined('DB_NAME') ? DB_NAME : ''), 0, 8);
+        if (!empty($p['sigue'])) {
+            $l = $this->pdo->prepare("SELECT IS_FREE_LOCK(?)"); $l->execute([$candado]);
+            if ((int)$l->fetchColumn() === 0) return ['en_proceso' => true] + $nada;
+            $ya = $this->analisisDe([(int)$d['id']])[(int)$d['id']] ?? null;
+            if (!$ya) return ['message' => 'No se terminó de leer: inténtalo otra vez.'] + $nada;
+            return $this->iaViva($d, $modo, $ya) + ['decidio' => $ya['auto'], 'message' => $ya['estado'] !== 'ok' ? $ya['error'] : ($d['estado'] === 'A' && $modo !== '' ? 'Se leyó la lista del personal.' : $ya['texto'] . '.')] + $nada;
+        }
         $sirve = fn(array $x): bool => $x['estado'] === 'P' || ($x['estado'] === 'A' && $otra && $modo !== '');
         if (!$g->activo() || !$sirve($d) || self::esMarca($d)) return $nada;
         $ya = $this->analisisDe([(int)$d['id']])[(int)$d['id']] ?? null;
@@ -1943,7 +1953,6 @@ final class Documental {
         $q->execute([self::hoy() . ' 00:00:00']);
         if ((int)$q->fetchColumn() >= $g->tope()) return ['message' => 'Ya se analizaron ' . $g->tope() . ' documentos hoy, el límite que puso AVBA: mañana sigue.'] + $nada;
         // Uno a la vez: la empresa que lo acaba de subir y la fila de la revisión pueden pedirlo juntas
-        $candado = 'doc_ia_' . (int)$d['id'] . '_' . substr(md5(defined('DB_NAME') ? DB_NAME : ''), 0, 8);
         $l = $this->pdo->prepare("SELECT GET_LOCK(?, 0)"); $l->execute([$candado]);
         if ((int)$l->fetchColumn() !== 1) return ['en_proceso' => true] + $nada;
         try {
@@ -1953,14 +1962,14 @@ final class Documental {
             if (!$sirve($d)) return $nada;
             $ya = $this->analisisDe([(int)$d['id']])[(int)$d['id']] ?? null;
             if ($ya && !$otra && ($ya['estado'] === 'ok' || $ya['intentos'] >= self::IA_INTENTOS)) return $this->iaViva($d, $modo, $ya) + $nada;
-            @set_time_limit($modo !== '' ? 360 : 180); @ignore_user_abort(true);                     // si cierran la página, se termina y queda guardado
+            @set_time_limit($modo !== '' ? 480 : 180); @ignore_user_abort(true);                     // si cierran la página, se termina y queda guardado
             $t = $this->tipoPorId((int)$d['tipo_id']); $e = $this->empresaPorId((int)$d['empresa_id']);
             $pe = (int)$d['persona_id'] ? $this->personaPorId((int)$d['persona_id']) : null;
             $h = $this->pdo->prepare("SELECT tipo, ruta FROM doc_hojas WHERE documento_id = ? ORDER BY n"); $h->execute([(int)$d['id']]);
             $hojas = array_map(fn($x) => ['tipo' => (string)$x['tipo'], 'ruta' => ControlAccesos::carpeta() . $x['ruta']], $h->fetchAll(PDO::FETCH_ASSOC));
             $t0 = microtime(true);
             [$sis, $preg, $esq] = self::pregunta($t + ['lista' => $modo], self::hoy());
-            $r = $g->leer($hojas, $sis, $preg, $esq, $modo !== '' ? 150 : 0);      // una lista larga tarda más en copiarse
+            $r = $g->leer($hojas, $sis, $preg, $esq, $modo !== '');      // con lista de personal: con el modelo preciso y más tiempo
             $ms = (int)round(1000 * (microtime(true) - $t0));
             $datos = null; $j = ['veredicto' => '', 'hallazgos' => []];
             if ($r['ok']) {
@@ -2098,7 +2107,7 @@ final class Documental {
         return ($r['ok'] ? ['status' => 'success', 'prueba' => ['leyo' => $r['leyo'], 'ms' => $r['ms'], 'tokens' => $r['tokens'], 'modelo' => $r['modelo']],
                             'message' => 'Funciona: leyó bien el documento de ejemplo.'] : self::error($r['message'])) + $this->ia($usr);
     }
-    /** DOC_IA_GUARDAR (POST) {clave?, eleccion? basico|preciso|fijo, modelo? (con fijo), modo?, activa?, tope?, nota?, enterado?, quitar?} */
+    /** DOC_IA_GUARDAR (POST) {clave?, eleccion? basico|preciso|fijo, modelo? (con fijo), modo?, lista? preciso|mismo, activa?, tope?, nota?, enterado?, quitar?} */
     public function iaGuardar(array $p, array $usr): array {
         if (!empty($usr['vista_previa'])) return self::error('Vista previa: aquí sólo se ve.');
         if (!self::administra($usr)) return self::error(self::SOLO_ADM_IA);
@@ -2118,6 +2127,7 @@ final class Documental {
         }
         if (isset($p['modo']) && in_array($p['modo'], ['aviso', 'observa', 'aprueba'], true)) $g->poner('ia_modo', (string)$p['modo']);
         if (isset($p['activa'])) { $g->poner('ia_activa', !empty($p['activa']) ? '1' : '0'); $m = !empty($p['activa']) ? 'Encendida: cada documento se lee solo en cuanto llega.' : 'Apagada: los documentos ya no se leen solos.'; }
+        if (isset($p['lista']) && in_array($p['lista'], ['preciso', 'mismo'], true)) $g->poner('ia_lista', (string)$p['lista']);
         if (isset($p['tope'])) $g->poner('ia_tope', (string)(int)$p['tope']);
         if (isset($p['nota'])) $g->poner('ia_nota', trim(preg_replace('/\s+/u', ' ', (string)$p['nota']) ?? ''));
         if (!empty($p['enterado'])) $g->poner('ia_cambio', '');

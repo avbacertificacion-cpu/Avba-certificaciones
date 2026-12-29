@@ -10,11 +10,12 @@
      $caso   bien      como debe ser
              vencido   su fecha ya pasó: el sistema no lo deja subir (sólo los que vencen)
              otra      es de otra persona (o de otra empresa): se recibe y la revisión lo regresa
+             grande    (sólo el SUA) correcto, en PDF y con 300 personas: aunque sólo unas trabajen en la planta
              falta     (SUA y carta responsiva) correcto, pero sin una persona de la empresa: se ve quién no viene (cuidado 64)
              borroso   una foto que no se lee
    ══════════════════════════════════════════════════════════════ */
 final class AreaEjemplos {
-    public const CASOS = ['bien' => 'Correcto', 'vencido' => 'Vencido', 'otra' => 'De otra persona', 'falta' => 'Falta una persona', 'borroso' => 'Foto borrosa'];
+    public const CASOS = ['bien' => 'Correcto', 'vencido' => 'Vencido', 'otra' => 'De otra persona', 'falta' => 'Falta una persona', 'grande' => 'Con 300 personas', 'borroso' => 'Foto borrosa'];
     private const AN = 1000;
     private const AL = 1414;
     /** De quién es el documento «de otra persona» y el «de otra empresa» */
@@ -49,6 +50,7 @@ final class AreaEjemplos {
         if (!isset(self::CASOS[$caso])) $caso = 'bien';
         $sin = '';
         if ($caso === 'falta') { if ($p || count($gente) < 2 || ($t['lista'] ?? '') !== 'S') $caso = 'bien'; else $sin = (string)array_pop($gente)['nombre']; }
+        if ($caso === 'grande') { if ($p || !$gente || strpos(self::clave((string)$t['nombre']), 'SUA') === false) $caso = 'bien'; else return self::suaGrande($e, $gente, self::dias($hoy, -3)); }
         $vig = (string)$t['vigencia'];
         if ($caso === 'vencido' && $vig === 'N') $caso = 'bien';
         if ($caso === 'otra') { if ($p) { $x = self::OTRA_PERSONA; $p = ['nombre' => $x['nombre'], 'curp' => self::curp($x['curp']), 'nss' => self::nss($x['nss']), 'puesto' => $x['puesto']]; } else $e = self::OTRA_EMPRESA + $e; }
@@ -71,6 +73,42 @@ final class AreaEjemplos {
                   'falta' => 'Este documento está bien, pero no trae a ' . $sin . '. Envíalo: con la lectura automática encendida se ve quién falta; sin ella, búscalo como AVBA.',
                   'borroso' => 'Esta foto no se lee. Envíala: después, como AVBA, obsérvala para que la empresa la repita.'][$caso];
         return ['hojas' => $hojas, 'fecha' => $vig === 'V' ? '' : $fecha, 'vence' => $vence, 'texto' => $texto, 'caso' => $caso];
+    }
+
+    /** Un SUA de una empresa grande: 300 personas en un PDF, y entre ellas las que registró ($gente). Los demás nombres se arman al azar con los más comunes, siempre los mismos */
+    public const GRANDE = 300;
+    private static function suaGrande(array $e, array $gente, string $fecha): array {
+        $N = ['JOSÉ LUIS', 'JUAN CARLOS', 'MARÍA ELENA', 'ANA LAURA', 'MIGUEL ÁNGEL', 'JESÚS', 'ROBERTO', 'FRANCISCO JAVIER', 'JORGE ALBERTO', 'RAÚL', 'SERGIO', 'FERNANDO', 'EDUARDO', 'RICARDO', 'DANIEL', 'ÓSCAR', 'GERARDO', 'VÍCTOR MANUEL', 'ARTURO',
+              'GUADALUPE', 'ROSA MARÍA', 'PATRICIA', 'VERÓNICA', 'LETICIA', 'CLAUDIA', 'NORMA', 'ADRIÁN', 'HUGO', 'ISMAEL', 'SAÚL', 'ABEL', 'TOMÁS', 'EFRAÍN', 'GUSTAVO'];
+        $A = explode(' ', 'HERNÁNDEZ GARCÍA MARTÍNEZ LÓPEZ GONZÁLEZ RODRÍGUEZ PÉREZ SÁNCHEZ RAMÍREZ CRUZ FLORES GÓMEZ MORALES VÁZQUEZ REYES JIMÉNEZ TORRES DÍAZ GUTIÉRREZ RUIZ MENDOZA AGUILAR ORTIZ MORENO CASTILLO ROMERO ÁLVAREZ MÉNDEZ CHÁVEZ RIVERA JUÁREZ RAMOS HERRERA MEDINA MUÑOZ IBÁÑEZ NÚÑEZ PEÑA');
+        $az = 20261229; $al = function (int $n) use (&$az): int { $az = ($az * 1103515245 + 12345) & 0x7fffffff; return ($az >> 8) % $n; };
+        $l = []; $ya = [];
+        while (count($l) < self::GRANDE - count($gente)) {
+            $x = [$A[$al(count($A))], $A[$al(count($A))], $N[$al(count($N))]]; $k = implode(' ', $x); if (isset($ya[$k])) continue; $ya[$k] = true;
+            $l[] = [$x, self::nss(sprintf('%02d%02d%02d%04d', 3 + $al(46), 75 + $al(24), 60 + $al(39), 1000 + $al(8999)))];
+        }
+        // Los registrados, repartidos por toda la lista
+        foreach (array_values($gente) as $i => $g) {
+            $w = explode(' ', (string)$g['nombre']); $x = count($w) > 2 ? [$w[count($w) - 2], $w[count($w) - 1], implode(' ', array_slice($w, 0, -2))] : [$w[0], '', $w[1] ?? ''];
+            array_splice($l, (int)((count($l) / count($gente)) * ($i + .6)), 0, [[$x, (string)$g['nss']]]);
+        }
+        $h = fn(string $t): string => htmlspecialchars($t, ENT_QUOTES, 'UTF-8'); $f = self::dmy($fecha); $n = 0; $total = 0.0; $r = '';
+        foreach ($l as [$x, $s]) {
+            $c = 1900 + ($n * 37) % 640 + .35; $total += $c; $n++;
+            $r .= '<tr' . ($n % 2 ? '' : ' style="background:#f0f3f9"') . '><td>' . $n . '</td><td>' . $h(preg_match('/^\d{11}$/', $s) ? preg_replace('/^(..)(..)(..)(....)(.)$/', '$1-$2-$3-$4-$5', $s) : $s) . '</td><td><b>' . $h(trim(implode(' ', $x))) . '</b></td><td align="center">30</td><td align="right">'
+                . number_format(300 + ($n * 13) % 270, 2) . '</td><td align="right">' . number_format($c, 2) . '</td></tr>';
+        }
+        require_once dirname(__DIR__) . '/vendor/autoload.php';
+        $m = new \Mpdf\Mpdf(['mode' => 'utf-8', 'format' => 'Letter', 'margin_left' => 13, 'margin_right' => 13, 'margin_top' => 26, 'margin_bottom' => 16, 'tempDir' => sys_get_temp_dir(), 'default_font' => 'dejavusans']);
+        $m->SetTitle('SUA de ejemplo'); $m->SetWatermarkText('EJEMPLO · SIN VALIDEZ', 0.07); $m->showWatermarkText = true;
+        $m->SetHTMLHeader('<div style="font-size:8pt;color:#5a6072;border-bottom:1px solid #cdd4e0;padding-bottom:4px"><b>' . $h($e['nombre']) . '</b> · RFC ' . $h((string)($e['rfc'] ?? '')) . ' · Documento de ejemplo, inventado para el área de pruebas de AVBA</div>');
+        $m->SetHTMLFooter('<div style="font-size:8pt;color:#5a6072">Hoja {PAGENO} de {nbpg} · No sirve para ningún trámite</div>');
+        $m->WriteHTML('<h2 style="color:#1c6e4a;margin:0 0 4px">Cédula de determinación de cuotas (SUA)</h2><p style="font-size:9.5pt;margin:0 0 10px">Trabajadores: <b>' . count($l) . '</b> · Fecha de proceso: <b>' . $h($f) . '</b></p>'
+            . '<table width="100%" style="border-collapse:collapse;font-size:8.6pt" cellpadding="3"><thead><tr style="background:#1c6e4a;color:#fff"><th>#</th><th align="left">Número de seguridad social</th><th align="left">Nombre (apellidos primero)</th><th>Días</th><th align="right">SDI</th><th align="right">Cuota</th></tr></thead><tbody>' . $r . '</tbody></table>'
+            . '<h3 style="color:#1c6e4a;margin:18px 0 4px">Comprobante de pago del SUA</h3><p style="font-size:10pt;margin:0">Importe pagado: <b>$ ' . number_format($total, 2) . '</b> · Fecha de pago: <b>' . $h($f) . '</b> · Estatus: <b>PAGADO</b></p>');
+        $k = count($gente);
+        return ['hojas' => [['sua-de-' . count($l) . '-personas.pdf', $m->Output('', 'S')]], 'fecha' => $fecha, 'vence' => '', 'caso' => 'grande',
+                'texto' => 'Listo: trae ' . count($l) . ' personas y sólo ' . ($k === 1 ? '1 es la' : $k . ' son las') . ' que registraste para la planta. El sistema busca a ' . ($k === 1 ? 'esa' : 'esas ' . $k) . ' y no le importa que vengan las demás. Toca «Enviar a revisión».'];
     }
 
     /** Lo que dice cada documento de la lista: una o dos hojas */

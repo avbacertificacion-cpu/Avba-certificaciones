@@ -74,7 +74,7 @@ fs.writeFileSync(HOJA, '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer <
       await p.waitForSelector('#dsub', { state: 'hidden' });
       return t;
     };
-    ok(/Ahí se busca a las 3 personas que registraste: quien no venga no puede entrar/.test(await subir(dia(hoy, -5))), 'al subirlo se le dice que ahí se busca a sus 3 personas');
+    ok(/Ahí se busca a las 3 personas que registraste: quien no venga no puede entrar\. No importa que traiga a más gente/.test(await subir(dia(hoy, -5))), 'al subirlo se le dice que ahí se busca a sus 3 personas, y que puede traer a más');
     await a.reload(); await a.click('[data-tab=cola]');
     await a.locator('#cola .item', { hasText: 'SUA' }).click();
     await a.waitForSelector('#rev-personal:not([hidden])');
@@ -87,10 +87,25 @@ fs.writeFileSync(HOJA, '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer <
     await api('DOC_IA_GUARDAR', 'tok-admin', { clave: g.clave });
     g.respuesta = bien({ que_es: 'Cédula del SUA', titular: 'MONTAJES DEMO', fecha_documento: dia(hoy, -3), personas: [{ nombre: 'VILLARREAL DUARTE RAMIRO ESTEBAN' }, { nombre: 'OCHOA MIRELES LUCIA FERNANDA' }, { nombre: 'PEREZ SOTO MARTIN' }] });
     await p.reload(); await p.waitForSelector(SUA);
+    // Una lista larga: el hosting corta la respuesta a los 60 s (504) y el servidor sigue leyendo. La página pregunta hasta que termina
+    let cortadas = 0, siguen = 0; g.espera = 6500;
+    const corta = async r => {
+      const d = r.request().method() === 'POST' ? r.request().postData() || '' : '';
+      if (/"sigue":1/.test(d)) siguen++;
+      if (!/DOC_ANALIZAR/.test(d) || cortadas) return r.fallback();
+      cortadas++; r.fetch().catch(() => {}); await new Promise(x => setTimeout(x, 800));
+      return r.fulfill({ status: 504, contentType: 'text/html', body: '<h1>504 Gateway Time-out</h1>' });
+    };
+    const delSua = () => g.peticiones.filter(x => /application\/pdf/.test(JSON.stringify(x.cuerpo || ''))).length, leidas = delSua();   // sin contar la prueba del modelo
+    await p.route('**/api/index.php', corta);
     await subir(dia(hoy, -3));
+    await p.waitForSelector(SUA + ' [data-ia=va]');
+    await p.waitForSelector(SUA + ' [data-lista=falta]', { timeout: 20000 });
+    ok(cortadas === 1 && siguen >= 2 && delSua() === leidas + 1, 'si el hosting corta la espera, la página sigue preguntando y sale lo que se leyó, sin leerlo doble (' + siguen + ' preguntas, ' + (delSua() - leidas) + ' lectura)');
+    await p.unroute('**/api/index.php', corta); g.espera = 0;
     await p.waitForSelector(SUA + ' [data-lista=falta]');
     const tp = await texto(p, SUA + ' [data-lista]');
-    ok(/Aparecen 2 de 3 personas/.test(tp) && /BRENDA YAMILETH OLVERA TREVIÑO/i.test(tp) && !/RAMIRO/i.test(tp) && !/otra persona/.test(tp) && (await p.locator(SUA + ' [data-lista-si]').count()) === 0, 'la empresa lo ve al momento: aparecen 2 de 3 y quién falta (sin el botón de AVBA)');
+    ok(/Aparecen 2 de 3 personas/.test(tp) && /BRENDA YAMILETH OLVERA TREVIÑO/i.test(tp) && !/RAMIRO/i.test(tp) && /trae 3 personas; aquí sólo se busca a quien registraste/.test(tp) && (await p.locator(SUA + ' [data-lista-si]').count()) === 0, 'la empresa lo ve al momento: aparecen 2 de 3 y quién falta (sin el botón de AVBA)');
     await foto(p, 'lista-4-portal');
     ok(await deLado(p) <= 0, 'nada se sale de lado en el teléfono');
 
@@ -99,7 +114,7 @@ fs.writeFileSync(HOJA, '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer <
     await a.locator('#cola .item', { hasText: 'SUA' }).click();
     await a.waitForSelector('#rev-personal [data-lista=falta]');
     const tr = await texto(a, '#rev-personal');
-    ok(/Hay algo que revisar/.test(await texto(a, '#rev-ia')) && /Aparecen 2 de 3/.test(tr) && /a otra persona que no está registrada/.test(tr), 'junto a las hojas: 2 de 3, y que trae a una persona sin registrar');
+    ok(/Hay algo que revisar/.test(await texto(a, '#rev-ia')) && /Aparecen 2 de 3/.test(tr) && /trae 3 personas; aquí sólo se busca a quien la empresa registró/.test(tr), 'junto a las hojas: 2 de 3, y que sólo se busca a quien se registró');
     await foto(a, 'lista-5-revisar');
     a.preguntas.length = 0; a.decirNo = true;
     await a.click('#rv-aprobar'); await a.waitForTimeout(300);

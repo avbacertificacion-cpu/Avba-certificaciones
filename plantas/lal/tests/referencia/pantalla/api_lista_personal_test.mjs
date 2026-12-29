@@ -64,10 +64,24 @@ try {
   let u = await subir(T.SUA); r = await leer(u);
   ok(como(r) === 'BRENDA=no LUCIA=si OMAR=si RAMIRO=si', 'el SUA: encuentra a cada quien por su NSS, su nombre en otro orden o su CURP; Brenda no viene (' + como(r) + ')');
   ok(/^duda: No aparece 1 de 4: BRENDA YAMILETH OLVERA TREVIÑO/.test(mal(r)) && r.personal.otros === 1, 'lo dice con su nombre, y que trae a otra persona que no está registrada: ' + mal(r));
+  const conCual = () => /models\/([^:]+):/.exec(g.peticiones[g.peticiones.length - 1].url)[1];
+  ok(conCual() === 'gemini-3.8-flash' && (await pedir('DOC_IA', 'tok-admin', {}, 'GET')).ia.modelo === 'gemini-3.5-flash-lite', 'la lista se lee con el modelo preciso, aunque para lo demás se use el básico');
   const q = g.peticiones[g.peticiones.length - 1].cuerpo, txt = JSON.stringify(q.contents[0].parts.filter(x => x.text));
   ok(/personas: la lista de TODAS/.test(txt) && q.generationConfig.responseSchema.properties.personas.type === 'ARRAY' && !/BRENDA|VILLARREAL|OCHOA/i.test(txt), 'a Google se le pide copiar la lista, sin decirle a quién se busca');
   const cola = async uid => (await pedir('DOC_COLA', 'tok-admin', {}, 'GET')).cola.find(d => d.uid === uid);
   ok((await cola(u)).personal.estan === 3 && (await cola(u)).ia.veredicto === 'duda', 'AVBA lo ve en su revisión: 3 de 4');
+
+  // ── Un SUA de 300 personas, y sólo unas trabajan aquí («puede haber un SUA de 200, 300 personas y solo una estar laborando en Quantum») ──
+  const MUCHOS = Array.from({ length: 296 }, (_, i) => ({ nombre: 'APELLIDO' + String.fromCharCode(65 + i % 26) + String.fromCharCode(65 + (i / 26 | 0)) + ' COMUN PERSONA', nss: nss(String(5000000000 + i * 7)), curp: '' }));
+  g.respuesta = base({ personas: [...MUCHOS.slice(0, 150), ...RENGLONES.slice(0, 3), ...MUCHOS.slice(150), { nombre: 'OLVERA TREVI#O BRENDA YAMILETH' }] });
+  r = await pedir('DOC_ANALIZAR', 'tok-admin', { uid: u, otra: 1 });
+  ok(como(r) === 'BRENDA=si LUCIA=si OMAR=si RAMIRO=si' && r.personal.lista === 300 && r.personal.estan === 4 && r.ia.veredicto === 'bien', 'un SUA de 300 donde sólo 4 trabajan aquí: todo cuadra, los demás no importan (' + r.ia.veredicto + ')');
+  g.sinCuota = ['gemini-3.8-flash']; r = await pedir('DOC_ANALIZAR', 'tok-admin', { uid: u, otra: 1 });
+  ok(r.ia.estado === 'ok' && conCual() === 'gemini-3.5-flash-lite', 'si el preciso no contesta, se lee con el de siempre'); g.sinCuota = [];
+  await pedir('DOC_IA_GUARDAR', 'tok-admin', { lista: 'mismo' }); r = await pedir('DOC_ANALIZAR', 'tok-admin', { uid: u, otra: 1 }); ok(conCual() === 'gemini-3.5-flash-lite', 'Administración puede dejar el mismo para todo');
+  await pedir('DOC_IA_GUARDAR', 'tok-admin', { lista: 'preciso' }); g.respuesta = base({ personas: RENGLONES }); r = await pedir('DOC_ANALIZAR', 'tok-admin', { uid: u, otra: 1 });
+  ok(conCual() === 'gemini-3.8-flash' && r.personal.estan === 3, 'y regresar al preciso');
+
   r = await pedir('DOC_REVISAR', 'tok-admin', { id: idDe(u), accion: 'aprobar' }); ok(r.status === 'success', 'AVBA aprueba el SUA');
 
   // ── Quien no viene, no entra (y la caseta lo sabe) ──
@@ -97,6 +111,23 @@ try {
   ok(/JULIO=duda/.test(como(r)) && r.personal.estan === 6, 'con una letra de menos se parece: pide confirmarlo, sin negarle el paso (' + como(r) + ')');
   await pedir('DOC_REVISAR', 'tok-admin', { id: idDe(u), accion: 'aprobar' }); m = await mio();
   ok(!m.personas.some(p => p.activo && p.acceso.motivos.some(x => /SU NOMBRE/.test(x))), 'con el SUA nuevo aprobado, ya nadie falta');
+
+  // ── Lo que tarda más que la espera del hosting: su base cierra lo que pasa 20 s sin usarse y su servidor corta la respuesta a los 60 s ──
+  const raiz = q => execSync('mariadb -uroot', { input: q });
+  raiz(`SET GLOBAL init_connect = "SET SESSION wait_timeout = IF(DATABASE() = 'ca_prueba_lal', 1, 28800)"`);
+  try {
+    ok(sql('SELECT @@session.wait_timeout') === '1', 'para probarlo, la base cierra la conexión al segundo');
+    u = await subir(T.SUA); g.espera = 3500; const antes = g.peticiones.length, larga = leer(u);
+    await new Promise(x => setTimeout(x, 1500));
+    r = await pedir('DOC_ANALIZAR', P, { uid: u, sigue: 1 });
+    ok(r.en_proceso === true && g.peticiones.length === antes + 1, 'mientras se lee, la página pregunta y se le dice que sigue, sin leerlo doble');
+    r = await larga; g.espera = 0;
+    ok(r.ia && r.ia.estado === 'ok' && r.personal.estan === 6, 'aunque Gemini tarde más, la lectura no se pierde: ' + (r.message || ''));
+    r = await pedir('DOC_ANALIZAR', P, { uid: u, sigue: 1 });
+    ok(!r.en_proceso && r.ia.estado === 'ok' && r.personal.estan === 6 && g.peticiones.length === antes + 1, 'y al preguntar otra vez, ya está lo que se leyó');
+  } finally { raiz(`SET GLOBAL init_connect = ''`); g.espera = 0; }
+  u = await subir(T.SUA); r = await pedir('DOC_ANALIZAR', P, { uid: u, sigue: 1 });
+  ok(r.status === 'success' && !r.ia && /No se terminó/.test(r.message), 'si nadie lo está leyendo, lo dice y no empieza otra lectura');
 
   // ── La carta, el REPSE y lo que no trae lista ──
   g.respuesta = base({ personas: [] }); u = await subir(T['Carta responsiva']); r = await leer(u);
@@ -129,6 +160,8 @@ try {
 
   // ── Antidoping: negativo es favorable ──
   ok(/antidoping es al revés/.test(JSON.stringify(g.peticiones[g.peticiones.length - 1].cuerpo.contents)), 'a Gemini se le explica que en un antidoping «negativo» es lo bueno');
+  g.respuesta = bien({ titular: A1.nombre, fecha_documento: mas(-3), resultado: 'favorable' }); r = await leer(await subir(T.Antidoping, { persona_id: A1.id }));
+  ok(r.ia.estado === 'ok' && conCual() === 'gemini-3.5-flash-lite', 'lo de una sola persona se lee con el básico');
   r = await pedir('DOC_TIPO_GUARDAR', 'tok-admin', { ambito: 'E', nombre: 'Relación de personal', vigencia: 'N', lista: 'S' }); ok((await pedir('DOC_TIPOS', 'tok-admin', {}, 'GET')).tipos.find(t => t.id === r.id).lista === 'S', 'Administración puede marcar otro documento que traiga nombres');
 } catch (e) { ok(false, e.stack); } finally { fs.writeFileSync(CONFIG, orig); await g.cerrar(); }
 console.log(fallas ? `\n${fallas} FALLARON` : '\nLA LISTA DEL PERSONAL, BIEN'); process.exit(fallas ? 1 : 0);

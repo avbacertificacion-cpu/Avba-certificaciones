@@ -122,6 +122,8 @@
             <p id="m-desc" style="font-size:13px"></p>
             <div class="campo" id="m-otro-c" hidden style="margin:10px 0 0"><label for="m-otro">Nombre del modelo, como lo pone Google</label><input id="m-otro" maxlength="59" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
           </div>
+          <!-- (cuidado 64) El SUA y la carta responsiva traen muchos nombres: con el básico se escapa alguno si están escaneados -->
+          <label class="fila" id="m-listas-c" style="align-items:flex-start;gap:10px;margin:14px 0 4px;cursor:pointer"><input type="checkbox" id="m-listas" style="width:22px;height:22px;flex:none;margin-top:2px"><span><b>Leer las listas de personal con el más preciso</b><br><small>El SUA y la carta responsiva pueden traer cientos de nombres. Cuesta más, pero se equivoca mucho menos con hojas escaneadas. <span id="m-hoy-lista"></span></small></span></label>
           <div class="aviso mal" id="m-err" hidden role="alert"></div>
           <div class="fila" style="align-items:center"><button class="btn" type="submit" id="b-modelo">Usar este modelo</button><button class="enl" type="button" id="b-lista">Actualizar la lista</button></div>
           <span class="ayuda" id="m-cuando"></span>
@@ -226,7 +228,7 @@
     // 2, 3 y 4
     $('conectada').hidden = !c.conectada;
     if (!c.conectada) return;
-    pon('eleccion', c.eleccion); pintarFijo();
+    pon('eleccion', c.eleccion); $('m-listas').checked = c.lista !== 'mismo'; $('m-hoy-lista').innerHTML = c.eleccion === 'basico' && c.lista !== 'mismo' && c.modelo_lista && c.modelo_lista !== c.modelo ? 'Hoy: <span class="codigo">' + esc(c.modelo_lista) + '</span>' : ''; pintarFijo();
     pon('modo', c.modo);
     $('tope').value = c.tope;
     $('u-tx').textContent = 'Este mes: ' + miles(r.mes) + (r.mes === 1 ? ' documento leído' : ' documentos leídos') + (r.tokens_mes ? ', unos ' + miles(r.tokens_mes) + ' tokens (la medida con la que cobra Google)' : '') + '. Al llegar al límite del día, los demás esperan a que AVBA los revise a mano.';
@@ -297,6 +299,7 @@
     pintarFijo();
   }
   function pintarFijo() {
+    $('m-listas-c').hidden = radio('eleccion') !== 'basico';                  // con el preciso o con uno fijo, todo se lee con ése
     var f = radio('eleccion') === 'fijo', v = $('m-lista').value, m = (MODELOS || []).filter(function (x) { return x.id === v; })[0];
     $('m-fijo').hidden = !f; $('m-otro-c').hidden = v !== '*';
     $('m-desc').innerHTML = m ? '<span class="codigo">' + esc(m.id) + '</span>' + (m.descripcion ? '<br>' + esc(m.descripcion) : '') + (m.prueba ? '<br><b>De prueba:</b> Google lo puede quitar en cualquier momento.' : '') : '';
@@ -309,7 +312,7 @@
     var e = radio('eleccion'), m = e !== 'fijo' ? '' : $('m-lista').value === '*' ? $('m-otro').value.trim() : $('m-lista').value, b = $('b-modelo'); error('m-err');
     if (e === 'fijo' && !m) { error('m-err', 'Elige un modelo o escribe su nombre.'); return; }
     ocupado(b, 'Probándolo…');
-    api('DOC_IA_GUARDAR', { eleccion: e, modelo: m }).then(function (r) {
+    api('DOC_IA_GUARDAR', { eleccion: e, modelo: m, lista: $('m-listas').checked ? 'preciso' : 'mismo' }).then(function (r) {
       ocupado(b);
       if (r.status !== 'success') { error('m-err', r.message || 'No se pudo cambiar.'); return; }
       toast(r.message); $('e-prueba').hidden = true; pintar(r);

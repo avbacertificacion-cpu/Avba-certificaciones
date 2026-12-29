@@ -21,6 +21,9 @@
      automático, una vez al día se ve si Google sacó uno más nuevo y, si el que se usa ya no existe (404), se cambia en ese momento —también
      el fijo—, sin que nadie tenga que entrar: queda el aviso (ia_cambio). Un modelo sólo se empieza a usar si PASA LA PRUEBA: leer la foto de
      un documento de ejemplo (api/lib/gemini_ejemplo.png): la lista trae modelos de voz, de dibujar o que esa cuenta no puede usar.
+   · LAS LISTAS (cuidado 64): el SUA y la carta responsiva, que traen muchos nombres, se leen con el automático PRECISO aunque para lo demás se use el
+     básico (ia_lista: 'preciso', por omisión, o 'mismo'). Medido el 29/12/2026 con un SUA inventado de 300 personas, escaneado y chueco: el básico copió
+     bien 9 de cada 10 nombres y a veces se saltó un renglón; el preciso, los 300. Si el preciso no contesta, se lee con el de siempre.
    · Lo que se manda: las hojas y el nombre del documento que se pide. Nunca el nombre, la CURP ni la empresa registrados.
    ══════════════════════════════════════════════════════════════ */
 
@@ -28,6 +31,7 @@ class Gemini
 {
     private const URL = 'https://generativelanguage.googleapis.com';
     private const ESPERA = 75;                          // segundos que se espera a que conteste
+    private const ESPERA_LISTA = 170;                   // una lista de cientos de nombres tarda en copiarse (300: de 35 a 65 segundos)
     public const MAX_BYTES = 14 * 1048576;              // las hojas de un documento (en base64 crecen un tercio y Google acepta 20 MB)
     public const TOPE = 600;                            // documentos por día si Administración no pone otro (Google cobra cada uno)
     public const TOPE_MAX = 5000;
@@ -96,7 +100,7 @@ class Gemini
         return ['conectada' => $k !== '', 'activa' => $this->activo(), 'fin' => $k !== '' ? substr($k, -4) : '', 'en_config' => $k !== '' && self::descifrar($this->ajuste('ia_clave')) === '',
                 'ilegible' => $this->ilegible(), 'modelo' => $k !== '' ? $this->ajuste('ia_modelo') : '', 'eleccion' => $this->eleccion(), 'fijo' => $this->ajuste('ia_fijo'),
                 'revisado' => $this->ajuste('ia_revisado'), 'cambio' => $this->nota('ia_cambio'), 'ok' => $this->ajuste('ia_ok'), 'falla' => $k !== '' ? $this->nota('ia_falla') : null,
-                'tope' => $this->tope(), 'nota' => $this->ajuste('ia_nota'), 'modo' => $this->modo(), 'por' => $this->ajuste('ia_por'), 'fecha' => $this->ajuste('ia_fecha')];
+                'lista' => $this->paraListas(), 'modelo_lista' => $k !== '' ? $this->modeloLista(false) : '', 'tope' => $this->tope(), 'nota' => $this->ajuste('ia_nota'), 'modo' => $this->modo(), 'por' => $this->ajuste('ia_por'), 'fecha' => $this->ajuste('ia_fecha')];
     }
     /** Guarda una clave nueva sólo si con ella se puede leer el documento de ejemplo. ['ok', 'message'] */
     public function conectar(string $clave, string $quien, string $eleccion = '', string $fijo = ''): array {
@@ -137,10 +141,17 @@ class Gemini
         $this->pdo->exec("DELETE FROM ca_ajustes WHERE clave = 'ia_cambio'");
     }
     public function desconectar(): void {
-        $this->pdo->exec("DELETE FROM ca_ajustes WHERE clave IN ('ia_clave', 'ia_modelo', 'ia_por', 'ia_fecha', 'ia_eleccion', 'ia_fijo', 'ia_revisado', 'ia_cambio', 'ia_ok', 'ia_falla', 'ia_nota')");
+        $this->pdo->exec("DELETE FROM ca_ajustes WHERE clave IN ('ia_clave', 'ia_modelo', 'ia_por', 'ia_fecha', 'ia_eleccion', 'ia_fijo', 'ia_revisado', 'ia_cambio', 'ia_ok', 'ia_falla', 'ia_nota', 'ia_lista', 'ia_modelo_lista', 'ia_lista_rev')");
     }
 
     /* ── Las peticiones ── */
+    /** La base de datos del hosting cierra una conexión que pasa 20 segundos sin usarse, y copiar 300 nombres tarda más: se perdía la lectura al guardarla (y su candado). Con esto espera */
+    private bool $paciente = false;
+    private function paciencia(): void {
+        if ($this->paciente) return;
+        $this->paciente = true;
+        try { $this->pdo->exec('SET SESSION wait_timeout = 900'); } catch (\Throwable $e) { error_log('[Gemini] ' . $e->getMessage()); }
+    }
     private static function url(): string { return defined('MODO_PRUEBAS') && MODO_PRUEBAS && defined('GEMINI_URL') ? rtrim((string)GEMINI_URL, '/') : self::URL; }
     /** [código HTTP (0: no contestó), la respuesta] */
     private static function http(string $clave, string $ruta, ?array $cuerpo, int $espera): array {
@@ -192,7 +203,7 @@ class Gemini
             if (!str_starts_with($n, 'gemini-') || strlen($n) > 59) continue;
             if (preg_match('/(tts|audio|image|embedding|live|native|robotics|computer|search|research|veo|video|speech|transcri|translat|customtools)/i', $n)) continue;
             $l[] = ['id' => $n, 'nombre' => mb_substr((string)($m['displayName'] ?? ''), 0, 80) ?: $n, 'descripcion' => mb_substr((string)($m['description'] ?? ''), 0, 240),
-                    'familia' => str_contains($n, 'lite') ? 'basico' : (str_contains($n, 'flash') ? 'preciso' : 'otro'),
+                    'familia' => str_contains($n, 'lite') ? 'basico' : (preg_match('/flash|hydrogen/', $n) ? 'preciso' : 'otro'),
                     'prueba' => (bool)preg_match('/(preview|exp|thinking-\d)/', $n), 'alias' => str_ends_with($n, '-latest'),
                     'version' => preg_match('/^gemini-(\d+(?:\.\d+)?)/', $n, $x) ? (float)$x[1] : 0.0];
         }
@@ -245,6 +256,7 @@ class Gemini
     /** «Probar ahora»: ve si hay uno más nuevo y lee el ejemplo con el que se está usando; si ya no existe, se cambia ahí mismo */
     public function probarAhora(): array {
         $this->revisarModelo(true);
+        $this->poner('ia_lista_rev', ''); $this->modeloLista();                 // y el de las listas de personal
         $r = $this->probar();
         if (!$r['ok'] && self::retirado($r)) {
             $m = $this->reemplazar($this->clave(), $this->ajuste('ia_modelo'));
@@ -270,6 +282,24 @@ class Gemini
         $this->poner('ia_modelo', $m['modelo']);
         $this->anotar('ia_cambio', $i === false ? 'Google ya no ofrece «' . $hoy . '»: ahora se usa «' . $m['modelo'] . '».' : 'Google sacó un modelo más nuevo: ahora se usa «' . $m['modelo'] . '» (antes «' . $hoy . '»).');
     }
+    /* ── Las listas de personal: el SUA y la carta responsiva (cuidado 64) ── */
+    /** preciso (por omisión) | mismo (el de todos los documentos) */
+    public function paraListas(): string { return $this->ajuste('ia_lista') === 'mismo' ? 'mismo' : 'preciso'; }
+    /** Con qué modelo se leen. Si para todo se usa ya el preciso o uno fijo, ése. $buscar: elegirlo si falta o si ya pasó un día (si no, el que se tenga) */
+    private function modeloLista(bool $buscar = true): string {
+        $todos = $this->ajuste('ia_modelo');
+        if ($this->paraListas() === 'mismo' || $this->eleccion() !== 'basico') return $todos;
+        $m = $this->ajuste('ia_modelo_lista');
+        if (!$buscar || $this->ajuste('ia_lista_rev') > date('Y-m-d H:i:s', ControlAccesos::ahora() - self::REVISAR_H * 3600)) return $m !== '' ? $m : $todos;
+        $this->poner('ia_lista_rev', self::ahora());                            // antes de preguntar: dos lecturas a la vez no lo hacen doble
+        $clave = $this->clave(); $r = $this->modelos($clave);
+        if ($r['ok']) {
+            $l = self::ordenar($r['modelos'], 'preciso'); $i = array_search($m, array_column($l, 'id'), true);
+            $mejores = $i === false ? $l : array_slice($l, 0, (int)$i);
+            if ($mejores) { $x = $this->elegir($clave, 'preciso', $mejores); if ($x['ok']) $this->poner('ia_modelo_lista', $m = $x['modelo']); elseif ($i === false) $this->poner('ia_modelo_lista', $m = ''); }
+        }
+        return $m !== '' ? $m : $todos;
+    }
     /** El que se usaba ya no existe: el siguiente que sirva, en ese momento. '' si no hay */
     private function reemplazar(string $clave, string $viejo): array {
         $de = $this->eleccion();
@@ -284,6 +314,7 @@ class Gemini
 
     /** Una petición (con un reintento si Google está saturado). ['ok', 'texto', 'tokens'] o ['ok' => false, 'http', 'message'] */
     private function pedir(string $clave, string $modelo, array $cuerpo, int $espera = self::ESPERA): array {
+        $this->paciencia();
         for ($i = 0; ; $i++) {
             [$http, $r] = self::http($clave, '/v1beta/models/' . rawurlencode($modelo) . ':generateContent', $cuerpo, $espera);
             if (($http === 429 || $http >= 500) && $i < 1) { usleep(defined('MODO_PRUEBAS') && MODO_PRUEBAS ? 100000 : 3000000); continue; }
@@ -298,10 +329,10 @@ class Gemini
 
     /**
      * Lee las hojas de un documento. $hojas: [['tipo' => jpg|png|webp|pdf, 'ruta' => absoluta]…]; $sistema y $pregunta, lo que se le pide;
-     * $esquema, la forma de la respuesta. ['ok', 'datos' (arreglo), 'modelo', 'tokens', 'enviadas'] o ['ok' => false, 'message']
+     * $esquema, la forma de la respuesta. $lista: trae una lista de personal (se lee con el preciso y se le espera más). ['ok', 'datos' (arreglo), 'modelo', 'tokens', 'enviadas'] o ['ok' => false, 'message']
      */
-    public function leer(array $hojas, string $sistema, string $pregunta, array $esquema, int $espera = 0): array {
-        $espera = $espera > 0 ? $espera : self::ESPERA;
+    public function leer(array $hojas, string $sistema, string $pregunta, array $esquema, bool $lista = false): array {
+        $espera = $lista ? self::ESPERA_LISTA : self::ESPERA;
         $clave = $this->clave();
         if ($clave === '') return ['ok' => false, 'message' => 'Gemini no está conectado.'];
         $partes = []; $peso = 0; $n = 0;
@@ -319,6 +350,14 @@ class Gemini
                    'generationConfig' => ['responseMimeType' => 'application/json', 'responseSchema' => $esquema]];
         $this->revisarModelo();
         $modelo = $this->ajuste('ia_modelo');
+        if ($lista && ($ml = $this->modeloLista()) !== $modelo) {
+            // Copiar una lista no pide razonar: «poco» tarda la mitad y copia igual de bien (300 de 300, el 29/12/2026). A uno que no lo acepta, sin eso
+            $poco = $cuerpo; $poco['generationConfig']['thinkingConfig'] = ['thinkingLevel' => 'low'];
+            $r = $this->preguntar($clave, $ml, $poco, $espera);
+            if (!$r['ok'] && (int)($r['http'] ?? 0) === 400 && !self::retirado($r)) $r = $this->preguntar($clave, $ml, $cuerpo, $espera);
+            if ($r['ok']) { $this->funciono(); return ['ok' => true, 'datos' => $r['datos'], 'modelo' => $ml, 'tokens' => $r['tokens'], 'enviadas' => $n]; }
+            if (self::retirado($r)) $this->poner('ia_lista_rev', '');               // la próxima lista busca otro
+        }                                                                       // no pudo: con el de todos los documentos
         $r = $modelo !== '' ? $this->preguntar($clave, $modelo, $cuerpo, $espera) : ['ok' => false, 'http' => 404];
         if (!$r['ok'] && self::retirado($r)) {
             $m = $modelo !== '' ? $this->reemplazar($clave, $modelo) : $this->elegir($clave, $this->eleccion());

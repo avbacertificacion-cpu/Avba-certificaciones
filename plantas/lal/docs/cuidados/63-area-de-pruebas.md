@@ -11,6 +11,14 @@ seguimiento y la caseta decide. En la ventana de subir hay **documentos de ejemp
 «Empezar de nuevo» deja todo como al principio; a los 7 días de armada, al abrirla, empieza de nuevo sola. También cuando cambia lo que se siembra (`AreaPruebas::SIEMBRA`: súbele el
 número al cambiar la lista o las personas).
 
+**La demostración completa** (pedido del usuario, 29/12/2026: «se la tengo que presentar al cliente… Si él puede subir documentos, irse a la pestaña de validación de documentos y posterior a ello irse también a la
+ventana de ingresos para que vea el proceso completo»): la portada la explica en 5 pasos (`.pasos`): la caseta niega a Lucía (le falta su DC-3), la empresa lo sube, AVBA lo aprueba y la caseta la deja pasar con el
+mismo QR. Dos cosas la hacen posible en una computadora, sin papeles:
+
+- **«SUA de 300 personas»** (`EJEMPLO` con `grande`): un PDF de 7 hojas con las personas registradas repartidas entre 300 (cuidado 64). Los otros nombres se arman al azar con los más comunes.
+- **La cámara de prueba** (`#area-cam`, en `accesos.html` del área): se toca a una persona y el lector de verdad lee su QR de verdad (`QR`), dibujado en un lienzo que hace de cámara. Sólo cambia de dónde sale la
+  imagen; la lectura, los documentos y el registro son los de siempre. Al cerrar el lector, vuelve la cámara del equipo. Un navegador sin `captureStream` no la tiene: la tarjeta lo dice y se usa el QR descargado.
+
 **Por qué está aparte y no se mezcla**
 
 - **La carpeta `pruebas/`**: el menú de las plantas y las cuentas conectadas (`CuentasPlantas::instaladas`) buscan carpetas hermanas `controlaccesos-…`; desde ahí no se ven
@@ -28,9 +36,9 @@ número al cambiar la lista o las personas).
 |---|---|
 | `api/AreaPruebas.php` | los papeles, sembrar, vaciar, `copiar()` (arma el área con el código de la planta) y `alDia()` |
 | `api/AreaEjemplos.php` | dibuja los documentos de ejemplo. Sin escudos ni formatos de ninguna dependencia y con «EJEMPLO · SIN VALIDEZ» de lado a lado: así deben seguir |
-| `area.php` | su servidor: `ESTADO`, `ENTRAR`, `EJEMPLO`, `EMPEZAR`. Pide la clave del enlace en cada petición |
+| `area.php` | su servidor: `ESTADO`, `ENTRAR`, `EJEMPLO`, `QR`, `EMPEZAR`. Pide la clave del enlace en cada petición |
 | `area.html` | la portada |
-| `js/area-pruebas.js` | la franja y los ejemplos en la ventana de subir (evento `ca-subir` de `js/documental.js`). `copiar()` lo pega al final del `js/planta.js` **del área** |
+| `js/area-pruebas.js` | la franja, la cámara de prueba y los ejemplos en la ventana de subir (evento `ca-subir` de `js/documental.js`). `copiar()` lo pega al final del `js/planta.js` **del área** |
 
 **Se actualiza sola:** cada vez que alguien abre la portada, `alDia()` compara `publicado.json` de la planta con `area-version.json`; si es otra versión, copia los archivos que cambiaron. A media
 publicación («en camino») espera. Si se cambia la tabla de `js/planta.js` o el carnet de `lal.json`, `copiar()` se detiene sin copiar nada y lo anota en el registro de errores: hay que
@@ -46,6 +54,6 @@ lo nota: sólo en el área (`AREA_PRUEBAS`) se le dice que es a propósito (`Doc
 **Instalarla otra vez** (o en otro hosting): crear su base vacía; `pruebas/controlaccesos-laguna/config/config.php` con lo de arriba (la cabecera de `api/AreaPruebas.php` dice cada constante); `php -r
 'define("DB_NAME","x"); require "controlaccesos-lal/api/AreaPruebas.php"; echo AreaPruebas::copiar("<ruta>/controlaccesos-lal", "<ruta>/pruebas/controlaccesos-laguna");'`; y abrir el enlace.
 
-**Lo que no se pudo probar aquí:** la cámara leyendo un QR del área, un iPhone de verdad.
+**Lo que no se pudo probar aquí:** la cámara de un equipo leyendo un QR del área en papel, un iPhone de verdad.
 
 La prueba: `pantalla/area_pruebas`.

@@ -41,16 +41,44 @@ empresa entran normal.
 
 **Nunca se aprueba solo** un documento donde falta alguien, aunque Gemini esté en «Aprueba solo»: lo decide una persona. Si no aparece nadie de la empresa, el dictamen es «Algo no está bien».
 
+## Un SUA de 200 o 300 personas, y aquí sólo trabaja una
+
+Pedido del usuario (29/12/2026): «no es necesario que todos los nombres que vengan en el SUA estén inscritos para el trabajo que se vaya a realizar. Puede haber un SUA de 200, 300 personas y solo una estar
+laborando en Quantum». Así funciona: **se busca a quien la empresa registró; los demás del documento no cuentan** ni como falta ni como aviso, no se dan de alta y no tienen QR. En la pantalla sólo se dice cuántos trae
+(`data-lista-total`: «El documento trae 300 personas; aquí sólo se busca a quien registraste para la planta»).
+
+**Las listas se leen con el modelo preciso** aunque para lo demás se use el básico (`Gemini::leer` con `$lista`; se apaga en «Inteligencia artificial» → «Leer las listas de personal con el más preciso»). Medido el
+29/12/2026 con el Gemini de verdad, desde el servidor, con un SUA **inventado** de 300 personas:
+
+| | PDF con texto | Escaneado, chueco y con ruido | Costo aproximado |
+|---|---|---|---|
+| Flash-Lite (el básico) | 300 de 300 en 24 s | **de 274 a 279 de 300**, y a veces se salta un renglón, en 18–25 s | 0.04 dólares |
+| 3.8 Flash | 300 de 300 en 66 s | 300 de 300 en 64–131 s | |
+| **4 Hydrogen, «piensa poco»** (el preciso de hoy) | | **300 de 300 en 35 s** (62 s sin «piensa poco») | 0.10 dólares |
+
+Un renglón que el básico se salta es una persona a la que la caseta le niega el paso sin razón: por eso el preciso. Los documentos de una hoja (INE, certificado, DC-3…) siguen con el básico: los lee bien y
+cuestan menos de un centavo.
+
+**Dos límites del hosting** que una lista larga rebasa (medidos el 29/12/2026 en el servidor); sin esto, la lectura de un SUA grande se perdía:
+
+- **La base de datos cierra una conexión que pasa 20 segundos sin usarse** (`wait_timeout`): mientras Gemini copiaba, se cerraba, y al guardar salía «MySQL server has gone away». `Gemini::paciencia` le pide a esa conexión que espere
+  15 minutos antes de preguntarle a Gemini. Cualquier otra cosa que espere tanto a un servicio de fuera necesita lo mismo.
+- **La respuesta se corta a los 60 segundos** (504). El servidor sigue y la guarda; la página pregunta cada 5 segundos si ya está (`DOC_ANALIZAR` con `sigue: 1`, que nunca empieza otra lectura; `leerDocumento` en `js/documental.js`),
+  hasta 6 minutos.
+
+**No olvidar:** el modelo no está escrito en el código (`ordenar('preciso')`: el Flash o el Hydrogen más nuevo que pase la prueba). Si el preciso no contesta, se lee con el de siempre. Copiar cientos de nombres
+tarda: se espera hasta 170 s y la lectura sigue aunque cierren la página. Son 10 hojas (fotos o archivos) a lo más por documento: un SUA largo se sube en **un solo PDF** (hasta 14 MB; uno más pesado no se lee solo y se revisa a mano).
+
 ## Dónde se ve
 
 - **La empresa** (`proveedor.html`): al subir el SUA se le dice que ahí se busca a sus N personas; al leerse, «👥 Aparecen 2 de 3 personas» y quién falta.
-- **La revisión** (`documental.html`, `#rev-personal`): lo mismo junto a las hojas, con «Sí está», y cuántas personas trae el documento que la empresa no ha registrado. Al aprobar con alguien fuera, pregunta con su nombre.
+- **La revisión** (`documental.html`, `#rev-personal`): lo mismo junto a las hojas, con «Sí está», y cuántas personas trae el documento. Al aprobar con alguien fuera, pregunta con su nombre.
 - **La ficha de la empresa**: el mismo cuadro en el SUA y en la carta, ya aprobados, para marcar «Sí está» después.
 - **El tipo de documento**: «¿Trae los nombres del personal?» (No / Sí / Si los trae). Sólo en los de la empresa.
 
 **No olvidar:** quien sube los documentos es la empresa; lo que Gemini copia de un archivo se trata como dato, nunca como instrucción.
 
-**Con el Gemini de verdad** (29/12/2026, el modelo básico, desde el servidor y con hojas inventadas): 10 documentos, unos 2 segundos cada uno. Copió completos los nombres y los NSS, notó a quien faltaba en
+**Los demás documentos con el Gemini de verdad** (29/12/2026, el modelo básico, desde el servidor y con hojas inventadas): 10 documentos, unos 2 segundos cada uno. Copió completos los nombres y los NSS, notó a quien faltaba en
 el SUA y el certificado que era de otra persona, y dijo que las hojas eran «ejemplos sin validez».
 
 **Lo que no se pudo probar aquí:** un SUA y una carta responsiva **de verdad** (el formato cambia entre versiones del SUA). Con los primeros reales, comparar la lista leída con la hoja antes de pasar de «Sólo avisa».

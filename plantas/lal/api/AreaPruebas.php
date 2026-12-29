@@ -25,7 +25,7 @@ final class AreaPruebas {
         'caseta'  => ['usuario' => 'prueba.caseta',  'rol' => 'ACCESOS',   'nombre' => 'CASETA DE EJEMPLO',          'ir' => 'accesos.html'],
         'admin'   => ['usuario' => 'prueba.admin',   'rol' => 'ADMIN',     'nombre' => 'ADMINISTRACIÓN AVBA',        'ir' => 'gemini.html'],
     ];
-    private const SIEMBRA = '2';                 // al cambiar lo que se siembra o la lista de documentos, súbelo: la portada empieza de nuevo sola
+    private const SIEMBRA = '3';                 // al cambiar lo que se siembra o la lista de documentos, súbelo: la portada empieza de nuevo sola
     private const SENAL = 'area_pruebas';        // en ca_ajustes: esta base es de un área de pruebas (sin ella no se vacía nada)
 
     private PDO $pdo;
@@ -115,6 +115,13 @@ final class AreaPruebas {
         $r = AreaEjemplos::hacer($t, $e, $p, $caso, date('Y-m-d', ControlAccesos::ahora()), $p ? [] : $this->gente($eid));
         $r['hojas'] = array_map(fn($h) => ['nombre' => $h[0], 'jpg' => base64_encode($h[1])], $r['hojas']);
         return ['status' => 'success'] + $r;
+    }
+
+    /** El QR de cada persona, para la cámara de prueba de la caseta (js/area-pruebas.js): el mismo que descarga su empresa */
+    public function qr(): array {
+        if (!$this->esMia()) return self::error('Esta base no es del área de pruebas.');
+        $l = $this->pdo->query("SELECT p.nombre, p.puesto, p.codigo, e.nombre AS empresa FROM doc_personas p JOIN doc_empresas e ON e.id = p.empresa_id WHERE p.activo = 1 AND e.activo = 1 AND p.codigo <> '' ORDER BY e.id, p.id LIMIT 24")->fetchAll(PDO::FETCH_ASSOC);
+        return ['status' => 'success', 'personas' => array_map(fn($x) => ['nombre' => $x['nombre'], 'puesto' => $x['puesto'], 'empresa' => $x['empresa'], 'qr' => Personal::caminoQr(Documental::carnetDe((string)$x['codigo']))], $l)];
     }
 
     /** El personal activo de una empresa, para los documentos que traen su lista */
