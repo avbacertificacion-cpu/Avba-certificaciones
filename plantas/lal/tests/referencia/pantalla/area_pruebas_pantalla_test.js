@@ -88,6 +88,7 @@ date_default_timezone_set('America/Mexico_City');`;
   const revisarUltimo = async () => { await p.waitForSelector('#p-cola button'); await p.locator('#p-cola button', { hasText: 'Revisar' }).last().click(); await p.waitForSelector('#rev:not([hidden]) #rev-hojas img'); };
   await papel('avba', 'documental.html'); await revisarUltimo();
   ok(/LUCIA FERNANDA/.test(await p.textContent('#rev-quien')), 'AVBA lo abre con los datos de la persona a un lado');
+  ok(await p.evaluate(() => [...['rev-x', 'rev-ant', 'rev-sig'].map(id => document.getElementById(id)), ...document.querySelectorAll('#area-tira button')].every(x => { const r = x.getBoundingClientRect(); return x.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })), 'en la revisión se ven la franja y su barra: ninguna tapa los botones de la otra');
   await p.click('#rv-rechazar'); await p.fill('#rv-motivo', 'La constancia es de otra persona.'); await p.click('#rv-confirmar'); await espera(900);
   await papel('empresa', 'proveedor.html'); await p.waitForSelector('[data-dtab]');
   ok(/La constancia es de otra persona/.test(await p.textContent('body')), 'la empresa ve el motivo del rechazo');

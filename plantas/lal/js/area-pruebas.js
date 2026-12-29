@@ -41,10 +41,12 @@
                      empresa: function (v) { if (v !== undefined) { EMP = +v || 0; guarda('ca_area_emp', EMP); } return EMP; } };
   if (pagina === 'area.html') return;
 
-  /* ── La franja ── */
-  var CSS = '#area-tira{position:relative;z-index:60;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px max(16px,env(safe-area-inset-right)) 8px max(16px,env(safe-area-inset-left));background:#ffcf5c;color:#2a1a00;font:600 14px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}' +
+  /* ── La franja: debajo de las ventanas, que si no les tapa su barra con «Cerrar». La revisión de un documento, en computadora, empieza abajo de ella
+     (--tira: su alto): se ven las dos y se cambia de papel sin cerrar. En el teléfono la revisión ocupa toda la pantalla ── */
+  var CSS = '#area-tira{position:relative;z-index:25;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px max(16px,env(safe-area-inset-right)) 8px max(16px,env(safe-area-inset-left));background:#ffcf5c;color:#2a1a00;font:600 14px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}' +
     '#area-tira b{font-weight:800}#area-tira .ap{display:flex;gap:4px;flex-wrap:wrap}#area-tira button,#area-tira a{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 13px;border-radius:999px;font:700 13.5px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#2a1a00;background:rgba(255,255,255,.55);white-space:nowrap}' +
     '#area-tira button:hover,#area-tira a:hover{background:#fff}#area-tira button:focus-visible,#area-tira a:focus-visible{outline:3px solid #2a1a00;outline-offset:1px}#area-tira button[aria-pressed=true]{background:#2a1a00;color:#ffdf9a}#area-tira .fin{margin-left:auto}#area-tira [disabled]{opacity:.55;cursor:default}' +
+    '@media(min-width:701px){body:has(#rev:not([hidden])) #area-tira{position:sticky;top:0}body:has(#area-tira) #rev{top:var(--tira,0px)}}' +
     '@media(max-width:700px){#area-tira{padding:7px 10px;gap:6px}#area-tira .q{flex:1}#area-tira .ap{order:3;width:100%;display:grid;grid-template-columns:repeat(4,1fr)}#area-tira .ap button{padding:0 4px;font-size:12.5px;min-height:40px}#area-tira .fin{margin-left:0}}@media print{#area-tira,#area-ej{display:none!important}}' +
     '#area-cam{border:2px dashed #d99a00;border-radius:14px;padding:12px 14px;margin:0 0 14px;background:#fff8e3;color:#2a1a00;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}#area-cam b,#area-cam span{display:block}#area-cam div,#area-cam-b div{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}' +
     '#area-cam button,#area-cam-b button{min-height:44px;padding:6px 14px;border-radius:11px;border:1px solid #d99a00;background:#ffcf5c;color:#2a1a00;font:700 14px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;cursor:pointer;text-transform:capitalize}' +
@@ -59,6 +61,8 @@
     d.innerHTML = '<span class="q"><b>Área de pruebas</b> · todo es inventado</span><span class="ap" role="group" aria-label="Ver como">' +
       PAPELES.map(function (p) { return '<button type="button" data-papel="' + p[0] + '" aria-pressed="' + (p[0] === PAPEL) + '">' + p[1] + '</button>'; }).join('') + '</span><a class="fin" href="area.html">Ver la guía</a>';
     document.body.insertBefore(d, document.body.firstChild);
+    var alto = function () { document.documentElement.style.setProperty('--tira', d.offsetHeight + 'px'); };
+    alto(); if (window.ResizeObserver) new ResizeObserver(alto).observe(d);
     d.addEventListener('click', function (ev) {
       var b = ev.target.closest('[data-papel]'); if (!b) return;
       var todos = [].slice.call(d.querySelectorAll('button')), q = d.querySelector('.q');

@@ -55,7 +55,7 @@ mismo QR. Dos cosas la hacen posible en una computadora, sin papeles:
 | `api/AreaAccesos.php`, `prueba.html` | el acceso con usuario y contraseña: en la planta lo manda Administración; en el área se entra con él |
 | `area.php` | su servidor: `LOGIN`, `ESTADO`, `ENTRAR`, `EMPRESA`, `EJEMPLO`, `QR`, `EMPEZAR`. Pide la clave del enlace (o la llave de quien entró con su usuario) en cada petición |
 | `area.html` | la portada |
-| `js/area-pruebas.js` | la franja, la cámara de prueba y los ejemplos en la ventana de subir (evento `ca-subir` de `js/documental.js`). `copiar()` lo pega al final del `js/planta.js` **del área** |
+| `js/area-pruebas.js` | la franja (debajo de las ventanas, que si no les tapa «Cerrar»; en computadora la revisión empieza abajo de ella), la cámara de prueba y los ejemplos en la ventana de subir (evento `ca-subir` de `js/documental.js`). `copiar()` lo pega al final del `js/planta.js` **del área** |
 
 **Se actualiza sola:** cada vez que alguien abre la portada, `alDia()` compara `publicado.json` de la planta con `area-version.json`; si es otra versión, copia los archivos que cambiaron. A media
 publicación («en camino») espera. Si se cambia la tabla de `js/planta.js` o el carnet de `lal.json`, `copiar()` se detiene sin copiar nada y lo anota en el registro de errores: hay que
