@@ -77,6 +77,19 @@ class Personas {
                KEY idx_clave (clave)
              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
         );
+        // Lo que decía un veto antes de cada cambio (VETO_EDITAR): quién lo cambió y cuándo
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS personal_vetos_cambios (
+               id             INT AUTO_INCREMENT PRIMARY KEY,
+               veto_id        INT          NOT NULL,
+               antes_hasta    DATE         NULL,
+               antes_motivo   VARCHAR(500) NOT NULL,
+               cuando         DATETIME     NOT NULL,
+               usuario        VARCHAR(50)  NOT NULL DEFAULT '',
+               usuario_nombre VARCHAR(150) NOT NULL DEFAULT '',
+               KEY idx_veto (veto_id)
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
         $hecho[$k] = true;
     }
 
@@ -215,6 +228,14 @@ class Personas {
         return ControlAccesos::esCaseta($usr) && (string)($v['usuario'] ?? '') !== '' && (string)$v['usuario'] === (string)($usr['usuario'] ?? '');
     }
 
+    /** La fecha «hasta» que se escribió: [AAAA-MM-DD, o null sin fecha; '' o por qué no se puede] */
+    private static function fechaHasta($v): array {
+        $t = trim(is_scalar($v) ? (string)$v : 'x');
+        if ($t === '') return [null, ''];
+        if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $t, $m) || !checkdate((int)$m[2], (int)$m[3], (int)$m[1])) return [null, 'La fecha «hasta» no es válida.'];
+        return $t < self::hoy() ? [null, 'La fecha «hasta» ya pasó.'] : [$t, ''];
+    }
+
     /** VETO_AGREGAR (Administración, la planta y el guardia): negarle el acceso a una persona. Motivo obligatorio; «hasta» opcional (incluido). */
     public function vetar(array $p, array $usr): array {
         // Sólo en la planta con la ficha de la persona (CDU): en ATC la caseta no niega la entrada a nadie
@@ -225,12 +246,8 @@ class Personas {
         if ($clave === '') return ['status' => 'error', 'message' => 'Escribe el ID de la persona.'];
         $motivo = mb_substr(trim((string)preg_replace('/\s+/', ' ', (string)($p['motivo'] ?? ''))), 0, 500);
         if (mb_strlen($motivo) < 3) return ['status' => 'error', 'message' => 'Escribe el motivo del veto (lo verá la caseta).'];
-        $hasta = null;
-        if (trim((string)($p['hasta'] ?? '')) !== '') {
-            $hasta = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$p['hasta']) && strtotime((string)$p['hasta']) ? (string)$p['hasta'] : '';
-            if ($hasta === '') return ['status' => 'error', 'message' => 'La fecha «hasta» no es válida.'];
-            if ($hasta < self::hoy()) return ['status' => 'error', 'message' => 'La fecha «hasta» ya pasó.'];
-        }
+        [$hasta, $mal] = self::fechaHasta($p['hasta'] ?? '');
+        if ($mal !== '') return ['status' => 'error', 'message' => $mal];
         $nombre = Personal::nombreDe($this->pdo, $codigo);
         $codigo = $this->codigoDeBase($codigo);
         $this->vencidos();
@@ -260,6 +277,49 @@ class Personas {
         $this->pdo->prepare("UPDATE personal_vetos SET vigente = NULL, quitado = ?, quitado_por = ?, quitado_motivo = ? WHERE id = ?")
             ->execute([self::ahoraTxt(), self::quien($usr), mb_substr(trim((string)($p['motivo'] ?? '')), 0, 300), (int)$v['id']]);
         return ['status' => 'success', 'message' => 'Se quitó el veto' . ($v['nombre'] !== '' ? ' de ' . $v['nombre'] : '') . ': ya puede entrar.'];
+    }
+
+    /**
+     * VETO_EDITAR {id, hasta: AAAA-MM-DD o '' (sin fecha), motivo?} (los mismos que lo pueden quitar): cambiarle la fecha o el motivo a un veto vigente. Pedido del usuario (30/12/2026): «Imagina que yo le puse 2 o 3 años… Pero me
+     * arrepentí y solo le voy a poner unos días… y que ya después solito el sistema los libere una vez que se cumplan esas fechas». El último día que no entra es «hasta»; al siguiente ya entra, sin que nadie haga nada. Lo que decía
+     * antes queda en personal_vetos_cambios, y con eso cambia la versión que comparan las tabletas (paraTelefono).
+     */
+    public function editarVeto(array $p, array $usr): array {
+        if (!self::puedeVetar($usr)) return ['status' => 'error', 'message' => 'Sólo Administración, el administrador de la planta y la caseta pueden modificar un veto.'];
+        if (!array_key_exists('hasta', $p)) return ['status' => 'error', 'message' => 'Falta decir hasta cuándo.'];
+        $this->vencidos();
+        $st = $this->pdo->prepare("SELECT * FROM personal_vetos WHERE id = ?");
+        $st->execute([(int)($p['id'] ?? 0)]);
+        $v = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$v || (int)$v['vigente'] !== 1) return ['status' => 'error', 'message' => 'Ese veto ya no está vigente: la persona ya puede entrar. Si hace falta, vétala otra vez.'];
+        if (!self::puedeQuitarVeto($usr, $v)) return ['status' => 'error', 'message' => 'Ese veto lo puso ' . ((string)$v['usuario_nombre'] !== '' ? (string)$v['usuario_nombre'] : 'otra cuenta') .
+            ': sólo esa cuenta, Administración o el administrador de la planta lo modifican.'];
+        [$hasta, $mal] = self::fechaHasta($p['hasta']);
+        if ($mal !== '') return ['status' => 'error', 'message' => $mal . (str_contains($mal, 'pasó') ? ' Para que entre desde hoy, quita el veto.' : '')];
+        $motivo = array_key_exists('motivo', $p) ? mb_substr(trim((string)preg_replace('/\s+/', ' ', (string)$p['motivo'])), 0, 500) : (string)$v['motivo'];
+        if (mb_strlen($motivo) < 3) return ['status' => 'error', 'message' => 'Escribe el motivo del veto (lo verá la caseta).'];
+        $quien = ($v['nombre'] !== '' ? $v['nombre'] : 'El ID ' . Personal::idMostrado((string)$v['codigo']));
+        if ($hasta === $v['hasta'] && $motivo === (string)$v['motivo']) return ['status' => 'success', 'message' => 'El veto de ' . $quien . ' ya estaba así.'];
+        $this->pdo->beginTransaction();
+        try {
+            // (si alguien lo quitó en este momento, no se toca)
+            $up = $this->pdo->prepare("UPDATE personal_vetos SET hasta = ?, motivo = ? WHERE id = ? AND vigente = 1"); $up->execute([$hasta, $motivo, (int)$v['id']]);
+            if (!$up->rowCount()) { $this->pdo->rollBack(); return ['status' => 'error', 'message' => 'Ese veto acaba de cambiar: vuelve a abrir a la persona.']; }
+            $this->pdo->prepare("INSERT INTO personal_vetos_cambios (veto_id, antes_hasta, antes_motivo, cuando, usuario, usuario_nombre) VALUES (?, ?, ?, ?, ?, ?)")
+                ->execute([(int)$v['id'], $v['hasta'], (string)$v['motivo'], self::ahoraTxt(), mb_substr((string)($usr['usuario'] ?? ''), 0, 50), self::quien($usr)]);
+            $this->pdo->commit();
+        } catch (\Throwable $e) { if ($this->pdo->inTransaction()) $this->pdo->rollBack(); throw $e; }
+        return ['status' => 'success', 'hasta' => (string)$hasta, 'message' => $hasta
+            ? $quien . ': no puede entrar hasta el ' . date('d/m/Y', strtotime($hasta)) . '. El ' . date('d/m/Y', strtotime($hasta . ' +1 day')) . ' ya entra, sin que nadie haga nada.'
+            : $quien . ': vetado sin fecha de fin, hasta que se quite.'];
+    }
+
+    /** A cada veto, su último cambio: 'cambio' => {cuando, por, antes (hasta cuándo era; '' sin fecha)} o null */
+    private function conCambio(array $l): array {
+        $ids = array_map(fn($v) => (int)$v['id'], $l); $c = [];
+        if ($ids) foreach ($this->pdo->query("SELECT * FROM personal_vetos_cambios WHERE veto_id IN (" . implode(',', $ids) . ") ORDER BY id")->fetchAll(PDO::FETCH_ASSOC) as $x)
+            $c[(int)$x['veto_id']] = ['cuando' => (string)$x['cuando'], 'por' => (string)$x['usuario_nombre'], 'antes' => (string)($x['antes_hasta'] ?? '')];
+        return array_map(fn($v) => $v + ['cambio' => $c[(int)$v['id']] ?? null], $l);
     }
 
     /** Los vetos que ya pasaron su fecha «hasta» dejan de estar vigentes (así la persona se puede volver a vetar). */
@@ -294,7 +354,7 @@ class Personas {
         $l = array_map([self::class, 'filaVeto'], $st->fetchAll(PDO::FETCH_ASSOC));
         foreach ($l as &$v) { $n = Personal::nombreDe($this->pdo, $v['codigo']); if ($n !== '') $v['nombre'] = $n; }
         unset($v);
-        return ['status' => 'success', 'vetos' => $l];
+        return ['status' => 'success', 'vetos' => $this->conCambio($l)];
     }
 
     /* ══ Para «Buscar persona» (ACCESOS_PERSONA) ════════════════════════════ */
@@ -304,7 +364,7 @@ class Personas {
         $st = $this->pdo->prepare("SELECT * FROM personal_vetos WHERE clave = ? ORDER BY creado DESC, id DESC LIMIT 50");
         $st->execute([$clave]);
         $filas = $st->fetchAll(PDO::FETCH_ASSOC);
-        $vetos = array_map([self::class, 'filaVeto'], $filas);
+        $vetos = $this->conCambio(array_map([self::class, 'filaVeto'], $filas));
         $veto = null;
         foreach ($vetos as $i => $v) if ($v['vigente']) { $veto = $v + ['puede_quitar' => self::puedeQuitarVeto($usr, $filas[$i])]; break; }
         $admin = Personal::puedeAdministrar($usr);
@@ -333,10 +393,12 @@ class Personas {
         if (isset($p['vetos_v'])) {
             $this->vencidos();
             $a = $this->pdo->query("SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(id), 0) FROM personal_vetos WHERE vigente = 1")->fetch(PDO::FETCH_NUM);
-            $v = (int)$a[0] . '.' . (int)$a[1] . '.' . (int)$a[2];
+            // …y el último cambio: modificar la fecha o el motivo no cambia los id, y sin esto las tabletas se quedaban con la fecha de antes
+            $c = (int)$this->pdo->query("SELECT COALESCE(MAX(id), 0) FROM personal_vetos_cambios")->fetchColumn();
+            $v = (int)$a[0] . '.' . (int)$a[1] . '.' . (int)$a[2] . ($c ? '.' . $c : '');
             $out += (string)$p['vetos_v'] === $v ? ['vetos_v' => $v, 'vetos_sin_cambios' => true]
-                  : ['vetos_v' => $v, 'vetos' => array_map(fn($x) => array_intersect_key(self::filaVeto($x), array_flip(['id', 'codigo', 'nombre', 'motivo', 'hasta', 'creado', 'por'])),
-                                                           $this->pdo->query("SELECT * FROM personal_vetos WHERE vigente = 1 ORDER BY id")->fetchAll(PDO::FETCH_ASSOC))];
+                  : ['vetos_v' => $v, 'vetos' => $this->conCambio(array_map(fn($x) => array_intersect_key(self::filaVeto($x), array_flip(['id', 'codigo', 'nombre', 'motivo', 'hasta', 'creado', 'por'])),
+                                                           $this->pdo->query("SELECT * FROM personal_vetos WHERE vigente = 1 ORDER BY id")->fetchAll(PDO::FETCH_ASSOC)))];
         }
         if (isset($p['incp_v'])) {
             ControlAccesos::asegurarIncidencias($this->pdo);

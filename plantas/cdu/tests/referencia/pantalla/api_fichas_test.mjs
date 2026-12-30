@@ -160,6 +160,32 @@ ok(Array.isArray(r.vetos) && r.vetos.length === 0 && sql("SELECT quitado_por FRO
 r = await post('VETO_AGREGAR', 'tok-planta', { codigo: '00555', motivo: 'Otra vez' });
 ok(r.status === 'success', '…y se le puede volver a vetar');
 
+// ── 3b) Modificar un veto (pedido del 30/12/2026): «yo le puse 2 o 3 años… me arrepentí y solo le voy a poner unos días… y que ya después solito el sistema los libere» ──
+sql(`UPDATE personal_vetos SET hasta='${dia(900)}' WHERE id=${r.id}`); const vetoE = r.id, veto = () => sql(`SELECT CONCAT_WS('|', COALESCE(hasta, '-'), motivo, COALESCE(vigente, 0)) FROM personal_vetos WHERE id=${vetoE}`), dmy = f => f.split('-').reverse().join('/');
+r = await minuto('tok-punto1', { vetos_v: '' }); const ve1 = r.vetos_v; ok(r.vetos[0].hasta === dia(900) && r.vetos[0].cambio === null, 'un veto de más de dos años');
+r = await post('VETO_EDITAR', 'tok-cliente', { id: vetoE, hasta: dia(2) }); ok(r.status !== 'success' && veto().startsWith(dia(900)), 'el cliente no lo modifica');
+r = await post('VETO_EDITAR', 'tok-punto1', { id: vetoE, hasta: dia(2) }); ok(r.status === 'error' && /lo puso/.test(r.message) && veto().startsWith(dia(900)), 'el guardia no modifica el que puso la planta: ' + r.message);
+r = await post('VETO_EDITAR', 'tok-planta', { id: vetoE, hasta: dia(-1) }); ok(r.status === 'error' && /ya pasó\. Para que entre desde hoy, quita el veto/.test(r.message) && veto().startsWith(dia(900)), 'una fecha que ya pasó no se acepta: ' + r.message);
+for (const x of ['2027-02-31', '31/12/2027', 'mañana']) { r = await post('VETO_EDITAR', 'tok-planta', { id: vetoE, hasta: x }); if (r.status !== 'error') ok(false, 'fecha mala aceptada: ' + x); }
+r = await post('VETO_EDITAR', 'tok-planta', { id: vetoE }); ok(r.status === 'error' && veto().startsWith(dia(900)), 'sin decir la fecha no se le quita');
+r = await get('VETO_EDITAR', 'tok-planta', { id: vetoE, hasta: dia(1) }); ok(r.status !== 'success' && veto().startsWith(dia(900)), 'un enlace no lo cambia (sólo por POST)');
+r = await post('VETO_EDITAR', 'tok-planta', { id: vetoE, hasta: dia(1) }); ok(r.status === 'success' && r.message.includes('no puede entrar hasta el ' + dmy(dia(1)) + '. El ' + dmy(dia(2)) + ' ya entra') && veto() === dia(1) + '|Otra vez|1', 'de años a dos días: «' + r.message + '»');
+ok(sql(`SELECT CONCAT_WS('|', antes_hasta, antes_motivo, usuario) FROM personal_vetos_cambios WHERE veto_id=${vetoE}`) === dia(900) + '|Otra vez|planta', 'queda lo que decía antes y quién lo cambió');
+r = await minuto('tok-punto1', { vetos_v: ve1 }); ok(Array.isArray(r.vetos) && r.vetos[0].hasta === dia(1) && r.vetos[0].cambio.antes === dia(900), 'las tabletas reciben la fecha nueva en la siguiente consulta (la versión cambia)'); const ve2 = r.vetos_v;
+r = await minuto('tok-punto1', { vetos_v: ve2 }); ok(r.vetos_sin_cambios === true, '…y ya con ella, sólo «sin cambios»');
+r = await post('VETO_EDITAR', 'tok-planta', { id: vetoE, hasta: dia(1), motivo: 'Otra vez' }); ok(r.status === 'success' && /ya estaba así/.test(r.message) && sql(`SELECT COUNT(*) FROM personal_vetos_cambios WHERE veto_id=${vetoE}`) === '1', 'guardar sin cambiar nada no deja otro renglón');
+r = await post('VETO_EDITAR', 'tok-admin', { id: vetoE, hasta: '', motivo: 'Agresión' }); ok(r.status === 'success' && veto() === '-|Agresión|1', 'también se puede dejar sin fecha y cambiar el motivo: «' + r.message + '»');
+await post('VETO_EDITAR', 'tok-admin', { id: vetoE, hasta: dia(1) });
+// El último día todavía no entra; al siguiente, solo
+const ese = async (accion, q, cuando) => (await fetch(A + '?' + new URLSearchParams({ ...q, action: accion }), { headers: { 'X-Prueba-Ahora': cuando, Authorization: 'Bearer tok-punto1' } })).json();
+let l = await ese('PERSONA_EN_LINEA', { id: '00555' }, `${dia(1)} 23:50:00`); ok(l.veto && l.veto.hasta === dia(1), 'el último día, a las 23:50, todavía no entra');
+l = await ese('PERSONA_EN_LINEA', { id: '00555' }, `${dia(2)} 00:05:00`); ok(l.status === 'success' && 'foto' in l && l.veto === null, 'al día siguiente ya entra, sin que nadie haga nada');
+l = await ese('ACCESOS_ALERTAS_16H', { vetos_v: '' }, `${dia(2)} 06:00:00`); ok(Array.isArray(l.vetos) && !l.vetos.some(x => x.id === vetoE) && sql(`SELECT quitado_por FROM personal_vetos WHERE id=${vetoE}`) === 'Venció', '…y las tabletas dejan de tenerlo');
+r = await post('VETO_EDITAR', 'tok-planta', { id: vetoE, hasta: dia(5) }); ok(r.status === 'error' && /ya no está vigente/.test(r.message), 'uno que ya se levantó no se revive: ' + r.message);
+// El guardia, el suyo
+r = await post('VETO_AGREGAR', 'tok-punto1', { codigo: '00555', motivo: 'Prueba del guardia' }); const vg = r.id; r = await post('VETO_EDITAR', 'tok-punto1', { id: vg, hasta: dia(1) }); ok(r.status === 'success' && sql(`SELECT hasta FROM personal_vetos WHERE id=${vg}`) === dia(1), 'el guardia sí modifica el que él puso');
+r = await get('ACCESOS_PERSONA', 'tok-planta', { id: '00555' }); ok(r.ficha.veto.id === vg && r.ficha.veto.cambio && r.ficha.veto.cambio.antes === '', 'en la persona se ve que se modificó y cómo estaba');
+
 // ── 4) Las incidencias de cada persona: los teléfonos las tienen (se ven en cada lectura) ──
 r = await post('ACCESO_INCIDENCIA', 'tok-punto2', { uid: uid('i'), incidencia: 'ALCOHOLIMETRO', detalle: 'Prueba positiva', capturado: `${hoy} 07:00:00`, lugar: 'ACCESO', codigo: '00412', origen: 'tarjeta' });
 ok(r.status === 'success', 'una incidencia de otra persona');

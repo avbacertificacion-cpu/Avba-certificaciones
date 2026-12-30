@@ -67,6 +67,10 @@
       <a class="mosaico" href="accesos.html" id="m-accesos">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 7h6M9 11h6M9 15h3"/></svg>
         <b>Control de accesos</b><span>Registros por turno, En planta, movimientos por ID, incidencias y PDF.</span></a>
+      <!-- (CDU) Las personas vetadas: ver a todas, cambiarles la fecha o quitarles el veto (cuidado 20) -->
+      <a class="mosaico" href="accesos.html#vetos" id="m-vetos" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>
+        <b>Vetos</b><span>Las personas que no pueden entrar: hasta cuándo, cambiar la fecha o quitar el veto.</span></a>
       <a class="mosaico" href="personal.html" id="m-personal" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2.5"/><path d="M5.5 16.5c.6-1.8 1.9-2.8 3.5-2.8s2.9 1 3.5 2.8M14 9h4M14 13h4"/></svg>
         <b>Personal y permisos</b><span>Base de IDs y nombres (desde Excel), y permisos de herramienta, celular o computadora.</span></a>
@@ -198,6 +202,7 @@
     $('m-rep-induccion').hidden = s.rol !== 'ADMIN' && s.rol !== 'PLANTA';   // el reporte de las inducciones (cuidado 49)
     $('m-asistencia').hidden = s.rol !== 'ADMIN';     // control de asistencia (sus cuentas entran directo)
     $('m-personal').hidden = s.rol !== 'ADMIN' && s.rol !== 'PLANTA';
+    $('m-vetos').hidden = s.rol !== 'ADMIN' && s.rol !== 'PLANTA';           // los vetos (cuidado 20)
     $('m-carnets').hidden = (s.rol !== 'ADMIN' && s.rol !== 'PLANTA') || !(window.CA_PLANTA && CA_PLANTA.lector === 'qr');   // la planta con carnet de ingreso (CDU)
     $('m-accesos').hidden = s.rol === 'CLIENTE' || s.rol === 'AVBA';   // el cliente y el personal de AVBA: tablero y su contraseña
     var tab = $('m-tablero').querySelector('span');

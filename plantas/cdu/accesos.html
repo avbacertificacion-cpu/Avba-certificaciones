@@ -624,6 +624,11 @@
   .desc-sig{background:#FDECEC;color:#7f1010;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.45;margin-top:8px}
   .desc-sig small{display:block;font-size:12.5px;margin-top:3px;color:#5f1111}
   .badge.vetado{background:#8f1010;color:#fff}
+  #v-veto .campo{margin-top:13px}
+  .veto-dias{display:flex;flex-wrap:wrap;gap:7px}
+  .veto-dias button{border:1.5px solid var(--borde);background:#fff;border-radius:999px;padding:9px 13px;font:inherit;font-size:14px;font-weight:700;color:#0b2545;cursor:pointer}
+  .veto-dias button.si{background:#0b2545;border-color:#0b2545;color:#fff}
+  .veto-acc{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}.veto-acc .btn{padding:9px 14px;font-size:14px;min-height:0;width:auto;flex:0 1 auto}
   /* Los permisos de la persona, MUY a la vista: un cuadro por permiso con su icono grande (herramienta, celular,
      computadora o tablet) y su letrero; en rojo y con «VENCIDO» si ya venció */
   .pms{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
@@ -868,8 +873,9 @@
   <!-- Administración y la planta: quiénes tienen negado el acceso (la caseta los ve en rojo al leer su credencial) -->
   <div class="tarjeta" id="tarjeta-vetos" hidden>
     <h2>⛔ Personas vetadas <em id="n-vetos"></em></h2>
-    <small class="ayuda" style="margin-top:0">La caseta les niega la entrada: al leer su credencial la pantalla se pone en rojo, no se registra su entrada y el intento queda en las incidencias. Para vetar o quitar un veto, abre a la persona (toca su ID o búscala).</small>
+    <small class="ayuda" style="margin-top:0">La caseta les niega la entrada: al leer su credencial la pantalla se pone en rojo, no se registra su entrada y el intento queda en las incidencias. Un veto con fecha se levanta solo: al día siguiente ya puede entrar. Con «Modificar» le cambias la fecha o el motivo. Para vetar a alguien, búscalo.</small>
     <ul class="lista" id="lista-vetos"></ul>
+    <p class="ayuda" id="sin-vetos" hidden>No hay ninguna persona vetada.</p>
   </div>
   <div class="tarjeta" id="tarjeta-obs" hidden>
     <h2 id="tit-obs">Observaciones del turno</h2>
@@ -1108,7 +1114,10 @@
     <p class="ayuda" id="veto-quien" style="margin-top:0"></p>
     <div class="campo"><label for="veto-motivo">Motivo (lo verá la caseta)</label>
       <textarea id="veto-motivo" maxlength="500" placeholder="Ej. Alcoholímetro positivo reincidente; agresión a un guardia…"></textarea></div>
-    <div class="campo"><label for="veto-hasta">Hasta (opcional: sin fecha, hasta que se quite)</label><input type="date" id="veto-hasta"></div>
+    <div class="campo"><span class="lbl" id="veto-dias-l">¿Cuánto tiempo? (contando hoy)</span>
+      <div class="veto-dias" id="veto-dias" role="group" aria-labelledby="veto-dias-l"><button type="button" data-dias="1">Sólo hoy</button><button type="button" data-dias="2">2 días</button><button type="button" data-dias="3">3 días</button><button type="button" data-dias="7">1 semana</button><button type="button" data-dias="15">15 días</button><button type="button" data-dias="30">30 días</button><button type="button" data-dias="0">Sin fecha</button></div></div>
+    <div class="campo"><label for="veto-hasta">Último día que no puede entrar</label><input type="date" id="veto-hasta"></div>
+    <p class="nota" id="veto-cuando" role="status"></p>
     <p class="nota mal" id="veto-err" hidden></p>
     <div class="botones">
       <button class="btn sec" type="button" id="veto-cancelar">Cancelar</button>
@@ -3827,7 +3836,8 @@
           '<small>' + esc(cuandoObs(x.capturado)) + (x.por ? ' · ' + esc(porInc(x)) : '') + (x.local ? ' · por enviar' : '') + '</small></div>';
       }).join('') + (l.length > max ? '<div class="it"><small>… y ' + (l.length - max) + (l.length - max === 1 ? ' incidencia más' : ' incidencias más') + '</small></div>' : '') + '</div>';
   }
-  function textoVeto(v) { return 'Vetada ' + cuandoObs(v.creado) + (v.por ? ' · ' + v.por : '') + (v.hasta ? ' · hasta el ' + fechaCorta(v.hasta) : ' · sin fecha de fin'); }
+  function textoVeto(v) { return 'Vetada ' + cuandoObs(v.creado) + (v.por ? ' · ' + v.por : '') + (v.hasta ? ' · hasta el ' + fechaCorta(v.hasta) : ' · sin fecha de fin') +
+    (v.cambio ? ' · modificado ' + cuandoObs(v.cambio.cuando) + (v.cambio.por ? ' por ' + v.cambio.por : '') + ' (antes ' + (v.cambio.antes ? 'hasta el ' + fechaCorta(v.cambio.antes) : 'sin fecha') + ')' : ''); }
   function htmlVeto(v) {
     return '<div class="veto-caja" role="alert"><div class="cab">⛔ PERSONA VETADA: NO PUEDE ENTRAR</div><div class="mot">«' + esc(v.motivo) + '»</div><small>' + esc(textoVeto(v)) + '</small></div>';
   }
@@ -4058,23 +4068,48 @@
     var t = $('tarjeta-vetos');
     if (!t) return;
     var hoy = hoyLocal(), l = FICHAS.vetos.filter(function (v) { return !v.hasta || v.hasta >= hoy; });
-    t.hidden = !conFicha() || !GESTOR_INC || !l.length;
+    t.hidden = !conFicha() || !GESTOR_INC;
     if (t.hidden) return;
-    $('n-vetos').textContent = l.length;
+    $('n-vetos').textContent = l.length; $('sin-vetos').hidden = !!l.length;
+    // «Vetos» del menú (accesos.html#vetos): la lista, hasta arriba
+    if (location.hash === '#vetos' && t.parentNode.firstElementChild !== t) { t.parentNode.insertBefore(t, t.parentNode.firstElementChild); window.scrollTo(0, 0); }
     $('lista-vetos').innerHTML = l.map(function (v) {
       var pb = enPadron(v.codigo);
       return '<li class="reg"><div class="info"><div class="l1"><span class="badge vetado">VETADO</span>' + esc(textoVeto(v)) + '</div>' +
         '<div class="persona"><button type="button" class="ver-id" data-persona="' + esc(pb ? pb.codigo : v.codigo) + '">' + esc(pb ? pb.codigo : v.codigo) + '</button> ' +
-        esc(pb ? pb.nombre : v.nombre || '') + '</div><div class="det">«' + esc(v.motivo) + '»</div></div></li>';
+        esc(pb ? pb.nombre : v.nombre || '') + '</div><div class="det">«' + esc(v.motivo) + '»</div><div class="det"><b>' + esc(cuandoSeLibera(v.hasta)) + '</b></div>' +
+        '<div class="veto-acc"><button class="btn prim" type="button" data-veto-editar="' + v.id + '">Modificar</button><button class="btn sec" type="button" data-veto-quitar="' + v.id + '">Quitar el veto</button></div></div></li>';
     }).join('');
   }
-  $('lista-vetos').addEventListener('click', function (ev) { var t = ev.target.closest('[data-persona]'); if (t) abrirPersona(t.dataset.persona); });
+  $('lista-vetos').addEventListener('click', function (ev) {
+    var t = ev.target.closest('[data-persona]'), id = ev.target.closest('[data-veto-editar],[data-veto-quitar]');
+    if (t) { abrirPersona(t.dataset.persona); return; }
+    if (!id) return;
+    if (id.dataset.vetoQuitar) { quitarVeto(+id.dataset.vetoQuitar); return; }
+    var v = FICHAS.vetos.filter(function (x) { return x.id === +id.dataset.vetoEditar; })[0]; if (v) abrirVeto(v.codigo, v);
+  });
+  /** «Ya puede entrar desde el 02/01/2027»: un veto con fecha se levanta solo al día siguiente */
+  function cuandoSeLibera(hasta) {
+    if (!hasta) return 'Sin fecha de fin: hasta que se quite.';
+    var p = hasta.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + 1, 12);
+    return 'Se levanta solo: ya puede entrar desde el ' + fechaCorta(d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate())) + '.';
+  }
+  function quitarVeto(id) {
+    if (!enLinea()) { toast('Para quitar el veto se necesita señal.', true); return; }
+    var motivo = prompt('¿Por qué se quita el veto? (opcional)', '');
+    if (motivo === null) return;
+    api('VETO_QUITAR', { id: id, motivo: motivo }).then(function (r) {
+      if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo.');
+      toast(r.message); revisar16(); if (personaAbierta) abrirPersona(personaAbierta);
+    }).catch(function (e) { toast((e && e.message) || 'No se pudo.', true); });
+  }
   /* ── En «Buscar persona»: su fotografía (tomarla si no tiene; cambiarla o quitarla: Administración, la planta y el guardia —pedido
      del usuario: «El perfil de guardia deberá también poder… realizar la eliminación de la fotografía para cambiarla por una nueva»—)
      y su veto: Administración, la planta y el guardia —pedido del usuario: «El guardia también debe poder vetar a una persona en esa
      misma pantalla de búsqueda»; el equipo fijo no: ahí pasa la gente sola—; quitarlo, Administración y la planta cualquiera y el
      guardia sólo los que él puso (el servidor lo dice: veto.puede_quitar) ── */
   var QUITA_FOTO = GESTOR_INC || CASETA;
+  var vetoFicha = null;                            // el veto que se está viendo en la ventana de la persona («Modificar el veto»)
   function vetaAqui() { return GESTOR_INC || (CASETA && !fijoSolo()); }
   function pintarFichaPersona(codigo, srv) {
     var el = $('per-ficha'), pb = enPadron(codigo), f = fotoPersona(codigo);
@@ -4089,8 +4124,9 @@
       (src && fotoId && QUITA_FOTO ? '<button class="btn sec" type="button" data-per-quitar-foto="' + fotoId + '" data-codigo="' + esc(pb ? pb.codigo : codigo) + '">Quitar la fotografía</button>' : '') +
       (vetaAqui() && !v ? '<button class="btn rojo" type="button" data-per-vetar="' + esc(pb ? pb.codigo : codigo) + '">⛔ Vetar: negarle el acceso</button>' : '') +
       '</div></div>' +
-      (v ? htmlVeto(v) + (v.id && (GESTOR_INC || (vetaAqui() && v.puede_quitar)) ? '<button class="btn sec" type="button" data-per-quitar-veto="' + v.id + '" style="margin-top:8px;width:100%">Quitar el veto</button>' : '') : '');
-    el.innerHTML = h; el.hidden = false;
+      (v ? htmlVeto(v) + (v.id && (GESTOR_INC || (vetaAqui() && v.puede_quitar)) ? '<button class="btn prim" type="button" data-per-editar-veto="' + v.id + '" style="margin-top:8px;width:100%">Modificar el veto (fecha o motivo)</button>' +
+        '<button class="btn sec" type="button" data-per-quitar-veto="' + v.id + '" style="margin-top:8px;width:100%">Quitar el veto</button>' : '') : '');
+    el.innerHTML = h; el.hidden = false; vetoFicha = v;
   }
   $('per-ficha').addEventListener('click', function (ev) {
     var t;
@@ -4104,13 +4140,8 @@
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo.');
       toast(r.message); revisar16(); if (personaAbierta) abrirPersona(personaAbierta);
     }, falla = function (e) { toast((e && e.message) || 'No se pudo.', true); };
-    if ((t = ev.target.closest('[data-per-quitar-veto]'))) {
-      if (!enLinea()) { toast('Para quitar el veto se necesita señal.', true); return; }
-      var motivo = prompt('¿Por qué se quita el veto? (opcional)', '');
-      if (motivo === null) return;
-      api('VETO_QUITAR', { id: +t.dataset.perQuitarVeto, motivo: motivo }).then(hecho).catch(falla);
-      return;
-    }
+    if ((t = ev.target.closest('[data-per-editar-veto]'))) { if (vetoFicha) abrirVeto(vetoFicha.codigo, vetoFicha); return; }
+    if ((t = ev.target.closest('[data-per-quitar-veto]'))) { quitarVeto(+t.dataset.perQuitarVeto); return; }
     if ((t = ev.target.closest('[data-per-quitar-foto]'))) {
       if (!enLinea()) { toast('Para quitar la fotografía se necesita señal.', true); return; }
       if (!confirm('¿Quitar su fotografía? La caseta le tomará otra la próxima vez que pase su credencial.')) return;
@@ -4120,26 +4151,41 @@
     }
   });
   /* ── Ventana «Negarle el acceso» (Administración, la planta y el guardia, con señal) ── */
-  var vetoCodigo = '';
-  function abrirVeto(codigo) {
-    if (!enLinea()) { toast('Para vetar a una persona se necesita señal.', true); return; }
+  var vetoCodigo = '', vetoId = 0;                 // vetoId: el que se está modificando (0: uno nuevo)
+  /** Los días que se tocaron → la fecha: «2 días» son hoy y mañana. '' sin fecha */
+  function fechaDeDias(n) { var d = new Date(); d.setDate(d.getDate() + n - 1); return n ? d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate()) : ''; }
+  function pintarHastaVeto() {
+    var h = $('veto-hasta').value;
+    [].forEach.call($('veto-dias').children, function (b) { var si = fechaDeDias(+b.dataset.dias) === h; b.classList.toggle('si', si); b.setAttribute('aria-pressed', si); });
+    $('veto-cuando').textContent = cuandoSeLibera(h);
+  }
+  $('veto-dias').addEventListener('click', function (ev) { var b = ev.target.closest('[data-dias]'); if (b) { $('veto-hasta').value = fechaDeDias(+b.dataset.dias); $('veto-err').hidden = true; pintarHastaVeto(); } });
+  $('veto-hasta').addEventListener('input', pintarHastaVeto);
+  /** v: el veto que se modifica (sin él, uno nuevo) */
+  function abrirVeto(codigo, v) {
+    if (!enLinea()) { toast('Para ' + (v ? 'modificar un veto' : 'vetar a una persona') + ' se necesita señal.', true); return; }
     var pb = enPadron(codigo);
-    vetoCodigo = pb ? pb.codigo : codigo;
-    $('veto-quien').textContent = (pb ? pb.nombre + ' · ' : '') + 'ID ' + vetoCodigo + '. Todas las tabletas de la caseta le negarán la entrada (pantalla en rojo); su salida sí se registra.' +
+    vetoCodigo = pb ? pb.codigo : codigo; vetoId = v ? v.id : 0;
+    $('veto-tit').textContent = v ? 'Modificar el veto' : 'Negarle el acceso';
+    $('veto-guardar').textContent = v ? 'Guardar el cambio' : 'Vetar: negarle el acceso'; $('veto-guardar').className = 'btn ' + (v ? 'prim' : 'rojo');
+    $('veto-quien').textContent = v ? ((pb ? pb.nombre : v.nombre) || '') + ' · ID ' + vetoCodigo + '. Hoy está vetada ' + (v.hasta ? 'hasta el ' + fechaCorta(v.hasta) : 'sin fecha de fin') + '. El cambio llega a todas las tabletas en menos de un minuto.'
+      : (pb ? pb.nombre + ' · ' : '') + 'ID ' + vetoCodigo + '. Todas las tabletas de la caseta le negarán la entrada (pantalla en rojo); su salida sí se registra.' +
       (CASETA ? ' Queda a tu nombre: Administración y el administrador de la planta lo ven y lo pueden quitar.' : '');
-    $('veto-motivo').value = ''; $('veto-hasta').value = ''; $('veto-hasta').min = hoyLocal();
+    $('veto-motivo').value = v ? v.motivo : ''; $('veto-hasta').value = v ? v.hasta || '' : ''; $('veto-hasta').min = hoyLocal(); pintarHastaVeto();
     $('veto-err').hidden = true; $('veto-guardar').disabled = false;
     $('v-veto').hidden = false;
-    setTimeout(function () { try { $('veto-motivo').focus(); } catch (e) {} }, 50);
+    if (!v) setTimeout(function () { try { $('veto-motivo').focus(); } catch (e) {} }, 50);      // (al modificar, lo que se cambia es la fecha: sin que se abra el teclado)
   }
   $('veto-cancelar').onclick = function () { $('v-veto').hidden = true; };
   $('veto-guardar').onclick = function () {
     var motivo = $('veto-motivo').value.replace(/\s+/g, ' ').trim(), err = $('veto-err');
     if (motivo.length < 3) { err.textContent = 'Escribe el motivo del veto (lo verá la caseta).'; err.hidden = false; $('veto-motivo').focus(); return; }
+    var h = $('veto-hasta');
+    if (h.validity && h.validity.badInput) { err.textContent = 'Escribe la fecha completa.'; err.hidden = false; h.focus(); return; }      // a medias, el teléfono la da por vacía: quedaría sin fecha
     $('veto-guardar').disabled = true;
-    api('VETO_AGREGAR', { codigo: vetoCodigo, motivo: motivo, hasta: $('veto-hasta').value || '' }).then(function (r) {
+    (vetoId ? api('VETO_EDITAR', { id: vetoId, motivo: motivo, hasta: h.value || '' }) : api('VETO_AGREGAR', { codigo: vetoCodigo, motivo: motivo, hasta: h.value || '' })).then(function (r) {
       $('veto-guardar').disabled = false;
-      if (!r || r.status !== 'success') { err.textContent = (r && r.message) || 'No se pudo vetar.'; err.hidden = false; return; }
+      if (!r || r.status !== 'success') { err.textContent = (r && r.message) || 'No se pudo guardar.'; err.hidden = false; return; }
       $('v-veto').hidden = true; toast(r.message); revisar16(); if (personaAbierta) abrirPersona(personaAbierta);
     }).catch(function (e) { $('veto-guardar').disabled = false; err.textContent = (e && e.message) || 'Sin conexión.'; err.hidden = false; });
   };

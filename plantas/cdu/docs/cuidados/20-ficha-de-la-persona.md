@@ -33,6 +33,12 @@ nunca sale del teléfono: cuidado 7).
 **Incidencias:** cada teléfono tiene las de todas las casetas del último año (como las
 observaciones, sólo lo que le falta cada minuto, y sirve sin señal) y en cada lectura de esa persona la pantalla va en **amarillo**
 con «TIENE UNA INCIDENCIA», qué pasó, cuándo y quién (hasta 3); también «Última credencial leída» y el panel de la lectura continua.
+**Modificar un veto** (30/12/2026; pedido del usuario: «Imagina que yo le puse 2 o 3 años… Pero me arrepentí y solo le voy a poner unos días… que pueda entrar al veto de esa persona o a una sección donde me aparezcan todos los vetos
+y pueda modificar esas fechas… y que ya después solito el sistema los libere»): «Modificar el veto» en la persona y «Modificar» en cada renglón de «Personas vetadas», que ahora siempre se ve y se abre directo con el mosaico **«Vetos»**
+del menú (`accesos.html#vetos`; Administración y la planta). Los días, de un toque («2 días» son hoy y mañana), una fecha o sin fecha. Lo puede modificar quien lo puede quitar. `VETO_EDITAR` guarda lo que decía antes en `personal_vetos_cambios`
+(quién y cuándo) y ese número entra en `vetos_v`: sin eso las tabletas seguían con la fecha de antes. «Hasta» es el **último día que no entra**; al siguiente entra solo, también en una tableta sin internet (la fecha viaja con la copia).
+Uno que ya se levantó no se revive: se veta otra vez.
+
 **Vetos:** Administración, la planta y **el guardia** (desde el 14/12/2026; pedido del usuario: «El guardia también debe poder vetar
 a una persona en esa misma pantalla de búsqueda»; el equipo fijo no) vetan desde «Buscar persona» (motivo obligatorio; «hasta»
 opcional: sin fecha, hasta que se quite; el veto queda a nombre de la cuenta que lo puso) y lo quitan ahí mismo (queda el historial

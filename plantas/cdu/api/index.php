@@ -223,7 +223,7 @@ try {
             'PERMISO_VIGENCIA',                                    // ATC y CDU (regla permisosEditables): cambiar la vigencia
             'PERSONA_FOTO',                                        // la fotografía de la persona, la primera vez que pasa su credencial
             'PERSONA_FOTO_QUITAR',                                 // …y quitarla para tomarle otra («Buscar persona»: «Cambiar la fotografía»)
-            'VETO_AGREGAR', 'VETO_QUITAR',                         // CDU: vetar desde «Buscar persona» (y quitar los vetos que él puso)
+            'VETO_AGREGAR', 'VETO_EDITAR', 'VETO_QUITAR',          // CDU: vetar desde «Buscar persona» (y modificar o quitar los vetos que él puso)
             'ACCESOS_PERSONA',                                     // «Buscar persona»: sus entradas y salidas, cuánto lleva dentro o fuera
             'PERSONA_EN_LINEA',                                    // CDU, con internet: lo de la persona que se leyó, de la base de datos
             'DOCOF_LIGAR', 'DOCOF_BUSCAR', 'DOCOF_QUITAR',         // TMZ: entrar con la INE, la licencia o el pasaporte
@@ -328,7 +328,7 @@ try {
                  'ACCESO_TEMPORAL', 'TEMPORAL_ELIMINAR', 'ACCESOS_PDF', 'ACCESOS_PDF_DATOS', 'ACCESOS_DAR_SALIDA', 'ACCESOS_FOTOS_BORRAR', 'TABLERO_EXCEL', 'TABLERO_PDF', 'TABLERO_INC_PDF',
                  'PADRON_GUARDAR', 'PADRON_ELIMINAR', 'PADRON_IMPORTAR', 'PERMISOS_IMPORTAR', 'PADRON_EXCEL', 'PERMISO_AGREGAR', 'PERMISO_QUITAR', 'PERMISO_VIGENCIA',
                  'DRIVE_CLAVE', 'DRIVE_PAUSA', 'SP_ENLACE_GUARDAR', 'SUP_ENLACE_NUEVO', 'SUP_ENLACE_QUITAR', 'SUP_INCIDENCIA', 'SUP_INCIDENCIA_QUITAR',
-                 'PERSONA_FOTO', 'PERSONA_FOTO_QUITAR', 'VETO_AGREGAR', 'VETO_QUITAR',
+                 'PERSONA_FOTO', 'PERSONA_FOTO_QUITAR', 'VETO_AGREGAR', 'VETO_EDITAR', 'VETO_QUITAR',
                  'OMITIR', 'OMITIDO_QUITAR', 'MEDICO_REGISTRAR', 'MEDICO_EXCEL', 'MEDICO_PDF',
                  'MED_REPORTE_ENVIAR', 'MED_REPORTE_ARCHIVO', 'MED_REPORTE_QUITAR', 'IND_REPORTE_ENVIAR', 'IND_REPORTE_ARCHIVO', 'IND_REPORTE_QUITAR',
                  'REG_ENLACE_NUEVO', 'REG_ENLACE_QUITAR', 'REG_APROBAR', 'REG_RECHAZAR',
@@ -492,6 +492,7 @@ try {
         case 'PERSONA_FOTO':        respuesta((new Personas($pdo))->fotoSubir($datos, $_FILES['foto'] ?? [], $usr));
         case 'PERSONA_FOTO_QUITAR': respuesta((new Personas($pdo))->fotoQuitar($datos, $usr));
         case 'VETO_AGREGAR':        respuesta((new Personas($pdo))->vetar($datos, $usr));
+        case 'VETO_EDITAR':         respuesta((new Personas($pdo))->editarVeto($datos, $usr));
         case 'VETO_QUITAR':         respuesta((new Personas($pdo))->quitarVeto($datos, $usr));
         case 'VETOS_LISTAR':        respuesta((new Personas($pdo))->vetos($usr));
         case 'PADRON_LISTAR':     respuesta((new Personal($pdo))->listar($datos, $usr));

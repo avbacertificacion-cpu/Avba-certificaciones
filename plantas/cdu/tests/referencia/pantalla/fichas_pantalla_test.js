@@ -209,12 +209,35 @@ const fichas = 'JSON.parse(localStorage.getItem("ca_accesos_fichas") || "{}")';
     await a.waitForSelector('#tarjeta-vetos:not([hidden])', { timeout: 5000 }).catch(() => {});
     ok(/Personas vetadas/.test(await a.textContent('#tarjeta-vetos')) && /PEDRO VEGA CRUZ/.test(await a.textContent('#lista-vetos')) && /Agresión a un guardia/.test(await a.textContent('#lista-vetos')),
        'Administración ve la tarjeta «Personas vetadas» con quién y por qué');
+    // Modificar un veto desde la lista (30/12/2026): con un toque, de «sin fecha» a dos días
+    const dV = n => { const d = new Date(Date.now() + n * 864e5); return d.toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' }); }, dmy = f => f.split('-').reverse().join('/'), CAP = process.env.CA_CAPTURAS;
+    ok(/Sin fecha de fin: hasta que se quite/.test(await a.textContent('#lista-vetos')), 'la lista dice que no tiene fecha de fin');
+    await a.click('#lista-vetos [data-veto-editar]'); await a.waitForSelector('#v-veto:not([hidden])');
+    ok(await a.textContent('#veto-tit') === 'Modificar el veto' && await a.inputValue('#veto-motivo') === 'Agresión a un guardia' && await a.inputValue('#veto-hasta') === '' && /PEDRO VEGA CRUZ/.test(await a.textContent('#veto-quien')) && await a.getAttribute('#veto-dias [data-dias="0"]', 'aria-pressed') === 'true', '«Modificar» abre su veto como está');
+    await a.click('#veto-dias [data-dias="2"]'); ok(await a.inputValue('#veto-hasta') === dV(1) && (await a.textContent('#veto-cuando')).includes('ya puede entrar desde el ' + dmy(dV(2))), '«2 días» son hoy y mañana, y dice desde cuándo entra: ' + await a.textContent('#veto-cuando'));
+    if (CAP) await a.screenshot({ path: CAP + '/veto-modificar.png' });
+    await a.click('#veto-guardar'); await a.waitForSelector('#v-veto', { state: 'hidden' });
+    ok(sql("SELECT CONCAT_WS('|', hasta, motivo) FROM personal_vetos WHERE clave='555' AND vigente=1") === dV(1) + '|Agresión a un guardia', 'queda guardado con la fecha nueva');
+    ok(await hasta(async () => (await a.textContent('#lista-vetos')).includes('ya puede entrar desde el ' + dmy(dV(2)))) && /modificado hoy/.test(await a.textContent('#lista-vetos')), 'y la lista lo dice: ' + (await a.textContent('#lista-vetos')).replace(/\s+/g, ' ').trim());
+    if (CAP) await a.locator('#tarjeta-vetos').screenshot({ path: CAP + '/veto-lista.png' });
+    // Desde la persona
+    await a.fill('#buscar-q', '555'); await a.press('#buscar-q', 'Enter'); await a.waitForSelector('#per-ficha [data-per-editar-veto]'); if (CAP) await a.screenshot({ path: CAP + '/veto-persona.png' });
+    await a.click('#per-ficha [data-per-editar-veto]'); await a.waitForSelector('#v-veto:not([hidden])'); ok(await a.inputValue('#veto-hasta') === dV(1), 'desde la persona, igual'); await a.fill('#veto-hasta', dV(4)); await a.click('#veto-guardar'); await a.waitForSelector('#v-veto', { state: 'hidden' });
+    ok(await hasta(async () => (await a.textContent('#per-ficha')).includes('hasta el ' + dmy(dV(4)))) && sql("SELECT hasta FROM personal_vetos WHERE clave='555' AND vigente=1") === dV(4), 'y se puede cambiar otra vez, escribiendo la fecha');
+    await a.evaluate(() => { document.getElementById('v-persona').hidden = true; });
+    // Del menú a la lista
+    await a.goto(CDU + 'index.html'); await a.waitForSelector('#m-vetos:not([hidden])'); await a.click('#m-vetos'); await a.waitForSelector('#lista-vetos [data-veto-editar]'); await a.waitForTimeout(400);
+    ok(await a.evaluate(() => { const t = document.getElementById('tarjeta-vetos').getBoundingClientRect(); return t.top >= 0 && t.top < 420; }), '«Vetos» del menú abre la lista hasta arriba');
+    await a.setViewportSize({ width: 360, height: 760 }); await a.click('#lista-vetos [data-veto-editar]'); await a.waitForSelector('#v-veto:not([hidden])'); if (CAP) await a.screenshot({ path: CAP + '/veto-telefono.png' });
+    ok(await a.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth && [...document.querySelectorAll('#v-veto button')].every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })), 'en un teléfono nada se sale de lado');
+    await a.click('#veto-cancelar'); await a.setViewportSize({ width: 1200, height: 900 });
     await a.fill('#buscar-q', '287'); await a.press('#buscar-q', 'Enter');
     await a.waitForSelector('#v-persona:not([hidden])');
     await a.waitForFunction(() => document.querySelector('#per-ficha [data-per-vetar]') && /Fotografía tomada/.test(document.getElementById('per-ficha').textContent), null, { timeout: 8000 });
     ok(await a.isVisible('#per-ficha img.foto'), '«Buscar persona»: su fotografía, cuándo se tomó y quién');
     await a.click('#per-ficha [data-per-vetar]');
     await a.waitForSelector('#v-veto:not([hidden])');
+    ok(await a.textContent('#veto-tit') === 'Negarle el acceso' && await a.inputValue('#veto-motivo') === '', 'uno nuevo empieza en blanco');
     await a.click('#veto-guardar');
     ok(/motivo/.test(await a.textContent('#veto-err')), 'vetar sin motivo: lo pide');
     await a.fill('#veto-motivo', 'Ingresó objetos prohibidos');
