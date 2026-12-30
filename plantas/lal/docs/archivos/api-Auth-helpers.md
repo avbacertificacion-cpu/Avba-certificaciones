@@ -21,3 +21,7 @@ Cuentas, sesiones por equipo, límite de intentos; conexión a la base propia y 
 
 **En LAL** (30/12/2026, cuidado 72): `facil` no acepta una contraseña que se adivina (el usuario, «12345678», «qwerty», «laguna2026»…) y equivocarse en la actual al cambiarla también hace esperar: con una sesión abierta en otro equipo se podía
 probar sin límite. La llave de subida de la caseta cuenta sus 30 días desde su último uso (cuidado 11).
+
+**La llave de las descargas** (30/12/2026, cuidado 72): `sesionDeLlave` (helpers.php) reconoce «d» + SHA-256 de «descargas » y la sesión, que arma `js/llave-descarga.js` (`CA_LLAVE`): sirve sólo en `descargar.php` y muere al salir.
+`Auth::comoSeGenero`: la contraseña que genera el sistema, pegada con espacios, en mayúsculas o sin sus guiones, también entra; sólo cambia lo que se escribió si así se verifica (una de 12 letras puede ser de otra planta y se busca allá tal cual).
+`facil` tampoco acepta un pedazo del usuario con números.

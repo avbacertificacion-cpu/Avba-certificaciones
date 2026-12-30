@@ -21,6 +21,10 @@ de las 06:30); si es una salida, no hay nada o su entrada es de hace más de 16 
 TODAS las revisiones de siempre (veto, acceso denegado, documentos, ruta crítica, morado, la foto de la primera vez): a quien se le niega nunca se
 le marca salida; a quien está adentro, su salida sí se le registra aunque ya no pueda entrar.
 
+**Quien olvidó marcar su salida de ayer en la tarde, hoy entra** (LAL, 30/12/2026; `cerradaPorReinicio`). Quien volvió de comer a las 15:10 y no pasó su QR al irse, al llegar a las 06:50 del día siguiente (menos de 16 h)
+obtenía «SALIDA REGISTRADA»: pasaba sin que se revisaran sus documentos y no aparecía en planta en todo el día. Una entrada hecha de **06:30 a 17:00** ya no cuenta como abierta si pasó el reinicio de las 06:30. La de las 17:00 en adelante
+sí: es de la noche, que sale después de esa hora. Queda un caso: el mismo olvido, si llega **antes** de las 06:30, todavía le sale como salida; que vuelva a pasar su QR y queda su entrada.
+
 **La credencial vista dos veces no lo saca:** a quien
 se registró hace menos de `entradaSalidaMin` (5) minutos —en ésta o en otra tableta— o que acaba de decir «Sigo ADENTRO» no se le registra lo contrario solo: amarillo «ENTRADA YA
 REGISTRADA» con el botón «Registrar mi SALIDA» (o al revés).

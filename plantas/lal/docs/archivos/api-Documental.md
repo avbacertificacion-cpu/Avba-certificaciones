@@ -31,6 +31,9 @@ antes; nunca regresa la contraseña). `dcArriba` agrega a la gente de la subcont
 **Lo de la revisión de punta a punta** (30/12/2026, cuidado 72):
 
 - `DOC_COLA` {q?, id?}: `q` busca (empresa, persona o documento) y `id` abre uno, también ya aprobado (`accion` «Ya no vale: regresarlo»). Sólo lo de empresas y personas activas. `por_buscar` trae también a los nuevos y a los que regresaron, con `leido`.
+- `DOC_REVISAR` aprobar responde `LEYENDO` si otra página lo está leyendo (se manda otra vez con `sin_esperar`); al regresar uno, dice si sigue contando el que tenía aprobado antes. `DOC_ANALIZAR` con `otra` que falla: `fallo` y se queda lo leído.
+- La ficha y la fila traen `como_vetada` y `como_baja` (se llama igual que alguien a quien la caseta le niega la entrada, o que dieron de baja la planta o AVBA; nunca a la empresa ni al servicio médico) y `descansa` (su descanso programado de hoy).
+- `alDia` con `SU_GENTE`: sólo la gente de esa empresa, sin recorrer a las que subcontrató. `quienEntra`: a cuántos deja afuera un cambio de la lista. `limpiarSustituidos`: las hojas de un documento ya reemplazado que se quedaron sin borrar (una vez al día).
 - `resumen.pendientes` {E, P}: `faltan`, `revision` y `regresados`; `fuera`, quién no entra hoy y por qué; `papeles` y `completa` (todos sus activos pueden entrar).
 - `DOC_TIPO_GUARDAR` responde `DEJA_FUERA` (con `personas`: se manda otra vez con `aunque`) y `YA_APROBADOS` (con `aprobados` 0 | 1: ¿cambia también la vigencia de los que ya están?). La actividad que piden las reglas de la planta (`actividadPorPuesto`)
   no se borra ni se cambia de nombre.

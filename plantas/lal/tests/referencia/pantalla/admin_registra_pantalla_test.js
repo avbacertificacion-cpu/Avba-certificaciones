@@ -85,8 +85,8 @@ const seVen = (p, l) => p.evaluate(l => l.filter(s => { const e = document.query
     const [P1, P2, P3, P4, P5, P6] = ids;
     ok(sql('SELECT COUNT(*) FROM personal') === '6', 'seis personas en la base: ' + ids.join(', '));
     await listaTipica(LAL);
-    await post('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Andamios de Prueba', usuario: 'andamios.prueba', password: 'proveedor-123' });
-    const prov = (await post('LOGIN', '', { usuario: 'andamios.prueba', password: 'proveedor-123' })).token;
+    await post('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Andamios de Prueba', usuario: 'andamios.prueba', password: 'Muro-Alto-32' });
+    const prov = (await post('LOGIN', '', { usuario: 'andamios.prueba', password: 'Muro-Alto-32' })).token;
     const doc = await post('DOC_PERSONA_GUARDAR', prov, { nombre: 'Julián Mercado Sifuentes', puesto: 'Andamiero' });
     const veto = await post('VETO_AGREGAR', 'tok-admin', { codigo: P6, motivo: 'Agresión a un guardia' });
     ok(doc.persona && doc.persona.carnet === 'LAL-0001' && veto.status === 'success', 'una sin sus documentos (LAL-0001) y una vetada');

@@ -52,13 +52,13 @@ fs.writeFileSync(HOJA, '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer <
     await foto(a, 'lista-2-tipo');
 
     // ── 2) La empresa, su gente y el SUA sin Gemini ──
-    await api('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Demo', correos: '', usuario: 'montajes.demo', password: 'Montajes2026' });
-    const PT = (await api('LOGIN', '', { usuario: 'montajes.demo', password: 'Montajes2026' })).token;
+    await api('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Demo', correos: '', usuario: 'montajes.demo', password: 'Muro-Alto-26' });
+    const PT = (await api('LOGIN', '', { usuario: 'montajes.demo', password: 'Muro-Alto-26' })).token;
     for (const [n, q] of [['Ramiro Esteban Villarreal Duarte', 'Soldador'], ['Lucía Fernanda Ochoa Mireles', 'Ayudante general'], ['Brenda Yamileth Olvera Treviño', 'Paramédica']]) await api('DOC_PERSONA_GUARDAR', PT, { nombre: n, puesto: q });
     const p = await pagina(b, null);
     await p.goto(LAL + 'login.html');
     await p.waitForSelector('#f-login:not([hidden])');
-    await p.fill('#usuario', 'montajes.demo'); await p.fill('#password', 'Montajes2026');
+    await p.fill('#usuario', 'montajes.demo'); await p.fill('#password', 'Muro-Alto-26');
     await Promise.all([p.waitForURL(/proveedor\.html/), p.click('#b-login')]);
     const SUA = '[data-dpanel=docs] .dreq:has-text("SUA")';
     await p.waitForSelector(SUA);

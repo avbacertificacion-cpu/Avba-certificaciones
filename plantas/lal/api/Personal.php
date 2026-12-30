@@ -3493,9 +3493,9 @@ class Personal {
         $filas = $this->pdo->query("SELECT clave, codigo, nombre, empresa, DATE(creado) AS alta FROM personal WHERE nombre <> '' ORDER BY CAST(clave AS UNSIGNED), clave")->fetchAll(PDO::FETCH_ASSOC);
         if ($prov) {
             $suyas = (new Documental($this->pdo))->clavesDe($usr);
-            if ($suyas === null) return ['status' => 'error', 'message' => 'Tu cuenta no tiene una empresa: comunícate con AVBA.'];
+            if ($suyas === null) return ['status' => 'error', 'message' => 'Tu cuenta no tiene una empresa: comunícate con AVBA: certificaciones@avba.com.mx.'];
             $st = $this->pdo->prepare("SELECT e.activo FROM doc_cuentas c JOIN doc_empresas e ON e.id = c.empresa_id WHERE c.usuario_id = ?"); $st->execute([(int)($usr['id'] ?? 0)]);
-            if (!(int)$st->fetchColumn()) return ['status' => 'error', 'message' => 'Tu empresa está desactivada en el control documental: comunícate con AVBA.'];
+            if (!(int)$st->fetchColumn()) return ['status' => 'error', 'message' => 'Tu empresa está desactivada en el control documental: comunícate con AVBA: certificaciones@avba.com.mx.'];
             $filas = array_values(array_filter($filas, fn($f) => isset($suyas[(string)$f['clave']])));
         }
         $fuera = self::sinQr($this->pdo);                        // a quien ya no le sirve su QR no se le imprime

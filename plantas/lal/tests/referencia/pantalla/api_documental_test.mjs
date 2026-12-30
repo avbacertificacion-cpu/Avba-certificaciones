@@ -66,11 +66,11 @@ try {
   ok(r.perfiles_planta.includes('REVISOR') && r.perfiles_planta.includes('PROVEEDOR'), 'en LAL existen la revisión documental y el proveedor');
 
   // ── 2) Las cuentas: la revisión se crea en Cuentas; el proveedor, en el control documental ──
-  r = await post(LAL, 'CUENTA_CREAR', 'tok-admin', { usuario: 'lal.proveedor', nombre: 'Proveedor', rol: 'PROVEEDOR', password: 'proveedor-123' });
+  r = await post(LAL, 'CUENTA_CREAR', 'tok-admin', { usuario: 'lal.proveedor', nombre: 'Proveedor', rol: 'PROVEEDOR', password: 'Muro-Alto-32' });
   ok(r.status === 'error' && /Control documental → Empresas/.test(r.message), 'una cuenta de proveedor no se crea en Cuentas: «' + r.message + '»');
-  r = await post(LAL, 'CUENTA_CREAR', 'tok-admin', { usuario: 'lal.revisora', nombre: 'Laura Revisora', rol: 'REVISOR', password: 'revisora-123' });
+  r = await post(LAL, 'CUENTA_CREAR', 'tok-admin', { usuario: 'lal.revisora', nombre: 'Laura Revisora', rol: 'REVISOR', password: 'Muro-Alto-31' });
   ok(r.status === 'success', 'la cuenta de la revisión documental se crea en Cuentas');
-  r = await login(LAL, 'lal.revisora', 'revisora-123');
+  r = await login(LAL, 'lal.revisora', 'Muro-Alto-31');
   const REV = r.token;
   ok(r.status === 'success' && r.rol === 'REVISOR' && r.llave_envio === '', 'la revisión entra (sin llave de subida)');
 
@@ -105,14 +105,14 @@ try {
   r = await post(LAL, 'DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes de Prueba', usuario: 'montajes.prueba', password: 'corta' });
   ok(r.status === 'error' && /8 caracteres/.test(r.message) && sql("SELECT COUNT(*) FROM doc_empresas") === '0', 'si la cuenta no se puede crear, la empresa tampoco (las dos o ninguna)');
   r = await post(LAL, 'DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes de Prueba S.A. de C.V.', rfc: 'MDP010203AB1', correos: 'documentos@montajes-prueba.com, rh@montajes-prueba.com',
-                                                            contacto: 'Ana Contreras', usuario: 'montajes.prueba', password: 'proveedor-123' });
+                                                            contacto: 'Ana Contreras', usuario: 'montajes.prueba', password: 'Muro-Alto-32' });
   const E1 = r.id;
   ok(r.status === 'success' && /montajes\.prueba/.test(r.message), 'la empresa con su cuenta: «' + r.message + '»');
   r = await post(LAL, 'DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'MONTAJES DE PRUEBA SA DE CV' });
   ok(r.status === 'error' && /Ya está la empresa/.test(r.message), 'la misma empresa escrita distinto no se repite');
   r = await post(LAL, 'DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Andamios del Golfo', usuario: 'andamios.golfo', password: 'proveedor-456' });
   const E2 = r.id;
-  r = await login(LAL, 'montajes.prueba', 'proveedor-123');
+  r = await login(LAL, 'montajes.prueba', 'Muro-Alto-32');
   const P1 = r.token;
   ok(r.status === 'success' && r.rol === 'PROVEEDOR' && r.llave_envio === '', 'el proveedor entra (sin llave de subida)');
   const P2 = (await login(LAL, 'andamios.golfo', 'proveedor-456')).token;

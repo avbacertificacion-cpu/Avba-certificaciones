@@ -32,7 +32,7 @@ async function subir(tipo, datos, aprobar = true) {
 }
 
 await listaTipica(LAL);
-const empresa = async (nombre, usuario) => { await post('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre, usuario, password: 'proveedor-123' }); return +sql('SELECT MAX(id) FROM doc_empresas'); };
+const empresa = async (nombre, usuario) => { await post('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre, usuario, password: 'Muro-Alto-32' }); return +sql('SELECT MAX(id) FROM doc_empresas'); };
 const E1 = await empresa('Constructora Peñalta Demo', 'penalta.prueba'), E2 = await empresa('Pinturas Río Seco Demo', 'rioseco.prueba');
 const OBRA = { puesto: 'SOLDADOR', actividades: ['Trabajos en altura', 'Espacios confinados', 'Izaje y maniobras'] };
 const alta = async (empresa_id, nombre) => (await post('DOC_PERSONA_GUARDAR', 'tok-admin', { empresa_id, nombre, ...OBRA })).persona;
@@ -101,7 +101,7 @@ ok(r.carnets.map(c => c.texto).join() === 'LAL-0002' && r.no_estan.join() === 'L
 r = await post('QR_ETIQUETAS', 'tok-planta', { buscar: 'ROGELIO' }); ok(r.status === 'success' && !r.personas.length, 'y al buscarlas por su nombre no se ofrecen');
 // La empresa desactivada no puede pedir los suyos (activa, sí)
 await post('DOC_EMPRESA_GUARDAR', 'tok-admin', { id: E2, nombre: 'Pinturas Río Seco Demo', activo: 1 });
-const entrar = async usuario => (await post('LOGIN', '', { usuario, password: 'proveedor-123' })).token, P1 = await entrar('penalta.prueba'), P2 = await entrar('rioseco.prueba');
+const entrar = async usuario => (await post('LOGIN', '', { usuario, password: 'Muro-Alto-32' })).token, P1 = await entrar('penalta.prueba'), P2 = await entrar('rioseco.prueba');
 ok(await textos('CARNETS_INGRESO', P1) === 'LAL-0001 LAL-0002' && await textos('CARNETS_INGRESO', P2) === 'LAL-0004', 'cada empresa imprime los de su gente');
 r = await post('CARNETS_INGRESO', P1, { cuantos: 1 }); ok(r.planta_publica === 'La Laguna', 'y su página dice la planta con su nombre, no con las siglas: «Planta ' + r.planta_publica + '»');
 sql(`UPDATE doc_empresas SET activo = 0 WHERE id = ${E2}`);

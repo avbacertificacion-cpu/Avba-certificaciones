@@ -553,8 +553,8 @@ class ControlAccesos {
     public const ENTRO_SIN_PODER = 'Entró sin internet cuando ya no podía: ';
     /**
      * La entrada de alguien vetado, negado, dado de baja o sin sus documentos: la dejó pasar una tableta sin internet, con su copia de antes. La entrada se queda (ya está adentro) y se anota
-     * una incidencia del mismo tipo que la de un intento negado. Su uid sale del uid del registro: si la tableta lo vuelve a mandar no se repite. Si el veto o el NO APTO se pusieron DESPUÉS
-     * de que entró, entró cuando podía: no se anota.
+     * una incidencia del mismo tipo que la de un intento negado. Su uid sale del uid del registro: si la tableta lo vuelve a mandar no se repite. Si el veto, el NO APTO, la baja o el documento
+     * regresado son de DESPUÉS de que entró, entró cuando podía: no se anota.
      */
     private function entroSinPoder(string $uid, ?array $veto, ?string $den, array $ruta, string $codigo, string $cap, string $origen, array $p, array $usr): void {
         try {
@@ -565,11 +565,26 @@ class ControlAccesos {
                 $st->execute([self::claveId($codigo)]);
                 if ((string)$st->fetchColumn() > $cap) $den = null;
             }
+            if (!$veto && $den === null && $ruta && Planta::documental()) $ruta = $this->yaLeFaltaba($ruta, $codigo, $cap);
             if (!$veto && $den === null && !$ruta) return;
             [$tipo, $que] = $veto ? ['VETADO', 'Veto: ' . $veto['motivo']] : ($den !== null ? [self::INC_DENEGADO, Requisitos::textoDenegado($den)] : [self::INC_RUTA, implode(' · ', $ruta)]);
             $this->registrarIncidencia(['uid' => 'sinred-' . substr(hash('sha256', $uid), 0, 40), 'incidencia' => $tipo, 'detalle' => self::ENTRO_SIN_PODER . $que, 'codigo' => $codigo,
                                         'capturado' => $cap, 'origen' => $origen, 'lugar' => $p['lugar'] ?? ''], [], $usr);
         } catch (\Throwable $e) { error_log('[ControlAccesos] entró sin poder: ' . $e->getMessage()); }      // (la entrada ya está guardada: esto nunca la detiene)
+    }
+    /** De lo que hoy le impide entrar a un contratista, lo que ya se lo impedía a esa hora: no cuenta su baja (o la de su empresa) ni el documento que AVBA regresó después de que entró */
+    private function yaLeFaltaba(array $ruta, string $codigo, string $cap): array {
+        $k = self::claveId($codigo); $q = Requisitos::de($this->pdo, [$k])[$k] ?? [];
+        $st = $this->pdo->prepare("SELECT p.id, p.empresa_id, p.activo, p.baja, e.activo AS de_empresa, e.cambiado FROM doc_personas p INNER JOIN doc_empresas e ON e.id = p.empresa_id
+                                    WHERE p.codigo = ? ORDER BY p.activo DESC, p.id DESC LIMIT 1");
+        $st->execute([$codigo]);
+        if (!($x = $st->fetch(PDO::FETCH_ASSOC))) return $ruta;
+        if ((string)(!(int)$x['de_empresa'] ? $x['cambiado'] : (!(int)$x['activo'] ? $x['baja'] : '')) > $cap) unset($q['db']);
+        $st = $this->pdo->prepare("SELECT DISTINCT t.nombre FROM doc_documentos d INNER JOIN doc_tipos t ON t.id = d.tipo_id
+                                    WHERE d.empresa_id = ? AND d.persona_id IN (0, ?) AND d.estado IN ('O', 'R') AND d.revisado > ?");
+        $st->execute([(int)$x['empresa_id'], (int)$x['id'], $cap]);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $n) $q['dc'] = array_values(array_filter((array)($q['dc'] ?? []), fn($d) => !str_starts_with((string)($d[0] ?? ''), (string)$n)));
+        return array_values(array_intersect($ruta, Requisitos::criticos($q, substr($cap, 0, 10))));
     }
 
     /**

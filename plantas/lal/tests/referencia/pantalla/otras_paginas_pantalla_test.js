@@ -33,7 +33,7 @@ async function pagina(b, s, url, ancho = 1200) {
   try {
     // Un contratista con su DC-3 aprobado y otro vencido, y una persona de AVBA que hoy entró
     await listaTipica(LAL);
-    await post('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Constructora Peñalta Demo', usuario: 'penalta.prueba', password: 'proveedor-123' });
+    await post('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Constructora Peñalta Demo', usuario: 'penalta.prueba', password: 'Muro-Alto-32' });
     const E = +sql('SELECT MAX(id) FROM doc_empresas');
     const R = (await post('DOC_PERSONA_GUARDAR', 'tok-admin', { empresa_id: E, nombre: 'Ramiro Esteban Villarreal Duarte', puesto: 'SOLDADOR', actividades: ['Trabajos en altura', 'Izaje y maniobras'] })).persona;
     for (const [i, nombre] of ['DC-3 Trabajos en altura', 'DC-3 Izaje y maniobras'].entries()) {
@@ -83,7 +83,7 @@ async function pagina(b, s, url, ancho = 1200) {
 
     // ══ Los carnets ══
     for (const ancho of [360, 375]) { p = await pagina(b, SES.PLANTA, 'carnets.html', ancho); await p.waitForSelector('#controles:not([hidden])'); ok(await cabe(p) && await p.isVisible('#f-desde'), 'los carnets caben en un teléfono de ' + ancho); if (ancho === 360) await p.foto('otras_4_carnets'); await p.context().close(); }
-    const prov = (await post('LOGIN', '', { usuario: 'penalta.prueba', password: 'proveedor-123' })).token;
+    const prov = (await post('LOGIN', '', { usuario: 'penalta.prueba', password: 'Muro-Alto-32' })).token;
     await post('DOC_PRIVACIDAD', prov, {});
     p = await pagina(b, { token: prov, usuario: 'penalta.prueba', rol: 'PROVEEDOR', nombre: 'CONSTRUCTORA PEÑALTA DEMO' }, 'carnets.html', 390);
     await p.waitForSelector('#controles:not([hidden])');

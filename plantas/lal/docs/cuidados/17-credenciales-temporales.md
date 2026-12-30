@@ -1,5 +1,9 @@
 # Cuidado 17 · INGRESO TEMPORAL y SALIDA TEMPORAL
 
+> **En La Laguna no se usan** (30/12/2026). Con la pantalla sencilla (`guardiaSencillo`, cuidado 55) nadie tiene los botones INGRESO TEMPORAL y SALIDA TEMPORAL, pero «Imprimir QR» ofrecía las «VLAL-0100» y la cámara mandaba a buscar esos
+> botones con la visita enfrente. Ya no se ofrecen (`#op-tmp` de `qr.html`, escondida) y la cámara dice «Las credenciales temporales no se usan en esta planta: avisa a AVBA» (`avisoAjeno`). Si se vuelven a pedir: enseñar esa opción y los dos
+> botones. Lo de abajo es cómo funcionan.
+
 **Credenciales temporales: INGRESO TEMPORAL y SALIDA TEMPORAL** (pedido del cliente; `accesos.html`, `api/Temporales.php`,
 `js/ine.js`). Quien todavía no tiene credencial de acceso (visitas, inducción) entra con una **credencial temporal** («ID:
 ATC-0100» o «ID: ATC-003»: unas traen 4 dígitos y otras 3, regla `temporal.digitos` [3, 4]; con letras; con las mismas

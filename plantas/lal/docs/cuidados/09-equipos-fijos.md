@@ -29,3 +29,32 @@ la cámara la toma sola tras contar 3, 2, 1; «Repetir» o «Ahora no»). Si alg
 (sólo con el lector de QR de la página, CDU: en ATC el equipo fijo sigue como siempre, «Toca el botón para que el equipo vuelva a leer
 solo»).
 Con la app de ATC (su lector nativo) el panel sigue siendo el de la app.
+
+## La tableta que vive abierta (LAL, 30/12/2026)
+
+La caseta de La Laguna es una sola tableta que se queda días con la cámara abierta. Se revisó así, de un día para otro, sin internet y con la hora mal puesta; de ahí salieron estas reglas. **Lo que se ve es la cámara:**
+cualquier aviso que salga sólo en la página de atrás no lo ve nadie.
+
+**La sesión se alarga sola mientras se usa** (`api/index.php`, `ACCESOS_ALERTAS_16H`; `sesionViva` en `accesos.html`). Duraba 12 horas desde que se entró: quien inició a las 06:30 la tenía vencida justo cuando llegaba la noche. La
+cámara seguía abierta y decidiendo con la copia que tenía: dejaba pasar a quien se acababa de negar y negaba a quien se acababa de aprobar, y las entradas seguían subiendo (con la llave de subida), así que todo parecía normal. Con la
+consulta de cada minuto, si le quedan menos de 11 horas se alarga a 12: sólo las cuentas de la caseta. Si de verdad se cierra (le cambian la contraseña), se cierra la cámara, se ve «Tu sesión venció · Iniciar sesión» y no se vuelve a
+abrir sola mientras eso esté a la vista (`sesionVencida`, `sinSesion`); a mano, sólo sin internet, donde no hay cómo iniciar sesión.
+
+**Los avisos se ven encima de la cámara** (`.toast`; los de error, 10 segundos, y si llegan dos casi juntos se ven los dos). El «Entrada guardada · Deshacer» de cada lectura no sale ahí: es de quien pasa, no del guardia.
+
+**La hora de la tableta** (`revisarReloj`, `LECTOR.aviso`). De ella salen los vencimientos, el turno y si es entrada o salida. Con la fecha atrasada entraban personas con documentos vencidos. Si difiere más de 5 minutos de la del
+servidor, un letrero arriba de la cámara y de la página hasta que se corrija. El servidor no guarda una hora a más de 10 minutos en el futuro: pone la suya (`ControlAccesos::horaCapturada`). Una atrasada sí la acepta: así llega lo que
+se registró sin internet.
+
+**Si el equipo no puede guardar** (memoria llena o dañada; `guardarRegistro`, `mandarDirecto`, `noSeGuardo`), el registro se manda directo al servidor. Si tampoco se puede, pantalla roja «NO SE GUARDÓ: AVISA AL GUARDIA» y esa lectura no
+cuenta: su siguiente QR vuelve a ser lo mismo. Antes salía verde y se perdía.
+
+**Abre sin internet** ([`sw-caseta.js`](../archivos/sw-caseta.md)). La base y la cola ya vivían en el equipo, pero la página no: reiniciada en un corte de luz, la tableta enseñaba el error del navegador. La dirección que hay que dejar abierta
+(o en la pantalla de inicio) es **…/controlaccesos-lal/accesos.html**: el menú y el inicio de sesión no abren sin internet. Con la sesión de siempre no se pide entrar otra vez.
+
+**Se entera sola de lo que se publica** (`revisarVersion`, `intentarRecarga`). Cada 10 minutos lee `publicado.json`; si la huella no es la de la página, se recarga: con internet, con la pantalla encendida, sin nada por enviar, sin una ventana abierta y sin que nadie
+la haya tocado ni pasado un QR en 2 minutos. La cámara vuelve sola (hay que darle el permiso de la cámara «siempre», no «sólo esta vez»; si el navegador la fuera a preguntar otra vez, no se recarga hasta que alguien la cierre) y el tono
+sigue sonando. A media publicación («en camino») no hace nada. Por cada versión se recarga a lo más 3 veces, con media hora entre una y otra, y 12 al día en total (`ca_accesos_recarga`), para que nunca se quede dando vueltas.
+
+Pruebas: `api_caseta_firme_test.mjs`, `caseta_avisos_pantalla_test.js`, `caseta_quien_pantalla_test.js`, `caseta_sin_internet_pantalla_test.js`. **No se pudo probar aquí:** la tableta de verdad (su cámara, cuánto guarda Android de la página
+si se queda sin espacio) ni un iPhone.

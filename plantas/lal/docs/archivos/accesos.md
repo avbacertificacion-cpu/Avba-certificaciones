@@ -71,3 +71,20 @@ La caseta: registrar, lectura continua, buscar y validar, permisos, incidencias.
 **ENTRADA Y SALIDA en la misma tableta** (sólo con la regla `entradaSalidaAuto`: TMZ; cuidado 52): el modo `A` (`#btn-carril-auto`, `#modo-opc [data-modo="A"]`, `MODO_FIJO` `auto`), `ultimaAuto`/`tipoAuto`, los botones del resultado (`accionesAuto`, `corregirAuto`) y la cámara que vuelve sola sin estorbar al guardia (`vueltaSinUso`). Prueba: `entrada_salida_auto_pantalla_test.js`.
 
 **Entrar con un documento oficial** (sólo con la regla `documentoOficial`: TMZ; cuidado 53): el módulo «Entrar con un DOCUMENTO OFICIAL» (`DOCOF` en `ca_accesos_docof`, la cola `ca_accesos_docof_cola`; `deQuienEs`, `ligarDocumento`, `documentoNuevo`, `documentoEnContinuo`), la ventana `#v-doc` («¿De quién es esta INE?») y «Con qué entra» en «Buscar persona» (`#per-doc`: quitar o ligar uno); el registro dice «CON SU INE» en su nota. Prueba: `documento_oficial_pantalla_test.js`.
+
+**La tableta que vive abierta** (LAL, 30/12/2026; cuidado 9). Lo que se agregó para que la caseta sea de fiar días seguidos, con dónde está cada cosa:
+
+- **La sesión:** `sesionVencida` (cierra la cámara), `sinSesion`, `sesionViva` (desde `revisar16`; guarda `sesion_expira` en `ca_sesion`), `iniciarContinuo(aMano)` y `programarVuelta` no la abren con el aviso a la vista. Que algo suba no quita el
+  aviso: sube con su llave. Un 401 de una petición con `llave_envio` es de la llave, no de la sesión (`api`).
+- **Los avisos:** `toast` por encima de la cámara (`html.lqr-abierto .toast`); los de error, 10 s y hasta tres a la vez (`MALOS`). En la lectura continua, `guardarRegistro` va con `sinToast`.
+- **El QR que sigue enfrente:** `siSigueEnfrente` le pone `repetido` a cada resultado (`mostrarEnApp`; cuidado 59).
+- **El reloj:** `revisarReloj` (`#banda-reloj` y `LECTOR.aviso`), con la `ahora` que manda el servidor cada minuto.
+- **Si no se puede guardar:** `guardarRegistro` → `mandarDirecto` (`enviarUno(it, true)`: sin tocar la marca de la cola; tope `DIRECTO_MS`) → `noSeGuardo`.
+- **La llave de ahora:** `conMiLlave` y `reintentar(uid)`, el mismo para los cuatro «Reintentar» (cuidado 11).
+- **¿Sigue dentro?:** `dentroDesde` y `reinicioDe`, las mismas de `ControlAccesos` (cuidado 4). **¿Entrada o salida?:** `cerradaPorReinicio` en `ultimaAuto` (cuidado 52).
+- **Los intentos negados:** `esIntento`, `#inc-intentos` (cuidado 6). **De cuándo es la copia:** `baseAlDia`, `textoAlDia`, `copiaVieja`, `origenViejo` (cuidado 22).
+- **La salida de quien ya no puede volver:** `rutaS` en `procesarContinuo` y `mostrarHecho` (cuidado 59).
+- **La versión nueva:** `versionPublicada`, `revisarVersion`, `sinUso`, `intentarRecarga`. **La copia de la página:** `registrarCopia` (sólo cuentas de la caseta en un navegador: ni la app, ni la vista previa, ni el área de pruebas) y `guardarPagina`, que
+  le habla a [`sw-caseta.js`](sw-caseta.md).
+
+**La sesión sólo va en el encabezado** (`Authorization`; cuidado 72): ninguna petición la lleva en la dirección ni en el cuerpo, y las de `descargar.php` llevan su llave (`CA_LLAVE`, `js/llave-descarga.js`).

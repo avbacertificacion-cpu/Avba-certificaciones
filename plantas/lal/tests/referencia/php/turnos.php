@@ -95,6 +95,18 @@ ok(ControlAccesos::REINICIO === ControlAccesos::CAMBIO_DIA - ControlAccesos::MAR
 // 13) Quien entró de noche y sale a las 07:05 (después del reinicio): su salida cuenta en su noche
 ok($lee('entrada', '2026-11-26 18:45:00', '00511') === '2026-11-26-N' && $lee('salida', '2026-11-27 07:05:00', '00511') === '2026-11-26-N',
    'entra 18:45 y sale 07:05 del día siguiente: los dos en su noche');
+// 14) Quien llega temprano al turno de día (desde las 05:00) sigue dentro: el reinicio de las 06:30 no cierra su entrada (dentroDesde y reinicioDe dicen lo mismo)
+$cierra = fn($h) => date('Y-m-d H:i', ControlAccesos::reinicioDe(strtotime("2026-11-26 $h")));
+ok($cierra('04:59:59') === '2026-11-26 06:30' && $cierra('05:00:00') === '2026-11-27 06:30' && $cierra('06:20:00') === '2026-11-27 06:30' && $cierra('18:45:00') === '2026-11-27 06:30',
+   'qué reinicio cierra cada entrada: la de las 04:59, el de ese día; desde las 05:00, el del día siguiente');
+$iguales = true;
+for ($e = strtotime('2026-11-25 00:00:00'); $e <= strtotime('2026-11-27 12:00:00'); $e += 600) for ($a = $e; $a <= $e + 129600; $a += 1800)
+    if ((ControlAccesos::dentroDesde($a) <= $e) !== (ControlAccesos::reinicioDe($e) > $a)) $iguales = false;
+ok($iguales, 'dentroDesde y reinicioDe coinciden a cualquier hora');
+$l = fn($id, $tipo, $cap) => ['id' => $id, 'uid' => "u$id", 'tipo' => $tipo, 'capturado' => $cap, 'codigo' => '00512', 'nombre' => 'X', 'lugar' => 'ACCESO'];
+$c = ControlAccesos::clasificar([$l(1, 'entrada', '2026-11-26 05:50:00'), $l(2, 'entrada', '2026-11-26 06:40:00')]);
+$d = ControlAccesos::clasificar([$l(1, 'entrada', '2026-11-26 04:50:00'), $l(2, 'entrada', '2026-11-26 06:40:00')]);
+ok($c[1] === 'repetida' && $c[2] === '' && $d[1] === '' && $d[2] === '', 'pasó su QR a las 05:50 y otra vez a las 06:40: cuenta una; la de las 04:50 era de la noche y cuentan las dos');
 
 echo $fallas ? "$fallas FALLAS\n" : "TODO BIEN\n";
 exit($fallas ? 1 : 0);

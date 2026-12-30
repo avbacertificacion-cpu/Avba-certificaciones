@@ -36,8 +36,8 @@ let n = 0;
 try {
   let r;
   await listaTipica(LAL);
-  r = await pedir('DOC_EMPRESA_GUARDAR', 'tok-planta', { nombre: 'Montajes Industriales Demo SA de CV', correos: '', usuario: 'montajes.demo', password: 'Montajes2026' });
-  const E = r.id, P = (await pedir('LOGIN', '', { usuario: 'montajes.demo', password: 'Montajes2026' })).token;
+  r = await pedir('DOC_EMPRESA_GUARDAR', 'tok-planta', { nombre: 'Montajes Industriales Demo SA de CV', correos: '', usuario: 'montajes.demo', password: 'Muro-Alto-26' });
+  const E = r.id, P = (await pedir('LOGIN', '', { usuario: 'montajes.demo', password: 'Muro-Alto-26' })).token;
   r = await pedir('DOC_PERSONA_GUARDAR', P, { nombre: 'Ramiro Esteban Villarreal Duarte', puesto: 'Soldador' });
   const R1 = r.persona;
   const tipos = (await pedir('DOC_TIPOS', 'tok-admin', {}, 'GET')).tipos, tipo = x => tipos.find(t => new RegExp(x).test(t.nombre));
@@ -144,6 +144,10 @@ try {
   ok(r.errores === 1 && /límite de uso/.test(r.ultimo_error.error) && r.analizados > 10, 'sólo Administración ve la falla de verdad: «' + r.ultimo_error.error + '»');
   r = await leer(u);
   ok(r.ia.estado === 'ok' && r.ia.intentos === 1, 'y se vuelve a intentar: que falle el servicio no gasta uno de sus intentos');
+  // La clave dejó de servir un rato (la borraron o la cambiaron en Google): tampoco es culpa del documento
+  u = await subir(INE, { vence: masDias(hoy, 900) }); const buena = g.clave; g.clave = 'la-cambiaron'; for (let i = 0; i < 4; i++) r = await leer(u);
+  ok(r.ia.estado === 'error' && r.ia.intentos === 0 && /clave/.test((await pedir('DOC_IA', 'tok-admin', {}, 'GET')).ultimo_error.error), 'con la clave rechazada tampoco se gasta, y Administración lo ve'); g.clave = buena;
+  r = await leer(u); ok(r.ia.estado === 'ok', 'al arreglarla se lee solo');
   u = await subir(INE, { vence: masDias(hoy, 900) }); g.modelos = ['gemini-4.0-flash', 'gemini-3.6-flash'];
   r = await leer(u);
   ok(r.ia.estado === 'ok' && (await pedir('DOC_IA', 'tok-admin', {}, 'GET')).ia.modelo === 'gemini-4.0-flash', 'si Google retira el modelo, toma el más nuevo');

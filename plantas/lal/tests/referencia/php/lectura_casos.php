@@ -76,6 +76,19 @@ ok(count($casos) > 70 && !$mal, count($casos) . ' nombres escritos de otra forma
 $lista = ListaPersonal::limpiar([['nombre' => 'SOTO CANO PEDRO', 'nss' => '12345678903', 'curp' => ''], ['nombre' => 'LARA RUIZ ANA', 'nss' => '', 'curp' => '']]);
 $r = ListaPersonal::buscar(['nombre' => 'JULIO CASAS MENA', 'nss' => '12345678903', 'curp' => ''], $lista); ok($r[0] === 'no' && preg_match('/a nombre de/u', $r[1]) === 1, 'con el NSS de un compañero no queda cubierto: «' . $r[1] . '»');
 ok(ListaPersonal::buscar(['nombre' => 'PEDRO SOTO CANO', 'nss' => '12345678903', 'curp' => ''], $lista)[0] === 'si', 'con el suyo, sí');
+// Dos hermanos comparten los apellidos: con el NSS del otro no se entra. Con el suyo, aunque el nombre venga abreviado o cortado, sí
+$her = ListaPersonal::limpiar([['nombre' => 'SOTO CANO PEDRO', 'nss' => '12345678903', 'curp' => '']]);
+foreach ([['JUAN SOTO CANO', 'no'], ['MARIA SOTO CANO', 'no'], ['JOSE PEDRO SOTO CANO', 'si'], ['PEDRO SOTO CANO', 'si']] as [$q, $deb]) { $r = ListaPersonal::buscar(['nombre' => $q, 'nss' => '12345678903', 'curp' => ''], $her); ok($r[0] === $deb, "$q con ese NSS: {$r[0]} («{$r[1]}»)"); }
+foreach (['VILLARREAL DUARTE RAMIRO E.', 'VILLARREAL DUARTE R ESTEBAN', 'VILLARREALDUARTE RAMIRO ESTEB'] as $q) ok(ListaPersonal::buscar(['nombre' => 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'nss' => '12345678903', 'curp' => ''], [[$q, '12345678903', '']])[0] === 'si', "con su NSS y su nombre como «{$q}», sí");
+ok(ListaPersonal::buscar(['nombre' => 'JUAN SOTO CANO', 'nss' => '12345678903', 'curp' => ''], [['', '12345678903', '']])[0] === 'si', 'un renglón que sólo trae el NSS, también');
+// Cada renglón cubre a UNA persona
+$g = fn(int $id, string $n, string $nss = '', string $c = '2026-12-01 08:00:00') => ['id' => $id, 'nombre' => $n, 'nss' => $nss, 'curp' => '', 'creado' => $c];
+$c = fn(array $l, array $g) => array_column(ListaPersonal::cruce('S', ['estado' => 'ok', 'datos' => ['lista' => count($l)]], $g, ListaPersonal::limpiar($l), [], '')['filas'], 'e', 'id');
+$uno = [['nombre' => 'PEREZ GARCIA JUAN', 'nss' => '12345678903']]; $dos = [...$uno, ['nombre' => 'PEREZ GARCIA JUAN', 'nss' => '10000000025']];
+$r = $c($uno, [$g(1, 'JUAN PEREZ GARCIA', '', '2026-11-01 08:00:00'), $g(2, 'JUAN PEREZ GARCIA', '12345678903')]); ok($r[2] === 'si' && $r[1] === 'duda', 'dos que se llaman igual y un renglón: es de quien trae ese NSS, aunque se registró después');
+$r = $c($dos, [$g(1, 'JUAN PEREZ GARCIA'), $g(2, 'JUAN PEREZ GARCIA', '12345678903')]); ok($r[1] === 'si' && $r[2] === 'si', 'con dos renglones, los dos');
+$r = $c([['nombre' => 'PEREZ GARCIA JUAN']], [$g(1, 'JUAN PEREZ GARCIA'), $g(2, 'JUAN PEREZ GARCIA', '', '2026-12-05 08:00:00')]); ok($r[1] === 'si' && $r[2] === 'duda', 'sin NSS, es de la que se registró primero');
+$r = $c($uno, [$g(1, 'JUAN PEREZ GARCIA', '12345678903'), $g(2, 'JUAN PEREZ GARCIA', '12345678903', '2026-12-05 08:00:00')]); ok($r[1] === 'si' && $r[2] === 'duda', 'registrada dos veces con el mismo NSS: el renglón es de la primera');
 
 // ── 2) Las sugerencias al servicio médico: [tipo de medición, valor, ayuno, nivel que debe salir ('' = nada)] ──
 $base = ['resultado' => 'favorable', 'resultado_texto' => 'APTO', 'observaciones' => []];

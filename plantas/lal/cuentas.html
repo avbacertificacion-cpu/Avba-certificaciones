@@ -547,6 +547,8 @@
     var accion = 'CUENTA_CREAR';
     if (editando) { accion = 'CUENTA_EDITAR'; datos.id = editando.id; }
     else datos.usuario = $('c-usuario').value.trim().toLowerCase();
+    // El error se enseña donde se vea: en un teléfono el botón queda muy abajo y el aviso, arriba, fuera de la pantalla (30/12/2026)
+    var malCuenta = function (t) { var x = $('f-err'); x.textContent = t; x.hidden = false; x.scrollIntoView({ block: 'center' }); };
     var guardar = function () {
      $('b-guardar').disabled = true;
      api(accion, datos).then(function (r) {
@@ -556,9 +558,9 @@
         if (confirm(r.message + '\n\n¿Es la misma persona? Aceptar: se unen. Cancelar: no se guarda.')) { datos.unir = 1; guardar(); }
         return;
       }
-      if (!r || r.status !== 'success') { $('f-err').textContent = (r && r.message) || 'No se pudo guardar.'; $('f-err').hidden = false; return; }
+      if (!r || r.status !== 'success') { malCuenta((r && r.message) || 'No se pudo guardar.'); return; }
       toast(r.message); cerrar(); cargar();
-     }).catch(function (e) { $('b-guardar').disabled = false; $('f-err').textContent = e.message; $('f-err').hidden = false; });
+     }).catch(function (e) { $('b-guardar').disabled = false; malCuenta(e.message); });
     };
     guardar();
   });

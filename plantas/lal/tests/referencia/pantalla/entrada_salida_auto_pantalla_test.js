@@ -117,8 +117,8 @@ async function salirDeLaCamara(p) {
     const [P1, P2, P3, P4, P5, P6, P7, P8, P9] = ids;
     ok(sql('SELECT COUNT(*) FROM personal') === '9', 'nueve personas en la base de LAL: ' + ids.join(', '));
     await listaTipica(LAL);
-    const emp = await post(LAL, 'DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Andamios de Prueba', usuario: 'andamios.prueba', password: 'proveedor-123' });
-    const prov = (await post(LAL, 'LOGIN', '', { usuario: 'andamios.prueba', password: 'proveedor-123' })).token;
+    const emp = await post(LAL, 'DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Andamios de Prueba', usuario: 'andamios.prueba', password: 'Muro-Alto-32' });
+    const prov = (await post(LAL, 'LOGIN', '', { usuario: 'andamios.prueba', password: 'Muro-Alto-32' })).token;
     const doc = await post(LAL, 'DOC_PERSONA_GUARDAR', prov, { nombre: 'Julián Mercado Sifuentes', puesto: 'Andamiero' });
     ok(emp.status === 'success' && doc.persona && doc.persona.carnet === 'LAL-0001', 'y una del control documental sin sus documentos: LAL-0001 (no puede entrar)');
 

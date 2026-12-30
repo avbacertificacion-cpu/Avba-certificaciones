@@ -51,7 +51,7 @@ fs.writeFileSync('/tmp/ca-doc-ia.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> e
   fs.writeFileSync(CONFIG, orig + `\ndefine('GEMINI_URL', 'http://127.0.0.1:${PUERTO_G}');\n`);
   const g = await geminiFalso({ puerto: PUERTO_G });
   await listaTipica(LAL);
-  await api('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Demo', correos: '', usuario: 'montajes.demo', password: 'Montajes2026' });
+  await api('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Demo', correos: '', usuario: 'montajes.demo', password: 'Muro-Alto-26' });
   const b = await chromium.launch();
   try {
     // ── 1) Administración lo conecta ──
@@ -69,7 +69,7 @@ fs.writeFileSync('/tmp/ca-doc-ia.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> e
     ok(await texto(a, '#b-ia') === 'Configurar', 'conectado: «' + (await texto(a, '#ia-tx')) + '»');
 
     // ── 2) La empresa sube y ve lo que encontró ──
-    const p = await entrar(b, 'montajes.demo', 'Montajes2026', /proveedor\.html/);
+    const p = await entrar(b, 'montajes.demo', 'Muro-Alto-26', /proveedor\.html/);
     await p.waitForSelector('#doc .dreq');
     const subir = async (nombre, fecha) => {
       await p.locator('[data-dpanel=docs] .dreq', { hasText: nombre }).locator('[data-subir]').first().click();
@@ -105,7 +105,7 @@ fs.writeFileSync('/tmp/ca-doc-ia.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> e
 
     // ── 3) La revisión lo ve ──
     g.respuesta = bien({ que_es: 'Acta', titular: 'MONTAJES DEMO', rfc: 'MDE010203AB1' });
-    const PT = (await api('LOGIN', '', { usuario: 'montajes.demo', password: 'Montajes2026' })).token;
+    const PT = (await api('LOGIN', '', { usuario: 'montajes.demo', password: 'Muro-Alto-26' })).token;
     const tipos = (await api('DOC_TIPOS', 'tok-admin')).tipos, acta = tipos.find(t => /Acta/.test(t.nombre)).id;
     await api('DOC_SUBIR', PT, { uid: 'sin-leer-0001', tipo_id: acta, archivos: 1 });
     const fd = new FormData(); fd.append('action', 'DOC_ARCHIVO'); fd.append('uid', 'sin-leer-0001'); fd.append('n', '1'); fd.append('archivo', new Blob([fs.readFileSync('/tmp/ca-doc-ia.pdf')], { type: 'application/pdf' }), 'a.pdf');
@@ -170,6 +170,16 @@ fs.writeFileSync('/tmp/ca-doc-ia.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> e
     ok((await texto(a, '#rev-tit')) !== antes && await a.isDisabled('#rv-aprobar') && await a.isHidden('#rv-err'), 'con las flechas se pasa a otro que sí espera; sus botones se encienden un momento después (un doble clic no aprueba el que sigue)');
     await a.waitForFunction(() => !document.getElementById('rv-aprobar').disabled, null, { timeout: 3000 }); ok(true, 'y ya se puede decidir');
     await a.click('#rev-x');
+    // Uno que no se puede leer no detiene a los demás: antes la fila se quedaba parada en él
+    const otros = ['Constancia de situaci', 'Acta constitutiva', 'Póliza de resp'].map(x => tipos.find(t => t.ambito === 'E' && t.nombre.startsWith(x)));
+    for (const [i, x] of otros.entries()) {
+      await api('DOC_SUBIR', PT, { uid: 'sola-000' + i, tipo_id: x.id, archivos: 1, fecha: dia(hoy, -1), vence: dia(hoy, 300) });
+      const f = new FormData(); f.append('action', 'DOC_ARCHIVO'); f.append('uid', 'sola-000' + i); f.append('n', '1'); f.append('archivo', new Blob([PDF0, '% sola ' + i], { type: 'application/pdf' }), 'a.pdf');
+      await fetch(LAL + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer ' + PT }, body: f });
+    }
+    const leidos = () => sql(`SELECT GROUP_CONCAT(COALESCE(a.estado, '-') ORDER BY d.id) FROM doc_documentos d LEFT JOIN doc_analisis a ON a.documento_id = d.id WHERE d.uid LIKE 'sola-%'`);
+    g.fallar = [400, 400]; await a.reload(); for (let i = 0; i < 80 && leidos() !== 'error,ok,ok'; i++) await a.waitForTimeout(100);
+    ok(leidos() === 'error,ok,ok', 'si uno no se puede leer, la fila sigue con los demás (' + leidos() + ')');
     ok(await deLado(p) <= 0 && await deLado(a) <= 0, 'nada se sale de lado');
   } catch (e) { for (const [i, c] of b.contexts().entries()) for (const x of c.pages()) await x.screenshot({ path: `/tmp/ca-falla-${process.pid}-${i}.png` }).catch(() => {}); console.log('capturas: /tmp/ca-falla-' + process.pid + '-*.png'); throw e;
   } finally { await b.close(); await g.cerrar(); fs.writeFileSync(CONFIG, orig); }

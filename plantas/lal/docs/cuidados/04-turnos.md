@@ -12,10 +12,17 @@ sin señal). También, para el servicio médico, `js/reporte-medico.js` (y los t
 | `MARGEN_ENTRADA` | 30 min | una **entrada** cuenta para el turno que empieza desde las 06:30 y las 18:30 (`turnoDe`) |
 | `MARGEN` | 2 h | una **salida** sin su entrada cuenta para el turno que termina hasta las 09:00 y las 21:00; con su entrada abierta (últimas 16 h) va al turno de esa entrada (`turnoDeEntradaAbierta`): quien entró de noche y sale a las 07:10 cuenta en su noche |
 | `REINICIO` | 06:30 | quien no registró su salida deja de contar como dentro (En planta, aviso de 16 h, cuadre y gráfica del tablero, «Ya tenía entrada») |
+| `LLEGA_ANTES` | 90 min | (LAL) …salvo quien entró desde las 05:00: ya llegó al turno de día y sigue dentro hasta el reinicio del día siguiente |
 
 **Por qué el reinicio es a las 06:30 y no a las 07:00:** es cuando empieza a llegar el turno de día. A las 07:00 sacaría de «En planta» a quien llegó a
 las 06:35, y la entrada de hoy de quien ayer olvidó registrar su salida saldría «repetida». Lo que cuesta: de 06:30 a 07:00, «En planta» ya no enseña a
 quien sigue adentro de la noche; su salida se registra bien (la regla de las 16 h, cuidado 52) y cuenta en su noche.
+
+**Quien llega antes de las 06:30 sigue «En planta»** (LAL, 30/12/2026). La fila empieza antes de esa hora: quien pasaba su QR a las 06:20 salía en verde y diez
+minutos después desaparecía de «En planta», del tablero y de «Buscar persona» hasta que se iba. En una evacuación faltaba en la lista. El reinicio ya no cierra lo
+que entró de las 05:00 a las 06:30. Son dos funciones que dicen lo mismo, en `ControlAccesos` y en `accesos.html`, y todo lo que pregunta «¿sigue dentro?» usa
+una de ellas, nunca `reinicioAntes` ni `reinicioDespues` a secas: `dentroDesde(ahora)` (desde cuándo una entrada cuenta como dentro) y `reinicioDe(entrada)` (el
+reinicio que la cierra). **No cambia** de qué turno es esa entrada (antes de las 06:30, la noche: `turnoDe`) ni las credenciales temporales.
 
 **La cuenta única** (Cuentas, «Turno del guardia» → **«Día y noche (según la hora)»**, la primera opción; el servidor recibe `R`, `Auth::POR_HORA`, y guarda
 `usuarios.turno` vacío): lo que registra va al turno del reloj, como los equipos fijos. Sirve para la misma tableta de día y de noche y para varias a la
@@ -27,4 +34,4 @@ entra.
 (`entra_de`, `entra_a`), con su salida aunque sea después; «Turno de noche», a quien entró de 18:30 a 06:30. «Turno de hoy» empieza a las 06:30. Un día
 omitido «con su turno de noche» termina a las 06:29:59: quien llega 06:35 ya es del día siguiente.
 
-Pruebas: `php/turnos.php` y `api_turno_por_hora_test.mjs` (con la hora del servidor fijada).
+Pruebas: `php/turnos.php`, `api_turno_por_hora_test.mjs` y, para quien llega temprano, `api_caseta_firme_test.mjs` (con la hora del servidor fijada).

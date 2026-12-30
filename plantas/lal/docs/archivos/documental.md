@@ -31,4 +31,6 @@ El control documental de AVBA: por revisar, empresas, lista e invitaciones.
 
 **Lo de la revisión de punta a punta** (30/12/2026, cuidado 72): el buscador de la fila (`#cola-q`, sin acentos), «Revisar» desde la ficha (`revisarUno`), regresar un aprobado (`abrirRegresar`, `#reg-v`), las preguntas en una ventana propia (`preguntar`,
 `#preg-v`, por encima de las demás) y los motivos de un toque (`chipsMotivo`). Al cambiar de documento los botones se encienden 800 ms después: un doble clic aprobaba el siguiente. «Vale hasta» también sale en los documentos que valen por días, para
-acortarlo. El PDF se ve dentro de la revisión en pantallas de más de 820 px. Al regresar de una ficha, la lista queda donde estaba.
+acortarlo. El PDF se ve dentro de la revisión en pantallas de más de 820 px. Al regresar de una ficha, la lista queda donde estaba. Las ventanas se abren y se cierran con `abrirV`/`cerrarV`; `salirV` es la salida con «atrás», Esc o tocando afuera: no cierra
+si hay algo escrito (`conAlgo`), ni la revisión con un motivo a medias (`conMotivo`), ni la del acceso recién creado (`CIERRA['acc-v']`). La fila que se lee sola (`leerPendientes`) deja para dentro de 10 minutos al que no se pudo leer (`FALLO`) y sigue con los
+demás; con dos seguidos espera a la siguiente vuelta. Aprobar uno que se está leyendo se pregunta (`LEYENDO`). La tarjeta de la empresa dice cuántos están con el servicio médico.

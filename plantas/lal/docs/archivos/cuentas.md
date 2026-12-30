@@ -15,3 +15,5 @@ Cuentas (sólo ADMIN): alta, nombre, perfil, contraseña, desactivar.
 **El control documental** (TMZ, cuidado 51): «Revisión documental (AVBA)» en la lista de perfiles sólo donde existe, con su nota `#nota-rev`; una cuenta PROVEEDOR sale sin «Editar» ni «Desactivar» (`[data-proveedor]`: «Se administra en Control documental → Empresas»; la lista de perfiles no la ofrece).
 
 **En La Laguna** no se ofrece el auxiliar (cuidado 61). «Últimos envíos» también nombra los QR de una empresa, los avisos de vencimientos y los accesos al área de pruebas (`TIPO_ENVIO`).
+
+`malCuenta` enseña el error a la vista: en un teléfono el botón queda muy abajo y el aviso salía arriba, fuera de la pantalla (30/12/2026).

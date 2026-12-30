@@ -86,6 +86,7 @@ final class Vencimientos {
                 if ($r !== '') $this->guardar($e);
             }
             $e['fin'] = true; $this->guardar($e);
+            try { (new Documental($this->pdo))->limpiarSustituidos(); } catch (\Throwable $x) { error_log('[vencimientos] hojas sustituidas: ' . $x->getMessage()); }      // y, ya que es una vez al día, lo que se haya quedado sin borrar
             return $n;
         } finally { $this->pdo->prepare("SELECT RELEASE_LOCK(?)")->execute([$candado]); }
     }
@@ -93,11 +94,12 @@ final class Vencimientos {
     /** Lo de una empresa que vence pronto o acaba de vencer, sin nada nuevo en camino: [[id, tipo, persona, vence, dias, etapa]] */
     public function de(int $empresaId): array {
         $hoy = self::hoy();
+        // El que cuenta es el ÚLTIMO aprobado, aunque valga menos que el de antes (como en Documental::req)
         $st = $this->pdo->prepare("SELECT d.id, d.vence, d.persona_id, t.ambito, t.nombre AS tipo, t.actividad, t.aviso_dias, p.nombre AS persona, p.puesto, p.actividades
               FROM doc_documentos d JOIN doc_tipos t ON t.id = d.tipo_id AND t.activo = 1 LEFT JOIN doc_personas p ON p.id = d.persona_id
              WHERE d.empresa_id = ? AND d.estado = 'A' AND d.vence IS NOT NULL AND d.vence >= ? AND d.vence <= ? AND (d.persona_id = 0 OR p.activo = 1)
                AND NOT EXISTS (SELECT 1 FROM doc_documentos n WHERE n.empresa_id = d.empresa_id AND n.persona_id = d.persona_id AND n.tipo_id = d.tipo_id AND n.id <> d.id
-                                  AND (n.estado = 'P' OR (n.estado = 'A' AND (n.vence IS NULL OR n.vence > d.vence))))
+                                  AND (n.estado = 'P' OR (n.estado = 'A' AND n.id > d.id)))
              ORDER BY d.vence, d.persona_id, t.orden, t.id");
         $st->execute([$empresaId, date('Y-m-d', strtotime($hoy . ' 12:00:00 -' . self::ATRAS . ' days')), date('Y-m-d', strtotime($hoy . ' 12:00:00 +120 days'))]);
         $out = [];
@@ -150,7 +152,7 @@ final class Vencimientos {
         $toda = $deEv ? implode(' y ', $deEv) . ($deEv && count($deEv) > 1 ? ' ya vencieron' : ' ya venció') . ' y es de la empresa: mientras no se apruebe el nuevo, nadie de tu personal entra' . $otras . '.'
               : ($deE ? implode(' y ', $deE) . (count($deE) > 1 ? ' son' : ' es') . ' de la empresa: si ' . (count($deE) > 1 ? 'vencen' : 'vence') . ', nadie de tu personal entra' . $otras . '.' : '');
         $filas = array_slice($l, 0, self::LISTA); $mas = $n - count($filas);
-        $dentro = '<p style="margin:0 0 10px">Hola, <b>' . $h($empresa) . '</b>. ' . ($ven && !$por ? 'Se ' . ($ven === 1 ? 'venció este documento' : 'vencieron estos documentos') : ($n === 1 ? 'Este documento está por vencer' : 'Estos documentos están por vencer' . ($ven ? ' o ya vencieron' : '')))
+        $dentro = '<p style="margin:0 0 10px">Hola, <b>' . $h(rtrim($empresa, '. ')) . '</b>. ' . ($ven && !$por ? 'Se ' . ($ven === 1 ? 'venció este documento' : 'vencieron estos documentos') : ($n === 1 ? 'Este documento está por vencer' : 'Estos documentos están por vencer' . ($ven ? ' o ya vencieron' : '')))
                 . ' en la planta ' . $h(Planta::nombrePublico()) . '.</p>'
                 . ($toda !== '' ? '<p style="margin:0 0 10px;padding:10px 12px;background:#FDECEC;color:#9B1C1C;border-radius:6px"><b>' . $h($toda) . '</b></p>' : '')
                 . '<table cellspacing="0" cellpadding="6" style="border-collapse:collapse;width:100%;font-size:14px;margin:0 0 12px"><tr style="background:#0C447C;color:#ffffff;text-align:left"><th>Documento</th><th>Vence</th></tr>';

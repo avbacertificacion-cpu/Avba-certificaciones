@@ -64,14 +64,14 @@ try {
   ok(r.status === 'error' && /Ya está la empresa/.test(r.message), 'no se repite una empresa');
   r = await post('DOC_EMPRESA_GUARDAR', { nombre: 'Otra Demo', usuario: 'otra.demo', password: 'corta' });
   ok(r.status === 'error' && sql(`SELECT COUNT(*) FROM doc_empresas`) === '1', 'con una contraseña corta no queda ni la empresa ni la cuenta');
-  r = await post('DOC_EMPRESA_GUARDAR', { nombre: 'Andamios Demo', usuario: 'andamios.demo', password: 'Andamios2026' });
+  r = await post('DOC_EMPRESA_GUARDAR', { nombre: 'Andamios Demo', usuario: 'andamios.demo', password: 'Muro-Alto-34' });
   const E2 = r.id;
   ok(r.status === 'success' && /andamios\.demo/.test(r.message), 'da de alta a otra con su cuenta');
-  const PROV = (await pedir(LAL, 'LOGIN', '', { usuario: 'andamios.demo', password: 'Andamios2026' })).token;
+  const PROV = (await pedir(LAL, 'LOGIN', '', { usuario: 'andamios.demo', password: 'Muro-Alto-34' })).token;
   ok(!!PROV && (await get('DOC_MIO', {}, PROV)).status === 'success', 'y esa cuenta entra a su portal');
   const cta = +sql(`SELECT usuario_id FROM doc_cuentas WHERE empresa_id = ${E2}`);
-  r = await post('DOC_CUENTA_EDITAR', { id: cta, password: 'Andamios2027' });
-  ok(r.status === 'success' && (await pedir(LAL, 'LOGIN', '', { usuario: 'andamios.demo', password: 'Andamios2027' })).status === 'success', 'le cambia la contraseña');
+  r = await post('DOC_CUENTA_EDITAR', { id: cta, password: 'Muro-Alto-35' });
+  ok(r.status === 'success' && (await pedir(LAL, 'LOGIN', '', { usuario: 'andamios.demo', password: 'Muro-Alto-35' })).status === 'success', 'le cambia la contraseña');
   const admin = +sql(`SELECT id FROM usuarios WHERE rol = 'ADMIN' LIMIT 1`);
   r = await post('DOC_CUENTA_EDITAR', { id: admin, password: 'HackeadoSi1' });
   ok(r.status === 'error' && /no es una cuenta de proveedor/.test(r.message), 'pero ninguna otra cuenta (la de Administración, no)');
@@ -177,7 +177,7 @@ try {
   // ── Quién más marca ──
   r = await post('DOC_CUMPLE', { empresa_id: E, tipo_id: csf.tipo_id }, 'tok-admin');
   ok(r.status === 'success', 'Administración AVBA también marca');
-  r = await post('DOC_CUMPLE', { empresa_id: E2, tipo_id: csf.tipo_id }, (await pedir(LAL, 'LOGIN', '', { usuario: 'andamios.demo', password: 'Andamios2027' })).token);
+  r = await post('DOC_CUMPLE', { empresa_id: E2, tipo_id: csf.tipo_id }, (await pedir(LAL, 'LOGIN', '', { usuario: 'andamios.demo', password: 'Muro-Alto-35' })).token);
   ok(r.http === 403, 'la empresa no se marca a sí misma (403)');
   await pedir(LAL, 'CUENTA_CREAR', 'tok-admin', { usuario: 'rev.demo', nombre: 'Revisora Demo', rol: 'REVISOR', password: 'Revisora2026' });
   const REV = (await pedir(LAL, 'LOGIN', '', { usuario: 'rev.demo', password: 'Revisora2026' })).token;
@@ -185,7 +185,7 @@ try {
   ok(r.http === 403, 'la revisión no marca sin archivo: revisa documentos (403)');
   r = await get('DOC_CUMPLE', { empresa_id: E, todo: 'todos' });
   ok(r.http === 405, 'sólo por POST');
-  const MIO = (await pedir(LAL, 'LOGIN', '', { usuario: 'andamios.demo', password: 'Andamios2027' })).token;
+  const MIO = (await pedir(LAL, 'LOGIN', '', { usuario: 'andamios.demo', password: 'Muro-Alto-35' })).token;
   await post('DOC_CUMPLE', { empresa_id: E2, todo: 'empresa' });
   r = await get('DOC_MIO', {}, MIO);
   ok(r.resumen.documentos.cumple === 8 && r.req[0].sin_archivo === true && r.avisos.length === 0, 'la empresa ve que cumple (sin archivo) y no le llenan sus avisos de la revisión');

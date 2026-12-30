@@ -79,7 +79,8 @@
           <div class="mas"><select id="empresa" aria-label="Empresa"></select></div></div></label>
         <label class="opcion"><input type="radio" name="quien" value="ids"><div style="flex:1;min-width:0"><b>Unos IDs</b><span class="cifras"> · búscalos por su nombre o escribe su ID</span>
           <div class="mas"><textarea id="ids" placeholder="Ej. LAL-0001, LAL-0005, 20001 · o de corrido: 20001-20050" aria-label="IDs"></textarea></div></div></label>
-        <label class="opcion" id="op-tmp"><input type="radio" name="quien" value="temporales"><div style="flex:1"><b>Credenciales temporales</b><span class="cifras" id="c-tmp"></span>
+        <!-- (LAL, cuidado 17) Escondida: aquí no se usan. Se imprimían «VLAL-0100» para las visitas y en la caseta nadie tiene los botones INGRESO TEMPORAL y SALIDA TEMPORAL -->
+        <label class="opcion" id="op-tmp" hidden><input type="radio" name="quien" value="temporales"><div style="flex:1"><b>Credenciales temporales</b><span class="cifras" id="c-tmp"></span>
           <div class="mas fila">
             <div><small>Desde el número</small><input type="number" id="t-desde" min="0" value="1" aria-label="Desde"></div>
             <div><small>Hasta el número</small><input type="number" id="t-hasta" min="0" value="20" aria-label="Hasta"></div>

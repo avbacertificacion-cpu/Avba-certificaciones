@@ -103,7 +103,8 @@ final class AreaPruebas {
     public function empresaNueva(string $nombre, string $rfc): array {
         if (!$this->esMia() || $this->ajuste('area_creada') === '') return self::error('El área de pruebas todavía se está preparando: espera un momento.');
         if ((int)$this->pdo->query("SELECT COUNT(*) FROM doc_empresas WHERE activo = 1")->fetchColumn() >= self::MAX_EMPRESAS) return self::error('Ya hay muchas empresas en la prueba: usa una de las que están o toca «Empezar de nuevo».');
-        $r = (new Documental($this->pdo))->empresaGuardar(['nombre' => $nombre, 'rfc' => $rfc, 'contacto' => '', 'correos' => ''], ['nombre' => self::DE_LA_PRUEBA] + $this->usuario('admin'), $this->auth);
+        $alta = fn(array $x) => (new Documental($this->pdo))->empresaGuardar(['nombre' => $nombre, 'rfc' => $rfc, 'contacto' => '', 'correos' => ''] + $x, ['nombre' => self::DE_LA_PRUEBA] + $this->usuario('admin'), $this->auth);
+        $r = $alta([]); if (($r['codigo'] ?? '') === 'YA_INACTIVA') $r = $alta(['otra' => 1]);      // en la prueba, la desactivada se queda como está
         if (($r['status'] ?? '') !== 'success') return $r;
         $this->poner('area_uso', date('Y-m-d H:i:s'));
         return ['status' => 'success', 'empresa_id' => (int)$r['id'], 'message' => $r['message']];

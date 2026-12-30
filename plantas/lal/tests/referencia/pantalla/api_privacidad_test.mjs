@@ -70,7 +70,7 @@ try {
   L = await pedir('LOGIN', '', { usuario: US, password: CL }); ok((await pedir('DOC_MIO', L.token, {}, 'GET')).status === 'success', 'la siguiente vez que entra ya no se le pide');
   r = await pedir('DOC_INVITAR', 'tok-planta', { empresa_id: E, correo: 'contacto@montajes-demo.com', aunque: 1 }); L = await pedir('LOGIN', '', { usuario: r.usuario, password: r.clave }); ok(r.status === 'success' && (await pedir('DOC_MIO', L.token, {}, 'GET')).status === 'success', 'ni con una contraseña nueva');
   // Otra persona de la misma empresa, con su propia cuenta, acepta el suyo
-  await pedir('DOC_CUENTA_CREAR', 'tok-admin', { empresa_id: E, usuario: 'montajes.dos', password: 'Montajes2026' }); const L2 = await pedir('LOGIN', '', { usuario: 'montajes.dos', password: 'Montajes2026' });
+  await pedir('DOC_CUENTA_CREAR', 'tok-admin', { empresa_id: E, usuario: 'montajes.dos', password: 'Muro-Alto-26' }); const L2 = await pedir('LOGIN', '', { usuario: 'montajes.dos', password: 'Muro-Alto-26' });
   ok((await pedir('DOC_MIO', L2.token, {}, 'GET')).codigo === 'AVISO_PRIVACIDAD', 'otra cuenta de la misma empresa acepta el suyo');
   const c = (await pedir('DOC_EMPRESA', 'tok-admin', { id: E }, 'GET')).cuentas; ok(c.find(x => x.usuario === US).privacidad === cuando && c.find(x => x.usuario === 'montajes.dos').privacidad === '', 'AVBA ve en la ficha quién ya lo aceptó y cuándo');
   // A los demás no se les pide

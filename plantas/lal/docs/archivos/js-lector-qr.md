@@ -29,3 +29,7 @@ El lector de QR con la cámara del equipo.
 **Botones en el resultado** (`acciones` [{id, texto}] y `accionesTit` de `mostrar`; TMZ, cuidado 52): siempre a la vista, arriba de los de la cámara; al tocar uno, el evento `accion` {codigo, id}.
 
 **Los documentos oficiales** (`o.documento(d)`, TMZ, cuidado 53; el contrato está en su cabecera): además del QR busca en cada imagen los renglones de la INE o del pasaporte (`cicloDoc`, `js/documento/documento-worker.js`) y otros códigos (PDF417, Data Matrix, Aztec y Code 128: el de una licencia; `zxing-worker.js`, mensaje `otros`), le pregunta a la página de quién es y entrega la lectura con `r.documento` (o `r.desconocido`), sin foto de la credencial; `prepararDocumento()` baja el lector al abrir, `disponible()` responde `documento`/`documentoFallo`, abajo dice «lee INE y pasaporte» y la medición trae un bloque `documento` (sólo tiempos y cuántas). Sin `o.documento`, como siempre.
+
+**Lo de La Laguna** (30/12/2026; cuidados 9 y 59). `mostrar` acepta `repetido` (y `repetidoMal`, en rojo): lo que dice abajo la cámara si **ese** QR sigue enfrente cuando se quita su resultado (`s.dichos`, `avisarRepetido`); el que no es de una credencial se
+repite en rojo, en lugar de «ya se leyó». Un renglón de `lineas` puede ser `{ t, mal: true }`: va en rojo (la copia vieja). `aviso(texto)` pone una tira roja arriba de la cámara, encima del resultado, hasta que se llama con `''` (la hora de la tableta está
+mal); se puede llamar antes de abrir la cámara.

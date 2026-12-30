@@ -24,8 +24,8 @@ const caseta = async c => { const r = await pedir('PERSONA_EN_LINEA', 'tok-punto
 try {
   let r;
   await listaTipica(LAL);
-  r = await pedir('DOC_EMPRESA_GUARDAR', 'tok-planta', { nombre: 'Montajes Demo', usuario: 'montajes.demo', password: 'Montajes2026' });
-  const E = r.id, P = (await pedir('LOGIN', '', { usuario: 'montajes.demo', password: 'Montajes2026' })).token;
+  r = await pedir('DOC_EMPRESA_GUARDAR', 'tok-planta', { nombre: 'Montajes Demo', usuario: 'montajes.demo', password: 'Muro-Alto-26' });
+  const E = r.id, P = (await pedir('LOGIN', '', { usuario: 'montajes.demo', password: 'Muro-Alto-26' })).token;
   r = await pedir('DOC_EMPRESA_GUARDAR', 'tok-planta', { nombre: 'Golfo Demo', usuario: 'golfo.demo', password: 'GolfoDemo2026' });
   const OTRA = (await pedir('LOGIN', '', { usuario: 'golfo.demo', password: 'GolfoDemo2026' })).token;
   const guardar = (p, t = P) => pedir('DOC_PERSONA_GUARDAR', t, p);

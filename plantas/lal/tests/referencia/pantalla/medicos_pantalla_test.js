@@ -25,7 +25,7 @@ const pagina = async (b, ancho, s) => {
   const g = await geminiFalso({ puerto: PUERTO_G }), b = await chromium.launch();
   try {
     await api('DOC_TIPOS_TIPICOS', 'tok-admin'); await api('DOC_IA_GUARDAR', 'tok-admin', { clave: g.clave });
-    const E = (await api('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Industriales Demo SA de CV', usuario: 'montajes.demo', password: 'Montajes2026' })).id, P = (await api('LOGIN', '', { usuario: 'montajes.demo', password: 'Montajes2026' })).token;
+    const E = (await api('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Industriales Demo SA de CV', usuario: 'montajes.demo', password: 'Muro-Alto-26' })).id, P = (await api('LOGIN', '', { usuario: 'montajes.demo', password: 'Muro-Alto-26' })).token;
     const R1 = (await api('DOC_PERSONA_GUARDAR', P, { nombre: 'Ramiro Esteban Villarreal Duarte', puesto: 'Andamiero' })).persona, L1 = (await api('DOC_PERSONA_GUARDAR', P, { nombre: 'Lucía Fernanda Ochoa Mireles', puesto: 'Supervisora' })).persona;
     const tipo = n => +sql(`SELECT id FROM doc_tipos WHERE nombre = '${n}'`); let n = 0;
     const jpg = Buffer.from(execSync('php', { input: `<?php $i = imagecreatetruecolor(900, 1200); imagefilledrectangle($i, 0, 0, 900, 1200, imagecolorallocate($i, 250, 250, 252)); imagestring($i, 5, 60, 60, 'CERTIFICADO DE EJEMPLO', imagecolorallocate($i, 20, 20, 60)); ob_start(); imagejpeg($i); echo base64_encode(ob_get_clean());` }).toString(), 'base64');
@@ -76,7 +76,7 @@ const pagina = async (b, ancho, s) => {
       ok(x.length >= 2 && x.every(z => z[1] === 0 && /sólo él lo abre|sólo lo abre el servicio médico/.test(z[0]) && !/164|lentes|Repetí/.test(z[0])), q + ': en la ficha ve cómo va cada uno, sin botón para verlo ni para marcarlo'); await foto(f, 'med-11-ficha-' + rol.toLowerCase()); }
 
     // ── 4) La empresa sabe quién lo abre ──
-    const e = await pagina(b, 390); await e.goto(LAL + 'login.html?volver=proveedor.html'); await e.waitForSelector('#f-login:not([hidden])'); await e.fill('#usuario', 'montajes.demo'); await e.fill('#password', 'Montajes2026'); await Promise.all([e.waitForURL(/proveedor\.html$/), e.click('#f-login button[type=submit]')]); await e.waitForSelector('[data-dtab]');
+    const e = await pagina(b, 390); await e.goto(LAL + 'login.html?volver=proveedor.html'); await e.waitForSelector('#f-login:not([hidden])'); await e.fill('#usuario', 'montajes.demo'); await e.fill('#password', 'Muro-Alto-26'); await Promise.all([e.waitForURL(/proveedor\.html$/), e.click('#f-login button[type=submit]')]); await e.waitForSelector('[data-dtab]');
     await e.evaluate(() => 0); await e.locator('[data-dtab]').nth(1).click(); const cab = e.locator('#doc .dper-cab, #doc [data-per]').first(); await cab.click().catch(() => {}); await e.waitForSelector('#doc [data-medico]');
     ok(/AVBA y la planta no lo abren/.test(await texto(e, '#doc [data-medico]')), 'la empresa ve que lo valida el servicio médico y que AVBA y la planta no lo abren');
     await e.locator('#doc [data-req]', { hasText: 'Antidoping' }).first().locator('[data-subir]').first().click(); await e.waitForSelector('#dsub:not([hidden])'); ok(await e.isVisible('#dsub-med') && /sólo lo abre el servicio médico de Quantum/.test(await texto(e, '#dsub-med')), 'y se lo dice antes de subirlo'); await foto(e, 'med-12-subir', false); await e.click('#dsub-no');

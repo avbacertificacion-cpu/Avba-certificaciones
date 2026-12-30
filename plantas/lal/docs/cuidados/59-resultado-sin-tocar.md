@@ -20,13 +20,18 @@ ya lo tenemos con un par de segundos». **Sólo en TMZ.**
 - **Rojo**, «PERSONAL NO AUTORIZADO PARA ENTRAR» con el motivo (`textoNegado`): la negó la planta, la caseta o Administración, nadie la ha autorizado, no está en
   la base, está vetada o le faltan documentos. No se registra. Con internet se le pregunta al servidor en cada lectura: lo que negó otra cuenta vale al momento.
 - A quien niegan **estando adentro**, su salida sí se registra (si no, el sistema creería que sigue en la planta): «SALIDA REGISTRADA» en rojo, «YA NO ESTÁ
-  AUTORIZADO PARA ENTRAR». La siguiente vez, rojo sin registrar.
+  AUTORIZADO PARA ENTRAR». La siguiente vez, rojo sin registrar. (LAL: también a quien se le vencieron sus documentos o fue dado de baja, con lo que le falta. Salía
+  azul, como cualquiera, y se enteraba al otro día en la puerta.)
 - Una incidencia, una observación o un permiso se leen escritos en la misma pantalla, sin cambiar el color (en CDU, amarillo o morado). En **amarillo** sólo sale
   a quien no se pudo buscar porque el equipo todavía no tiene la base: no se sabe si está autorizado.
 
 **El mismo QR no se lee continuamente**: mientras siga frente a la cámara no se vuelve a leer; hay que retirarlo 6 segundos (`MISMA_MS` de `js/lector-qr.js`), y
-abajo lo dice (`avisoRepetido`). Además tienen que pasar 10 segundos desde que se registró: antes, «ENTRADA YA REGISTRADA» y no se guarda nada. La pausa es de
+abajo lo dice (`avisoRepetido`; en LAL, lo que toca a cada quien: abajo). Además tienen que pasar 10 segundos desde que se registró: antes, «ENTRADA YA REGISTRADA» y no se guarda nada. La pausa es de
 cada QR: la fila no espera. Antes eran 5 minutos y un botón; subirla es cambiar `entradaSalidaSeg`.
+
+**Lo que dice si el QR sigue enfrente** (LAL, 30/12/2026; `siSigueEnfrente` de `accesos.html`, `repetido` y `repetidoMal` de `mostrar`). A todos les decía «Ya se leyó este QR… Para marcar la salida, vuelve a pasarlo»: al de otra planta, al de un
+volante y a quien había salido en rojo, que entendían que quedaron registrados. Ahora el que no es de aquí se repite en rojo («Ese QR no es de una credencial»); a quien salió en rojo, «No puede pasar: retira el QR y pasa con el guardia»; a quien
+sale, «Ya se registró tu salida»; y cómo marcar la salida, sólo a quien acaba de entrar en verde.
 
 **Autorizar o negar** ya no está en la pantalla de la cámara (cuidado 57): en «Buscar persona» y en «Personal por empresa».
 

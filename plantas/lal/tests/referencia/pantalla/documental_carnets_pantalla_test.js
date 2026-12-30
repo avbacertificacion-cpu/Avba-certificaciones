@@ -124,9 +124,9 @@ const foto = async (p, nombre) => { if (CAP) await p.screenshot({ path: CAP + '/
     // ── Los datos: la lista típica, dos empresas y tres personas (por la API) ──
     let r;
     ok(await listaTipica(LAL) === 16, 'la lista típica');
-    r = await pedir('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes de Prueba S.A. de C.V.', usuario: 'montajes.prueba', password: 'proveedor-123' });
+    r = await pedir('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes de Prueba S.A. de C.V.', usuario: 'montajes.prueba', password: 'Muro-Alto-32' });
     r = await pedir('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Andamios del Golfo', usuario: 'andamios.golfo', password: 'proveedor-456' });
-    const P1 = (await pedir('LOGIN', '', { usuario: 'montajes.prueba', password: 'proveedor-123' })).token;
+    const P1 = (await pedir('LOGIN', '', { usuario: 'montajes.prueba', password: 'Muro-Alto-32' })).token;
     const P2 = (await pedir('LOGIN', '', { usuario: 'andamios.golfo', password: 'proveedor-456' })).token;
     const R1 = (await pedir('DOC_PERSONA_GUARDAR', P1, { nombre: 'Ramiro Esteban Villarreal Duarte', curp: C1, puesto: 'Soldador', actividades: ['Trabajos en altura'] })).persona;
     const R2 = (await pedir('DOC_PERSONA_GUARDAR', P1, { nombre: 'María Gómez Pérez', curp: C2, puesto: 'Ayudante' })).persona;
@@ -134,7 +134,7 @@ const foto = async (p, nombre) => { if (CAP) await p.screenshot({ path: CAP + '/
     ok(R1.carnet === 'LAL-0001' && R2.carnet === 'LAL-0002' && R3.carnet === 'LAL-0003', 'tres personas registradas: LAL-0001, LAL-0002 y LAL-0003 (otra empresa)');
 
     // ── 1) El portal del proveedor ──
-    const p = await entrar(b, 'montajes.prueba', 'proveedor-123', /proveedor\.html/);
+    const p = await entrar(b, 'montajes.prueba', 'Muro-Alto-32', /proveedor\.html/);
     await p.waitForSelector('#c-entran');
     ok(/0\/2/.test(await txt(p, '#c-entran')) && /pueden entrar/.test(await txt(p, '#c-entran')), 'arriba: «0/2 Personas que pueden entrar»');
     await p.click('[data-dtab=personal]');
@@ -235,8 +235,8 @@ const foto = async (p, nombre) => { if (CAP) await p.screenshot({ path: CAP + '/
     await p.context().close();
 
     // ── 5) La revisión imprime los carnets de todas las empresas ──
-    await pedir('CUENTA_CREAR', 'tok-admin', { usuario: 'revisora.uno', nombre: 'Revisora Uno', rol: 'REVISOR', password: 'revisora-123' });
-    const q = await entrar(b, 'revisora.uno', 'revisora-123', /documental\.html/);
+    await pedir('CUENTA_CREAR', 'tok-admin', { usuario: 'revisora.uno', nombre: 'Revisora Uno', rol: 'REVISOR', password: 'Muro-Alto-31' });
+    const q = await entrar(b, 'revisora.uno', 'Muro-Alto-31', /documental\.html/);
     await q.goto(LAL + 'carnets.html');
     await q.waitForSelector('#controles:not([hidden])', { timeout: 10000 });
     await q.click('.opcion:has(input[value=todos])');

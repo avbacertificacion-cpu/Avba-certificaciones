@@ -502,10 +502,14 @@
 
   /* ── Los datos de la empresa ── */
   var ATRAS = CA_DOC.ATRAS;
-  /** Una ventana que no pierde lo escrito al tocar afuera, y que «atrás» cierra */
-  function abreV(id, form, cerrar) { var w = $(id); w.hidden = false; document.body.classList.add('dv-abierto'); w.querySelector('.dventana').scrollTop = 0; w.dataset.antes = CA_DOC.escrito($(form)); ATRAS.abrir(id, cerrar); }
+  /** Una ventana que no pierde lo escrito (al tocar afuera, con «atrás» ni con Esc), y que «atrás» cierra */
+  function abreV(id, form, cerrar) { var w = $(id); w.hidden = false; document.body.classList.add('dv-abierto'); w.querySelector('.dventana').scrollTop = 0; w.dataset.antes = CA_DOC.escrito($(form)); ATRAS.abrir(id, function () { return salir(id, form, cerrar); }); }
   function cierraV(id) { $(id).hidden = true; document.body.classList.remove('dv-abierto'); ATRAS.cerrar(id); }
-  function afuera(id, form, cerrar) { $(id).addEventListener('click', function (ev) { if (ev.target !== this) return; if (CA_DOC.escrito($(form)) === this.dataset.antes) cerrar(); else toast(CA_DOC.ATRAS_TX); }); }
+  function salir(id, form, cerrar) { return CA_DOC.sinPerder($(id), $(form), cerrar, toast); }
+  function afuera(id, form, cerrar) {
+    $(id).addEventListener('click', function (ev) { if (CA_DOC.afuera(ev, this)) salir(id, form, cerrar); });
+    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !$(id).hidden) salir(id, form, cerrar); });
+  }
   function cerrarDatos() { cierraV('dat-v'); }
   $('b-datos').addEventListener('click', function () {
     var e = ULTIMO.empresa;
@@ -515,7 +519,6 @@
   });
   $('d-no').addEventListener('click', cerrarDatos);
   afuera('dat-v', 'f-dat', cerrarDatos);
-  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !$('dat-v').hidden) cerrarDatos(); });
   $('f-dat').addEventListener('submit', function (ev) {
     ev.preventDefault();
     $('d-ok').disabled = true;
@@ -557,7 +560,6 @@
   $('subs').addEventListener('click', function (ev) { var b = ev.target.closest('[data-reenviar]'); if (b) abrirSub(ULTIMO.subcontratacion.subs.filter(function (k) { return k.id === +b.getAttribute('data-reenviar'); })[0]); });
   $('s-no').addEventListener('click', cerrarSub);
   afuera('sub-v', 'f-sub', cerrarSub);
-  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !$('sub-v').hidden) cerrarSub(); });
   function registrarSub(p) {
     return api(p.id ? 'DOC_SUB_REENVIAR' : 'DOC_SUB_AGREGAR', p).then(function (r) {
       if (r.codigo === 'CORREO_RARO') return confirm(r.message + '\n\n«Aceptar» lo corrige; «Cancelar» te deja revisarlo.') ? registrarSub(Object.assign({}, p, { correo: r.sugerido })) : confirm('¿Mandarlo a ' + p.correo + ' tal como está?') ? registrarSub(Object.assign({}, p, { correo_ok: 1 })) : { status: 'no' };
@@ -609,7 +611,8 @@
       : ok ? '✔ Todo al día: los documentos de la empresa y de todo tu personal están vigentes.'
       : s.papeles && s.fuera && s.fuera.length ? '⛔ Tus documentos están bien, pero ' + (s.personas - s.entran === 1 ? '1 persona no entra: ' : (s.personas - s.entran) + ' personas no entran: ') + s.fuera.slice(0, 3).map(function (x) { return x[0] + ' (' + x[1].slice(0, 2).join(', ').toLowerCase() + ')'; }).join('; ') + (s.personas - s.entran > 3 ? '…' : '') + '.'
       : (s.corregir ? '⚠ Tienes ' + s.corregir + (s.corregir === 1 ? ' documento por corregir.' : ' documentos por corregir.')
-         : s.faltan ? (s.faltan === 1 ? 'Falta 1 documento por subir.' : 'Faltan ' + s.faltan + ' documentos por subir.') : !s.por_revisar && s.en_medico ? 'En revisión: el servicio médico de Quantum está validando los documentos médicos.' : 'En revisión: se está revisando lo que subiste.');
+         : s.faltan ? (s.faltan === 1 ? 'Falta 1 documento por subir.' : 'Faltan ' + s.faltan + ' documentos por subir.') : !s.por_revisar && s.en_medico ? 'En revisión: el servicio médico de Quantum está validando los documentos médicos.'
+         : !s.por_revisar && !s.personas ? 'Los documentos de tu empresa están al día. Falta registrar a tu personal.' : 'En revisión: se está revisando lo que subiste.');
     $('cifras').innerHTML = aro(d.cumple, d.total, 'Documentos de la empresa vigentes', 'docs', '') +
       // (fase 2) quién entra hoy a la planta con su carnet (la regla de la caseta: sus documentos y los de la empresa)
       aro(s.entran || 0, s.personas, 'Personas que pueden entrar', 'gente', 'c-entran') +

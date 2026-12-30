@@ -45,10 +45,10 @@ try {
   // ── Dar de alta: la principal y la que subcontrató ──
   const PN = 'Constructora Peñalta Demo, S.A. de C.V.', SN = 'Andamios Cerro Alto Demo SA de CV';
   const crear = (x, tok = 'tok-planta') => pedir('DOC_EMPRESA_GUARDAR', tok, x);
-  const A = (await crear({ nombre: PN, rfc: 'CPD010203AB1', correos: 'contacto@penalta-demo.com', usuario: 'penalta.demo', password: 'Penalta2026' })).id;
-  r = await crear({ nombre: SN, rfc: 'ACA040506CD2', correos: 'contacto@cerroalto-demo.com', usuario: 'cerroalto.demo', password: 'Cerroalto2026', padre_id: A }); const B = r.id;
+  const A = (await crear({ nombre: PN, rfc: 'CPD010203AB1', correos: 'contacto@penalta-demo.com', usuario: 'penalta.demo', password: 'Muro-Alto-36' })).id;
+  r = await crear({ nombre: SN, rfc: 'ACA040506CD2', correos: 'contacto@cerroalto-demo.com', usuario: 'cerroalto.demo', password: 'Muro-Alto-37', padre_id: A }); const B = r.id;
   ok(r.status === 'success' && r.message.includes('subcontratada por «' + PN + '»'), 'el administrador de la planta da de alta a la subcontratada: «' + r.message + '»');
-  const PA = (await pedir('LOGIN', '', { usuario: 'penalta.demo', password: 'Penalta2026' })).token, PB = (await pedir('LOGIN', '', { usuario: 'cerroalto.demo', password: 'Cerroalto2026' })).token;
+  const PA = (await pedir('LOGIN', '', { usuario: 'penalta.demo', password: 'Muro-Alto-36' })).token, PB = (await pedir('LOGIN', '', { usuario: 'cerroalto.demo', password: 'Muro-Alto-37' })).token;
   const empresas = async () => (await pedir('DOC_EMPRESAS', 'tok-admin', {}, 'GET')).empresas, de = async id => (await empresas()).find(e => e.id === id);
   ok((await de(B)).contrato === PN && (await de(B)).padre_id === A && (await de(A)).subs === 1 && (await de(A)).contrato === '', 'en la lista de empresas se ve quién contrató a quién');
 

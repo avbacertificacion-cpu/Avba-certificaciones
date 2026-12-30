@@ -36,7 +36,7 @@ let n = 0;
 try {
   let r;
   await listaTipica(LAL);
-  const E = (await pedir('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Industriales Demo SA de CV', correos: '', usuario: 'montajes.demo', password: 'Montajes2026' })).id;
+  const E = (await pedir('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Industriales Demo SA de CV', correos: '', usuario: 'montajes.demo', password: 'Muro-Alto-26' })).id;
   const ACTA = (await pedir('DOC_TIPOS', 'tok-admin', {}, 'GET')).tipos.find(t => /Acta/.test(t.nombre));
   g.respuesta = bien({ titular: 'Montajes Industriales Demo SA de CV' });
   /** Sube un acta y la lee: responde lo de DOC_ANALIZAR */

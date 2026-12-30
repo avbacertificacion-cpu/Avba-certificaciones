@@ -949,7 +949,7 @@
   <div class="tarjeta" id="tarjeta-pdf">
     <h2>PDF del turno</h2>
     <div class="campo" style="margin-bottom:6px"><label for="pdf-turno">Turno</label><select id="pdf-turno"></select>
-      <small class="ayuda">Un turno queda completo 2 horas después de su cambio, cuando ya salió su personal: el de día a las 19:30 y el de noche a las 07:30.</small></div>
+      <small class="ayuda">Un turno queda completo 2 horas después de su cambio, cuando ya salió su personal: el de día a las 21:00 y el de noche a las 09:00.</small></div>
     <p class="nota" id="pdf-aviso" hidden style="margin:0 0 6px"></p>
     <label class="check" style="margin-top:4px"><input type="checkbox" id="pdf-punto" checked> Sólo el punto de control elegido</label>
     <h3 class="sub-pdf">Entradas y salidas: nombre, ID y hora</h3>
@@ -2185,10 +2185,11 @@
     }
     return p.then(function (x) { clearTimeout(t); el.hidden = true; return x; });
   }
-  var tToast;
+  var tToast, MALOS = [];                          // (LAL) los de error que siguen a la vista: si llegan dos casi juntos (dos que entraron sin internet cuando ya no podían) se ven los dos
   function toast(t, err, deshacer) {
     var el = $('toast');
-    el.innerHTML = esc(t) + (deshacer ? '<button type="button">Deshacer</button>' : '');
+    MALOS = !err ? [] : (el.hidden ? [] : MALOS).filter(function (x) { return x !== t; }).concat([t]).slice(-3);
+    el.innerHTML = (err ? MALOS : [t]).map(esc).join('<br>') + (deshacer ? '<button type="button">Deshacer</button>' : '');
     el.className = 'toast' + (err ? ' err' : ''); el.hidden = false;
     if (deshacer) el.querySelector('button').onclick = function () { el.hidden = true; deshacer(); };
     clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, err ? 10000 : deshacer ? 6000 : 3200);      // (uno de error, 10 s: en 3 nadie lo alcanza a leer)
@@ -2429,7 +2430,7 @@
             }
             // Entró alguien vetado desde un teléfono que no tenía el veto (sin señal): ya está registrado; se avisa
             if (j.vetado && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ', que está VETADO: ' + j.vetado, true);
-            if (j.ruta_critica && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ' sin su ruta crítica: ' + j.ruta_critica, true);
+            if (j.ruta_critica && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ', que ya no puede entrar: ' + j.ruta_critica, true);      // (LAL: sus documentos o su baja)
             if (j.descanso && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ', que tiene DESCANSO PROGRAMADO el ' + j.descanso, true);
             if (j.denegado && esRegistro(it) && it.tipo === 'entrada') toast('⚠ Se registró la entrada de ' + (it.persona || 'ID ' + it.codigo) + ', que en la base tiene ' + j.denegado, true);
             if (j.codigo && it.codigo && claveId(j.codigo) !== claveId(it.codigo)) {
@@ -8030,8 +8031,9 @@
   /* ══ La versión nueva (LAL, cuidado 9) ════════════════════════════════════════════════════════════════════════════
      La caseta se queda abierta días y lo que se corregía no le llegaba hasta que alguien recargara; nada en la pantalla lo decía. Cada 10 minutos se lee publicado.json (la huella que deja cada
      publicación: .github/workflows/subir-planta.yml; mientras se publica dice «en camino») y, si no es la de esta página, se recarga sola: con internet, sin nada por enviar, sin una ventana abierta y
-     sin que nadie haya tocado el equipo ni pasado un QR en 2 minutos. La cámara vuelve a abrirse sola: el equipo recuerda cómo registra. Por cada versión se recarga a lo más 3 veces y con media hora
-     entre una y otra (y si el equipo no lo puede recordar, ninguna): si algo dejara a la página con la de antes, nunca se queda dando vueltas. */
+     sin que nadie haya tocado el equipo ni pasado un QR en 2 minutos. La cámara vuelve a abrirse sola: el equipo recuerda cómo registra (si el navegador la volviera a preguntar —un iPad—, espera a que
+     alguien la cierre). Por cada versión se recarga a lo más 3 veces y con media hora entre una y otra, y 12 al día en total (y si el equipo no lo puede recordar, ninguna): si algo dejara a la página
+     con la de antes, nunca se queda dando vueltas. */
   var CLAVE_RECARGA = 'ca_accesos_recarga', VERSION_CADA_MS = +window.CA_VERSION_MS || 600000, SIN_USO_MS = +window.CA_SIN_USO_MS || 120000;      // (las pruebas cambian los tiempos)
   var EN_CAMINO = 'en camino', ABIERTA = Date.now(), ULT_LECTURA = 0, tRecarga = null, VISTA_PREVIA = !!(window.CA_VISTA_PREVIA && CA_VISTA_PREVIA.activa);
   // aqui: la huella con la que abrió esta página ('' no se sabe: con la que haya, se recarga una vez); la que abrió sin internet trae la de su copia (sw-caseta.js)
@@ -8056,17 +8058,20 @@
     });
   }
   function sinUso() {
-    return !equipoEnUso() && !document.querySelector('#lqr:not([hidden]) .lqr-panel:not([hidden])') && Date.now() - Math.max(ABIERTA, ULT_TOQUE, ULT_LECTURA) >= SIN_USO_MS;
+    var hace = function (t) { return Math.abs(Date.now() - t) >= SIN_USO_MS; };      // (sin signo: si corrigen la hora de la tableta, lo de antes queda «en el futuro»)
+    // (con la pantalla apagada tampoco: el equipo puede estar sin red, y la cámara no volvería a abrirse hasta que alguien lo encienda)
+    return !document.hidden && !equipoEnUso() && !document.querySelector('#lqr:not([hidden]) .lqr-panel:not([hidden])') && hace(ABIERTA) && hace(ULT_TOQUE) && hace(ULT_LECTURA);
   }
   function intentarRecarga() {
     clearTimeout(tRecarga);
-    var v = VERSION.nueva, m = leer(CLAVE_RECARGA, null) || {}, luego = function () { tRecarga = setTimeout(intentarRecarga, Math.min(20000, SIN_USO_MS)); };
-    if (!v || (m.v === v && (m.n >= 3 || Math.abs(Date.now() - m.t) < 30 * 60000))) return;
+    var v = VERSION.nueva, m = leer(CLAVE_RECARGA, null) || {}, hoy = hoyLocal(), van = m.d === hoy ? +m.k || 0 : 0, luego = function () { tRecarga = setTimeout(intentarRecarga, Math.min(20000, SIN_USO_MS)); };
+    if (!v || van >= 12 || (m.v === v && (m.n >= 3 || Math.abs(Date.now() - m.t) < 30 * 60000))) return;
     if (!enLinea() || enviando || colaTodo.some(function (x) { return !x.error && sePuedeSubir(x); }) || !sinUso() || (!DE_CASETA && (CONTINUO.activo || vista || modoPlanta))) { luego(); return; }
+    var camara = CONTINUO.activo && navigator.permissions && navigator.permissions.query ? navigator.permissions.query({ name: 'camera' }).then(function (x) { return x.state === 'granted'; }, function () { return true; }) : Promise.resolve(true);
     // Que la página de verdad conteste: recargar con el sitio caído dejaría la tableta en la pantalla de error del navegador
-    fetch('accesos.html', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+    camara.then(function (si) { return si ? fetch('accesos.html', { cache: 'no-store' }) : null; }).then(function (r) { return r && r.ok ? r.text() : ''; }).then(function (t) {
       if (t.indexOf('CA_ARRANQUE_OK') < 0 || !sinUso()) { luego(); return; }
-      guardar(CLAVE_RECARGA, { v: v, n: (m.v === v ? m.n : 0) + 1, t: Date.now() });
+      guardar(CLAVE_RECARGA, { v: v, n: (m.v === v ? m.n : 0) + 1, t: Date.now(), d: hoy, k: van + 1 });
       if ((leer(CLAVE_RECARGA, null) || {}).v !== v) return;
       window.__saliendo = true;
       location.reload();

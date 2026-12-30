@@ -114,6 +114,50 @@ try {
   r = await pedir('DOC_SUB_AGREGAR', A.tok, { empresa: 'Aislantes Demo', correo: 'aislantes@demo.com' }); const sub = (await mio(A)).subcontratacion.subcontratadas ? (await mio(A)).subcontratacion : (await mio(A)).subcontratacion, k = (sub.subs || sub.subcontratadas || [])[0] || {};
   r = await pedir('DOC_SUB_REENVIAR', A.tok, { id: k.id, correo: 'nuevo@demo.com' }); ok(r.status === 'success' && sql(`SELECT correos FROM doc_empresas WHERE id = ${k.id || 0}`) === 'nuevo@demo.com', 'a la subcontratada que no ha entrado se le manda otra vez, con el correo corregido' + (r.status === 'success' ? '' : ': ' + r.message));
   ok((await pedir('DOC_SUB_REENVIAR', B.tok, { id: k.id, correo: 'otro@demo.com' })).status === 'error', 'otra empresa no');
+  await pedir('DOC_PERSONA_GUARDAR', 'tok-planta', { empresa_id: k.id, nombre: 'Teresa Rangel Ibáñez', puesto: 'Aislador' }); r = await pedir('DOC_SUB_REENVIAR', A.tok, { id: k.id, correo: 'montajes.demo@demo.com' });
+  ok(r.status === 'error' && /ya tiene gente/.test(r.message) && !(await mio(A)).subcontratacion.subs[0].reenviar, 'con gente registrada por la planta, la que la contrató ya no se puede mandar a sí misma ese acceso');
+
+  // ── 13 b) Lo que se termina de leer cuando el documento ya se quitó no se queda ──
+  const Y = await alta(A, 'Mariana Beatriz Luján Soto'); g.respuesta = bien({ titular: 'MARIANA BEATRIZ LUJAN SOTO', curp: 'LUSM900101MDGLTR05', fecha_vencimiento: mas(500) }); g.espera = 1500; const dy = await sube(A, 'INE', Y), uy = sql(`SELECT uid FROM doc_documentos WHERE id = ${dy}`);
+  const lee = pedir('DOC_ANALIZAR', A.tok, { id: dy }); await new Promise(x => setTimeout(x, 500)); await pedir('DOC_QUITAR', A.tok, { uid: uy }); await lee; g.espera = 0;
+  ok(sql(`SELECT estado FROM doc_documentos WHERE id = ${dy}`) === 'X' && sql(`SELECT COUNT(*) FROM doc_analisis WHERE documento_id = ${dy} AND datos <> ''`) === '0' && sql(`SELECT COUNT(*) FROM doc_hojas WHERE documento_id = ${dy}`) === '0', 'quitado a media lectura: lo leído (su CURP) no se queda guardado');
+
+  // ── 14) La misma persona registrada dos veces, y dar de baja la repetida ──
+  g.respuesta = bien({ titular: 'Gemelos Demo', fecha_documento: mas(-3), personas: [{ nombre: 'MIRELES CANO LUIS', nss: '', curp: '' }] });
+  const G = await empresa('Gemelos Demo', 'gemelos.demo'), L1 = await alta(G, 'Luis Mireles Cano'); await new Promise(x => setTimeout(x, 1100)); const L2 = await alta(G, 'Luis Mireles Cano', 'Soldador', { aunque: 1 }); await aprueba(await sube(G, 'INE', L2));
+  const sg = await sube(G, 'SUA'); await pedir('DOC_ANALIZAR', G.tok, { id: sg }); await aprueba(sg, { aunque: 1 }); await new Promise(x => setTimeout(x, 1100)); await pedir('DOC_PERSONA_BAJA', G.tok, { id: L2.id, activo: 0 }); await pedir('DOC_PERSONA_BAJA', G.tok, { id: L2.id, activo: 1 });
+  ok((await enCaseta(L2.codigo)).join() === 'EN REVISIÓN: SU NOMBRE EN SUA' && !per(await mio(G), L2).acceso.entra, 'el SUA trae a uno: la repetida que regresa espera a que AVBA la busque');
+  await pedir('DOC_PERSONA_BAJA', G.tok, { id: L1.id, activo: 0 }); ok((await enCaseta(L2.codigo)).length === 0 && per(await mio(G), L2).acceso.entra, 'al dar de baja la otra, el renglón es suyo: el portal y la caseta dicen lo mismo');
+
+  // ── 15) Pedir un documento a más gente también se pregunta ──
+  await pedir('DOC_TIPO_GUARDAR', 'tok-admin', { ambito: 'P', nombre: 'Permiso de alturas', vigencia: 'N', actividad: 'Trabajos en altura', aunque: 1 }); const PA = +sql("SELECT id FROM doc_tipos WHERE nombre = 'Permiso de alturas'"); const entraP = async () => (await ver('DOC_EMPRESAS', 'tok-admin')).totales.entran, n0 = await entraP();
+  r = await pedir('DOC_TIPO_GUARDAR', 'tok-admin', { id: PA, actividad: '' }); ok(n0 > 0 && r.codigo === 'DEJA_FUERA' && r.personas === n0 && r.boton && await entraP() === n0, 'pedírselo a todos: «' + r.message + '»');
+  await pedir('DOC_TIPO_GUARDAR', 'tok-admin', { id: PA, activo: 0 }); r = await pedir('DOC_TIPO_GUARDAR', 'tok-admin', { id: T.SUA, nombre: 'SUA', ayuda: 'El del último mes' }); ok(r.status === 'success' && await entraP() === n0, 'un cambio que no deja afuera a nadie se guarda sin preguntar');
+
+  // ── 16) Quien aprueba ve con quién se puede confundir ──
+  await pedir('DOC_PERSONA_BAJA', 'tok-planta', { id: L2.id, activo: 0 }); r = await pedir('DOC_PERSONA_GUARDAR', B.tok, { nombre: 'Luis Mireles Cano', puesto: 'Pintor' }); const L3 = r.persona, i3 = await sube(B, 'INE', L3);
+  r = (await ver('DOC_COLA', 'tok-admin', { id: i3 })).cola[0]; ok(r.como_baja && r.como_baja[0] === 'LAL-' + L2.codigo.slice(1) && r.como_baja[1] === 'la planta' && r.como_baja[3] === 'Gemelos Demo', 'al revisar sus documentos: «se llama igual que ' + (r.como_baja || []).join(' · ') + '»');
+  ok(per(await ver('DOC_EMPRESA', 'tok-planta', { id: B.id }), L3).como_baja && per(await mio(B), L3).como_baja === undefined, 'también en la ficha; a la empresa no se le dice');
+
+  // ── 17) Si la base falla justo al registrar a alguien, la caseta no la tiene como si no le faltara nada ──
+  sql("CREATE TRIGGER ca_falla BEFORE INSERT ON personal_requisitos FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'a propósito'"); const Q = await alta(B, 'Omar Rivas Cano', 'Pintor'); sql('DROP TRIGGER ca_falla');
+  ok(sql(`SELECT COUNT(*) FROM personal WHERE codigo = '${Q.codigo}'`) === '0', 'no queda en la base sin sus requisitos (la caseta: «no está en la base»)'); await mio(B); ok((await enCaseta(Q.codigo)).includes('FALTA: INE'), 'y al abrir su portal se compone sola');
+
+  // ── 18) Descanso programado: el portal lo dice, como la caseta ──
+  await pedir('DESCANSO_AGREGAR', 'tok-admin', { ids: P.codigo, desde: hoy }); r = per(await mio(A), P); ok(r.descansa === true && !r.acceso.entra && r.acceso.motivos.includes('HOY TIENE DESCANSO PROGRAMADO'), 'el día de su descanso el portal tampoco dice que entra');
+
+  // ── 19) Correos y altas: la invitación de la segunda cuenta, y la empresa desactivada ──
+  const Z = await empresa('Zanjas Demo', 'zanjas.demo'); await alta(Z, 'Irma Vega Soto'); await pedir('DOC_EMPRESA_GUARDAR', 'tok-admin', { id: Z.id, activo: 0 });
+  r = await pedir('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Zanjas Demo SA de CV', correos: 'z@demo.com' }); ok(r.codigo === 'YA_INACTIVA' && r.empresa_id === Z.id && /1 persona/.test(r.message), 'dar de alta otra vez a una desactivada: «' + r.message + '»');
+  r = await pedir('DOC_EMPRESA_GUARDAR', 'tok-admin', { id: r.empresa_id, activo: 1, otra: 1 }); ok(r.status === 'success' && r.id === Z.id, 'y se activa la de antes, con su gente');
+  await pedir('DOC_INVITAR', 'tok-admin', { empresa: 'Dos Cuentas Demo', correo: 'uno@demo.com' }); const e2 = +sql("SELECT id FROM doc_empresas WHERE nombre = 'Dos Cuentas Demo'"); const u1 = sql(`SELECT u.usuario FROM doc_cuentas c JOIN usuarios u ON u.id = c.usuario_id WHERE c.empresa_id = ${e2}`), h1 = sql(`SELECT password_hash FROM usuarios WHERE usuario = '${u1}'`);
+  await pedir('DOC_CUENTA_CREAR', 'tok-admin', { empresa_id: e2, usuario: 'dos.obra', nombre: 'Residente', password: 'Obra-Norte-27' }); const c2 = +sql("SELECT id FROM usuarios WHERE usuario = 'dos.obra'"); r = await pedir('DOC_INVITAR', 'tok-admin', { empresa_id: e2, usuario_id: c2, correo: 'obra2@demo.com', aunque: 1 }); const i2 = +sql(`SELECT MAX(id) FROM doc_invitaciones WHERE usuario_id = ${c2}`);
+  r = await pedir('DOC_INVITACION_REENVIAR', 'tok-admin', { id: i2 }); ok(r.status === 'success' && r.usuario === 'dos.obra' && sql(`SELECT password_hash FROM usuarios WHERE usuario = '${u1}'`) === h1, 'mandar otra vez la de la segunda cuenta no le cambia la contraseña a la primera' + (r.status === 'success' ? '' : ': ' + r.message));
+
+  // ── 20) Las hojas que se quedaron de un documento ya sustituido se borran solas ──
+  const viejo = +sql(`SELECT documento_id FROM doc_hojas WHERE documento_id = ${await sube(A, 'INE', J)} LIMIT 1`); sql(`UPDATE doc_documentos SET estado = 'X' WHERE id = ${viejo}`);
+  const php = c => execSync(`php -r '${c}'`, { cwd: '/tmp/ca-plantas/controlaccesos-lal' }).toString(), todo = `foreach (glob("api/*.php") as $f) if (!in_array(basename($f), ["index.php", "sembrar_historial.php"])) require_once $f;`;
+  ok(+php(`require "config/config.php"; ${todo} $_SERVER["SCRIPT_NAME"] = ""; echo (new Documental(Database::conexion()))->limpiarSustituidos();`) === 1 && sql(`SELECT COUNT(*) FROM doc_hojas WHERE documento_id = ${viejo}`) === '0', 'una vez al día');
 } catch (e) { fallas++; console.log('FALLA la prueba se detuvo: ' + (e.stack || e.message)); }
 finally { fs.writeFileSync(CONFIG, orig); await g.cerrar(); }
 console.log(fallas ? fallas + ' FALLAS' : 'Los huecos del control documental: todo pasó'); process.exit(fallas ? 1 : 0);

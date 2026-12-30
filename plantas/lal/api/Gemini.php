@@ -215,7 +215,7 @@ class Gemini
            : ($http >= 500 ? 'Gemini está saturado en este momento.' : 'Gemini no pudo con la petición (' . $http . ($e !== '' ? ', ' . $e : '') . ').'))));
         // Google no pudo abrir ESE archivo (vacío, dañado, con contraseña): no es una falla de la conexión, y el mensaje sirve a quien lo subió
         $archivo = $http === 400 && preg_match('/(input|process|invalid|corrupt\w*) image|document has|no pages|\bpdf\b|password|encrypt/i', $m);
-        return ['ok' => false, 'http' => $http, 'message' => $archivo ? self::NO_ABRE : $t, 'detalle' => mb_substr($m, 0, 300), 'archivo' => (bool)$archivo];
+        return ['ok' => false, 'http' => $http, 'message' => $archivo ? self::NO_ABRE : $t, 'detalle' => mb_substr($m, 0, 300), 'archivo' => (bool)$archivo, 'clave' => !$archivo && (stripos($m, 'API key') !== false || $http === 401)];
     }
     /** Google ya no tiene ese modelo, o esa cuenta no lo puede usar */
     private static function retirado(array $r): bool {
@@ -434,7 +434,7 @@ class Gemini
         $http = (int)($r['http'] ?? 0);
         if ($http === 400 && empty($r['archivo']) && stripos((string)($r['detalle'] ?? ''), 'API key') === false && $this->ajuste('ia_ok') > date('Y-m-d H:i:s', ControlAccesos::ahora() - 86400)) $r = ['archivo' => true, 'message' => self::NO_ABRE] + $r;      // a los demás sí los lee: es éste
         if (empty($r['archivo']) && $http !== 200) $this->anotar('ia_falla', (string)$r['message']);
-        return ['ok' => false, 'servicio' => $http !== 200 && $http !== 400 && empty($r['tardo'])] + $r;
+        return ['ok' => false, 'servicio' => !empty($r['clave']) || ($http !== 200 && $http !== 400 && empty($r['tardo']))] + $r;
     }
     /** Una petición que contesta un JSON. ['ok', 'datos', 'tokens'] o ['ok' => false, 'http', 'message', 'detalle'] */
     private function preguntar(string $clave, string $modelo, array $cuerpo, int $espera = self::ESPERA): array {

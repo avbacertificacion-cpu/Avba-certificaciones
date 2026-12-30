@@ -171,24 +171,28 @@ final class ListaPersonal {
         if ($n < 2) return false;
         return true;
     }
+    /** El nombre en una sola forma, para comparar muchos: dos que se escriben igual (sin acentos, en otro orden) dan lo mismo */
+    public static function clave(string $nombre): string { return implode(' ', self::palabras($nombre)); }
     /**
-     * [e, texto]: si (está) | duda (se parece, o el nombre es igual y el NSS no) | no. $p: nombre, nss, curp. $l: los renglones leídos.
+     * [e, texto, renglón]: si (está) | duda (se parece, o el nombre es igual y el NSS no) | no. $p: nombre, nss, curp. $l: los renglones leídos. $usados: los que ya son de alguien más.
+     * Con su NSS o su CURP también se pide que el nombre sea el suyo («VILLARREAL DUARTE RAMIRO E.» sí): dos hermanos comparten los apellidos, y la empresa puede escribirle a uno el NSS del otro.
      */
-    public static function buscar(array $p, array $l): array {
-        $nss = (string)($p['nss'] ?? ''); $curp = (string)($p['curp'] ?? ''); $nom = self::nombres((string)$p['nombre']); $ajeno = '';
-        foreach ($l as $x) {
+    public static function buscar(array $p, array $l, array $usados = []): array {
+        $nss = (string)($p['nss'] ?? ''); $curp = (string)($p['curp'] ?? ''); $nom = self::nombres((string)$p['nombre']); $ajeno = $otro = ''; $dos = false;
+        foreach ($l as $i => $x) {
             $por = $nss !== '' && $x[1] === $nss ? 'NSS' : ($curp !== '' && $x[2] === $curp ? 'CURP' : ''); if ($por === '') continue;
-            if ($x[0] === '' || count(array_intersect($nom[0], self::palabras($x[0]))) >= 2 || self::como($nom, $x[0]) !== '') return ['si', 'Con su ' . $por];      /* «VILLARREAL DUARTE RAMIRO E.» */
-            $ajeno = $ajeno ?: 'Su ' . $por . ' viene a nombre de «' . $x[0] . '»';      // es el de alguien más: no dice que venga esta persona (la empresa lo puede escribir en su portal)
+            if ($x[0] === '' || self::como($nom, $x[0]) !== '') { if (isset($usados[$i])) { $dos = true; continue; } return ['si', 'Con su ' . $por, $i]; }
+            $ajeno = $ajeno ?: 'Su ' . $por . ' viene a nombre de «' . $x[0] . '»';      // es el de alguien más: no dice que venga esta persona
         }
-        $otro = '';
-        foreach ($l as $x) if (self::como($nom, $x[0]) === 'igual') {
-            if (($nss !== '' && $x[1] !== '') || ($curp !== '' && $x[2] !== '' && $x[2] !== $curp)) { $otro = $nss !== '' && $x[1] !== '' ? 'Su nombre viene con otro NSS (termina en ' . substr($x[1], -4) . ')' : 'Su nombre viene con otra CURP'; continue; }
-            return ['si', 'Con su nombre'];
+        foreach ($l as $i => $x) if (self::como($nom, $x[0]) === 'igual') {
+            if (($nss !== '' && $x[1] !== '' && $x[1] !== $nss) || ($curp !== '' && $x[2] !== '' && $x[2] !== $curp)) { $otro = $nss !== '' && $x[1] !== '' && $x[1] !== $nss ? 'Su nombre viene con otro NSS (termina en ' . substr($x[1], -4) . ')' : 'Su nombre viene con otra CURP'; continue; }
+            if (isset($usados[$i])) { $dos = true; continue; }
+            return ['si', 'Con su nombre', $i];
         }
-        if ($otro !== '') return ['duda', $otro];
-        foreach ($l as $x) if (self::como($nom, $x[0]) === 'parecido') return ['duda', 'Viene como «' . $x[0] . '»'];
-        return ['no', $ajeno !== '' ? $ajeno : 'No aparece'];
+        if ($dos) return ['duda', 'Hay otra persona registrada con su nombre y aquí sólo viene una', -1];
+        if ($otro !== '') return ['duda', $otro, -1];
+        foreach ($l as $i => $x) if (self::como($nom, $x[0]) === 'parecido') return ['duda', 'Viene como «' . $x[0] . '»', $i];
+        return ['no', $ajeno !== '' ? $ajeno : 'No aparece', -1];
     }
     /**
      * Todo el personal contra un documento. $ia: su análisis (o null); $aprobado: cuándo se aprobó ('' si todavía no). ['modo', 'leida' (¿se leyó la lista?), 'lista'
@@ -198,16 +202,15 @@ final class ListaPersonal {
     public static function cruce(string $modo, ?array $ia, array $personas, array $l, array $si, string $aprobado = ''): array {
         $leida = $ia !== null && ($ia['estado'] ?? '') === 'ok' && isset($ia['datos']['lista']);
         $r = ['modo' => $modo, 'leida' => $leida, 'lista' => $leida ? count($l) : 0, 'total' => count($personas), 'estan' => 0, 'filas' => [], 'otros' => 0];
-        // Dos que se llaman igual y un solo renglón: es de la primera que se registró
-        $desde = fn($p) => max((string)($p['creado'] ?? ''), (string)($p['regreso'] ?? '')); $van = [];
-        usort($personas, fn($a, $b) => [$desde($a), (int)$a['id']] <=> [$desde($b), (int)$b['id']]);
+        // Cada renglón cubre a UNA persona: primero, a quien viene con su NSS o su CURP; luego, por el nombre, a la que se registró antes
+        $desde = fn($p) => max((string)($p['creado'] ?? ''), (string)($p['regreso'] ?? '')); $usados = [];
+        $nssL = array_flip(array_filter(array_column($l, 1), 'strlen')); $curpL = array_flip(array_filter(array_column($l, 2), 'strlen'));
+        $num = fn($p) => isset($nssL[(string)($p['nss'] ?? '')]) || isset($curpL[(string)($p['curp'] ?? '')]) ? 0 : 1;
+        usort($personas, fn($a, $b) => [$num($a), $desde($a), (int)$a['id']] <=> [$num($b), $desde($b), (int)$b['id']]);
         foreach ($personas as $p) {
             $m = $si[(int)$p['id']] ?? null;
-            [$e, $tx] = $leida && $l ? self::buscar($p, $l) : ['', ''];
-            if ($e === 'si' && $tx === 'Con su nombre') {
-                $nom = self::nombres((string)$p['nombre']); $k = implode(' ', $nom[0]); $van[$k] = ($van[$k] ?? 0) + 1;
-                if ($van[$k] > 1 && $van[$k] > count(array_filter($l, fn($x) => self::como($nom, $x[0]) === 'igual'))) { $e = 'duda'; $tx = 'Hay otra persona registrada con su nombre y aquí sólo viene una'; }
-            }
+            [$e, $tx, $i] = $leida && $l ? self::buscar($p, $l, $usados) : ['', '', -1];
+            if ($e === 'si') $usados[$i] = true;
             if ($m && $m[2] === 'no') { $e = 'no'; $tx = 'No está: lo marcó ' . $m[0]; }
             elseif ($m && $e !== 'si') { $e = 'marca'; $tx = 'Lo marcó ' . $m[0]; }
             else $m = null;

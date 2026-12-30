@@ -5,6 +5,7 @@ y lo único que une a las plantas (las cuentas de quien ve varias) están en [`.
 
 - **Dirección:** https://gestion.avba.com.mx/controlaccesos-lal/ (en el hosting, `public_html/controlaccesos-lal`). Clave en el código: `lal`; en el
   navegador guarda con `ca_lal_`.
+- **Cuándo no publicar:** nada delicado de 06:15 a 07:30 ni de 18:15 a 19:30, hora de México: es el cambio de turno de su caseta.
 - **Sus reglas** están en `api/plantas/lal.json` (cada una explicada en su nota), encima de `api/accesos-tarjeta.json`.
 - **App:** todavía no tiene la suya: se usa en el navegador de la tableta o con la app de ATC (la tableta queda de LAL al entrar con una cuenta de
   aquí). Si se le hace una propia: `../../docs/app-android.md`.
@@ -128,6 +129,7 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - `js/carga-base.js`, `css/carga-base.css` — «Cargar Excel» con su revisión, sustituir la base y SharePoint (la pantalla) · [detalle](docs/archivos/js-carga-base.md)
 - `dispositivos.html` — La página del perfil «Permisos de dispositivos electrónicos» · [detalle](docs/archivos/dispositivos.md)
 - `js/permisos-dispositivos.js`, `css/permisos-dispositivos.css` — La tarjeta de permisos de dispositivos, un solo código para dos páginas · [detalle](docs/archivos/js-permisos-dispositivos.md)
+- `js/llave-descarga.js` — La llave de una descarga: la dirección nunca lleva la sesión · [detalle](docs/archivos/descargar.php.md)
 - `js/pendientes.js` — Sube lo que quedó guardado en el teléfono desde cualquier pantalla · [detalle](docs/archivos/js-pendientes.md)
 - `js/base-local.js` — La base local del equipo: «Preparando este equipo» y las fotografías · [detalle](docs/archivos/js-base-local.md)
 - `js/ine.js` — Reconoce una INE para no registrarla como credencial de acceso · [detalle](docs/archivos/js-ine.md)

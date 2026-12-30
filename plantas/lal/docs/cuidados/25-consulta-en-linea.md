@@ -28,3 +28,6 @@ con su enlace, el servicio médico y ATC sin cambios).
 **Lo que no se pudo probar aquí:** el tiempo real que tarda el servidor en contestar
 desde la red de la planta (si con frecuencia pasa de 1.5 s, la caseta dirá que usó la copia: se puede subir ese límite) y en las tabletas y
 teléfonos reales.
+
+**La última lectura viaja con segundos** (LAL, 30/12/2026; `movDe`: `mov` de `PERSONA_EN_LINEA`). De ellos depende la pausa de 10 segundos del mismo QR (cuidado 59): sin ellos, quien entraba por una tableta y pasaba enseguida por otra quedaba con su
+salida marcada a los 3 segundos. Lo que guarda el equipo (`ca_accesos_movs`) sigue sin segundos: al comparar uno con otro, sólo los primeros 16 caracteres (`previo`).

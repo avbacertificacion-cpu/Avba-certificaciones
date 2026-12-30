@@ -1,0 +1,76 @@
+// LO QUE SE LEE Y LO QUE SE DECIDE (30/12/2026, cuidado 72): volver a leer y que falle no borra quién no viene; aprobar mientras se lee se pregunta; regresar uno dice si sigue contando el de antes; lo que decidió
+// una persona no se deshace solo; al cambiar de puesto se deja de pedir lo del anterior; y la dirección de una descarga no lleva la sesión. Contra LAL (plantas.sh) con un lector de mentira. Todo inventado.
+import { execSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import { geminiFalso } from './gemini_falso.mjs';
+const LAL = 'http://localhost:8796/controlaccesos-lal/', CONFIG = '/tmp/ca-plantas/controlaccesos-lal/config/config.php', PUERTO_G = 8797, RAIZ = new URL('../../../', import.meta.url).pathname;
+let fallas = 0;
+const ok = (c, m) => { if (!c) fallas++; console.log((c ? 'OK   ' : 'FALLA') + ' ' + m); };
+const sql = q => execSync('mariadb --default-character-set=utf8mb4 -N -B -uprueba -pprueba -h127.0.0.1 ca_prueba_lal', { input: q }).toString().trim();
+const pedir = async (accion, token, payload = {}, metodo = 'POST') => {
+  const h = token ? { Authorization: 'Bearer ' + token } : {};
+  const r = metodo === 'GET' ? await fetch(LAL + 'api/index.php?' + new URLSearchParams({ ...payload, action: accion }), { headers: h })
+                             : await fetch(LAL + 'api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json', ...h }, body: JSON.stringify({ action: accion, payload }) });
+  return Object.assign(await r.json().catch(() => ({})), { http: r.status });
+};
+const ver = (a, t, p) => pedir(a, t, p, 'GET'), espera = ms => new Promise(r => setTimeout(r, ms));
+const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' }), mas = n => { const d = new Date(hoy + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const bien = x => ({ es_lo_pedido: 'si', que_es: '', legible: 'si', completo: 'si', titular: '', curp: '', nss: '', rfc: '', fecha_documento: '', fecha_vencimiento: '', resultado: 'favorable', resultado_texto: '', firmado: 'si', observaciones: [], ...x });
+const orig = fs.readFileSync(CONFIG, 'utf8'); fs.writeFileSync(CONFIG, orig + `\ndefine('GEMINI_URL', 'http://127.0.0.1:${PUERTO_G}');\n`);
+const g = await geminiFalso({ puerto: PUERTO_G });
+try {
+  await pedir('DOC_TIPOS_TIPICOS', 'tok-admin'); const T = Object.fromEntries((await ver('DOC_TIPOS', 'tok-admin')).tipos.map(t => [t.nombre, t.id]));
+  sql("UPDATE doc_tipos SET activo = 0 WHERE nombre NOT IN ('SUA', 'INE', 'CV')"); await pedir('DOC_IA_GUARDAR', 'tok-admin', { clave: g.clave });
+  const id = (await pedir('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Demo', usuario: 'montajes.demo', password: 'Muro-Alto-26', correos: 'obra@demo.com' })).id, tok = (await pedir('LOGIN', '', { usuario: 'montajes.demo', password: 'Muro-Alto-26' })).token;
+  const alta = async (nombre, puesto = 'Soldador') => (await pedir('DOC_PERSONA_GUARDAR', tok, { nombre, puesto })).persona;
+  let n = 0; const FOTO = i => Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), Buffer.from('decide ' + i)]);
+  const sube = async (tipo, p, x = {}) => { const uid = 'dec-doc-' + String(++n).padStart(4, '0'), r = await pedir('DOC_SUBIR', tok, { uid, tipo_id: T[tipo], persona_id: p ? p.id : 0, archivos: 1, ...(tipo === 'INE' ? { vence: mas(500) } : { fecha: mas(-3) }), ...x });
+    if (r.status !== 'success') throw new Error(tipo + ': ' + r.message); const f = new FormData(); f.append('action', 'DOC_ARCHIVO'); f.append('uid', uid); f.append('n', 1); f.append('archivo', new Blob([FOTO(n)], { type: 'image/png' }), 'hoja.png');
+    await fetch(LAL + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer ' + tok }, body: f }); return +sql(`SELECT id FROM doc_documentos WHERE uid = '${uid}'`); };
+  const revisar = (d, accion, x = {}) => pedir('DOC_REVISAR', 'tok-admin', { id: d, accion, ...x }), estado = d => sql(`SELECT estado FROM doc_documentos WHERE id = ${d}`);
+  const falta = async p => { const r = await ver('ACCESOS_PERSONA', 'tok-punto1', { id: p.codigo }); return (r.requisitos && r.requisitos.estado || []).filter(x => x[1] === 'critico').map(x => x[2]); };
+  let r;
+
+  // ── 1) «Leer otra vez» y no se pudo: se queda lo que ya se había leído (sin eso, a quien no viene en el SUA la caseta lo dejaba pasar) ──
+  const P = await alta('Pedro Soto Cano'), J = await alta('Julio Casas Mena'); for (const x of [P, J]) { g.respuesta = bien({ titular: x.nombre, fecha_vencimiento: mas(500) }); await revisar(await sube('INE', x), 'aprobar', { sin_esperar: 1 }); }
+  g.respuesta = bien({ titular: 'Montajes Demo', fecha_documento: mas(-3), personas: [{ nombre: 'SOTO CANO PEDRO', nss: '', curp: '' }] });
+  const sua = await sube('SUA'); await pedir('DOC_ANALIZAR', tok, { id: sua }); await revisar(sua, 'aprobar', { aunque: 1, sin_esperar: 1 });
+  ok((await falta(P)).length === 0 && (await falta(J)).join() === 'FALTA: SU NOMBRE EN SUA', 'Pedro viene en el SUA; Julio no');
+  g.fallar = [503, 503, 503, 503]; r = await pedir('DOC_ANALIZAR', 'tok-admin', { id: sua, otra: 1 }); g.fallar = [];
+  ok(r.fallo === true && r.ia.estado === 'ok' && /se queda lo que ya se había leído/.test(r.message) && +sql(`SELECT COUNT(*) FROM doc_lista WHERE documento_id = ${sua}`) === 1, '«' + r.message + '»');
+  ok((await falta(J)).join() === 'FALTA: SU NOMBRE EN SUA', 'y Julio sigue sin poder entrar');
+
+  // ── 2) Aprobar mientras se está leyendo: se pregunta (faltaba saber quién no viene), y si insiste, se aprueba ──
+  const sua2 = await sube('SUA'); g.espera = 1500; const leyendo = pedir('DOC_ANALIZAR', tok, { id: sua2 }); await espera(500);
+  r = await revisar(sua2, 'aprobar', { aunque: 1 }); ok(r.codigo === 'LEYENDO' && estado(sua2) === 'P', 'aprobar uno que se está leyendo: «' + r.message + '»');
+  r = await revisar(sua2, 'aprobar', { aunque: 1, sin_esperar: 1 }); await leyendo; g.espera = 0;
+  ok(r.status === 'success' && estado(sua2) === 'A' && (await falta(J)).join() === 'FALTA: SU NOMBRE EN SUA', 'si insiste se aprueba, y lo que se terminó de leer cuenta: Julio sigue afuera');
+
+  // ── 3) Regresar uno cuando sigue vigente el de antes: se dice ──
+  r = await revisar(sua2, 'observar', { motivo: 'No es el de este mes', regresar: 1 }); ok(r.status === 'success' && /OJO: sigue contando el que tenía aprobado antes/.test(r.message), '«' + r.message + '»');
+
+  // ── 4) Lo que decidió una persona no se deshace al corregir el nombre; lo que se regresó solo, sí se vuelve a comparar ──
+  const M = await alta('Marco Ibara Luna'); g.respuesta = bien({ titular: 'MARCO IBARRA LUNA', fecha_vencimiento: mas(500) });
+  const deAvba = await sube('INE', M); await pedir('DOC_ANALIZAR', tok, { id: deAvba }); await revisar(deAvba, 'observar', { motivo: 'La foto está cortada' });
+  await pedir('DOC_PERSONA_GUARDAR', tok, { id: M.id, nombre: 'Marco Ibarra Luna', puesto: 'Soldador' }); ok(estado(deAvba) === 'O', 'lo observó AVBA por la foto cortada: corregir el nombre no lo regresa a la fila');
+  await pedir('DOC_IA_GUARDAR', 'tok-admin', { modo: 'observa', enterado: 1 }); const O = await alta('Omar Rivas Neri'); g.respuesta = bien({ titular: 'TOMAS RENTERIA IBAÑEZ', fecha_vencimiento: mas(500) });
+  const solo = await sube('INE', O); r = await pedir('DOC_ANALIZAR', tok, { id: solo }); const antes = estado(solo);
+  r = await pedir('DOC_PERSONA_GUARDAR', tok, { id: O.id, nombre: 'Tomás Rentería Ibáñez', puesto: 'Soldador' }); ok(r.codigo === 'OTRA_PERSONA' && estado(solo) === 'O', 'la empresa escribe el nombre de alguien más: se pregunta y no cambia nada'); await pedir('DOC_PERSONA_GUARDAR', 'tok-admin', { id: O.id, nombre: 'Tomás Rentería Ibáñez', puesto: 'Soldador', misma_persona: 1 }); ok(antes === 'O' && estado(solo) !== 'O', 'el que se regresó solo porque el nombre no coincidía vuelve a la fila al corregirlo (' + antes + ' → ' + estado(solo) + ')'); await pedir('DOC_IA_GUARDAR', 'tok-admin', { modo: 'aviso' });
+
+  // ── 5) El CV se pide por el puesto: al cambiarlo, deja de pedirse (se quedaba guardado como si se hubiera marcado a mano) ──
+  const pide = async p => (await ver('DOC_MIO', tok)).personas.find(x => x.id === p.id).req.map(x => x.nombre).sort().join(); const L = await alta('Lucía Prado Neri', 'Paramédico'); const uno = await pide(L);
+  await pedir('DOC_PERSONA_GUARDAR', tok, { id: L.id, nombre: 'Lucía Prado Neri', puesto: 'Paramédico', nss: '47038812740', actividades: (await ver('DOC_MIO', tok)).personas.find(x => x.id === L.id).actividades }); await pedir('DOC_PERSONA_GUARDAR', tok, { id: L.id, nombre: 'Lucía Prado Neri', puesto: 'Ayudante general', nss: '47038812740', actividades: [] });
+  ok(uno === 'CV,INE' && await pide(L) === 'INE', 'de paramédica se le pide el CV (' + uno + '); de ayudante ya no (' + await pide(L) + ')');
+
+  // ── 6) Una descarga: su llave no es la sesión, no sirve para nada más y se acaba al salir ──
+  const llave = t => 'd' + createHash('sha256').update('descargas ' + t).digest('hex'); r = await pedir('DOC_REGISTRO', 'tok-admin', { empresa_id: id });
+  const baja = async t => (await fetch(LAL + r.url + '&token=' + t)).status; ok(r.status === 'success' && await baja(llave('tok-admin')) === 200, 'el Excel se baja con la llave');
+  ok(await baja(llave(tok)) !== 200 && await baja(llave('otra')) !== 200, 'con la de la empresa, o una inventada, no'); ok((await ver('DOC_EMPRESAS', llave('tok-admin'))).http === 401, 'la llave no abre la plataforma');
+  const t2 = (await pedir('LOGIN', '', { usuario: 'admin', password: 'prueba-local' })).token; const viva = await baja(llave(t2)); await pedir('LOGOUT', t2); ok(viva === 200 && await baja(llave(t2)) !== 200, 'al salir, la llave deja de servir');
+  // En ninguna página la dirección lleva la sesión
+  const malas = []; for (const f of [...fs.readdirSync(RAIZ).filter(x => x.endsWith('.html')), ...fs.readdirSync(RAIZ + 'js').filter(x => x.endsWith('.js')).map(x => 'js/' + x)]) fs.readFileSync(RAIZ + f, 'utf8').split('\n').forEach((l, i) => { if (/token=['"`]?\s*\+\s*encodeURIComponent\((?!CA_LLAVE)/.test(l)) malas.push(f + ':' + (i + 1)); });
+  ok(malas.length === 0, 'ninguna página pone la sesión en una dirección' + (malas.length ? ': ' + malas.join(', ') : ''));
+} catch (e) { fallas++; console.log('FALLA la prueba se detuvo: ' + (e.stack || e.message)); }
+finally { fs.writeFileSync(CONFIG, orig); await g.cerrar(); }
+console.log(fallas ? `\n${fallas} FALLAS` : '\nLo que se lee y lo que se decide: todo pasó'); process.exit(fallas ? 1 : 0);

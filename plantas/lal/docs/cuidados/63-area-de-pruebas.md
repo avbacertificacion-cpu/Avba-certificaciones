@@ -6,8 +6,8 @@ no la tienen.
 **Dónde:** `gestion.avba.com.mx/pruebas/#<clave>`. En el hosting, `public_html/pruebas/controlaccesos-laguna`, y `public_html/pruebas/index.php`, que sólo manda ahí. Es **otra
 instalación** de La Laguna: su carpeta, su base de datos, su `config.php` y sus archivos. Dos empresas y cinco personas inventadas, a medias, para que haya algo que hacer.
 
-**Qué se puede hacer:** desde la portada (`area.html`) o la franja amarilla se entra, sin contraseñas, con cuatro papeles: la empresa sube, AVBA revisa, la planta da
-seguimiento y la caseta decide. En la ventana de subir hay **documentos de ejemplo** (correcto, vencido, de otra persona, foto borrosa y, en el SUA y la carta responsiva, uno donde falta una persona; cuidado 64), dibujados en ese momento con la fecha del día.
+**Qué se puede hacer:** desde la portada (`area.html`) o la franja amarilla se entra, sin contraseñas, con cinco papeles: la empresa sube, AVBA revisa, el servicio médico
+valida lo médico, la planta da seguimiento y la caseta decide. En la ventana de subir hay **documentos de ejemplo** (correcto, vencido, de otra persona, foto borrosa y, en el SUA y la carta responsiva, uno donde falta una persona; cuidado 64), dibujados en ese momento con la fecha del día.
 «Empezar de nuevo» deja todo como al principio; si pasan 7 días sin que nadie entre, o un mes de armada, empieza de nuevo sola al abrirla. También cuando cambia lo que se siembra
 (`AreaPruebas::SIEMBRA`: súbele el número al cambiar la lista o las personas; **se pierde lo que el cliente lleve**: avisar antes).
 
@@ -59,8 +59,8 @@ mismo QR. Dos cosas la hacen posible en una computadora, sin papeles:
 
 **Se actualiza sola:** cada vez que alguien abre la portada, `alDia()` compara `publicado.json` de la planta con `area-version.json`; si es otra versión, copia los archivos que cambiaron. A media
 publicación («en camino») espera. Si se cambia la tabla de `js/planta.js` o el carnet de `lal.json`, `copiar()` se detiene sin copiar nada y lo anota en el registro de errores: hay que
-ajustarlo ahí. La prueba lo avisa antes de publicar. Si lo que cambió es el propio `copiar()`, la primera
-vez lo copia el de antes, con sus reglas: `area-version.json` anota con cuál se armó (`con`) y la siguiente vez se copia otra vez con el nuevo. Cada PHP copiado se quita de la memoria de PHP (`opcache_invalidate`): si no, por
+ajustarlo ahí. La prueba lo avisa antes de publicar. Primero trae sus tres archivos de reglas (`AreaPruebas`,
+`AreaEjemplos`, `AreaAccesos`) y en la vuelta siguiente copia lo demás con ellas; `area-version.json` anota con cuál se armó (`con`). Cada PHP copiado se quita de la memoria de PHP (`opcache_invalidate`): si no, por
 2 segundos se mezclaban archivos nuevos con viejos y salía un error (pasó el 29/12/2026).
 
 **Los dos enlaces:** el del cliente (`AREA_LLAVE`) y el de AVBA (`AREA_LLAVE_AVBA`), que además entra como Administración, por ejemplo para conectar la inteligencia artificial. En `config.php` sólo está su

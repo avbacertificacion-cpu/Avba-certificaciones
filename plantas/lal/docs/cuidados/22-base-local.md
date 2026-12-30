@@ -33,3 +33,7 @@ las fotos (puede borrar lo guardado de un sitio que no se usa en 7 días; al ini
 **Con internet, lo de cada
 persona ya no sale de esta copia sino del servidor** (la consulta en línea, cuidado 25): la base local queda para cuando no hay internet,
 para las listas y para lo que el servidor no contesta a tiempo.
+
+**De cuándo es la copia, con su día** (LAL, 30/12/2026; `BASE_AL_DIA` en `ca_accesos_al_dia`, `textoAlDia`, `copiaVieja`). Sólo decía la hora: con el internet caído desde ayer, «al día a las 09:10» parecía de hace un rato, y quien fue negado o
+dado de baja desde entonces sale en verde. Dice «al día ayer a las 09:10» o «al día el mar 05/01 a las 09:10», y en rojo —en la página y en el resultado de la cámara— si tiene más de 3 horas. Se guarda en el equipo: también sirve si la
+caseta se abre sin internet (cuidado 9). «Al día» es cuando la base ya bajó, no cuando se supo que había otra.

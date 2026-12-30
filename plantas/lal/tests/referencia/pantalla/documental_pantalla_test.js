@@ -208,10 +208,10 @@ const deLado = p => p.evaluate(() => document.documentElement.scrollWidth - docu
     await a.fill('#c-nombre', 'Laura Revisora'); await a.fill('#c-usuario', 'lal.revisora');
     await a.selectOption('#c-rol', 'REVISOR');
     ok(await a.isVisible('#nota-rev'), 'su nota dice qué hace');
-    await a.fill('#c-pass', 'revisora-123');
+    await a.fill('#c-pass', 'Muro-Alto-31');
     await a.click('#b-guardar');
     await toast(a, /cread|guard/i);
-    const r = await entrar(b, 'lal.revisora', 'revisora-123', /documental\.html/, 1280);
+    const r = await entrar(b, 'lal.revisora', 'Muro-Alto-31', /documental\.html/, 1280);
     await r.waitForFunction(() => document.querySelectorAll('#cola .item').length === 2);
     ok((await texto(r, '#n-cola')) === '2' && /2 documentos esperan revisión/.test(await texto(r, '#cola-tx')), 'entra directo a la fila: 2 por revisar');
     await foto(r, '07-cola');
@@ -279,7 +279,7 @@ const deLado = p => p.evaluate(() => document.documentElement.scrollWidth - docu
     ok(!(await p.$('.dreq[data-estado=observado]')), 'corregida: otra vez en revisión, ya nada por corregir');
 
     // La revisión, ahora en su teléfono: la corrección llega, se aprueba y nada se sale de lado
-    const r2 = await entrar(b, 'lal.revisora', 'revisora-123', /documental\.html/);
+    const r2 = await entrar(b, 'lal.revisora', 'Muro-Alto-31', /documental\.html/);
     await r2.waitForFunction(() => document.querySelectorAll('#cola .item').length === 1);
     ok(await deLado(r2) <= 0 && await r2.$$eval('.tabs [data-tab]', l => l.every(x => x.getBoundingClientRect().right <= innerWidth)), 'la revisión en un teléfono: las pestañas completas, nada de lado');
     await r2.click('#cola .item');

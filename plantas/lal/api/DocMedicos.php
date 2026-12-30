@@ -114,10 +114,21 @@ final class DocMedicos {
     /** Lo que sí afirma, sin acentos ni signos. '' si todo es que NO tiene («Niega diabetes y asma», «Crónico-degenerativos: interrogados y negados», «Sin restricciones»): eso no se enseña; si algo no está negado, se enseña completo */
     private static function afirma(string $t): string {
         $no = '/^(NEGAD[OA]S?|NINGUN[OA]?|SIN DATOS|NO|N A|NA|NO APLICA|NO DICE|NO REFERID[OA]S?)$|\b(NEGAD[OA]S?|NIEGA|NO REFIERE|NO REPORTA)\b|^(NINGUN[OA]?|NO (TIENE|PADECE|PRESENTA|TOMA|CONSUME|HAY)|SIN (NINGUN[OA]? )?(RESTRICCI|ANTECEDENTE|ALERGIA|PADECIMIENTO|ENFERMEDAD|MEDICA|TRATAMIENTO|LIMITACI|PATOLOG|ALTERACI|CONTRAINDICACI|DATOS|HALLAZGO)[A-Z]*|NO ALERGIAS?|NO MEDICAMENTOS?)\b/';
-        $k = self::clave($t);
-        $pero = (bool)preg_match('/\b(PERO|EXCEPTO|SALVO|SOLO|ACTUALMENTE|AUNQUE)\b/', $k);
-        if (!$pero && (preg_match('/^(NIEGA|NIEGO|NO REFIERE)\b/', $k) || preg_match('/:[^:]*\bnegad[oa]s?\W*$/iu', $t))) return '';      // vale para toda la lista que sigue, o que va antes de los dos puntos
-        return trim(implode(' ', array_filter(array_map([self::class, 'clave'], preg_split('/[,;.]|\b(?:pero|excepto|salvo|aunque)\b/iu', $t) ?: [$t]), fn($x) => $x !== '' && !preg_match($no, $x))));
+        // Empieza diciendo algo que SÍ hay, aunque venga dentro de una lista de negaciones: «Niega alimentos, alérgico a la penicilina»
+        // …o con un dato que sólo tiene quien la padece: «hipertensión en tratamiento, alergias negadas», «Crisis convulsivas: última hace 2 años, desmayos negados»
+        $si = '/^(SI |ES |Y )?(ALERGI[CA]|TOMA|USA|CONSUME|PADECE|TIENE|PRESENTA|REFIERE|DIAGNOSTIC|TRATAD[OA]|REQUIERE|OPERAD[OA]|FUMA|BEBE)|\b(EN|BAJO) (TRATAMIENTO|CONTROL)\b|\bCONTROLAD[OA]S?\b|\bDESDE\b|\bHACE \d|\bULTIM[OA]\b/';
+        $out = [];
+        // Un trabajo «negado» es una restricción, no la falta de una
+        if (preg_match('/\b(TRABAJ|ALTURA|CARGA|MANEJ|CONDUCI|OPERA|CONFINAD|ESFUERZO)[A-Z]*\b.*\b(NEGAD[OA]S?|NO AUTORIZAD[OA]S?|NO APT[OA]S?)$/', self::clave($t)) && !preg_match('/^(NIEGA|SIN|NO HAY|NINGUN)/', self::clave($t))) return self::clave($t);
+        foreach (preg_split('/[;\n]|\.(?=\s|$)/u', $t) ?: [$t] as $o) {                      // cada oración por su lado: «Niega automedicación. Toma carbamazepina»
+            $k = self::clave($o); if ($k === '') continue;
+            if (preg_match('/^([^:]{4,}):\s*(?:niega|sin|no (?:toma|lleva))\s+(?:tratamiento|medicamentos?|control)\b/iu', trim($o), $x) && !preg_match('/^(ANTECEDENTE|PATOLOGI|PERSONAL|APP|CRONIC|ALERGI|MEDICAMENTO|TRATAMIENTO)/', self::clave($x[1]))) { $out[] = self::clave($x[1]); continue; }      // «Hipertensión: niega tratamiento»: la tiene
+            $pero = (bool)preg_match('/\b(PERO|EXCEPTO|SALVO|SOLO|ACTUALMENTE|AUNQUE)\b/', $k);
+            // La negación vale para toda la lista que sigue («Niega diabetes, asma y epilepsia»), o la que va antes, si cierra después de los dos puntos
+            $toda = !$pero && (preg_match('/^(NIEGA|NIEGO|NO REFIERE)\b/', $k) || preg_match('/:[^:]*\bnegad[oa]s?\W*$/iu', $o));
+            foreach (preg_split('/,|\b(?:pero|excepto|salvo|aunque)\b/iu', $o) ?: [$o] as $x) { $x = self::clave($x); if ($x !== '' && !preg_match($no, $x) && (!$toda || preg_match($si, $x))) $out[] = $x; }
+        }
+        return trim(implode(' ', $out));
     }
     /** Lo que copió, limpio. $x: lo que contestó; $datos: Documental::datosIa (de ahí salen el resultado y las observaciones) */
     public static function limpiar(array $x, array $datos): array {

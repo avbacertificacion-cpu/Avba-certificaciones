@@ -18,3 +18,4 @@ El portal del proveedor.
 - **La subcontratación** (cuidado 65): `#c-contrato` avisa si a la que la contrató le falta algo; `#c-subs` lista a las que subcontrató con su avance y «+ Registrar subcontratada» (`#sub-v`, `DOC_SUB_AGREGAR`).
 
 **Lo de la revisión de punta a punta** (30/12/2026, cuidado 72): el encabezado dice cuántas personas no entran hoy y por qué, y lo que vence pronto. La cifra «N/M personas que pueden entrar» cuenta sólo a los activos.
+Sus ventanas (los datos de la empresa y la subcontratada) no pierden lo escrito con «atrás», Esc ni al tocar afuera (`salir`, sobre `CA_DOC.sinPerder`).

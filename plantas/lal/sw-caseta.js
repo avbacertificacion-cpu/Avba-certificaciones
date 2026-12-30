@@ -73,7 +73,7 @@ function paginaDeCopia(c, id) {
     if (!r) return null;
     return r.text().then(function (t) {
       var h = new Headers(r.headers);
-      ['content-length', 'content-encoding', 'transfer-encoding', 'etag', 'last-modified'].forEach(function (k) { h.delete(k); });
+      ['etag', 'last-modified'].forEach(function (k) { h.delete(k); });       // (lleva un renglón más que la del sitio: no es la misma)
       DE_COPIA[id] = c.nombre;
       sinRedHasta = Date.now() + SIN_RED_MS;
       var dato = JSON.stringify({ huella: c.huella, fecha: c.fecha }).replace(/</g, '\\u003c');
@@ -114,7 +114,11 @@ function pedir(f, esPagina) {
   return fetch(CARPETA + f, { cache: 'no-cache', credentials: 'same-origin', signal: c ? c.signal : undefined }).then(function (r) {
     var html = /html/i.test(r.headers.get('content-type') || '');
     if (!r.ok || r.redirected || html !== !!esPagina) throw new Error(f + ': el sitio no lo entregó (' + r.status + ')');
-    return r.arrayBuffer().then(function (b) { clearTimeout(t); return { f: f, b: b, h: r.headers }; });
+    return r.arrayBuffer().then(function (b) {
+      var h = new Headers(r.headers);              // (los de siempre, con su política de seguridad; menos los del viaje: aquí el archivo ya viene descomprimido)
+      ['content-encoding', 'content-length', 'transfer-encoding', 'vary'].forEach(function (k) { h.delete(k); });
+      clearTimeout(t); return { f: f, b: b, h: h };
+    });
   }).catch(function (x) { clearTimeout(t); throw x; });
 }
 /** Los archivos de la planta que la página trae escritos: sus programas, su hoja de estilos y su logo */

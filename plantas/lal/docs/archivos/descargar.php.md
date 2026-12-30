@@ -13,3 +13,5 @@ Fotos de credenciales, PDF y reportes del tablero, sólo con sesión (la cuenta 
 **Las hojas del control documental** (`tipo=doc_hoja&id=N[&m=1]`, TMZ; cuidado 51): ADMIN y REVISOR, cualquiera; PROVEEDOR, las de su empresa (`Documental::rutaHoja`; en su lista blanca sólo `doc_hoja`).
 
 **La llave de cada hoja** (LAL, cuidado 72): `tipo=doc_hoja&id=N&k=…` abre sólo esa hoja y muere al salir de la sesión (`Documental::sesionDeHoja`); con ella no se entra a nada más. Las hojas no se guardan en el navegador (`private, no-store`).
+
+**La dirección no lleva la sesión** (30/12/2026, cuidado 72): las páginas mandan `token=` con la llave de `js/llave-descarga.js` (`sesionDeLlave`). La sesión sola todavía se acepta, por las páginas que quedaron abiertas desde antes: no volver a ponerla.

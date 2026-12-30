@@ -42,7 +42,7 @@ try {
   ok(php("foreach (['Cédula del médico','CV del médico','Póliza de gastos médicos','Curso de primeros auxilios','Examen Médico de ingreso','Anti-doping','Prueba toxicológica'] as $n) echo DocMedicos::esTipo(['ambito'=>'P','nombre'=>$n]) ? 1 : 0;") === '0000111', 'por su nombre no confunde la cédula, el CV ni una póliza');
 
   // ── La cuenta: la crea Administración; sólo hace eso ──
-  r = await pedir('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Industriales Demo SA de CV', correos: 'contacto@montajes-demo.com', usuario: 'montajes.demo', password: 'Montajes2026' }); const E = r.id, P = (await pedir('LOGIN', '', { usuario: 'montajes.demo', password: 'Montajes2026' })).token;
+  r = await pedir('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Industriales Demo SA de CV', correos: 'contacto@montajes-demo.com', usuario: 'montajes.demo', password: 'Muro-Alto-26' }); const E = r.id, P = (await pedir('LOGIN', '', { usuario: 'montajes.demo', password: 'Muro-Alto-26' })).token;
   r = await pedir('DOC_EMPRESAS', 'tok-planta', {}, 'GET'); ok(r.medico.tipos === 3 && r.medico.cuentas === 0, 'sin cuenta del servicio médico, se avisa (la planta y Administración)');
   r = await pedir('CUENTA_CREAR', 'tok-admin', { usuario: 'medico.quantum', nombre: 'Dra. Elena Robles Demo', rol: 'MEDICOQUANTUM', password: 'Servicio2026' }); ok(r.status === 'success', 'Administración crea la cuenta: «' + r.message + '»');
   ok((await pedir('CUENTA_CREAR', 'tok-planta', { usuario: 'otra.medica', nombre: 'Otra', rol: 'MEDICOQUANTUM', password: 'Servicio2026' })).status !== 'success', 'la planta no');

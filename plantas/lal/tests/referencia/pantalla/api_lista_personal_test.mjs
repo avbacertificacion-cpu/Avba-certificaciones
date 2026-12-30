@@ -34,8 +34,8 @@ try {
   ok((await pedir('DOC_TIPO_GUARDAR', 'tok-admin', { id: T.CV.id, ayuda: T.CV.ayuda })).status === 'success', 'los 8 se pueden editar, también el CV (dos letras)');
 
   // ── La empresa y su gente ──
-  const E = (await pedir('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Industriales Demo SA de CV', usuario: 'montajes.demo', password: 'Montajes2026' })).id;
-  const P = (await pedir('LOGIN', '', { usuario: 'montajes.demo', password: 'Montajes2026' })).token;
+  const E = (await pedir('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Industriales Demo SA de CV', usuario: 'montajes.demo', password: 'Muro-Alto-26' })).id;
+  const P = (await pedir('LOGIN', '', { usuario: 'montajes.demo', password: 'Muro-Alto-26' })).token;
   const N1 = nss('3108851190'), N2 = nss('3109915520'), N4 = nss('3112960218'), C3 = curp('SICO870403HCLFRM0');
   const alta = async (nombre, puesto, x = {}) => { const a = await pedir('DOC_PERSONA_GUARDAR', P, { nombre, puesto, ...x }); if (a.status !== 'success') ok(false, nombre + ': ' + a.message); return a.persona; };
   const A1 = await alta('Ramiro Esteban Villarreal Duarte', 'Soldador', { nss: N1 }), A2 = await alta('Lucía Fernanda Ochoa Mireles', 'Supervisora de obra');

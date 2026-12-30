@@ -95,7 +95,9 @@
 .dvisor .lienzo.cerca .flecha{position:fixed}
 .dvisor .barra-v button,.dvisor .barra-v a.ap{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .dvisor .barra-v button[hidden]{display:none}
-@media(max-width:640px){.dvisor .barra-v button span,.dvisor .barra-v a.ap span{display:none}}
+@media(max-width:640px){.dvisor .barra-v button span,.dvisor .barra-v a.ap span{display:none}
+  /* el título en su renglón y los botones abajo: a quien revisa le salen cinco, y en un teléfono el título quedaba de 11 px de ancho y no se veía la hoja */
+  .dvisor .barra-v{flex-wrap:wrap}.dvisor .barra-v .tx{flex:1 0 100%}}
 .dvisor .lienzo .pdfbox{background:#fff;border-radius:14px;padding:22px;text-align:center;max-width:320px}
 .dvisor .lienzo .pdfbox b{display:block;font-size:30px;color:var(--rojo);margin-bottom:8px}
 .dvisor .lienzo .pdfbox a{display:inline-flex;margin-top:12px}

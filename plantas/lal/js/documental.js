@@ -64,18 +64,25 @@
     }
     return api('DOC_ANALIZAR', p).then(function (r) { return falta(r) ? pregunta() : r; }, pregunta);
   }
-  /* «Atrás» en un teléfono es como se cierra una ventana: sin esto sacaba del portal y se perdían las fotos y lo escrito. Cada ventana abierta es un paso en la historia del navegador */
+  /* «Atrás» en un teléfono es como se cierra una ventana: sin esto sacaba del portal y se perdían las fotos y lo escrito. Cada ventana abierta es un paso en la historia del navegador:
+     se cuentan los pasos que hay y las ventanas abiertas, y se emparejan (al cerrar una y abrir otra a la vez se perdía la cuenta, y el siguiente «atrás» sacaba de la página) */
   var ATRAS = (function () {
-    var pila = [], calla = 0;
+    var pila = [], yendo = false, luego = 0;
     try { history.scrollRestoration = 'manual'; } catch (e) {}
+    function pasos() { return (history.state && +history.state.ca_n) || 0; }
+    function emparejar() {
+      luego = 0; if (yendo) return;
+      for (var faltan = pila.length - pasos(); faltan > 0; faltan--) history.pushState({ ca_n: pasos() + 1 }, '');
+      if (pasos() > pila.length) { yendo = true; history.go(pila.length - pasos()); }
+    }
     window.addEventListener('popstate', function () {
-      if (calla) { calla--; return; }
-      var v = pila.pop(); if (!v) return;
-      if (v.cerrar() === false) { pila.push(v); history.pushState({ ca_v: v.id }, ''); }      // no se deja cerrar (se está subiendo)
+      if (yendo) yendo = false;
+      else if (pasos() < pila.length) { var v = pila.pop(); if (v.cerrar() === false) pila.push(v); }      // no se deja cerrar (se está subiendo, hay algo escrito)
+      emparejar();
     });
     return {
-      abrir: function (id, cerrar) { if (pila.some(function (v) { return v.id === id; })) return; pila.push({ id: id, cerrar: cerrar }); history.pushState({ ca_v: id }, ''); },
-      cerrar: function (id) { for (var i = pila.length - 1; i >= 0; i--) if (pila[i].id === id) { pila.splice(i, 1); calla++; history.back(); return; } }
+      abrir: function (id, cerrar) { if (pila.some(function (v) { return v.id === id; })) return; pila.push({ id: id, cerrar: cerrar }); emparejar(); },
+      cerrar: function (id) { for (var i = pila.length - 1; i >= 0; i--) if (pila[i].id === id) { pila.splice(i, 1); if (!luego) { luego = 1; Promise.resolve().then(emparejar); } return; } }      // al terminar lo que se está haciendo (quizá abre otra), pero antes de cualquier otra cosa: después cortaba una recarga
     };
   })();
   var ABAJO = null;
@@ -85,6 +92,8 @@
   /** Lo que trae escrito un formulario: al tocar lo oscuro no se cierra una ventana donde ya se escribió algo */
   function escrito(f) { return [].map.call(f.querySelectorAll('input,select,textarea'), function (i) { return i.type === 'checkbox' || i.type === 'radio' ? i.checked : i.type === 'file' ? '' : i.value; }).join('|'); }
   var ATRAS_TX = 'Toca «Cancelar» para salir sin guardar.';
+  /** Con algo escrito, una ventana sólo se cierra con su botón: ni lo oscuro, ni «atrás», ni Esc lo borran. dataset.antes: lo que traía al abrirse */
+  function sinPerder(w, form, cerrar, decir) { if (escrito(form) !== w.dataset.antes) { decir(ATRAS_TX); return false; } cerrar(); }
   /** Sin acentos y en mayúsculas: el teclado del teléfono pone el acento solo y los nombres se guardan sin él */
   function llano(t) { t = String(t || '').toUpperCase(); return t.normalize ? t.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : t; }
   var LADO = 2000, CALIDAD = 0.85;
@@ -146,6 +155,12 @@
       return '<div class="dia ' + ia.veredicto + '" data-ia="' + ia.veredicto + '"><b>🤖 Lectura automática: ' + esc(ia.texto.toLowerCase()) + '</b>' +
         (l.length ? '<ul>' + l.map(function (h) { return '<li>' + (h[0] === 'mal' ? '✖ ' : '⚠ ') + esc(h[1]) + '</li>'; }).join('') + '</ul>' : '') +
         (n ? '<span>' + n + '</span>' : d.estado === 'P' ? '<span>' + (ia.veredicto === 'mal' ? 'Si tiene razón, sube el correcto; si no, déjalo así: lo revisa ' + (medico ? MEDQ : 'AVBA') + '.' : 'Falta que lo ' + (medico ? 'valide ' + MEDQ : 'apruebe AVBA') + '.') + '</span>' : '') + '</div>';
+    }
+    /** (quien revisa) Se aprobó antes de que terminara de leerse y la lectura encontró algo mal: que no se quede sin ver */
+    function htmlIaTarde(d, r) {
+      if (!o.revisa || !d || r.medico || !d.ia || d.ia.estado !== 'ok' || d.ia.veredicto !== 'mal' || !(d.ia.cuando > d.revisado)) return '';
+      return '<div class="dia mal" data-ia="tarde"><b>🤖 Se aprobó antes de terminar de leerlo, y la lectura encontró:</b><ul>' + d.ia.hallazgos.filter(function (h) { return h[0] === 'mal'; }).map(function (h) { return '<li>✖ ' + esc(h[1]) + '</li>'; }).join('') +
+        '</ul><span>Ábrelo y compruébalo: si tiene razón, toca «Ya no vale: regresarlo».</span></div>';
     }
     /* ── El personal que debe venir en un documento de la empresa: el SUA, la carta responsiva (cuidado 64) ── */
     var ICO = { si: ['✔', 'si'], marca: ['✔', 'si'], duda: ['⚠', 'duda'], no: ['✖', 'no'], ver: ['?', 'duda'], '': ['○', ''] };
@@ -256,7 +271,7 @@
       }
       return '<div class="dreq ' + color + '" data-req="' + clave + '" data-estado="' + esc(r.estado) + '">' +
         '<div class="dreq-cab"><b>' + dibujo(r.estado) + esc(r.nombre) + '</b>' + chipReq(r) + '</div>' +
-        '<div class="dreq-tx' + (r.texto === (ESTADO[r.estado] || [])[1] ? ' igual' : '') + '">' + esc(r.texto) + '</div>' + htmlIa(nuevo, r.medico) + (r.medico ? '<div class="dreq-ayuda" data-medico>🩺 ' + (o.revisa ? (nuevo && nuevo.reservado || actual && actual.reservado ? 'Este documento sólo lo abre ' + MEDQ + '. Aquí ves cómo va.' : 'Lo valida ' + MEDQ + ', y sólo él lo abre.') : 'Lo valida ' + MEDQ + '. AVBA y la planta no lo abren.') + '</div>' : '') + htmlPersonal(nuevo && nuevo.personal ? nuevo : r.cumple ? actual : null, !!o.revisa) +
+        '<div class="dreq-tx' + (r.texto === (ESTADO[r.estado] || [])[1] ? ' igual' : '') + '">' + esc(r.texto) + '</div>' + htmlIa(nuevo, r.medico) + htmlIaTarde(actual, r) + (r.medico ? '<div class="dreq-ayuda" data-medico>🩺 ' + (o.revisa ? (nuevo && nuevo.reservado || actual && actual.reservado ? 'Este documento sólo lo abre ' + MEDQ + '. Aquí ves cómo va.' : 'Lo valida ' + MEDQ + ', y sólo él lo abre.') : 'Lo valida ' + MEDQ + '. AVBA y la planta no lo abren.') + '</div>' : '') + htmlPersonal(nuevo && nuevo.personal ? nuevo : r.cumple ? actual : null, !!o.revisa) +
         (r.accion && r.ayuda ? '<div class="dreq-ayuda">' + esc(r.ayuda) + '</div>' : '') +
         '<div class="dreq-ayuda">' + esc(info.join(' · ')) + (hechos ? '<br>' + esc(hechos) : '') + '</div>' +
         '<div class="dreq-acc">' + acc.join('') + '</div>' + antes + '</div>';
@@ -268,12 +283,19 @@
       if (!s.total) return chip('falta').replace('Falta', 'Sin documentos que pedir');
       if (p.activo && p.vetada != null) return '<span class="dchip rojo" data-vetada>⛔ La planta le negó la entrada</span>';
       var fuera = p.activo && p.no_viene && p.no_viene.length ? '<span class="dchip rojo" data-no-viene>No viene en ' + esc(p.no_viene.join(' ni en ')) + '</span>' : p.activo && p.por_ver && p.por_ver.length ? '<span class="dchip ambar" data-por-ver>Falta buscarla en ' + esc(p.por_ver.join(' y en ')) + '</span>' : '';
+      if (s.completo && p.activo && p.descansa) return '<span class="dchip verde">Completo</span> <span class="dchip ambar" data-descansa>Hoy tiene descanso</span>';
       if (s.completo) return '<span class="dchip verde">Completo</span>' + (fuera ? ' ' + fuera : p.acceso && !p.acceso.entra ? ' <span class="dchip rojo" title="Faltan documentos de la empresa">Falta lo de la empresa</span>' : '');
       var t = fuera ? [fuera] : [];
       if (s.corregir) t.push('<span class="dchip rojo">' + s.corregir + ' por corregir</span>');
       if (s.faltan + s.vencidos) t.push('<span class="dchip gris">' + (s.faltan + s.vencidos) + (s.faltan + s.vencidos === 1 ? ' falta' : ' faltan') + '</span>');
       if (s.revision) t.push('<span class="dchip azul">' + s.revision + ' en revisión</span>');
       return t.join(' ');
+    }
+    /** Con quién se puede confundir: vetado en la caseta, o dado de baja por la planta o AVBA, y registrado otra vez con otro QR. Sólo le llega a AVBA y a la planta (la ficha y la revisión) */
+    function htmlIgualQue(p) {
+      var v = p.como_vetada, b = p.como_baja, fin = ' Comprueba que no sea la misma persona antes de aprobar sus documentos.</p>';
+      return v ? '<p class="aviso mal" data-como-vetada><b>Se llama igual que alguien a quien la planta le negó la entrada</b> (QR ' + esc(v[0]) + ': «' + esc(v[1]) + '»).' + fin
+        : b ? '<p class="aviso mal" data-como-baja><b>Se llama igual que alguien a quien ' + esc(b[1]) + ' dio de baja</b> el ' + esc(dmy(b[2])) + ' (QR ' + esc(b[0]) + ', de «' + esc(b[3]) + '»).' + fin : '';
     }
     /* (fase 2) Su carnet y si la caseta lo deja entrar hoy (la MISMA regla: sus documentos y los de su empresa) */
     function htmlAcceso(p) {
@@ -288,6 +310,7 @@
       if (p.no_viene && p.no_viene.length || p.por_ver && p.por_ver.length) a = { motivos: a.motivos.slice().sort(function (x, y) { return /SU NOMBRE EN /i.test(y) - /SU NOMBRE EN /i.test(x); }) };  // lo que menos se espera, primero
       // Con todo lo suyo aprobado, lo que la detiene no es un documento que falte: se dice qué es
       var porque = p.vetada != null ? 'La planta le negó la entrada en la caseta, aunque sus documentos estén bien:'
+        : p.descansa && a.motivos.length === 1 ? 'Sus documentos están bien, pero ese día la caseta no lo deja pasar:'
         : p.resumen.completo && (p.no_viene && p.no_viene.length || p.por_ver && p.por_ver.length) ? 'Sus documentos están bien, pero ' + (p.no_viene && p.no_viene.length ? 'su nombre no aparece en ' + p.no_viene.join(' ni en ') + ' de la empresa. Súbelo con su nombre, o su alta del IMSS si acaba de entrar.' : 'AVBA todavía no comprueba su nombre en ' + p.por_ver.join(' y en ') + ' de la empresa.')
         : p.resumen.completo ? 'Sus documentos están bien; falta algo de la empresa:' : '';
       // Lo de la empresa que la contrató (cuidado 65), «REPSE (DE …)», se dice completo: no depende de ella
@@ -319,8 +342,8 @@
                           (o.eliminar && DATOS.fin ? '<button class="btn peligro chico" type="button" data-eliminar="' + p.id + '">Eliminar sus datos</button>' : '')) + '</span>') +
           '</div>' +
           (p.activo ? '' : '<p class="aviso info">Dada de baja el ' + esc(cuando(p.baja)) + (p.baja_por ? ' por ' + esc(p.baja_por) : '') + '. ' + (p.carnet ? 'Su QR ' + esc(p.carnet) + ' ya no sirve y no se le da a nadie más: si lo trae impreso, recójanlo. ' : '') + 'Sus documentos se quedan en el historial.' + (!o.revisa && p.baja_ajena ? ' Si tiene que regresar, pídele a quien la dio de baja que la reactive.' : '') + '</p>') +
-          (p.activo && p.como_vetada ? '<p class="aviso mal" data-como-vetada><b>Se llama igual que alguien a quien la planta le negó la entrada</b> (QR ' + esc(p.como_vetada[0]) + ': «' + esc(p.como_vetada[1]) + '»). Comprueba que no sea la misma persona antes de aprobar sus documentos.</p>' : '') +
-          (p.activo && p.otro_qr ? '<p class="aviso mal" data-otro-qr><b>También puede entrar con el QR ' + esc(p.otro_qr) + '</b>, de «Personal por empresa», que no pide documentos. Si es la misma persona, ponle NO allá. <a href="base-empresas.html">Abrir</a></p>' : '') +
+          (p.activo ? htmlIgualQue(p) : '') +
+          (p.activo && p.otro_qr ? '<p class="aviso mal" data-otro-qr><b>También puede entrar con el QR ' + esc(p.otro_qr) + '</b>, de «Personal por empresa», que no pide documentos. ' + (MARCA ? 'Si es la misma persona, ponle NO allá. <a href="base-empresas.html">Abrir</a>' : 'Si es la misma persona, avísale a Administración AVBA o al administrador de la planta para que se lo quiten.') + '</p>' : '') +
           htmlAcceso(p) +
           '<div class="dreqs">' + (p.req.length ? p.req.map(function (r) { return htmlReq(r, p); }).join('') : '<p class="dvacio">No se le pide ningún documento.</p>') + '</div>' +
         '</div></article>';
@@ -574,7 +597,7 @@
         '</form></div>';
       document.body.appendChild(w);
       $('dper-no').addEventListener('click', cerrarPersona);
-      w.addEventListener('click', function (ev) { if (!afuera(ev, w)) return; if (escrito($('dper-f')) === w.dataset.antes) cerrarPersona(); else toast(ATRAS_TX); });
+      w.addEventListener('click', function (ev) { if (afuera(ev, w)) salirPersona(); });
       $('dper-curp').addEventListener('input', function () {
         var c = this.value.toUpperCase().replace(/\s+/g, ''); if (c !== this.value) this.value = c;
         var tx = $('dper-curp-tx');
@@ -644,9 +667,9 @@
       w.className = 'dfondo'; w.id = 'dqr'; w.hidden = true;
       w.innerHTML = '<div class="dventana" role="dialog" aria-modal="true" aria-labelledby="dqr-tit"><h3 id="dqr-tit"></h3><p class="aviso bien" id="dqr-ok" hidden></p>' +
         '<div class="dcon" id="dqr-con" hidden><b>🪪 Para entrar no necesita QR</b><span>' + 'En la caseta enseña su <b>INE por atrás</b>, su <b>licencia</b> o su <b>pasaporte</b>. La tableta lo reconoce por su nombre (con la licencia, el guardia lo confirma la primera vez) y no guarda ni el número ni la foto del documento.' + '</span></div>' +
-        '<div class="dqr-img" id="dqr-marco"><img id="dqr-img" alt=""></div><p class="aviso" id="dqr-entra"></p>' +
-        '<p class="de" style="margin-top:8px" id="dqr-nota"></p>' +
-        '<div class="fila"><button class="btn sec" type="button" id="dqr-ver" hidden>Sacar un QR de respaldo</button><a class="btn" id="dqr-baja">⬇ Descargar la imagen</a><button class="btn sec" type="button" id="dqr-manda" hidden>Compartir</button><button class="btn sec" type="button" id="dqr-x">Cerrar</button></div></div>';
+        '<div class="dqr-img" id="dqr-marco"><img id="dqr-img" alt=""></div>' +
+        '<div class="fila"><button class="btn sec" type="button" id="dqr-ver" hidden>Sacar un QR de respaldo</button><a class="btn" id="dqr-baja">⬇ Descargar la imagen</a><button class="btn sec" type="button" id="dqr-manda" hidden>Compartir</button><button class="btn sec" type="button" id="dqr-x">Cerrar</button></div>' +
+        '<p class="aviso" style="margin-top:14px" id="dqr-entra"></p><p class="de" style="margin-top:8px" id="dqr-nota"></p></div>';      // (los botones, pegados al QR: en un teléfono chico «Descargar» quedaba fuera de la pantalla)
       document.body.appendChild(w);
       $('dqr-x').addEventListener('click', cerrarQr);
       w.addEventListener('click', function (ev) { if (ev.target === w) cerrarQr(); });
@@ -703,7 +726,7 @@
       api('DOC_QR', { id: p.id }, 'GET').then(function (q) {
         if (q.status !== 'success') { toast(q.message || 'No se pudo hacer su QR.', true); return; }
         ventanaQr();
-        var c = dibujarQr(q), nombre = 'QR_' + q.carnet + '_' + q.nombre.normalize('NFD').replace(/[^A-Za-z0-9]+/g, '_').slice(0, 60) + '.png', url = c.toDataURL('image/png');
+        var c = dibujarQr(q), nombre = 'QR_' + q.carnet + '_' + llano(q.nombre).replace(/[^A-Z0-9]+/g, '_').slice(0, 60) + '.png', url = c.toDataURL('image/png');
         $('dqr-tit').textContent = 'QR de ' + q.nombre;
         modoQr(p, false, ok);
         $('dqr-img').src = url; $('dqr-img').alt = 'QR ' + q.carnet + ' de ' + q.nombre;
@@ -739,9 +762,10 @@
       }).join('');
       $('dper-mas').open = !!p;
       $('dper-err').hidden = true; verPregunta(false);
-      $('dper-v').hidden = false; document.body.classList.add('dv-abierto'); arriba('dper-v'); $('dper-v').dataset.antes = escrito($('dper-f')); ATRAS.abrir('dper-v', cerrarPersona);
+      $('dper-v').hidden = false; document.body.classList.add('dv-abierto'); arriba('dper-v'); $('dper-v').dataset.antes = escrito($('dper-f')); ATRAS.abrir('dper-v', salirPersona);
       (fija ? $('dper-nss') : $('dper-nombre')).focus();
     }
+    function salirPersona() { return sinPerder($('dper-v'), $('dper-f'), cerrarPersona, toast); }
     function cerrarPersona() { var w = $('dper-v'); if (w) w.hidden = true; document.body.classList.remove('dv-abierto'); FP = null; ATRAS.cerrar('dper-v'); }
     /** Una ventana que se reutiliza se abre desde arriba (se quedaba donde se dejó la vez pasada y no se veía de quién era) */
     function arriba(id) { var v = $(id).querySelector('.dventana'); if (v) v.scrollTop = 0; }
@@ -1055,7 +1079,7 @@
       if (ev.key !== 'Escape' || V) return;
       if ($('dqr') && !$('dqr').hidden) cerrarQr();
       else if ($('dcum') && !$('dcum').hidden) cerrarCumple();
-      else if ($('dper-v') && !$('dper-v').hidden) cerrarPersona();
+      else if ($('dper-v') && !$('dper-v').hidden) salirPersona();
       else if ($('dsub') && !$('dsub').hidden) cerrarSubir();
     });
     document.addEventListener('click', function (ev) { if (EL && EL.contains(ev.target)) enEl(ev); });
@@ -1063,9 +1087,9 @@
       if (ev.target && ev.target.id === 'dper-faltan') { FALTAN = ev.target.checked; pintar(); return; }
       if (ev.target && ev.target.id === 'dper-q') { FILTRO = ev.target.value; ev.target.dataset.foco = '1'; var pos = ev.target.selectionStart; pintar(); var q = $('dper-q'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (e) {} } }
     });
-    return { pintar: pintar, subir: subir, ver: ver, htmlIa: htmlIa, htmlPersonal: htmlPersonal, marcarLista: marcarLista, qr: function (id) { verQr(personaPorId(id)); }, nuevaPersona: function () { formPersona(null); }, chip: chip, hojaUrl: hojaUrl, cuando: cuando, dmy: dmy, esc: esc,
+    return { pintar: pintar, subir: subir, ver: ver, htmlIa: htmlIa, htmlPersonal: htmlPersonal, htmlIgualQue: htmlIgualQue, marcarLista: marcarLista, qr: function (id) { verQr(personaPorId(id)); }, nuevaPersona: function () { formPersona(null); }, chip: chip, hojaUrl: hojaUrl, cuando: cuando, dmy: dmy, esc: esc,
              irA: function (pestana, personaId) { PESTANA = pestana; FILTRO = ''; FALTAN = false; if (personaId) ABIERTAS[personaId] = true; pintar(); }, debeAlgo: debeAlgo,
              reqDe: function (personaId, tipoId) { return REQS[(personaId || 0) + ':' + tipoId] || null; } };
   }
-  window.CA_DOC = { iniciar: iniciar, ESTADO: ESTADO, leerDocumento: leerDocumento, llano: llano, afuera: afuera, ATRAS: ATRAS, escrito: escrito, ATRAS_TX: ATRAS_TX };
+  window.CA_DOC = { iniciar: iniciar, ESTADO: ESTADO, leerDocumento: leerDocumento, llano: llano, afuera: afuera, ATRAS: ATRAS, escrito: escrito, sinPerder: sinPerder, ATRAS_TX: ATRAS_TX };
 })();

@@ -15,3 +15,5 @@ La conexión con Gemini, que lee los documentos.
 (`ESPERA_LISTA`). Si no contesta, se lee con el de siempre. En la familia «preciso» cuentan los que se llaman «flash» o «hydrogen». `estado` regresa `lista` y `modelo_lista`; «Probar ahora» también lo vuelve a elegir. `paciencia`: la conexión a la base espera mientras Gemini lee (el hosting la cierra a los 20 s). `prestar`: la clave de la planta para el área de pruebas, si Administración la enciende (cuidado 63).
 
 **El límite del mes, en pesos** (cuidado 69): `topeMes` (`ca_ajustes.ia_tope_mes`; 500, y 100 en el área de pruebas). Al llegar, no se lee más hasta el mes siguiente: los documentos los revisa AVBA a mano.
+
+Una clave rechazada (`clave`: 400 «API key…» o 401) es del servicio, no del documento: no gasta uno de sus intentos y, al arreglarla, se lee solo (30/12/2026).

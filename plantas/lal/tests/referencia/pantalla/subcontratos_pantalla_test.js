@@ -36,8 +36,8 @@ const HOJA = '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 
   try {
     await api('DOC_TIPOS_TIPICOS', 'tok-admin'); sql("UPDATE doc_tipos SET activo = 0 WHERE nombre IN ('Certificado médico', 'Antidoping', 'DC-3', 'CV')");
     const PN = 'Constructora Peñalta Demo, S.A. de C.V.', SN = 'Andamios Cerro Alto Demo SA de CV';
-    const A = (await api('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: PN, correos: 'contacto@penalta-demo.com', usuario: 'penalta.demo', password: 'Penalta2026' })).id;
-    const PA = (await api('LOGIN', '', { usuario: 'penalta.demo', password: 'Penalta2026' })).token;
+    const A = (await api('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: PN, correos: 'contacto@penalta-demo.com', usuario: 'penalta.demo', password: 'Muro-Alto-36' })).id;
+    const PA = (await api('LOGIN', '', { usuario: 'penalta.demo', password: 'Muro-Alto-36' })).token;
     await api('DOC_PERSONA_GUARDAR', PA, { nombre: 'Ramiro Esteban Villarreal Duarte', puesto: 'Soldador' });
 
     // ── 1) El administrador de la planta la registra desde la ficha de la que la contrató ──
@@ -70,10 +70,10 @@ const HOJA = '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 
     ok(+sql("SELECT padre_id FROM doc_empresas WHERE nombre LIKE 'Estructuras Monte%'") === A, 'la invitación la deja ligada, y la lista lo dice');
 
     // ── 2) La subcontratada, en su teléfono ──
-    await api('DOC_CUENTA_CREAR', 'tok-admin', { empresa_id: S, usuario: 'cerroalto.demo', password: 'Cerroalto2026' });
-    const PB = (await api('LOGIN', '', { usuario: 'cerroalto.demo', password: 'Cerroalto2026' })).token;
+    await api('DOC_CUENTA_CREAR', 'tok-admin', { empresa_id: S, usuario: 'cerroalto.demo', password: 'Muro-Alto-37' });
+    const PB = (await api('LOGIN', '', { usuario: 'cerroalto.demo', password: 'Muro-Alto-37' })).token;
     await api('DOC_PERSONA_GUARDAR', PB, { nombre: 'Omar Alejandro Sifuentes Carranza', puesto: 'Electricista' });
-    const p = await pagina(b, null, 390); await entrar(p, 'cerroalto.demo', 'Cerroalto2026');
+    const p = await pagina(b, null, 390); await entrar(p, 'cerroalto.demo', 'Muro-Alto-37');
     t = await texto(p, '#c-contrato');
     ok(/Constructora Peñalta Demo, S\.A\. de C\.V\., que te contrató, no tiene en regla: SUA · REPSE · Carta responsiva/i.test(t) && /avísale/.test(t), 'su portal le dice qué le falta a la que la contrató: «' + t + '»');
     ok(await p.isVisible('#c-subs') && await p.isVisible('#b-sub'), 'y también puede registrar a las que ella subcontrate');
@@ -92,7 +92,7 @@ const HOJA = '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 
     ok(/que tiene sus documentos en regla\. Sube los de tu empresa: tu gente debe venir en tu propio SUA/.test(await texto(p, '#c-contrato')), 'en regla la principal, su portal le recuerda que su gente va en su propio SUA'); await foto(p, 'sub-9-portal-en-regla');
 
     // ── 3) La principal registra a otra desde su portal ──
-    const q = await pagina(b, null, 390); await entrar(q, 'penalta.demo', 'Penalta2026');
+    const q = await pagina(b, null, 390); await entrar(q, 'penalta.demo', 'Muro-Alto-36');
     ok(!(await q.isVisible('#c-contrato')) && (await q.locator('#subs li').count()) === 2 && /Andamios Cerro Alto/.test(await texto(q, '#subs')) && /0 de 1 persona puede entrar/.test(await texto(q, `#subs [data-sub="${S}"]`)) && !/OMAR/.test(await texto(q, '#subs')), 'la principal ve a las que subcontrató con su avance, sin los nombres de su gente');
     await foto(q, 'sub-10-portal-principal'); ok(await deLado(q) <= 0, 'nada se sale de lado en el teléfono');
     await q.click('#b-sub'); await q.waitForSelector('#sub-v:not([hidden])'); await foto(q, 'sub-11-registrar');

@@ -152,6 +152,13 @@ correr sigue pantalla/admin_registra "con_plantas node $T/pantalla/admin_registr
 correr sigue pantalla/caseta_simple "con_plantas node $T/pantalla/caseta_simple_pantalla_test.js"
 correr sigue pantalla/caseta_autoriza "con_correccion con_plantas node $T/pantalla/caseta_autoriza_pantalla_test.js"
 correr sigue pantalla/planta_caseta "con_plantas node $T/pantalla/planta_caseta_pantalla_test.js"
+# La caseta días seguidos en la misma tableta (cuidados 4, 6, 9, 11, 52 y 59): la sesión que se alarga, la llave de subida, la hora mal puesta, quien entró sin internet
+# cuando ya no podía y quien llega antes de las 06:30; en la pantalla, los avisos sobre la cámara, el QR que sigue enfrente y lo que no se pudo guardar
+correr sigue api/caseta_firme "con_plantas node $T/pantalla/api_caseta_firme_test.mjs"
+correr sigue pantalla/caseta_avisos "con_plantas node $T/pantalla/caseta_avisos_pantalla_test.js"
+correr sigue pantalla/caseta_quien "con_plantas node $T/pantalla/caseta_quien_pantalla_test.js"
+# …y la página: abre sin internet (sw-caseta.js) y se recarga sola cuando se publica otra versión
+correr sigue pantalla/caseta_sin_internet "con_plantas node $T/pantalla/caseta_sin_internet_pantalla_test.js"
 correr sigue api/documental           "con_plantas node $T/pantalla/api_documental_test.mjs"
 correr sigue pantalla/documental      "con_plantas node $T/pantalla/documental_pantalla_test.js"
 # La fase 2: cada persona registrada recibe su carnet «LAL-0001» y entra a la base del personal con sus documentos; la caseta le niega
@@ -181,6 +188,9 @@ correr sigue php/lectura_casos        "php $T/php/lectura_casos.php"
 correr sigue api/documental_huecos    "con_plantas node $T/pantalla/api_documental_huecos_test.mjs"
 # El correo de lo que está por vencer (cuidado 70): uno al día por empresa, cuándo sale, qué dice y a quién no
 correr sigue api/vencimientos         "con_plantas node $T/pantalla/api_vencimientos_test.mjs"
+correr sigue api/lectura_decide       "con_plantas node $T/pantalla/api_lectura_decide_test.mjs"
+correr sigue api/otra_planta          "PLANTAS='atc lal' con_plantas node $T/pantalla/api_otra_planta_test.mjs"
+correr sigue pantalla/documental_ventanas "con_plantas node $T/pantalla/documental_ventanas_pantalla_test.js"
 # El corte de LAL (cuidado 4): día de 07:00 a 19:00 y noche de 19:00 a 07:00, con quien entra desde media hora antes, y la cuenta única del guardia
 correr nueva php/turnos              "php $T/php/turnos.php"
 correr sigue api/turno_por_hora       "con_plantas node $T/pantalla/api_turno_por_hora_test.mjs"

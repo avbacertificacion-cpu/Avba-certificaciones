@@ -26,3 +26,7 @@ las pruebas miden si caben.
 **Lo de la revisión de punta a punta** (30/12/2026, cuidado 72): el visor (`#dvis`) acerca, gira y, a quien revisa, le da «Ya no vale: regresarlo» (`o.regresar`); en la ficha, «Revisar» (`o.revisar`). `afuera()` dice quién no entra hoy y por qué, y
 `ABAJO` lo que falta de la empresa. Los avisos de la persona con veto, de quien se llama igual y de quien tiene otro QR. «✔ Sí cumple» en bloque con su casilla `#dcum-rev`. La INE: se elige el año (`anoTx`). El filtro de «Personal» se quita al cambiar
 de empresa. Las hojas se abren con su llave (`k`), nunca con la sesión.
+
+**«Atrás» y lo escrito** (30/12/2026, cuidado 72): `CA_DOC.ATRAS.abrir(id, cerrar)` y `.cerrar(id)`: cada ventana es un paso en la historia del navegador (`history.state.ca_n`, cuántos van); `emparejar` agrega o quita los que falten. `cerrar` regresa
+`false` si no se deja. `sinPerder(ventana, formulario, cerrar, decir)`: con algo escrito (distinto a `dataset.antes`) no se cierra con «atrás», Esc ni tocando afuera. En la ventana del QR los botones van pegados a la imagen: en un teléfono chico
+«Descargar» quedaba fuera. `htmlIgualQue(persona)`: a quién se parece de los vetados o dados de baja (sólo AVBA y la planta).

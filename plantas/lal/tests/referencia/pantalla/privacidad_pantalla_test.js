@@ -22,7 +22,7 @@ const entrar = async (p, u, c) => { await p.goto(LAL + 'login.html?volver=provee
   const orig = fs.readFileSync(CONFIG, 'utf8'); fs.writeFileSync(CONFIG, orig.replace(/^define\('SIN_AVISO_PRIVACIDAD'.*\n/m, ''));
   const b = await chromium.launch();
   try {
-    await api('DOC_TIPOS_TIPICOS', 'tok-admin'); const E = (await api('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Industriales Demo SA de CV', usuario: 'montajes.demo', password: 'Montajes2026' })).id;
+    await api('DOC_TIPOS_TIPICOS', 'tok-admin'); const E = (await api('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Industriales Demo SA de CV', usuario: 'montajes.demo', password: 'Muro-Alto-26' })).id;
     // ── 1) Leerlo sin cuenta ──
     const l = await pagina(b, 390); await l.goto(LAL + 'login.html?volver=proveedor.html'); await l.waitForSelector('#f-login:not([hidden])');
     await Promise.all([l.waitForURL(/privacidad\.html/), l.click('#pie a[href*=privacidad]')]); ok(/Quién es responsable de tus datos/.test(await texto(l, '#aviso')) && /servidor privado y seguro/i.test(await texto(l, '#puntos')), 'desde el inicio de sesión se lee, sin cuenta');
@@ -30,7 +30,7 @@ const entrar = async (p, u, c) => { await p.goto(LAL + 'login.html?volver=provee
     await l.setViewportSize({ width: 1280, height: 900 }); await foto(l, 'priv-2-pagina-compu');
 
     // ── 2) La primera vez que entra ──
-    const p = await pagina(b, 390); await entrar(p, 'montajes.demo', 'Montajes2026'); await p.waitForSelector('#c-privacidad:not([hidden])');
+    const p = await pagina(b, 390); await entrar(p, 'montajes.demo', 'Muro-Alto-26'); await p.waitForSelector('#c-privacidad:not([hidden])');
     ok(!(await p.isVisible('#todo')) && !(await p.isVisible('#cargando')) && (await p.locator('#priv-puntos li').count()) === 4, 'al entrar sale el aviso, con lo principal en 4 puntos; el portal, no'); ok(/bienvenida/.test(await texto(p, '#hola')) && /La Laguna/.test(await texto(p, '#hola')), 'le da la bienvenida a la planta');
     await foto(p, 'priv-3-aceptar'); ok(await deLado(p) <= 0, 'nada se sale de lado');
     ok(!(await p.isVisible('#priv-texto')), 'el texto completo, cerrado'); await p.click('#priv-leer summary'); ok(await p.isVisible('#priv-texto') && /archivo muerto/.test(await texto(p, '#priv-texto')), 'y se puede leer ahí mismo'); await foto(p, 'priv-4-leer');
@@ -43,9 +43,9 @@ const entrar = async (p, u, c) => { await p.goto(LAL + 'login.html?volver=provee
 
     // ── 3) Sólo la primera vez ──
     await p.reload(); await p.waitForSelector('#todo:not([hidden])'); ok(!(await p.isVisible('#c-privacidad')), 'al recargar ya no se pide');
-    const q = await pagina(b, 1280); await entrar(q, 'montajes.demo', 'Montajes2026'); await q.waitForSelector('#todo:not([hidden])'); ok(!(await q.isVisible('#c-privacidad')), 'ni en otro equipo'); ok(await q.isVisible('.liga-priv'), 'y lo puede volver a leer desde «Tu cuenta»');
+    const q = await pagina(b, 1280); await entrar(q, 'montajes.demo', 'Muro-Alto-26'); await q.waitForSelector('#todo:not([hidden])'); ok(!(await q.isVisible('#c-privacidad')), 'ni en otro equipo'); ok(await q.isVisible('.liga-priv'), 'y lo puede volver a leer desde «Tu cuenta»');
     // En computadora, con otra cuenta
-    await api('DOC_CUENTA_CREAR', 'tok-admin', { empresa_id: E, usuario: 'montajes.dos', password: 'Montajes2026' }); const c = await pagina(b, 1280); await entrar(c, 'montajes.dos', 'Montajes2026'); await c.waitForSelector('#c-privacidad:not([hidden])'); await foto(c, 'priv-6-compu'); ok(await deLado(c) <= 0, 'en computadora tampoco se sale nada');
+    await api('DOC_CUENTA_CREAR', 'tok-admin', { empresa_id: E, usuario: 'montajes.dos', password: 'Muro-Alto-26' }); const c = await pagina(b, 1280); await entrar(c, 'montajes.dos', 'Muro-Alto-26'); await c.waitForSelector('#c-privacidad:not([hidden])'); await foto(c, 'priv-6-compu'); ok(await deLado(c) <= 0, 'en computadora tampoco se sale nada');
 
     // ── 4) AVBA lo ve en la ficha ──
     const a = await pagina(b, 1280, { token: 'tok-admin', rol: 'ADMIN', usuario: 'admin', nombre: 'ADMINISTRACION' }); await a.goto(LAL + 'documental.html'); await a.click('[data-tab=emp]'); await a.locator('#emp-lista [data-emp]').first().click(); await a.waitForSelector('#f-cuentas .cta');

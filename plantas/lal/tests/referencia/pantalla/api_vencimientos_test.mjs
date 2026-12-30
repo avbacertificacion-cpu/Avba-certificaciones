@@ -32,7 +32,7 @@ try {
   // ── Dos empresas con su gente y sus documentos aprobados (marcados o con archivo: aquí sólo cuentan sus fechas) ──
   await api('DOC_TIPOS_TIPICOS', 'tok-admin');
   const T = Object.fromEntries((await api('DOC_TIPOS', 'tok-admin', {}, {}, 'GET')).tipos.map(t => [t.nombre, t.id]));
-  const nueva = async (nombre, usuario, correos) => (await api('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre, usuario, password: 'Montajes2026', correos })).id;
+  const nueva = async (nombre, usuario, correos) => (await api('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre, usuario, password: 'Muro-Alto-26', correos })).id;
   const A = await nueva('Montajes Industriales Demo SA de CV', 'montajes.demo', 'compras@demo.com, obra@demo.com'), B = await nueva('Andamios Demo', 'andamios.demo', 'hola@andamios.demo'), C = await nueva('Sin Correo Demo', 'sincorreo.demo', '');
   const gente = async (e, nombre, puesto) => (await api('DOC_PERSONA_GUARDAR', 'tok-admin', { empresa_id: e, nombre, puesto })).persona.id;
   const P1 = await gente(A, 'Ramiro Esteban Villarreal Duarte', 'Soldador'), P2 = await gente(A, 'Lucía Prado Neri', 'Paramédica'), P3 = await gente(A, 'Saúl Ibarra Cano', 'Ayudante');
@@ -65,6 +65,9 @@ try {
   // De quien se dio de baja, o ya no se le pide
   doc(A, P3, 'INE', mas(45)); doc(A, P2, 'CV', mas(45)); await api('DOC_PERSONA_BAJA', 'tok-admin', { id: P3, activo: 0 }); sql(`UPDATE doc_personas SET puesto = 'Ayudante general', actividades = '' WHERE id = ${P2}`);
   ok((await dia(40)).length === 0, 'ni lo de quien se dio de baja, ni el CV de quien ya no es paramédica');
+  // El que cuenta en la caseta es el ÚLTIMO aprobado, aunque valga menos que el de antes; y uno que se volvió a subir igual se dice una vez
+  doc(A, P1, 'Certificado médico', mas(400)); doc(A, P1, 'Certificado médico', mas(55)); doc(A, 0, 'SUA', mas(55)); doc(A, 0, 'SUA', mas(55));
+  m = await dia(50); ok(m.length === 1 && /^2 documentos por vencer/.test(m[0].asunto) && /Certificado médico \(RAMIRO/.test(m[0].texto) && m[0].texto.split('SUA (de la empresa)').length === 2, 'avisa del certificado nuevo que vale menos que el anterior, y el SUA repetido sale una vez');
   ok(sql(`SELECT COUNT(*) FROM correos_envios WHERE tipo = 'vencimientos' AND resultado = 'enviado'`) === String(smtp.mensajes.length) && smtp.mensajes.every(x => !x.para.some(p => /andamios/.test(p))), 'quedan en la bitácora como «vencimientos»; a la empresa que no tiene nada por vencer no le llega nada');
 
   // ── Muchas empresas: de a pocas por petición, y una falla del correo no detiene a las demás ──

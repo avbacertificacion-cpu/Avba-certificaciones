@@ -23,7 +23,7 @@ try {
   g.uso = { promptTokenCount: 1000, candidatesTokenCount: 200, thoughtsTokenCount: 0, totalTokenCount: 1200 };
   let r = await pedir('DOC_IA_GUARDAR', 'tok-admin', { clave: g.clave }); ok(r.status === 'success' && r.gasto.mes.lecturas === 1 && r.gasto.en[0].que === 'Pruebas del modelo', 'conectar la clave prueba el modelo: se cobra, y se apunta aparte');
   ok(Math.abs(r.gasto.mes.pesos - (1000 * 0.30 + 200 * 2.50) / 1e6 * 18) < 0.006 && r.ia.tope_mes === 500 && r.ia.sin_saldo === false, 'con el precio del modelo económico: $' + r.gasto.mes.pesos + '; por omisión, a lo más $500 al mes');
-  const E = (await pedir('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Gasto Demo', usuario: 'montajes.gasto', password: 'Montajes2026' })).id, P = (await pedir('LOGIN', '', { usuario: 'montajes.gasto', password: 'Montajes2026' })).token;
+  const E = (await pedir('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Gasto Demo', usuario: 'montajes.gasto', password: 'Muro-Alto-26' })).id, P = (await pedir('LOGIN', '', { usuario: 'montajes.gasto', password: 'Muro-Alto-26' })).token;
   const per = async n => (await pedir('DOC_PERSONA_GUARDAR', P, { nombre: n, puesto: 'Soldador' })).persona, R = await per('Ramiro Esteban Villarreal Duarte'), L = await per('Lucía Fernanda Ochoa Mireles');
   let n = 0; const subir = async (t, p, contenido) => {
     const uid = 'gasto-doc-' + String(++n).padStart(4, '0'), a = await pedir('DOC_SUBIR', P, { uid, tipo_id: T[t].id, persona_id: p ? p.id : 0, archivos: 1, ...(T[t].vigencia === 'D' ? { fecha: mas(-3) } : T[t].vigencia === 'V' ? { vence: mas(500) } : {}) }); if (a.status !== 'success') throw new Error(t + ': ' + a.message);

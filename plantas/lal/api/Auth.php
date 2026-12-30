@@ -185,6 +185,7 @@ class Auth {
         $k = mb_strtolower($p); $l = (string)preg_replace('/[^a-z0-9]+/', '', strtr($k, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ñ' => 'n', '@' => 'a', '$' => 's'])); $u = (string)preg_replace('/[^a-z0-9]+/', '', strtolower($usuario));
         $sec = '01234567890123456789 98765432109876543210 abcdefghijklmnopqrstuvwxyz qwertyuiop asdfghjkl zxcvbnm';
         $mala = preg_match('/^(.)\1*$/u', $k) || str_contains($sec, $l) || preg_match('/^(\d{2,4})\1+$/', $l) || ($u !== '' && strlen($u) >= 3 && preg_match('/^' . preg_quote($u, '/') . '\d{0,4}$/', $l))
+            || array_filter(preg_split('/[^a-z0-9]+/', strtolower($usuario)), fn($x) => strlen($x) >= 5 && preg_match('/^' . $x . '\d{0,4}$/', $l))      // un pedazo de su usuario con un número: «cerroalto1»
             || preg_match('/^(password|passw0rd|contrasena|clave|qwerty\w{0,4}|admin|administrador|usuario|bienvenido|mexico|avba|quantum|laguna|lalaguna|planta|acceso|accesos|caseta|guardia)\d{0,6}$/', $l);
         return $mala ? 'Esa contraseña se adivina fácil: usa otra (por ejemplo, tres palabras con un número).' : '';
     }
@@ -221,7 +222,7 @@ class Auth {
             // mismo costo que las guardadas
             $hash = $row['password_hash'] ?? sprintf('$2y$%02d$', PASSWORD_BCRYPT_DEFAULT_COST) . substr(strtr(base64_encode(random_bytes(40)), '+', '.'), 0, 53);
             $bien = password_verify($pass, $hash);
-            if (!$bien && ($otra = self::comoSeGenero($pass)) !== '') $bien = password_verify($pass = $otra, $hash);
+            if (!$bien && ($otra = self::comoSeGenero($pass)) !== '' && password_verify($otra, $hash)) { $bien = true; $pass = $otra; }      // (si no era ésa, sigue la que escribió: con ella se busca en las otras plantas)
             $valido = $bien && $row && (int)$row['activo'] === 1;
             // Sólo a quien puso su contraseña bien: si no, se sabría qué cuentas existen
             if ($bien && $row && !$valido) return ['status' => 'error', 'message' => 'Tu cuenta está desactivada. Si es un error, avísale a AVBA: certificaciones@avba.com.mx.'];
