@@ -98,37 +98,72 @@ final class ListaPersonal {
     }
 
     /* ── ¿Está esta persona en la lista? ── */
-    /** Las palabras de un nombre, sin acentos ni signos y en orden alfabético: «OCHOA MIRELES LUCIA» y «Lucía Ochoa Mireles» son lo mismo */
+    /** Las abreviaturas de las nóminas y del IMSS, por su palabra: «PEÑA RUIZ MA GUADALUPE» es «María Guadalupe Peña Ruiz». Sólo las que no pueden ser otra cosa */
+    private const ABREVIADAS = ['MA' => 'MARIA', 'GPE' => 'GUADALUPE', 'GUAD' => 'GUADALUPE', 'FCO' => 'FRANCISCO', 'FRCO' => 'FRANCISCO', 'FCA' => 'FRANCISCA', 'ANTO' => 'ANTONIO', 'EDO' => 'EDUARDO', 'FDO' => 'FERNANDO',
+        'GDO' => 'GERARDO', 'GMO' => 'GUILLERMO', 'RBTO' => 'ROBERTO', 'ALBTO' => 'ALBERTO', 'ENRQ' => 'ENRIQUE', 'STGO' => 'SANTIAGO', 'STA' => 'SANTA', 'STO' => 'SANTO',
+        'HDZ' => 'HERNANDEZ', 'HDEZ' => 'HERNANDEZ', 'HNDZ' => 'HERNANDEZ', 'HNDEZ' => 'HERNANDEZ', 'HRDZ' => 'HERNANDEZ', 'MTZ' => 'MARTINEZ', 'MTNZ' => 'MARTINEZ', 'MRTZ' => 'MARTINEZ', 'MTEZ' => 'MARTINEZ', 'MARTZ' => 'MARTINEZ',
+        'GZZ' => 'GONZALEZ', 'GLZ' => 'GONZALEZ', 'GLEZ' => 'GONZALEZ', 'GNZ' => 'GONZALEZ', 'GONZ' => 'GONZALEZ', 'GZLZ' => 'GONZALEZ', 'GTZ' => 'GUTIERREZ', 'GTRZ' => 'GUTIERREZ', 'GUTZ' => 'GUTIERREZ', 'GMZ' => 'GOMEZ',
+        'GCIA' => 'GARCIA', 'GRCIA' => 'GARCIA', 'RDZ' => 'RODRIGUEZ', 'RDGZ' => 'RODRIGUEZ', 'RDRZ' => 'RODRIGUEZ', 'RGUEZ' => 'RODRIGUEZ', 'RODZ' => 'RODRIGUEZ', 'RMZ' => 'RAMIREZ', 'RMRZ' => 'RAMIREZ', 'RAMZ' => 'RAMIREZ',
+        'LPZ' => 'LOPEZ', 'PRZ' => 'PEREZ', 'SCHZ' => 'SANCHEZ', 'SNCHZ' => 'SANCHEZ', 'SANCHZ' => 'SANCHEZ', 'DGZ' => 'DOMINGUEZ', 'DGUEZ' => 'DOMINGUEZ', 'DMGZ' => 'DOMINGUEZ', 'VZQ' => 'VAZQUEZ', 'VZQZ' => 'VAZQUEZ',
+        'VAZQ' => 'VAZQUEZ', 'JMZ' => 'JIMENEZ', 'JMNZ' => 'JIMENEZ', 'MDZ' => 'MENDEZ', 'MNDZ' => 'MENDEZ', 'FDZ' => 'FERNANDEZ', 'FDEZ' => 'FERNANDEZ', 'FNDZ' => 'FERNANDEZ', 'ALVZ' => 'ALVAREZ'];
+    /** En mayúsculas y sin acentos. La Ñ es una N, también como la escriben los programas viejos (¥, ¤, Ð), mal convertida (Ã‘) o en dos piezas (N + ~) */
+    private static function sinAcentos(string $t): string {
+        $t = strtr($t, ['Ã‘' => 'N', 'Ã±' => 'n', '¥' => 'N', '¤' => 'N', 'Ð' => 'N', 'ð' => 'N']);
+        return (string)preg_replace('/\p{M}+/u', '', strtr(mb_strtoupper($t, 'UTF-8'), ['Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ü' => 'U', 'À' => 'A', 'È' => 'E', 'Ì' => 'I', 'Ò' => 'O', 'Ù' => 'U', 'Ñ' => 'N']));
+    }
+    /** Las palabras de un nombre, sin acentos ni signos y en orden alfabético: «OCHOA MIRELES LUCIA» y «Lucía Ochoa Mireles» son lo mismo. Sin el «C.» o el «ING.» de adelante */
     private static function palabras(string $t): array {
-        $t = strtr(mb_strtoupper($t, 'UTF-8'), ['Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ü' => 'U', 'Ñ' => 'N']);
-        $p = array_values(array_filter(explode(' ', (string)preg_replace('/[^A-Z]+/', ' ', $t)), fn($x) => $x !== '' && !in_array($x, ['DE', 'DEL', 'LA', 'LAS', 'LOS', 'Y'], true)));
+        $p = array_values(array_filter(explode(' ', (string)preg_replace('/[^A-Z]+/', ' ', self::sinAcentos($t))), 'strlen'));
+        if (count($p) > 2 && in_array($p[0], ['C', 'SR', 'SRA', 'SRTA', 'ING', 'LIC', 'ARQ', 'DR', 'DRA', 'TEC', 'MTRO', 'MTRA', 'PROF'], true)) array_shift($p);
+        $p = array_map(fn($x) => self::ABREVIADAS[$x] ?? $x, array_values(array_filter($p, fn($x) => !in_array($x, ['DE', 'DEL', 'LA', 'LAS', 'LOS', 'Y'], true))));
         sort($p);
         return $p;
     }
-    /** Las lecturas de un renglón. Una «/» o un «#» entre letras puede ser la Ñ (así la escribe el SUA: «TREVI/O») o sólo la separación («OLVERA/TREVI#O/BRENDA»): se prueba cada una de las dos formas */
-    private static function lecturas(string $t): array {
-        static $ya = []; if (isset($ya[$t])) return $ya[$t]; if (count($ya) > 5000) $ya = [];
-        $q = preg_split('/(?<=\p{L})[\/#](?=\p{L})/u', $t) ?: [$t]; $n = min(count($q) - 1, 5); $f = [];
+    /** Un signo entre letras puede ser la Ñ (así la escribe el SUA: «TREVI/O»; en otros, «TREVI#O», «TREVI&O» o «TREVI?O») o sólo la separación («OLVERA/TREVI#O/BRENDA»): el texto de cada una de las formas */
+    public static function formas(string $t): array {
+        $q = preg_split('/(?<=\p{L})[\/#&?|~^\\\\\x{FFFD}](?=\p{L})/u', $t) ?: [$t]; $n = min(count($q) - 1, 5); $f = [];
         for ($m = 0; $m < 1 << $n; $m++) {
             $x = $q[0]; foreach (array_slice($q, 1) as $i => $w) $x .= ($i < $n && $m >> $i & 1 ? 'Ñ' : ' ') . $w;
-            $f[] = self::palabras($x);
+            $f[] = $x;
         }
-        return $ya[$t] = $f;
+        return $f;
     }
-    /** igual | parecido | '' */
-    private static function como(array $nom, string $t): string {
-        $r = '';
-        foreach (self::lecturas($t) as $x) { if ($nom && $x === $nom) return 'igual'; if (self::parecidos($nom, $x)) $r = 'parecido'; }
+    private static function lecturas(string $t): array {
+        static $ya = []; if (isset($ya[$t])) return $ya[$t]; if (count($ya) > 5000) $ya = [];
+        return $ya[$t] = array_map([self::class, 'palabras'], self::formas($t));
+    }
+    /** Un nombre registrado, como puede venir en la hoja: sus palabras y, si lleva Ñ, también con un hueco en su lugar («TREVI O») o sin ella («TREVIO») */
+    private static function nombres(string $t): array {
+        $r = [self::palabras($t)];
+        foreach ([' ', ''] as $x) if (($h = (string)preg_replace('/[Ññ]|[Nn]\x{0303}/u', $x, $t)) !== $t) $r[] = self::palabras($h);
         return $r;
     }
-    /** ¿Se parecen? Cada palabra del nombre más corto (dos o más) está en el otro, con a lo más una letra distinta en las de cinco o más («OCHOA» y «OCHOAS»); una inicial vale por la palabra que empieza así («RAMIRO E») */
+    /** Cómo suena una palabra: LUIZ y LUIS, ERICK y ERIK, YVAN e IVAN, MATTA y MATA, HELENA y ELENA */
+    private static function suena(string $w): string {
+        static $ya = []; if (isset($ya[$w])) return $ya[$w]; if (count($ya) > 5000) $ya = [];
+        return $ya[$w] = (string)preg_replace('/(.)\1+/', '$1', strtr(preg_replace(['/^(DELA|DELOS|DELAS|DEL|DE)(?=[A-Z]{4})/', '/CK/', '/PH/', '/CH/', '/H/'], ['', 'C', 'F', '#', ''], $w), ['Z' => 'S', 'V' => 'B', 'Y' => 'I', 'K' => 'C', 'W' => 'U']));
+    }
+    /** ¿Dos palabras son la misma con un error? Suenan igual, una es el principio de la otra (un nombre cortado: «ESTEB») o les cambia una letra (si alguna tiene cinco o más) */
+    private static function casi(string $x, string $y): bool {
+        $a = strlen($x); $b = strlen($y); if ($a < 2 || $b < 2) return false;
+        return self::suena($x) === self::suena($y) || (min($a, $b) >= 3 && (str_starts_with($x, $y) || str_starts_with($y, $x))) || (max($a, $b) >= 5 && abs($a - $b) < 2 && levenshtein($x, $y) <= 1);
+    }
+    /** igual | parecido | ''. $nom: lo que da nombres() */
+    private static function como(array $nom, string $t): string {
+        $r = '';
+        foreach (self::lecturas($t) as $x) { if ($nom[0] && in_array($x, $nom, true)) return 'igual'; if (self::parecidos($nom[0], $x)) $r = 'parecido'; }
+        return $r;
+    }
+    /** ¿Los dos nombres son de la misma persona? igual | parecido | '' : lo mismo que en la lista, para el nombre de un documento (Documental::mismoNombre) */
+    public static function comparar(string $registrado, string $leido): string { return self::como(self::nombres($registrado), $leido); }
+    /** ¿Se parecen? Cada palabra del nombre más corto (dos o más) está en el otro, igual o casi (casi: «OCHOA» y «OCHOAS», «LUIS» y «LUIZ»); una inicial vale por la palabra que empieza así («RAMIRO E») */
     private static function parecidos(array $a, array $b): bool {
         [$c, $l] = count($a) <= count($b) ? [$a, $b] : [$b, $a];
         if (count($l) - count($c) > 2) return false;
         usort($c, fn($x, $y) => strlen($y) <=> strlen($x)); $n = 0;            // las palabras completas primero; las iniciales, con lo que sobre
         foreach ($c as $x) {
             $k = array_search($x, $l, true); $completa = strlen($x) > 1;
-            if ($k === false && strlen($x) >= 5) foreach ($l as $i => $y) if (levenshtein($x, $y) <= 1) { $k = $i; break; }
+            if ($k === false) foreach ($l as $i => $y) if (self::casi($x, $y)) { $k = $i; break; }
             if ($k === false) { $completa = false; foreach ($l as $i => $y) if ((strlen($x) === 1 || strlen($y) === 1) && $x[0] === $y[0]) { $k = $i; break; } }
             if ($k === false) return false;
             unset($l[$k]); if ($completa) $n++;
@@ -140,9 +175,12 @@ final class ListaPersonal {
      * [e, texto]: si (está) | duda (se parece, o el nombre es igual y el NSS no) | no. $p: nombre, nss, curp. $l: los renglones leídos.
      */
     public static function buscar(array $p, array $l): array {
-        $nss = (string)($p['nss'] ?? ''); $curp = (string)($p['curp'] ?? ''); $nom = self::palabras((string)$p['nombre']);
-        foreach ($l as $x) if ($nss !== '' && $x[1] === $nss) return $x[0] === '' || count(array_intersect($nom, self::palabras($x[0]))) >= 2 || self::como($nom, $x[0]) !== '' ? ['si', 'Con su NSS']      /* «VILLARREAL DUARTE RAMIRO E.» */ : ['duda', 'Su NSS viene a nombre de «' . $x[0] . '»'];
-        foreach ($l as $x) if ($curp !== '' && $x[2] === $curp) return ['si', 'Con su CURP'];
+        $nss = (string)($p['nss'] ?? ''); $curp = (string)($p['curp'] ?? ''); $nom = self::nombres((string)$p['nombre']); $ajeno = '';
+        foreach ($l as $x) {
+            $por = $nss !== '' && $x[1] === $nss ? 'NSS' : ($curp !== '' && $x[2] === $curp ? 'CURP' : ''); if ($por === '') continue;
+            if ($x[0] === '' || count(array_intersect($nom[0], self::palabras($x[0]))) >= 2 || self::como($nom, $x[0]) !== '') return ['si', 'Con su ' . $por];      /* «VILLARREAL DUARTE RAMIRO E.» */
+            $ajeno = $ajeno ?: 'Su ' . $por . ' viene a nombre de «' . $x[0] . '»';      // es el de alguien más: no dice que venga esta persona (la empresa lo puede escribir en su portal)
+        }
         $otro = '';
         foreach ($l as $x) if (self::como($nom, $x[0]) === 'igual') {
             if (($nss !== '' && $x[1] !== '') || ($curp !== '' && $x[2] !== '' && $x[2] !== $curp)) { $otro = $nss !== '' && $x[1] !== '' ? 'Su nombre viene con otro NSS (termina en ' . substr($x[1], -4) . ')' : 'Su nombre viene con otra CURP'; continue; }
@@ -150,7 +188,7 @@ final class ListaPersonal {
         }
         if ($otro !== '') return ['duda', $otro];
         foreach ($l as $x) if (self::como($nom, $x[0]) === 'parecido') return ['duda', 'Viene como «' . $x[0] . '»'];
-        return ['no', 'No aparece'];
+        return ['no', $ajeno !== '' ? $ajeno : 'No aparece'];
     }
     /**
      * Todo el personal contra un documento. $ia: su análisis (o null); $aprobado: cuándo se aprobó ('' si todavía no). ['modo', 'leida' (¿se leyó la lista?), 'lista'
@@ -160,13 +198,21 @@ final class ListaPersonal {
     public static function cruce(string $modo, ?array $ia, array $personas, array $l, array $si, string $aprobado = ''): array {
         $leida = $ia !== null && ($ia['estado'] ?? '') === 'ok' && isset($ia['datos']['lista']);
         $r = ['modo' => $modo, 'leida' => $leida, 'lista' => $leida ? count($l) : 0, 'total' => count($personas), 'estan' => 0, 'filas' => [], 'otros' => 0];
+        // Dos que se llaman igual y un solo renglón: es de la primera que se registró
+        $desde = fn($p) => max((string)($p['creado'] ?? ''), (string)($p['regreso'] ?? '')); $van = [];
+        usort($personas, fn($a, $b) => [$desde($a), (int)$a['id']] <=> [$desde($b), (int)$b['id']]);
         foreach ($personas as $p) {
             $m = $si[(int)$p['id']] ?? null;
             [$e, $tx] = $leida && $l ? self::buscar($p, $l) : ['', ''];
+            if ($e === 'si' && $tx === 'Con su nombre') {
+                $nom = self::nombres((string)$p['nombre']); $k = implode(' ', $nom[0]); $van[$k] = ($van[$k] ?? 0) + 1;
+                if ($van[$k] > 1 && $van[$k] > count(array_filter($l, fn($x) => self::como($nom, $x[0]) === 'igual'))) { $e = 'duda'; $tx = 'Hay otra persona registrada con su nombre y aquí sólo viene una'; }
+            }
             if ($m && $m[2] === 'no') { $e = 'no'; $tx = 'No está: lo marcó ' . $m[0]; }
             elseif ($m && $e !== 'si') { $e = 'marca'; $tx = 'Lo marcó ' . $m[0]; }
             else $m = null;
-            if ($e === '' && !$leida && $modo === 'S' && $aprobado !== '' && (string)($p['creado'] ?? '') > $aprobado) { $e = 'ver'; $tx = 'Se registró después de aprobarlo'; }
+            // Quien aprobó tuvo a la vista a los que ya estaban. A quien llegó (o regresó) después no lo vio nadie: si no viene claro, espera a que alguien la busque
+            if ($modo === 'S' && $aprobado !== '' && $desde($p) > $aprobado && ($e === 'duda' || $e === '')) { $tx = 'Se registró después de aprobarlo' . ($e === 'duda' ? ' · ' . $tx : ''); $e = 'ver'; }
             if (!in_array($e, ['', 'no', 'ver'], true)) $r['estan']++;
             $r['filas'][] = ['id' => (int)$p['id'], 'nombre' => (string)$p['nombre'], 'e' => $e, 'tx' => $tx, 'm' => $m !== null];
         }
@@ -189,7 +235,8 @@ final class ListaPersonal {
         // (cuidado 65) de quien viene en el de otra empresa de su cadena, en cuál
         foreach (array_slice(array_filter($c['filas'], fn($f) => ($f['otra'] ?? '') !== ''), 0, 4) as $f) $h[] = ['duda', $f['nombre'] . ' viene en el de «' . $f['otra'] . '»: regístrala con esa empresa.'];
         foreach (array_slice($du, 0, 4) as $f) $h[] = ['duda', $f['nombre'] . ': ' . mb_strtolower(mb_substr($f['tx'], 0, 1)) . mb_substr($f['tx'], 1) . '.'];
-        if (!$no && !$du) $h[] = ['bien', $c['total'] === 1 ? 'Aparece la persona registrada.' : 'Aparecen las ' . $c['total'] . ' personas registradas.'];
+        $ver = $de('ver'); if ($ver) $h[] = ['duda', 'Falta buscar a ' . $lista($ver) . ': se ' . (count($ver) === 1 ? 'registró' : 'registraron') . ' después de aprobarlo.'];
+        if (!$no && !$du && !$ver) $h[] = ['bien', $c['total'] === 1 ? 'Aparece la persona registrada.' : 'Aparecen las ' . $c['total'] . ' personas registradas.'];
         return $h;
     }
     /** El análisis con lo del personal de este momento: sus hallazgos y su dictamen */

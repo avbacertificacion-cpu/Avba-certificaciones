@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Control de accesos · AVBA</title>
 <script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<script src="js/llave-descarga.js"></script>
 <script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles (CDU) -->
 <script>
 /* (Va aquí, justo después de planta.js y vista-previa.js, para cubrir también los programas que siguen.)
@@ -39,7 +40,7 @@
       if (!s.token || !window.fetch) return;
       var uid = 'pag-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
       fetch('api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.token },
-        body: JSON.stringify({ action: 'APP_DIAGNOSTICO', token: s.token, payload: { reportes: [{ uid: uid, tipo: 'otro', version: '',
+        body: JSON.stringify({ action: 'APP_DIAGNOSTICO', payload: { reportes: [{ uid: uid, tipo: 'otro', version: '',
           equipo: String(navigator.userAgent || '').slice(0, 120), pantalla: 'accesos.html', cuando: ahora(), texto: texto }] } }) }).catch(function () {});
     } catch (e) {}
   }
@@ -381,7 +382,7 @@
   .borrar svg{width:20px;height:20px}
   .vacio{text-align:center;color:var(--texto-hint);font-size:13.5px;padding:22px 10px}
 
-  /* En planta (administración): una persona por ID, el número del recuadro azul de su credencial */
+  /* En planta (administración): una persona por ID, el número de su QR */
   .id-azul{display:inline-block;background:#1d5fa8;color:#fff;font-weight:800;font-size:15px;letter-spacing:.6px;border-radius:999px;
     padding:6px 12px;min-width:76px;text-align:center;font-variant-numeric:tabular-nums;flex-shrink:0}
   .planta-total{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:8px 0 10px}
@@ -467,13 +468,22 @@
   .grande-img{max-width:100%;max-height:82vh;max-height:82dvh;border-radius:10px;display:block;margin:0 auto}
   .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom));z-index:120;
     background:#1e6b34;color:#fff;border-radius:12px;padding:11px 16px;font-weight:700;font-size:14px;max-width:90vw;text-align:center;
-    box-shadow:0 6px 18px rgba(0,0,0,.25)}
-  .toast.err{background:var(--rojo)}
+    box-shadow:0 6px 18px rgba(0,0,0,.25);pointer-events:none}      /* (sin quitarle el toque a lo de abajo: sólo su botón) */
+  .toast button{pointer-events:auto}
+  .toast.err{background:var(--rojo);border:2px solid #fff}
+  /* (LAL) La tableta vive con la cámara abierta (js/lector-qr.js, z-index 2147483000) y ningún aviso se veía: ni «se registró a quien ya no podía entrar» ni «no se pudo guardar».
+     Arriba de sus botones, para que no se los tape. Los de error, además, encima de la confirmación grande */
+  html.lqr-abierto .toast,.toast.err{z-index:2147483600}
+  html.lqr-abierto .toast{bottom:calc(98px + env(safe-area-inset-bottom));font-size:16px;width:max-content}
   /* La consulta en línea (CDU, cuidado 25): «Consultando la base de datos…» mientras el servidor contesta y de dónde salió lo que se ve */
   .consultando{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);z-index:140;display:flex;align-items:center;gap:10px;
     background:#1b3a5c;color:#fff;border-radius:999px;padding:10px 18px;font-weight:800;font-size:15px;box-shadow:0 6px 18px rgba(0,0,0,.3);max-width:92vw}
   .consultando[hidden]{display:none}
+  .intentos{margin-top:8px;border-top:1px solid var(--borde)}
+  .intentos summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--texto-sub);padding:12px 2px}
   .hecho .origen{font-size:12.5px;font-weight:700;margin-top:14px;opacity:.85}
+  .hecho .origen.vieja{font-size:15px;opacity:1;background:#b3261e;border:2px solid #fff;border-radius:12px;padding:6px 12px}
+  .base-local.vieja,.ult-origen.vieja{color:var(--rojo);font-weight:800}
   .ult-origen{font-size:12.5px;color:var(--texto-sub,#555);margin:8px 0 0;font-weight:700}
   .spin{width:16px;height:16px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:g .7s linear infinite}
   @keyframes g{to{transform:rotate(360deg)}}
@@ -751,6 +761,7 @@
 </header>
 
 <main>
+  <div class="banda" id="banda-reloj" hidden role="alert"></div>      <!-- (LAL) la hora de este equipo está mal: revisarReloj -->
   <div class="banda" id="banda-punto" hidden role="alert"></div>
   <div class="banda" id="banda-base" hidden role="alert"></div>
   <button type="button" class="banda-inc" id="banda-inc" hidden role="alert">
@@ -877,6 +888,8 @@
     <!-- ✉ Mandar las incidencias por correo (api/Correo.php): el guardia, al terminar su turno, elige cuáles y a quién -->
     <div class="inc-correo" id="inc-correo-fila" hidden><button class="btn sec" type="button" id="b-inc-correo">✉ Enviar por correo</button></div>
     <ul class="lista" id="lista-inc"></ul>
+    <!-- (LAL, cuidado 6) Cada QR en rojo queda anotado, pero aparte y cerrado: las primeras semanas son decenas al día y enterraban la incidencia de verdad y la lista de entradas y salidas -->
+    <details class="intentos" id="inc-intentos" hidden><summary id="tit-intentos">Intentos negados</summary><ul class="lista" id="lista-intentos"></ul></details>
   </div>
 
   <!-- Administración y la planta: quiénes tienen negado el acceso (la caseta los ve en rojo al leer su credencial) -->
@@ -923,7 +936,7 @@
         <input type="search" id="planta-buscar" placeholder="Buscar por ID, nombre o empresa" autocomplete="off" aria-label="Buscar por ID, nombre o empresa">
         <button class="btn sec" type="button" id="planta-csv" title="Descargar la lista para Excel">Excel</button>
       </div>
-      <small class="ayuda">Una persona por ID (el número del recuadro azul de su credencial): su última lectura fue ENTRADA, en cualquier punto, desde el reinicio de las 06:30 (quien no registró su salida antes ya no cuenta). En cuanto registra su SALIDA ya no aparece. Toca a alguien para ver sus entradas y salidas.</small>
+      <small class="ayuda">Una persona por ID (el número de su QR): su última lectura fue ENTRADA, en cualquier punto, desde el reinicio de las 06:30 (quien no registró su salida antes ya no cuenta, salvo quien llegó temprano al turno de día: desde las 05:00). En cuanto registra su SALIDA ya no aparece. Toca a alguien para ver sus entradas y salidas.</small>
     </div>
     <label class="check" id="campo-solo-punto" style="margin-top:8px"><input type="checkbox" id="solo-punto" checked> Sólo este punto de control</label>
     <div class="nota mal" id="err-lista" hidden></div>
@@ -940,7 +953,7 @@
     <p class="nota" id="pdf-aviso" hidden style="margin:0 0 6px"></p>
     <label class="check" style="margin-top:4px"><input type="checkbox" id="pdf-punto" checked> Sólo el punto de control elegido</label>
     <h3 class="sub-pdf">Entradas y salidas: nombre, ID y hora</h3>
-    <p class="ayuda" style="font-size:12.5px;color:var(--texto-sub);margin-bottom:8px">De los registros hechos con la credencial: cada persona con su hora de entrada y de salida (se juntan por su ID, el número del recuadro azul).</p>
+    <p class="ayuda" style="font-size:12.5px;color:var(--texto-sub);margin-bottom:8px">De los registros hechos con la credencial: cada persona con su hora de entrada y de salida (se juntan por el número de su QR).</p>
     <button class="btn verde ancho" id="btn-pdf-datos" type="button">Descargar PDF de entradas y salidas</button>
     <div id="pdf-datos-res"></div>
     <div id="pdf-fotos" hidden>
@@ -977,7 +990,7 @@
   <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="prev-tit">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><span class="badge" id="prev-badge"></span><b id="prev-tit" style="font-size:15px"></b></div>
     <img class="prev" id="prev-img" alt="Foto de la credencial">
-    <div class="campo" style="margin-top:10px"><label for="prev-id">ID de la credencial (el número del recuadro azul)</label><input type="text" id="prev-id" inputmode="numeric" maxlength="32" autocomplete="off" placeholder="Ej. 00287">
+    <div class="campo" style="margin-top:10px"><label for="prev-id">Número de su QR (LAL-0001)</label><input type="text" id="prev-id" inputmode="numeric" maxlength="32" autocomplete="off" placeholder="Ej. 0001 o 20001">
       <small class="ayuda">El registro es el ID. La foto se queda sólo en este equipo: no se sube.</small></div>
     <div class="campo" style="margin-top:10px"><label for="prev-nota">Nota (opcional)</label><input type="text" id="prev-nota" maxlength="200" placeholder="Ej. Contratista, área, placas"></div>
     <label class="check" id="prev-seguir-c"><input type="checkbox" id="prev-seguir"> Al guardar, tomar la siguiente foto del mismo tipo</label>
@@ -996,7 +1009,7 @@
     <div class="inc-quien">
       <img id="inc-img" alt="Foto de la credencial" hidden>
       <div class="campos">
-        <div class="campo"><label for="inc-id">ID de la credencial</label><input type="text" id="inc-id" inputmode="numeric" maxlength="700" autocomplete="off" placeholder="Ej. 00287"></div>
+        <div class="campo"><label for="inc-id">ID de la credencial</label><input type="text" id="inc-id" inputmode="numeric" maxlength="700" autocomplete="off" placeholder="Ej. 0001 o 20001"></div>
         <div class="campo" id="inc-campo-nombre"><label for="inc-nombre">Nombre</label><input type="text" id="inc-nombre" maxlength="150" autocomplete="off" placeholder="Si no trae credencial"></div>
       </div>
     </div>
@@ -1031,7 +1044,7 @@
 <div class="fondo" id="v-obs" hidden>
   <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="obs-tit">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><span class="badge observacion">OBSERVACIÓN</span><b id="obs-tit" style="font-size:15px"></b></div>
-    <div class="campo"><label for="obs-id">ID de la credencial</label><input type="text" id="obs-id" inputmode="numeric" maxlength="700" autocomplete="off" placeholder="Ej. 00287"></div>
+    <div class="campo"><label for="obs-id">ID de la credencial</label><input type="text" id="obs-id" inputmode="numeric" maxlength="700" autocomplete="off" placeholder="Ej. 0001 o 20001"></div>
     <small class="ayuda" id="obs-varios" hidden style="margin:-6px 0 10px">¿Lo mismo a varias personas? Escribe sus IDs separados por coma o espacio (ej. 287, 412, 1105): se anota una observación a cada una.</small>
     <div class="obs-quien" id="obs-quien"></div>
     <div class="obs-previas" id="obs-previas" hidden></div>
@@ -1191,7 +1204,7 @@
 <div class="fondo" id="v-perm" hidden>
   <div class="ventana" role="dialog" aria-modal="true" aria-labelledby="perm-tit">
     <h2 id="perm-tit" style="font-size:17px">Agregar permiso o resguardo</h2>
-    <div class="campo"><label for="perm-id">ID de la credencial</label><input type="text" id="perm-id" inputmode="numeric" maxlength="32" autocomplete="off" placeholder="Ej. 00287"></div>
+    <div class="campo"><label for="perm-id">ID de la credencial</label><input type="text" id="perm-id" inputmode="numeric" maxlength="32" autocomplete="off" placeholder="Ej. 0001 o 20001"></div>
     <div class="perm-quien" id="perm-quien"></div>
     <div class="perm-pase">
       <button class="btn prim ancho" type="button" id="perm-foto-btn">📷 Foto del permiso<small>pase o resguardo (una sola, aunque traiga varios equipos)</small></button>
@@ -1451,7 +1464,7 @@
   function idDeMas(codigo) {
     var n = +REGLAS_TARJETA.digitosId || 5;
     if (!/^\d+$/.test(codigo) || codigo.length <= n) return false;
-    toast('El ID de la credencial tiene ' + n + ' números (los del recuadro azul): revisa el «' + codigo + '».', true);
+    toast('El ID de la credencial tiene ' + n + ' números (los de su QR): revisa el «' + codigo + '».', true);
     return true;
   }
   function corregirLectura(r) {
@@ -1622,8 +1635,8 @@
      Por eso de 06:30 a 09:00 y de 18:30 a 21:00 hay dos turnos en curso: el
      que sale y el que entra. Una clave de turno es «2026-11-24-D» o
      «2026-11-24-N» (la fecha del turno de noche es la del día en que empieza).
-     A las 06:30, cuando empieza a llegar el turno de día, se reinicia quién está dentro (REINICIO). */
-  var CAMBIO_DIA = 420, CAMBIO_NOCHE = 1140, MARGEN = 120, MARGEN_ENTRADA = 30, REINICIO = 390;   // 07:00 y 19:00; se entra desde las 06:30 y las 18:30
+     A las 06:30, cuando empieza a llegar el turno de día, se reinicia quién está dentro (REINICIO); (LAL) quien llegó desde las 05:00 sigue dentro (LLEGA_ANTES). */
+  var CAMBIO_DIA = 420, CAMBIO_NOCHE = 1140, MARGEN = 120, MARGEN_ENTRADA = 30, REINICIO = 390, LLEGA_ANTES = 90;   // 07:00 y 19:00; se entra desde las 06:30 y las 18:30
   function hhmm(min) { return dos(Math.floor(min / 60)) + ':' + dos(min % 60); }
   var H_DIA = hhmm(CAMBIO_DIA), H_NOCHE = hhmm(CAMBIO_NOCHE);
   /** El último reinicio (06:30) hasta ahora, en milisegundos */
@@ -1632,6 +1645,11 @@
     if (d.getTime() > ms) d.setDate(d.getDate() - 1);
     return d.getTime();
   }
+  /* (LAL, cuidado 4) El reinicio saca a la noche, no a quien ya llegó al turno de día: con la fila que empieza antes de las 06:30, quien pasó su QR a las 06:20 desaparecía de «En planta» a los
+     diez minutos. La misma regla de ControlAccesos::dentroDesde y ::reinicioDe; a qué turno pertenece esa entrada no cambia (turnoDe) */
+  function dentroDesde(ms) { return reinicioAntes(ms) - LLEGA_ANTES * 60000; }
+  /** El reinicio (06:30) que cierra una entrada hecha a esa hora: el de la de hoy a las 05:50 es el de mañana */
+  function reinicioDe(t) { return reinicioDespuesMs(t + LLEGA_ANTES * 60000); }
   function fechaDe(d) { return d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate()); }
   function sumarDias(f, n) { var d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() + n); return fechaDe(d); }
   function turnoDe(tipo, cap) {
@@ -1791,8 +1809,10 @@
     if (!o) return '';
     if (o.de === 'servidor') return '✓ Consultado en la base de datos a las ' + o.hora;
     return '📦 ' + (o.motivo === 'sin internet' ? 'Sin internet' : 'El servidor no contestó') + ': datos de la copia de este equipo' +
-      (BASE_AL_DIA ? ' (al día a las ' + BASE_AL_DIA + ')' : '');
+      (BASE_AL_DIA ? ' (' + textoAlDia() + ')' : '');
   }
+  /** (LAL) ¿Lo que se enseña salió de una copia de hace más de 3 horas? Va en rojo: quien fue negado o dado de baja desde entonces va a salir en verde */
+  function origenViejo(codigo) { var o = conConsultaEnLinea() ? origenDe(codigo) : null; return !!o && o.de === 'equipo' && copiaVieja(); }
   /**
    * Le pregunta al servidor por una persona (sólo con la regla, con internet y un ID de números: una credencial temporal no es de
    * nadie). Se cumple con lo que dijo el servidor o con null si se queda la copia (sin internet, sin respuesta a tiempo, un error).
@@ -1808,7 +1828,7 @@
     if (Date.now() < sinRespuestaHasta) { anotarOrigen(k, 'equipo', 'sin respuesta'); if (medir) medirLector({ consulta: 'sin_red' }); return Promise.resolve(null); }
     var t0 = Date.now(), tp = ahoraMs(), ctrl = window.AbortController ? new AbortController() : null;
     var corta = setTimeout(function () { try { if (ctrl) ctrl.abort(); } catch (e) {} }, 10000);
-    var q = new URLSearchParams({ action: 'PERSONA_EN_LINEA', id: String(codigo), token: token(), dispositivo: EQUIPO.id });
+    var q = new URLSearchParams({ action: 'PERSONA_EN_LINEA', id: String(codigo), dispositivo: EQUIPO.id });
     var peticion = fetch(API + '?' + q.toString(), { headers: { Authorization: 'Bearer ' + token() }, signal: ctrl ? ctrl.signal : undefined, cache: 'no-store' })
       .then(respuesta).then(function (r) {
         clearTimeout(corta);
@@ -2171,26 +2191,37 @@
     el.innerHTML = esc(t) + (deshacer ? '<button type="button">Deshacer</button>' : '');
     el.className = 'toast' + (err ? ' err' : ''); el.hidden = false;
     if (deshacer) el.querySelector('button').onclick = function () { el.hidden = true; deshacer(); };
-    clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, deshacer ? 6000 : 3200);
+    clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, err ? 10000 : deshacer ? 6000 : 3200);      // (uno de error, 10 s: en 3 nadie lo alcanza a leer)
   }
   function api(accion, datos, metodo) {
     var h = { Authorization: 'Bearer ' + token() }, init;
     datos = Object.assign({ dispositivo: EQUIPO.id, dispositivo_desc: EQUIPO.desc }, datos || {});
     if (metodo === 'GET') {
-      var q = new URLSearchParams(datos || {}); q.set('action', accion); q.set('token', token());
+      var q = new URLSearchParams(datos || {}); q.set('action', accion);
       return fetch(API + '?' + q.toString(), { headers: h }).then(respuesta);
     }
     h['Content-Type'] = 'application/json';
-    init = { method: 'POST', headers: h, body: JSON.stringify({ action: accion, token: token(), payload: datos || {} }) };
-    return fetch(API, init).then(respuesta);
+    init = { method: 'POST', headers: h, body: JSON.stringify({ action: accion, payload: datos || {} }) };
+    // (con la llave de subida, un 401 es de la llave: la sesión de ahora puede estar bien)
+    return fetch(API, init).then(datos.llave_envio ? function (r) { if (r.status === 401) throw new Error('La llave de subida ya no sirve.'); return r.json(); } : respuesta);
   }
   function respuesta(r) {
     if (r.status === 401) { sesionVencida(); throw new Error('Tu sesión venció.'); }
     return r.json();
   }
-  function sesionVencida() { $('banda-sesion').hidden = false; }
+  /** La sesión venció o la cerraron (le cambiaron la contraseña). (LAL, cuidado 9) Con la cámara abierta el aviso quedaba detrás y la tableta seguía leyendo con la copia de antes: dejaba pasar a
+      quien se acababa de negar y negaba a quien se acababa de aprobar. Se cierra para que se vea, y no se vuelve a abrir sola mientras el aviso siga ahí (iniciarContinuo, programarVuelta) */
+  function sesionVencida() {
+    var ya = sinSesion();
+    $('banda-sesion').hidden = false;
+    if (!LECTOR || typeof CONTINUO !== 'object' || !CONTINUO) return;            // (todavía está abriendo)
+    cancelarVuelta();
+    if (CONTINUO.activo && LECTOR.web) Promise.resolve(LECTOR.detener()).then(function () { window.scrollTo(0, 0); });
+    if (!ya) pintarFijo();
+  }
+  function sinSesion() { return !$('banda-sesion').hidden; }
   var TIPOS_INC = { ALCOHOLIMETRO: 'Alcoholímetro positivo', CONDUCTA: 'Mala conducta', PERSONA: 'Problema con la persona', TELEFONO: 'Ingreso de teléfono sin permiso', OTRO: 'Otro', VETADO: 'Intentó entrar estando vetado',
-                   RUTA_CRITICA: 'Intentó entrar sin IMSS o SUA (ruta crítica)', DESCANSO: 'Intentó entrar con descanso programado',
+                   RUTA_CRITICA: 'Intentó entrar sin sus documentos al día (o sin IMSS o SUA)', DESCANSO: 'Intentó entrar con descanso programado',
                    DENEGADO: 'Intentó entrar con acceso denegado en la base' };
   /** El nombre del tipo de una incidencia: el que dice el servidor, los de la caseta o los del supervisor (TIPOS_SUP) */
   function nombreTipoInc(x) {
@@ -2206,8 +2237,8 @@
   function esRev(x) { return x && x.clase === 'revision'; }     // la revisión de una observación: cumplió / no cumplió
   function esTmp(x) { return x && x.clase === 'temporal'; }     // INGRESO TEMPORAL / SALIDA TEMPORAL (credencial temporal y nombre de la INE)
   function esFotoPer(x) { return x && x.clase === 'fotopersona'; } // la fotografía de la persona (la primera vez que pasa su credencial)
-  function urlFotoInc(id, mini) { return 'descargar.php?tipo=incidencia_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(token()); }
-  function urlFoto(id, mini) { return 'descargar.php?tipo=acceso_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(token()); }
+  function urlFotoInc(id, mini) { return 'descargar.php?tipo=incidencia_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(CA_LLAVE(token())); }
+  function urlFoto(id, mini) { return 'descargar.php?tipo=acceso_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(CA_LLAVE(token())); }
 
   /* ══ Cola en el equipo ═══════════════════════════════════════════════
      Guardar es instantáneo: el registro (con su foto) queda en el equipo y se
@@ -2254,6 +2285,19 @@
   function cuentaActual() { return String(quienRegistra().usuario || '').trim().toUpperCase(); }
   function esDeEstaCuenta(x) { var c = cuentaActual(); return !x.cuenta || !c || x.cuenta === c; }
   function sePuedeSubir(x) { return !!x.llave || esDeEstaCuenta(x); }
+  /** (LAL) La llave de subida de la sesión de ahora, para algo de esta misma cuenta: la que traía guardada pudo vencer y, con la misma, se rechazaba siempre. ¿Cambió? */
+  function conMiLlave(it) {
+    var ll = quienRegistra().llave_envio || '';
+    if (!ll || !it.cuenta || it.cuenta !== cuentaActual() || it.llave === ll) return false;
+    it.llave = ll; return true;
+  }
+  /** «Reintentar» algo que no se aceptó (los cuatro botones: registros, incidencias, observaciones y credenciales temporales) */
+  function reintentar(uid) {
+    var it = colaTodo.filter(function (x) { return x.uid === uid; })[0];
+    if (!it) return;
+    delete it.error; conMiLlave(it);
+    ponerEnCola(it).then(function () { espera = 0; enviarCola(); });
+  }
   function leerCola() {
     return tx('readonly', function (st) { return st.getAll(); }).then(function (r) {
       colaTodo = (r || []).sort(function (a, b) { return a.capturado < b.capturado ? -1 : 1; });
@@ -2354,18 +2398,20 @@
     if (esRev(it)) {                               // la revisión a la salida de la primera versión (sólo lo que quedó en la cola)
       fd.append('observacion_uid', it.observacion_uid); fd.append('resultado', it.resultado); fd.append('nota', it.nota || ''); fd.append('registro_uid', it.registro_uid || '');
     }
-    fd.append('action', accionDe(it)); fd.append('token', token());
+    fd.append('action', accionDe(it));
     return fd;
   }
   function accionDe(it) {
     return esFotoPer(it) ? 'PERSONA_FOTO' : esPermiso(it) ? 'PERMISO_AGREGAR' : esInc(it) ? 'ACCESO_INCIDENCIA' : esObs(it) ? 'ACCESO_OBSERVACION' : esRev(it) ? 'OBSERVACION_REVISAR'
          : esTmp(it) ? 'ACCESO_TEMPORAL' : 'ACCESO_REGISTRAR';
   }
-  /* Envía uno. Devuelve 'ok' | 'red' (reintentar después) | 'sesion' | 'rechazo' */
-  function enviarUno(it) {
-    enviando = it.uid; pintarLista();
+  /* Envía uno. Devuelve 'ok' | 'red' (reintentar después) | 'sesion' | 'rechazo'. aparte: fuera de la cola (guardarRegistro cuando el equipo no lo pudo guardar): no toca la marca de lo que
+     la cola está mandando */
+  function enviarUno(it, aparte) {
+    if (!aparte) { enviando = it.uid; pintarLista(); }
     return fetch(API, { method: 'POST', headers: { Authorization: 'Bearer ' + token() }, body: formulario(it) })
       .then(function (r) {
+        if (r.status === 401 && it.llave && conMiLlave(it)) return enviarUno(it, aparte);      // (con la de antes no; con la de esta sesión, una vez más)
         if (r.status === 401 && it.llave) return r.json().then(function (j) {      // la llave ya no sirve (venció o se desactivó la cuenta)
           it.error = (j && j.message) || 'No se pudo identificar la cuenta que lo capturó.'; return 'rechazo';
         }, function () { return 'red'; });
@@ -2454,7 +2500,7 @@
         });
       }, Promise.resolve(true)).then(function (todoBien) {
         enviando = null;
-        if (hubo) { espera = 0; $('banda-sesion').hidden = true; programarRecarga(); }
+        if (hubo) { espera = 0; programarRecarga(); }       // (que algo suba no dice que la sesión sirva: sube con su llave. El aviso de la sesión lo quita revisar16)
         if (todoBien === false || colaTodo.some(function (x) { return !x.error && sePuedeSubir(x); })) {
           espera = Math.min(espera ? espera * 2 : 5000, 60000);
           tReintento = setTimeout(enviarCola, espera);
@@ -2514,26 +2560,67 @@
       it = Object.assign({}, it); delete it.datos; delete it.mime;
       guardarFotoLocal(conFoto);
     }
-    if (sinCola) {                                 // sin almacenamiento local: se envía y se espera
-      return enviarUno(it).then(function (r) {
-        enviando = null;
+    // Directo al servidor, sin la cola: el navegador no tiene almacenamiento o (LAL, cuidado 9) el equipo no lo pudo guardar (lleno o dañado). El verde ya salió: antes ese registro se perdía aunque
+    // hubiera internet, y el aviso quedaba detrás de la cámara. El servidor no lo repite si después también sale de la cola (es el mismo uid)
+    var directo = function (fallo) {
+      return mandarDirecto(it).then(function (r) {
         if (r === 'ok') {
           if (esRegistro(it)) recienEnviados.push(resumen(it, enviados[it.uid]));
           if (esPermiso(it)) actualizarPadron();
           if (esObs(it) || esRev(it)) anotarSubidaObs(it);
           if (esTmp(it)) tmpEnviados = tmpEnviados.concat([resumenTmp(it, enviados[it.uid])]).slice(-50);
-          if (!op.sinToast) toast(txt + '.', false, deshacer);
+          if (fallo) avisarSinLugar(); else if (!op.sinToast) toast(txt + '.', false, deshacer);
           cargar(true);
+          return;
         }
-        else toast(r === 'sesion' ? 'Tu sesión venció.' : r === 'bloqueo' ? 'No se guardó: ' + $('banda-punto').textContent
-                 : (it.error || 'Sin conexión: no se guardó. Inténtalo de nuevo.'), true);
+        if (r === 'sesion') sesionVencida();
+        var por = r === 'sesion' ? 'Tu sesión venció' : r === 'bloqueo' ? $('banda-punto').textContent : it.error || (fallo ? 'Este equipo no lo pudo guardar y el servidor no contestó' : 'El servidor no contestó');
+        if (esRegistro(it)) noSeGuardo(it, por); else toast('No se guardó: ' + por + '. Inténtalo de nuevo.', true);
       });
-    }
+    };
+    if (sinCola) return directo();
     return ponerEnCola(it).then(function () {
+      if (sinCola) return directo(true);           // (se guardó, pero la cola ya no se puede leer: de ahí no va a salir)
       if (!op.sinToast) toast(txt + '.', false, deshacer);
       pintarLista();
       if (!op.sinEnviar) enviarCola();             // varios a la vez: se manda una sola vez, con todos ya en la cola
-    });
+    }, function () { return directo(true); });
+  }
+  /** Lo que contestó el servidor ('ok', 'red'…) o 'red' si no contesta en DIRECTO_MS: quien está frente a la cámara no puede esperar más para saber que no quedó */
+  var DIRECTO_MS = +window.CA_DIRECTO_MS || 12000;
+  function mandarDirecto(it) {
+    var ya = false;
+    return Promise.race([enviarUno(it, true).then(function (r) {
+      if (ya && r === 'ok' && esRegistro(it)) {      // (contestó después de haber dicho que no quedó)
+        recienEnviados.push(resumen(it, enviados[it.uid])); marcarMov(it); cargar(true);
+        toast('Sí quedó guardada la ' + (it.tipo === 'salida' ? 'salida' : 'entrada') + ' de ' + (it.persona || 'ID ' + it.codigo) + ' (' + it.capturado.slice(11, 16) + ').');
+      }
+      ya = true; return r;
+    }), new Promise(function (ok) { setTimeout(function () { if (!ya) { ya = true; ok('red'); } }, DIRECTO_MS); })]);
+  }
+  /** Ni en el equipo ni en el servidor: en rojo y en grande, y como si no hubiera pasado (su siguiente QR vuelve a ser lo mismo: olvidarMov) */
+  function noSeGuardo(it, por) {
+    var que = it.tipo === 'entrada' ? 'su entrada' : 'su salida', a = it.capturado.slice(11, 16);
+    olvidarMov(it);
+    if (detrasDeLaCamara()) {
+      mostrarEnApp({ titulo: '⛔ NO SE GUARDÓ: AVISA AL GUARDIA', nombre: it.persona || 'ID ' + it.codigo, lineas: ['No quedó registrada ' + que + ' de las ' + a, por, 'Guardia: anótala a mano y avisa a AVBA'],
+                     color: 'rojo', segundos: 8, sonido: 'aviso', codigo: it.codigo, repetido: 'No se guardó: retira el QR y pasa con el guardia', repetidoMal: true });
+      return;
+    }
+    var el = $('hecho');
+    el.dataset.uid = '';
+    el.className = 'hecho vetado';
+    el.innerHTML = '<div class="veto-ico" aria-hidden="true">⛔</div><b>NO SE GUARDÓ</b><div class="n">' + esc(it.persona || (it.codigo ? 'ID ' + it.codigo : '')) + '</div>' +
+      '<div class="prev">No quedó registrada ' + que + ' de las ' + esc(a) + ': ' + esc(por) + '. Anótala a mano y avisa a AVBA.</div><div class="ev">Toca para cerrar</div>';
+    el.hidden = false;
+    clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, 12000);
+    pitido(true);
+  }
+  var SIN_LUGAR = 0;                               // cuándo se avisó (cada 10 min: con la fila enfrente no se repite en cada lectura)
+  function avisarSinLugar() {
+    if (Date.now() - SIN_LUGAR < 600000) return;
+    SIN_LUGAR = Date.now();
+    toast('Este equipo ya no puede guardar (memoria llena o dañada): cada registro se está mandando directo. Avisa a AVBA; sin internet no quedarían.', true);
   }
   /** «Deshacer»: si sigue en la cola se descarta; si ya llegó, se elimina en el servidor (quien lo hizo, en sus primeras horas). */
   var DESHECHOS = {};                              // uid de lo que se deshizo mientras se estaba enviando
@@ -2592,8 +2679,8 @@
     if (LECTOR && LECTOR.web && (tipo === 'entrada' || tipo === 'salida' || tipo === 'auto')) o.quiereCara = quiereCara;
     // …y una OBSERVACIÓN no usa la foto de la credencial (no es entrada, salida ni incidencia): que no la dibuje ni la comprima
     if (LECTOR && LECTOR.web && tipo === 'observacion') o.foto = false;
-    // (TMZ) El mismo QR sigue frente a la cámara: no se registra otra vez, y se dice qué hacer
-    if (tipo === 'auto' && resultadoSimple()) o.avisoRepetido = '✔ Ya se leyó este QR: retíralo. Para marcar la salida, vuelve a pasarlo en unos segundos';
+    // (TMZ) El mismo QR sigue frente a la cámara: no se registra otra vez, y se dice qué hacer (cada resultado trae lo suyo: siSigueEnfrente)
+    if (tipo === 'auto' && resultadoSimple()) o.avisoRepetido = '✔ Ya se leyó este QR: retíralo';
     return o;
   }
   /** ¿A esta app se le mandan los nombres de la base? Sólo desde la versión de la regla nombresDesde (129: la que los procesa
@@ -2747,7 +2834,7 @@
       // confirmación y el registro no la esperan: el registro se guarda ya y la foto (la evidencia que se queda en este equipo,
       // cuidado 7) se le pega por su uid en cuanto llega; si no llega, queda sin foto, como antes
       mostrarHecho(it);
-      var guardado = guardarRegistro(it);
+      var guardado = guardarRegistro(it, { sinToast: detrasDeLaCamara() });      // (la tableta sola: ya lo dice su resultado; ahí no va un «Deshacer» a la mano de quien pasa)
       pegarFoto(it, blobDeLectura(r));
       return guardado.catch(function (e) { toast('No se pudo guardar: ' + (e.message || e), true); });
     }
@@ -2758,7 +2845,7 @@
       .catch(function () { delete it.mini; delete it.datos; });            // sin la foto, el registro se guarda igual
     return listo.then(function () {
       mostrarHecho(it);
-      return guardarRegistro(it);
+      return guardarRegistro(it, { sinToast: detrasDeLaCamara() });
     }).catch(function (e) { toast('No se pudo guardar: ' + (e.message || e), true); });
   }
   /* La foto de la credencial que llega después de su registro (el lector de QR de la página, r.fotoLista): se guarda en este
@@ -2820,11 +2907,14 @@
     var lectura = !inc && !obs && !!it.codigo, veto = lectura ? vetoDe(it.codigo) : null, incs = lectura ? incidenciasDe(it.codigo) : [];
     // (CDU) «ACCESO DENEGADO» en la base: su SALIDA se registra, en rojo con el motivo a la vista (su entrada ni se registra: mostrarDenegado)
     var den = lectura ? denegadoDe(it.codigo) : null, hDen = den !== null && !ent ? htmlDenegado(textoDenegado(den)) : '';
+    // (LAL) …y la de quien ya no tiene sus documentos al día o fue dado de baja: se registra, y se le dice que ya no puede volver a entrar
+    var rutaS = lectura && !ent ? rutaCriticaDe(it.codigo) : [];
+    if (rutaS.length) hDen += '<div class="veto-caja" role="alert" data-ya-no><div class="cab">⛔ YA NO ESTÁ AUTORIZADO PARA ENTRAR</div>' + lineasRuta(rutaS).map(function (t) { return '<div class="mot">' + esc(t) + '</div>'; }).join('') + '</div>';
     var pideFoto = lectura && faltaFoto(it.codigo);
     // En la ENTRADA, sus requisitos de ingreso (inducción, certificado médico, antidoping): lo vencido o lo que falta, en amarillo
     var reqHtml = lectura && ent ? htmlRequisitos(it.codigo) : '', reqMal = lectura && ent ? requisitosMal(it.codigo) : [];
     var morado = lectura && !resultadoSimple() && esMorado(it.codigo, it.tipo);              // CDU: la ENTRADA de quien tiene una incidencia, en morado
-    el.className = 'hecho ' + it.tipo + (veto || den !== null ? ' vetado' : morado ? ' morado' : (incs.length || reqMal.length) && !resultadoSimple() ? ' atencion' : '');      // (TMZ, cuidado 59: verde o rojo)
+    el.className = 'hecho ' + it.tipo + (veto || den !== null || rutaS.length ? ' vetado' : morado ? ' morado' : (incs.length || reqMal.length) && !resultadoSimple() ? ' atencion' : '');      // (TMZ, cuidado 59: verde o rojo)
     el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' +
       '<b>' + (obs ? 'OBSERVACIÓN GUARDADA' : (inc ? 'INCIDENCIA' : ent ? 'ENTRADA' : 'SALIDA') + ' REGISTRADA') + '</b>' + (inc ? '<div class="t-inc">' + esc(TIPOS_INC[it.incidencia]) + '</div>' : '') +
       (obs ? '<div class="t-obs">' + esc(textoArticulos(it.articulos) || 'Observación') + '</div>' : '') +
@@ -2838,17 +2928,17 @@
       (obs ? (it.comentario ? '<div class="prev">«' + esc(it.comentario) + '»</div>' : '') + '<div class="prev">Todos los guardias la verán cada vez que pase su credencial</div>' : avisosPersona(it.codigo)) +
       (pideFoto ? htmlPideFoto(it.codigo) : '') +
       (it.mini ? '<img class="foto" alt="Foto de la credencial" src="' + esc(it.mini) + '"><div class="ev">Foto de la credencial · guardada sólo en este equipo</div>' : '') +
-      (lectura && textoOrigen(it.codigo) ? '<div class="origen">' + esc(textoOrigen(it.codigo)) + '</div>' : '');     // CDU: de dónde salió (consulta en línea)
+      (lectura && textoOrigen(it.codigo) ? '<div class="origen' + (origenViejo(it.codigo) ? ' vieja' : '') + '">' + esc(textoOrigen(it.codigo)) + '</div>' : '');     // CDU: de dónde salió (consulta en línea)
     el.dataset.uid = it.uid || '';                 // (la foto de la credencial que llega después se le pone: pegarFoto)
     el.hidden = false;
     if (navigator.vibrate) try { navigator.vibrate(morado ? [300, 120, 300, 120, 300] : 60); } catch (e) {}
     // Con observaciones o permisos se queda más tiempo para verlo (se quita antes tocándola); con otro aviso, un poco más
     var mucho = !obs && !inc && it.codigo && (observacionesDe(it.codigo).length || permisosDe(it.codigo).length || incs.length || veto || reqMal.length || condicionesDe(it.codigo));
-    var dura = obs ? 2500 : veto || den !== null ? 8000 : mucho ? 5500 : avisosPersona(it.codigo) || it.previo || avisoIt ? 3500 : 1500;
+    var dura = obs ? 2500 : veto || den !== null || rutaS.length ? 8000 : mucho ? 5500 : avisosPersona(it.codigo) || it.previo || avisoIt ? 3500 : 1500;
     // La primera vez, un poco más para tocar «Tomar su fotografía» (no tapa la caseta: si no se toca, se quita sola y el botón
     // sigue en «Última credencial leída»)
     if (pideFoto) dura = Math.max(dura, 4500);
-    if (!veto && den === null) dura = segResultado(dura / 1000) * 1000;      // CDU: a lo más 3 s (SEG_RESULTADO_QR)
+    if (!veto && den === null && !rutaS.length) dura = segResultado(dura / 1000) * 1000;      // CDU: a lo más 3 s (SEG_RESULTADO_QR)
     clearTimeout(tHecho); tHecho = setTimeout(function () { el.hidden = true; }, dura);
   }
   $('hecho').onclick = function (ev) {
@@ -3144,7 +3234,7 @@
   $('obs-guardar').onclick = function () {
     if (!obsActual) return;
     var ids = idsObs(), arts = articulosObs(), comentario = $('obs-comentario').value.replace(/\s+/g, ' ').trim().slice(0, 500);
-    if (!ids.length) { errorObs('Escribe el ID de la credencial (el número del recuadro azul).'); $('obs-id').focus(); return; }
+    if (!ids.length) { errorObs('Escribe el ID de la credencial (el número de su QR).'); $('obs-id').focus(); return; }
     if (ids.length > MAX_IDS_OBS) { errorObs('Son ' + ids.length + ' IDs: guarda hasta ' + MAX_IDS_OBS + ' a la vez.'); $('obs-id').focus(); return; }
     if (!arts.length && !comentario) { errorObs('Marca qué trae o escribe la observación.'); return; }
     if (arts.indexOf('OTRO') >= 0 && !comentario) { errorObs('Escribe qué es (marcaste «Otro»).'); $('obs-comentario').focus(); return; }
@@ -3242,6 +3332,8 @@
   }
   function avisoAjeno(clase) {
     if (clase === 'ine' && REGLAS_TARJETA.guardiaSencillo === true && !conDocumento()) return 'Es una INE: aquí se entra con el QR de cada persona.';
+    // (LAL) con guardiaSencillo no hay botones INGRESO TEMPORAL ni SALIDA TEMPORAL para nadie: mandaba al guardia a buscarlos con la visita enfrente
+    if (clase === 'temporal' && REGLAS_TARJETA.guardiaSencillo === true) return 'Las credenciales temporales no se usan en esta planta: avisa a AVBA.';
     return clase === 'ine' ? 'Es una INE: para registrar a alguien con credencial temporal usa INGRESO TEMPORAL.'
                            : 'Es una CREDENCIAL TEMPORAL: usa los botones INGRESO TEMPORAL o SALIDA TEMPORAL.';
   }
@@ -3558,11 +3650,7 @@
   }
   $('lista-tmp').addEventListener('click', function (ev) {
     var t;
-    if ((t = ev.target.closest('[data-reintentar]'))) {
-      var it = colaTodo.filter(function (x) { return x.uid === t.dataset.reintentar; })[0];
-      if (it) { delete it.error; ponerEnCola(it).then(function () { espera = 0; enviarCola(); }); }
-      return;
-    }
+    if ((t = ev.target.closest('[data-reintentar]'))) { reintentar(t.dataset.reintentar); return; }
     if ((t = ev.target.closest('[data-descartar]'))) {
       if (confirm('¿Descartar este registro? No se guardó en el servidor.')) quitarDeCola(t.dataset.descartar).then(pintarLista);
       return;
@@ -3796,7 +3884,7 @@
     }
     if ([FICHAS.fotos_v, FICHAS.vetos_v, FICHAS.incp_v].join('|') !== antes) { guardarFichas(); pintarUltima(); pintarVetados(); fotosAlDia(); }
   }
-  function urlFotoPersona(id, mini) { return 'descargar.php?tipo=persona_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(token()); }
+  function urlFotoPersona(id, mini) { return 'descargar.php?tipo=persona_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(CA_LLAVE(token())); }
   /** La foto de la base local del equipo (js/base-local.js): «p:<id>» de una persona, «pf:<id>» del pase de un permiso,
       «pe:<id>» del equipo. '' si el equipo todavía no la tiene (se pide al servidor). */
   function fotoBase(k) { return conBaseLocal() ? CA_BASE.urlLocal(k) : ''; }
@@ -4329,11 +4417,7 @@
   $('lista-obs').addEventListener('click', function (ev) {
     var t;
     if ((t = ev.target.closest('[data-persona]'))) { abrirPersona(t.dataset.persona); return; }
-    if ((t = ev.target.closest('[data-reintentar]'))) {
-      var it = cola.filter(function (x) { return x.uid === t.dataset.reintentar; })[0];
-      if (it) { delete it.error; ponerEnCola(it).then(function () { espera = 0; enviarCola(); }); }
-      return;
-    }
+    if ((t = ev.target.closest('[data-reintentar]'))) { reintentar(t.dataset.reintentar); return; }
     if ((t = ev.target.closest('[data-descartar]'))) {
       if (confirm('¿Descartar esta observación? No se guardó en el servidor.')) quitarDeCola(t.dataset.descartar).then(pintarLista);
       return;
@@ -4518,7 +4602,17 @@
      dependamos del internet». Al entrar (login.html) el equipo baja la base, los avisos y las FOTOGRAFÍAS de las personas y de
      los equipos con permiso; aquí se enseñan desde el equipo (fotoBase), al momento y sin señal. Las que falten se bajan solas:
      al abrir, cuando cambia la base o quién tiene foto (la consulta de cada minuto) y al volver la señal. */
-  var tFotos = null, BASE_AL_DIA = '';
+  var tFotos = null, CLAVE_AL_DIA = 'ca_accesos_al_dia';
+  /* (LAL, cuidado 22) Cuándo se puso al día la copia: con su FECHA y guardada en el equipo. Decía sólo la hora: con un día sin internet, «al día a las 09:10» parecía de hace un rato */
+  var BASE_AL_DIA = leer(CLAVE_AL_DIA, ''), COPIA_VIEJA_H = 3;
+  if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(BASE_AL_DIA)) BASE_AL_DIA = '';
+  function baseAlDia() { BASE_AL_DIA = ahoraLocal().slice(0, 16); guardar(CLAVE_AL_DIA, BASE_AL_DIA); }
+  /** «al día a las 09:10», «al día ayer a las 09:10» o «al día el mar 05/01 a las 09:10» */
+  function textoAlDia() {
+    var f = BASE_AL_DIA.slice(0, 10), h = BASE_AL_DIA.slice(11, 16);
+    return 'al día ' + (f === hoyLocal() ? '' : f === sumarDias(hoyLocal(), -1) ? 'ayer ' : 'el ' + cuando(BASE_AL_DIA).slice(0, -6) + ' ') + 'a las ' + h;
+  }
+  function copiaVieja() { return !!BASE_AL_DIA && Math.abs(Date.now() - horaMs(BASE_AL_DIA)) > COPIA_VIEJA_H * 3600000; }
   function fotosAlDia() {
     if (!conBaseLocal()) return;
     clearTimeout(tFotos);
@@ -4534,7 +4628,8 @@
     el.textContent = '📦 En este equipo (sirve sin internet): ' + mx(n) + (n === 1 ? ' persona' : ' personas') +
       (e && e.fotosTotal ? ' · ' + (e.fotos >= e.fotosTotal ? mx(e.fotos) : mx(e.fotos) + ' de ' + mx(e.fotosTotal)) + (e.fotosTotal === 1 ? ' fotografía' : ' fotografías') +
         (e.bajando ? ' (bajando…)' : '') : '') +
-      (BASE_AL_DIA ? ' · al día a las ' + BASE_AL_DIA : '');
+      (BASE_AL_DIA ? ' · ' + textoAlDia() : '');
+    el.classList.toggle('vieja', copiaVieja());
   }
   /* Sin la base del personal no hay nombre correcto que poner: se avisa en grande (el servidor ya contestó y no hay nadie) */
   var baseConsultada = false;
@@ -4543,7 +4638,7 @@
     if (!b) return;
     b.hidden = !vacia;
     if (vacia) b.innerHTML = ses.rol === 'ADMIN' || ses.rol === 'PLANTA'
-      ? '<b>La base del personal está vacía.</b> Sin ella no se puede poner el nombre correcto de nadie: los registros salen sin nombre o sólo con lo que leyó la cámara. <a href="personal.html" style="color:inherit;font-weight:800">Cárgala en Personal y permisos (Cargar Excel)</a>.'
+      ? '<b>La base del personal está vacía.</b> Sin ella no se puede poner el nombre correcto de nadie: los registros salen sin nombre o sólo con lo que leyó la cámara. Los contratistas llegan solos al registrarse en <a href="documental.html#invitaciones" style="color:inherit;font-weight:800">Control documental</a>; el personal de AVBA y de la planta se agrega en <a href="base-empresas.html" style="color:inherit;font-weight:800">Personal por empresa</a>.'
       : '<b>Este equipo no tiene la base del personal.</b> Los registros se guardan con su ID, pero sin nombre. Avisa a Administración.';
   }
   /** La persona de un ID en la base: {codigo, nombre, empresa} o null. */
@@ -4938,7 +5033,7 @@
     var exenta = (srv && srv.exenta) || exentoDe(codigo);      // (CDU) el personal de AVBA: sus requisitos, sin rojo ni amarillo
     if (!estado && !cursos) { el.hidden = true; el.innerHTML = ''; return; }
     el.innerHTML = htmlCondiciones(codigo, srv && srv.q ? String(srv.q.ct || '') : null) + htmlRequisitos(codigo, estado || [], exenta) + (hse ? '<p class="ayuda" style="margin:8px 0 0">Calificación del examen HSE: <b>' + esc(hse) + '</b></p>' : '') +
-      (cursos && cursos.length ? htmlCursos(cursos) : '<p class="ayuda" style="margin:8px 0 0">Sin cursos registrados en la base de ingreso.</p>');
+      (cursos && cursos.length ? htmlCursos(cursos) : '');      // (LAL) sin cursos no se dice nada: aquí el DC-3 es un documento (sale arriba) y no hay una base de ingreso que los traiga
     el.hidden = false;
   }
 
@@ -5009,7 +5104,7 @@
                aviso: avisoLectura({ val: v.resultado, codigo_leido: v.codigo_leido && claveId(v.codigo_leido) !== claveId(codigo) ? v.codigo_leido : '', codigo: codigo, sugerido: v.sugerido }) };
     pintarUltima();
   }
-  function urlFotoPermiso(id, mini, equipo) { return 'descargar.php?tipo=permiso_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '') + (equipo ? '&que=equipo' : '') + '&token=' + encodeURIComponent(token()); }
+  function urlFotoPermiso(id, mini, equipo) { return 'descargar.php?tipo=permiso_foto&id=' + encodeURIComponent(id) + (mini ? '&m=1' : '') + (equipo ? '&que=equipo' : '') + '&token=' + encodeURIComponent(CA_LLAVE(token())); }
   function htmlPermisoCaseta(p) {
     var foto = p.mini ? '<img alt="Foto del permiso" src="' + esc(p.mini) + '">'
              : p.con_foto ? '<img alt="Foto del permiso" loading="lazy" data-foto-permiso="' + p.id + '" src="' + esc(fotoBase('pf:' + p.id) || urlFotoPermiso(p.id, true)) + '" onerror="this.remove()">' : '';
@@ -5133,7 +5228,7 @@
         // CDU (permisosEditables): cambiar la vigencia o quitar un permiso, en «Buscar persona» (aquí sólo los iconos grandes)
         (pms.some(puedeEditarPermiso) ? '<button type="button" class="btn sec pmv-editar" data-persona="' + esc(p ? p.codigo : ULTIMA.codigo) + '">📅 Cambiar vigencia o quitar ›</button>' : '') : '') : '')
        : pms.length ? htmlPermisosGrandes(ULTIMA.codigo) + pms.map(htmlPermisoCaseta).join('') : '<p class="sin-perm">Sin permisos especiales (herramienta, celular, computadora, tablet o radio).</p>') +
-      (textoOrigen(ULTIMA.codigo) ? '<p class="ult-origen">' + esc(textoOrigen(ULTIMA.codigo)) + '</p>' : '');     // CDU: de dónde salió (consulta en línea)
+      (textoOrigen(ULTIMA.codigo) ? '<p class="ult-origen' + (origenViejo(ULTIMA.codigo) ? ' vieja' : '') + '">' + esc(textoOrigen(ULTIMA.codigo)) + '</p>' : '');     // CDU: de dónde salió (consulta en línea)
     t.hidden = false;
   }
   /** En «Última credencial leída»: su fotografía (o el botón para tomarla, la primera vez), su veto y sus incidencias */
@@ -5355,16 +5450,23 @@
         esc(nombreTipo.toUpperCase() + ' · ' + (x.persona || (x.codigo ? 'ID ' + x.codigo : 'sin credencial')) + ' · ' + cuando(x.capturado || '')) + '" aria-label="Eliminar incidencia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>' : '') +
       '</li>';
   }
+  /** (LAL, cuidado 6) ¿Es el intento de alguien a quien no se dejó entrar (se anota solo con cada QR en rojo)? La de quien SÍ entró sin internet cuando ya no podía (ControlAccesos::ENTRO_SIN_PODER)
+      es del mismo tipo, pero ésa hay que verla */
+  function esIntento(x) { return /^(RUTA_CRITICA|DENEGADO|VETADO|DESCANSO)$/.test(x.incidencia || x.tipo || '') && !/^Entró sin internet cuando ya no podía/.test(x.detalle || ''); }
   function pintarIncidencias() {
     var ks = turnosVista();
     var pend = cola.filter(function (x) { return esInc(x) && (x.error || (ks.indexOf(x.turno) >= 0 && !enOmitido(x.capturado))); });
     var srv = (datos.incidencias || []).filter(function (x) { return !pend.some(function (p) { return p.uid === x.uid; }); });
-    var n = pend.length + srv.length;
-    $('tarjeta-inc').hidden = !n || modoPlanta;
-    $('tit-inc').innerHTML = (CASETA && !incEliminables() ? 'Tus incidencias' : 'Incidencias') + (ks.length > 1 ? ' de los dos turnos' : ' del turno') + ' <em>' + n + '</em>';
-    $('lista-inc').innerHTML = pend.slice().reverse().map(function (x) { return filaInc(x, true); }).join('') +
-                               srv.map(function (x) { return filaInc(x, false); }).join('');
-    INC_SRV = srv.filter(function (x) { return x.id; }); INC_PEND = pend.filter(function (x) { return !x.error; }).length;
+    var filas = pend.slice().reverse().map(function (x) { return [x, true]; }).concat(srv.map(function (x) { return [x, false]; }));
+    var deVerdad = filas.filter(function (f) { return !esIntento(f[0]); }), intentos = filas.filter(function (f) { return esIntento(f[0]); }), html = function (f) { return filaInc(f[0], f[1]); };
+    $('tarjeta-inc').hidden = !filas.length || modoPlanta;
+    $('tit-inc').innerHTML = (CASETA && !incEliminables() ? 'Tus incidencias' : 'Incidencias') + (ks.length > 1 ? ' de los dos turnos' : ' del turno') + ' <em>' + deVerdad.length + '</em>';
+    $('lista-inc').innerHTML = deVerdad.map(html).join('');
+    $('inc-intentos').hidden = !intentos.length;
+    $('tit-intentos').textContent = 'Intentos negados (' + intentos.length + ')';
+    $('lista-intentos').innerHTML = $('inc-intentos').open ? intentos.map(html).join('') : '';       // (cerrado no se arma: son muchos y la lista se vuelve a pintar cada 30 s)
+    INC_SRV = srv.filter(function (x) { return x.id; }).sort(function (a, b) { return esIntento(a) - esIntento(b); });      // (en el correo, las de verdad primero)
+    INC_PEND = pend.filter(function (x) { return !x.error; }).length;
     $('inc-correo-fila').hidden = !(mandaIncCorreo() && INC_SRV.length);
   }
 
@@ -5434,7 +5536,7 @@
   function avisarIncidenciasNuevas(lista) {
     if (CASETA) return;
     var nuevas = [];
-    if (incVistas) lista.forEach(function (x) { if (!incVistas[x.uid]) nuevas.push(x); });
+    if (incVistas) lista.forEach(function (x) { if (!incVistas[x.uid] && !esIntento(x)) nuevas.push(x); });      // (LAL: un QR en rojo no es una incidencia nueva; salía una franja por cada uno)
     incVistas = incVistas || {};
     lista.forEach(function (x) { incVistas[x.uid] = 1; });
     if (!nuevas.length) return;
@@ -5450,14 +5552,11 @@
     if (modoPlanta) document.querySelector('#filtro [data-v="todos"]').click();
     $('tarjeta-inc').scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
-  $('lista-inc').addEventListener('click', function (ev) {
+  $('inc-intentos').addEventListener('toggle', pintarIncidencias);
+  $('tarjeta-inc').addEventListener('click', function (ev) {      // (las dos listas: las incidencias y los intentos negados)
     var t;
     if ((t = ev.target.closest('[data-persona]'))) { abrirPersona(t.dataset.persona); return; }
-    if ((t = ev.target.closest('[data-reintentar]'))) {
-      var it = cola.filter(function (x) { return x.uid === t.dataset.reintentar; })[0];
-      if (it) { delete it.error; ponerEnCola(it).then(function () { espera = 0; enviarCola(); }); }
-      return;
-    }
+    if ((t = ev.target.closest('[data-reintentar]'))) { reintentar(t.dataset.reintentar); return; }
     if ((t = ev.target.closest('[data-descartar]'))) {
       if (confirm('¿Descartar esta incidencia? Su foto se borra de este equipo.')) quitarDeCola(t.dataset.descartar).then(pintarLista);
       return;
@@ -5935,7 +6034,7 @@
         var t = msDe(l[i].capturado);
         if (l[i].tipo === 'entrada') {
           var sig = l[i + 1];
-          if (sig && sig.tipo === 'entrada' && msDe(sig.capturado) < reinicioDespuesMs(t)) out[l[i].id] = 'repetida';
+          if (sig && sig.tipo === 'entrada' && msDe(sig.capturado) < reinicioDe(t)) out[l[i].id] = 'repetida';
         } else {
           var ant = l[i - 1];
           if (!ant || ant.tipo !== 'entrada' || t - msDe(ant.capturado) > 16 * 3600e3) out[l[i].id] = 'sin_entrada';
@@ -6223,11 +6322,7 @@
   $('lista').addEventListener('click', function (ev) {
     var t;
     if ((t = ev.target.closest('[data-persona]'))) { abrirPersona(t.dataset.persona); return; }
-    if ((t = ev.target.closest('[data-reintentar]'))) {
-      var it = cola.filter(function (x) { return x.uid === t.dataset.reintentar; })[0];
-      if (it) { delete it.error; ponerEnCola(it).then(function () { espera = 0; enviarCola(); }); }
-      return;
-    }
+    if ((t = ev.target.closest('[data-reintentar]'))) { reintentar(t.dataset.reintentar); return; }
     if ((t = ev.target.closest('[data-descartar]'))) {
       var itD = cola.filter(function (x) { return x.uid === t.dataset.descartar; })[0];
       if (confirm('¿Descartar este registro?' + (REGLAS_TARJETA.foto === false ? '' : ' Su foto se borra de este equipo.'))) quitarDeCola(t.dataset.descartar).then(function () { if (itD && esRegistro(itD)) olvidarMov(itD); pintarLista(); });
@@ -6323,7 +6418,7 @@
   $('v-foto').addEventListener('click', function (ev) { if (ev.target === $('v-foto')) $('foto-cerrar').onclick(); });
 
   /* ══ En planta (administración) ══════════════════════════════════════
-     Una persona por ID (el número del recuadro azul, único por persona): su
+     Una persona por ID (el número de su QR, único por persona): su
      última lectura desde el reinicio de las 06:30 fue ENTRADA, en cualquier punto. Si ya
      registró su salida, aunque sea por otro punto, no aparece. Se actualiza
      sola cada 30 s, como la lista. */
@@ -6392,7 +6487,7 @@
     var s = deServidor(codigo, 'avisos');                    // con internet (CDU): lo último que tiene el servidor de esa persona
     if (!MOVS.sinc && !s) return undefined;
     var x = MOVS.m[claveId(codigo)];
-    if (s && s.mov && (!x || s.mov[1] > x[1])) x = s.mov;     // (lo de este equipo que todavía no llega al servidor también cuenta)
+    if (s && s.mov && (!x || s.mov[1].slice(0, 16) > x[1])) x = s.mov;     // (lo de este equipo que todavía no llega al servidor también cuenta; el servidor manda los segundos y el equipo no)
     if (x && enOmitido(x[1])) return undefined;      // de un periodo omitido (CDU): no se sabe lo de antes hasta bajar todo otra vez
     return x && horaMs(x[1]) >= Date.now() - 16 * 3600000 ? { tipo: x[0], cap: x[1] } : null;     // su jornada: 16 h
   }
@@ -6400,13 +6495,21 @@
      Pedido del usuario: «Necesito que en TMZ la misma tablet funcione para entradas y salidas, ya que va a haber menos personal. Si
      alguien ya checó entrada, se debe marcar como salida la próxima vez que escanee, y así en la misma hacemos la doble gestión».
      Lo último de la persona en su jornada (16 h, como «¿tiene entrada?» y el cuadre del turno): si es una ENTRADA, ahora es su SALIDA;
-     si es una salida, no hay nada o su entrada es de hace más de 16 h (no pasó su credencial al salir), es su ENTRADA. */
+     si es una salida, no hay nada o su entrada es de hace más de 16 h (no pasó su credencial al salir), es su ENTRADA. (LAL, cuidado 52) También si entró de día
+     (de 06:30 a 17:00) y ya pasó el reinicio de las 06:30: quien volvió de comer a las 15:10 y olvidó marcar su salida llegaba al otro día a las 06:50 y le salía
+     «SALIDA REGISTRADA»: pasaba sin que se revisaran sus documentos y no estaba en planta en todo el día. Quien entró desde las 17:00 es del turno de noche: su salida es
+     después de las 06:30. */
   /** {tipo: 'entrada'|'salida', cap} de lo último de esa persona en las últimas 16 h, o null. Con internet manda lo que acaba de decir el
       servidor (lo que se borró o se quitó desde otro lado ya no cuenta); sin él, la copia del equipo. Siempre más lo de este equipo que
       el servidor todavía no tiene: la cola y lo que se acaba de registrar. */
   function msDe(c) { return horaMs(c) + (+c.slice(17, 19) || 0) * 1000; }
   /** Cuánto tiene que pasar para registrarle lo contrario: entradaSalidaSeg segundos (TMZ) o, sin ella, entradaSalidaMin minutos */
   function msAuto() { var s = +REGLAS_TARJETA.entradaSalidaSeg, m = +REGLAS_TARJETA.entradaSalidaMin; return s > 0 ? s * 1000 : (m > 0 ? m : 5) * 60000; }
+  var NOCHE_DESDE = '17:00';                        // desde esta hora, una entrada puede ser de alguien del turno de noche que llegó temprano
+  function cerradaPorReinicio(tipo, cap) {
+    var h = cap.slice(11, 16);
+    return tipo === 'entrada' && h >= hhmm(REINICIO) && h < NOCHE_DESDE && horaMs(cap) < reinicioAntes(Date.now());
+  }
   function ultimaAuto(codigo) {
     var k = claveId(codigo), s = deServidor(codigo, 'avisos'), ahora = Date.now(), u = null;
     var ve = function (tipo, cap) {                          // (cap con segundos —lo de este equipo— o sin ellos)
@@ -6421,7 +6524,7 @@
       var h = LEIDAS_FIJO[k + '|' + t];
       if (h && ahora - msDe(h) < Math.max(120000, msAuto())) ve(t, h);
     });
-    return u && horaMs(u.cap) >= ahora - 16 * 3600000 ? u : null;
+    return u && horaMs(u.cap) >= ahora - 16 * 3600000 && !cerradaPorReinicio(u.tipo, u.cap) ? u : null;
   }
   /** ¿Entrada o salida? El tipo de una lectura en la tableta que registra las dos */
   function tipoAuto(codigo) { var u = ultimaAuto(codigo); return u && u.tipo === 'entrada' ? 'salida' : 'entrada'; }
@@ -6457,7 +6560,7 @@
       if (p && p.tipo === 'E') return 'Entró ' + (p.cap.slice(0, 10) === hoyLocal() ? 'a las ' + p.cap.slice(11, 16) : cuando(p.cap)) + ' · ' + duracion((Date.now() - horaMs(p.cap)) / 60000) + ' dentro';
       return '⚠ Sin entrada registrada';
     }
-    if (tipo === 'entrada' && p && p.tipo === 'E' && horaMs(p.cap) >= reinicioAntes(Date.now())) return '⚠ Ya tenía entrada ' + (p.cap.slice(0, 10) === hoyLocal() ? 'a las ' + p.cap.slice(11, 16) : cuando(p.cap)) + ' sin salida';
+    if (tipo === 'entrada' && p && p.tipo === 'E' && horaMs(p.cap) >= dentroDesde(Date.now())) return '⚠ Ya tenía entrada ' + (p.cap.slice(0, 10) === hoyLocal() ? 'a las ' + p.cap.slice(11, 16) : cuando(p.cap)) + ' sin salida';
     return '';
   }
   function marcarMov(it) {
@@ -6470,25 +6573,52 @@
      versión de la base y de los permisos. La copia del teléfono se baja sólo si cambió, y si sólo cambiaron
      los permisos, sólo los permisos: así un permiso que agrega otro guardia llega en un minuto. */
   function revisar16() {
-    if (!enLinea()) return;
+    if (!enLinea()) { pintarBaseLocal(); return; }   // (sin internet: que siga diciendo de cuándo es la copia, también al pasar la medianoche)
     var viejo = !MOVS.sinc || Date.now() - MOVS.sinc > 6 * 3600000;     // cada 6 h, la foto completa
     var n0 = OBS.n;                                  // lo subido hasta aquí ya va en la respuesta
-    var pedidaEn = Date.now();                       // (las fotos que subió este equipo antes de esta hora ya las tiene la respuesta)
+    var pedidaEn = Date.now(), conToken = token();   // (las fotos que subió este equipo antes de esta hora ya las tiene la respuesta)
     api('ACCESOS_ALERTAS_16H', Object.assign({ movs_desde: viejo ? 0 : MOVS.ultimo || 0, obs_v: OBS.v || '', obs_desde: ultimoIdObs() }, paramsFichas(), paramsDescansos(), paramsDocof()), 'GET').then(function (r) {
       if (!r || r.status !== 'success') return;
+      sesionViva(r, conToken);
+      revisarReloj(r.ahora, pedidaEn);
       if (r.movs) aplicarMovs(r.movs);
       aplicarObs(r, n0);
       aplicarFichas(r, pedidaEn);
       aplicarDescansos(r);                          // (ATC) los descansos programados
       aplicarDocof(r);                              // (TMZ) de quién es cada INE, licencia o pasaporte
       copiaAlDia('avisos', pedidaEn);               // (consulta en línea: lo que dijo antes el servidor ya está en la copia)
-      BASE_AL_DIA = ahoraLocal().slice(11, 16); pintarBaseLocal();
-      if (r.padron_version && r.padron_version !== PADRON.version) actualizarPadron();
-      else if (r.padron_version) copiaAlDia('padron', pedidaEn);
+      // (LAL) «al día» hasta que la base también lo esté: antes lo decía aunque la nueva todavía no hubiera bajado
+      if (r.padron_version && r.padron_version !== PADRON.version) actualizarPadron().then(function () { if (T_LOCAL.padron >= pedidaEn) { baseAlDia(); pintarBaseLocal(); } });
+      else { if (r.padron_version) copiaAlDia('padron', pedidaEn); baseAlDia(); }
+      pintarBaseLocal();
       HORAS_LIMITE = r.horas_limite || 16;
       alertas16 = r.personas || [];
       pintar16(r.horas_aviso || 2);
-    }).catch(function () {});
+    }).catch(function () { pintarBaseLocal(); });
+  }
+  /** (LAL, cuidado 9) El servidor aceptó la sesión: si se veía «Tu sesión venció» (ya entró otra vez, en otra pestaña), se quita y la tableta sola vuelve a leer. La de la caseta se alarga mientras se
+      usa (sesion_expira, api/index.php): su hora nueva se guarda, con ella se sabe si en este navegador hay alguien con su sesión abierta (js/planta.js, deOtraPersona) */
+  function sesionViva(r, conToken) {
+    if (r.sesion_expira) try { var s = sesion(); if (s.token === conToken) { s.expira = String(r.sesion_expira); localStorage.setItem('ca_sesion', JSON.stringify(s)); } } catch (e) {}
+    if (!sinSesion()) return;
+    $('banda-sesion').hidden = true;
+    if (DE_CASETA && MODO_FIJO && LECTOR && LECTOR.web && !CONTINUO.activo) programarVuelta();
+    pintarFijo();
+  }
+  /* (LAL, cuidado 52) La hora de la tableta decide los vencimientos, el turno y si es entrada o salida. Con la fecha atrasada entraba en verde quien ya tenía documentos vencidos; con la zona de otro
+     lugar, la entrada quedaba «después» de las salidas y la persona seguía en planta. El servidor manda su hora cada minuto: si difiere más de RELOJ_MAL_MIN minutos se dice arriba de la página y en
+     la cámara (LECTOR.aviso) hasta que se corrija. Lo que se guarda con una hora que no ha llegado, el servidor lo anota con la suya (ControlAccesos::horaCapturada) */
+  var RELOJ_MAL_MIN = 5;
+  function revisarReloj(suya, pedidaEn) {
+    if (!/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(suya || '')) return;
+    var s = msDe(suya), tol = RELOJ_MAL_MIN * 60000, mia = ahoraLocal(), b = $('banda-reloj');
+    var mal = s < pedidaEn - tol || s > Date.now() + tol;         // (entre que se preguntó y contestó pudo pasar un rato: eso no cuenta)
+    var otroDia = suya.slice(0, 10) !== mia.slice(0, 10), dice = function (c) { return (otroDia ? diaCorto(c.slice(0, 10)) + ' ' + c.slice(0, 4) + ', ' : '') + c.slice(11, 16); };
+    var tx = 'La hora de ' + (DE_CASETA ? 'esta tableta' : 'este equipo') + ' está mal: ponla en automática';
+    b.hidden = !mal;
+    if (mal) b.innerHTML = '<b>' + esc(tx) + '.</b> Aquí: ' + esc(dice(mia)) + ' · en la planta: ' + esc(dice(suya)) + '. Con la hora mal pueden entrar personas con documentos vencidos y las entradas y salidas no cuadran. ' +
+      'En los ajustes del equipo: Fecha y hora → automática (y la zona horaria de la planta).';
+    if (LECTOR && LECTOR.aviso) LECTOR.aviso(mal ? '⚠ ' + tx : '');
   }
   function pintar16(aviso) {
     var b = $('banda-16'), l = alertas16;
@@ -6638,7 +6768,7 @@
     };
     regs.forEach(function (r) {
       if (r.tipo === 'entrada') {
-        if (abierta && msDe(r.capturado) >= reinicioDespuesMs(msDe(abierta.capturado))) out.push(par(abierta, null));
+        if (abierta && msDe(r.capturado) >= reinicioDe(msDe(abierta.capturado))) out.push(par(abierta, null));
         abierta = r;
       } else { out.push(par(abierta, r)); abierta = null; }
     });
@@ -6663,7 +6793,7 @@
     if (u && x && u.capturado.slice(0, 16) > x[1]) { tipo = u.tipo === 'salida' ? 'S' : 'E'; cap = u.capturado; }
     if (!tipo) return null;
     var t = msDe(cap);
-    return { tipo: tipo === 'S' ? 'fuera' : (t >= reinicioAntes(Date.now()) ? 'dentro' : 'sin_salida'), desde: cap, lugar: '',
+    return { tipo: tipo === 'S' ? 'fuera' : (t >= dentroDesde(Date.now()) ? 'dentro' : 'sin_salida'), desde: cap, lugar: '',
              minutos: Math.max(0, Math.floor((Date.now() - t) / 60000)) };
   }
   function htmlAhora(e) {
@@ -6858,6 +6988,11 @@
     var c = REGLAS_TARJETA.qr && REGLAS_TARJETA.qr.carnet, pre = c && String(c.prefijo || '').replace(/[^A-Za-z]/g, '');
     return pre ? String(q).replace(new RegExp('^\\s*' + pre + '[\\s:.#-]*(?=\\d)', 'i'), '') : String(q);
   }
+  /** ¿Va a medio escribir el número del carnet? («LAL», «LAL-») */
+  function soloPrefijoCarnet(q) {
+    var c = REGLAS_TARJETA.qr && REGLAS_TARJETA.qr.carnet, pre = c && String(c.prefijo || '').replace(/[^A-Za-z]/g, '');
+    return !!pre && new RegExp('^\\s*' + pre + '[\\s:.#-]*$', 'i').test(q);
+  }
   /* «📷 Leer credencial»: la cámara (el QR en CDU, la credencial con la app en ATC) y se abre esa persona (sus requisitos de
      ingreso y sus cursos: así el supervisor ve qué tiene vigente) */
   /* Leer la credencial SÓLO para ver a la persona («📷 Leer credencial» de «Buscar persona» y el botón «VALIDAR PERSONA»): nunca
@@ -6900,7 +7035,8 @@
   $('buscar-q').addEventListener('input', function () {
     clearTimeout(tBuscar);
     var q = $('buscar-q').value.trim();
-    if (!q || /^\d/.test(q) || q.length < 3 || (!PADRON.total && !conConsultaEnLinea())) { $('buscar-res').hidden = true; return; }
+    // (LAL) «LAL-0003», como viene en el carnet, es un ID: mientras se escribía decía «Nadie en la base se llama «LAL-0003»»
+    if (!q || /^\d/.test(sinPrefijoCarnet(q)) || soloPrefijoCarnet(q) || q.length < 3 || (!PADRON.total && !conConsultaEnLinea())) { $('buscar-res').hidden = true; return; }
     // mientras escribe el nombre (CDU con internet: en la base de datos del servidor; si no, en la copia del equipo)
     tBuscar = setTimeout(function () {
       buscarNombre(q).then(function (l) { if (l && $('buscar-q').value.trim() === q) pintarBusqueda(l, q); });
@@ -7036,7 +7172,7 @@
     $('pdf-datos-res').innerHTML = '';
     api('ACCESOS_PDF_DATOS', q).then(function (r) {
       if (!r || r.status !== 'success') throw new Error((r && r.message) || 'No se pudo generar el PDF.');
-      var url = r.url + '&token=' + encodeURIComponent(token());
+      var url = r.url + '&token=' + encodeURIComponent(CA_LLAVE(token()));
       var avisos = [];
       if (r.sin_salida) avisos.push(numero(r.sin_salida) + ' sin salida');
       if (r.sin_entrada) avisos.push(numero(r.sin_entrada) + ' sin entrada');
@@ -7087,7 +7223,7 @@
         (r.partes > 1 ? '<b>Parte ' + r.parte + ' de ' + r.partes + '</b> · ' : '') + numero(r.entradas) + ' entradas y ' + numero(r.salidas) + ' salidas · ' +
         r.paginas + ' página' + (r.paginas === 1 ? '' : 's') + ' · ' + mb.toFixed(1) + ' MB' +
         (r.partes > 1 ? '<br>El turno tiene ' + numero(r.total) + ' fotos: van en ' + r.partes + ' partes. Claude analiza cada parte por separado, así que no puede cruzar una entrada de una parte con la salida de otra.' : '') +
-        '</div><a class="btn verde ancho" style="margin-top:8px" target="_blank" rel="noopener" href="' + esc(r.url + '&token=' + encodeURIComponent(token())) + '">Abrir PDF' + (r.partes > 1 ? ' (parte ' + r.parte + ')' : '') + '</a>';
+        '</div><a class="btn verde ancho" style="margin-top:8px" target="_blank" rel="noopener" href="' + esc(r.url + '&token=' + encodeURIComponent(CA_LLAVE(token()))) + '">Abrir PDF' + (r.partes > 1 ? ' (parte ' + r.parte + ')' : '') + '</a>';
       armarPrompt();
     }).catch(function (e) {
       $('pdf-res').innerHTML = '<div class="nota mal">' + esc(e.message) + '</div>';
@@ -7098,7 +7234,7 @@
     var h = '';
     for (var n = 1; n <= partes.total; n++) {
       var r = partes.hechas[n];
-      h += r ? '<a class="btn verde" target="_blank" rel="noopener" href="' + esc(r.url + '&token=' + encodeURIComponent(token())) + '">Abrir parte ' + n + '</a>'
+      h += r ? '<a class="btn verde" target="_blank" rel="noopener" href="' + esc(r.url + '&token=' + encodeURIComponent(CA_LLAVE(token()))) + '">Abrir parte ' + n + '</a>'
              : '<button class="btn sec" type="button" data-parte="' + n + '">Generar parte ' + n + '</button>';
     }
     $('partes').innerHTML = h;
@@ -7236,7 +7372,7 @@
   }
   function elegirCarril(t) {
     CARRIL = t; guardar(CLAVE_CARRIL, t);
-    iniciarContinuo();
+    iniciarContinuo(true);
   }
   $('btn-carril-ent').onclick = function () { elegirCarril('entrada'); };
   $('btn-carril-sal').onclick = function () { elegirCarril('salida'); };
@@ -7322,6 +7458,9 @@
     } else if (activo) {
       e.innerHTML = '<b>Leyendo credenciales.</b> Cada ' + c + ' se registra sola al acercar la credencial.' +
         (MODO_FIJO ? '' : ' Para cambiar a ' + (c === 'entrada' ? 'salida' : 'entrada') + ', sal de la cámara (mantén presionado «Mantén para salir» 3 segundos) y elige aquí.');
+    } else if (MODO_FIJO && sinSesion()) {
+      e.innerHTML = 'La lectura está detenida: <b>tu sesión venció</b>. Inicia sesión (arriba) y el equipo vuelve a leer solo.';
+      b.hidden = false;
     } else if (MODO_FIJO) {
       var faltan = VUELTA.en ? Math.max(0, Math.ceil((VUELTA.en - Date.now()) / 1000)) : 0;
       e.innerHTML = 'La lectura continua está detenida. ' + (faltan ? '<b>Vuelve a leer sola en ' + faltan + ' s</b>' + (MODO_FIJO === 'auto' ? ' si nadie usa el equipo' : '') + ', o toca el botón.' : 'Toca el botón para que el equipo vuelva a leer solo.');
@@ -7371,22 +7510,31 @@
   }
   function programarVuelta() {
     cancelarVuelta();
+    if (sinSesion()) return;                       // (LAL) mientras se ve «Tu sesión venció», no vuelve sola: taparía el aviso y leería con la copia de antes
     VUELTA.en = Date.now() + VUELVE_MS;
     if (MODO_FIJO === 'auto') { VUELTA.rel = setInterval(vueltaSinUso, 1000); return; }
     VUELTA.t = setTimeout(function () { cancelarVuelta(); if (MODO_FIJO && !CONTINUO.activo) iniciarContinuo(); }, VUELVE_MS);
     VUELTA.rel = setInterval(pintarFijo, 1000);
   }
   function cancelarVuelta() { clearTimeout(VUELTA.t); clearInterval(VUELTA.rel); VUELTA.t = VUELTA.rel = null; VUELTA.en = 0; }
-  function iniciarContinuo() {
+  function iniciarContinuo(aMano) {                 // aMano: true, alguien tocó el botón
     cancelarVuelta();
     if (!carril() || !LECTOR || CONTINUO.activo) return;
     var noAbrio = function () { if (!DE_CASETA) { MODO_ADMIN = ''; fijarModo(); } };      // (Administración: sin cámara abierta no queda nada en marcha)
+    // (LAL) Con la sesión vencida no se abre: decidiría con la copia de antes. Sólo a mano y sin internet, donde no se puede iniciar sesión y la copia es lo único que hay
+    var vencida = function () {
+      if (!sinSesion() || (aMano === true && !enLinea())) return false;
+      if (aMano === true) toast('Tu sesión venció: inicia sesión para seguir leyendo.', true);
+      noAbrio(); pintarFijo();
+      return true;
+    };
+    if (vencida()) return;
     // Con la base del personal a la mano (hasta 3 s), el lector sólo necesita el ID
     var base = Promise.race([actualizarPadron(), new Promise(function (ok) { setTimeout(ok, 3000); })]);
     base.then(soportaContinuo).then(function (si) {
       pintarFijo();
       if (!si) noAbrio();
-      if (!si || CONTINUO.activo) return;
+      if (!si || CONTINUO.activo || vencida()) return;
       if (!CONTINUO.escuchando) {
         CONTINUO.escuchando = true;
         LECTOR.addListener('lectura', alLeerContinuo);
@@ -7409,10 +7557,10 @@
       o.titulo = c === 'auto' ? 'ENTRADA Y SALIDA' : c === 'entrada' ? 'ENTRADA' : 'SALIDA';
       o.subtitulo = o.documento ? 'Enseña tu INE por atrás (los renglones de abajo), tu licencia o tu pasaporte. También sirve tu QR'
         : LECTOR.qr ? 'Acerca el QR de tu credencial al recuadro' : 'Acerca tu credencial al recuadro';
-      return Promise.resolve(LECTOR.continuo(o)).then(function () { CONTINUO.activo = true; pintarFijo(); });
+      return Promise.resolve(LECTOR.continuo(o)).then(function () { CONTINUO.activo = true; pintarFijo(); if (sinSesion() && enLinea()) sesionVencida(); });      // (venció mientras abría)
     }).catch(function (e) { toast((e && e.message) || 'No se pudo abrir la cámara.', true); noAbrio(); pintarFijo(); });
   }
-  $('btn-fijo').onclick = function () { iniciarContinuo(); };
+  $('btn-fijo').onclick = function () { iniciarContinuo(true); };
   /* CDU (regla modoEquipo): el guardia elige cómo registra esta tableta (Normal, Siempre ENTRADA o Siempre SALIDA) y lo cambia
      cuando quiera, ya con su sesión; la tableta lo recuerda (también si entra otra cuenta). Pasar a «Siempre…» no pide nada (el
      guardia la está usando); quitarlo pide su contraseña: en la tableta sola cualquiera que pase podría tocarla. */
@@ -7444,15 +7592,15 @@
   function aplicarModo(l) {
     if (!CASETA && vista) $('btn-curso').click();  // quien también administra: escanear es de ahora, aunque estuviera viendo un turno anterior
     if (!DE_CASETA) {
-      MODO_ADMIN = l === 'A' ? 'A' : ''; fijarModo(); iniciarContinuo(); return;
+      MODO_ADMIN = l === 'A' ? 'A' : ''; fijarModo(); iniciarContinuo(true); return;
     }
     guardar(CLAVE_MODO_EQUIPO, l);
     $('v-modo').hidden = true;
     CARRIL = ''; guardar(CLAVE_CARRIL, '');        // lo de «Normal» se vuelve a elegir
     CONTINUO.auto = false;                         // (aquí se abre la cámara, no al arrancar)
     fijarModo();
-    if (MODO_FIJO === 'auto') { toast('Este equipo ahora registra las ENTRADAS y las SALIDAS: la cámara se queda abierta.'); iniciarContinuo(); }
-    else if (MODO_FIJO) { toast('Este equipo ahora registra siempre ' + MODO_FIJO.toUpperCase() + 'S: la cámara se queda abierta.'); iniciarContinuo(); }
+    if (MODO_FIJO === 'auto') { toast('Este equipo ahora registra las ENTRADAS y las SALIDAS: la cámara se queda abierta.'); iniciarContinuo(true); }
+    else if (MODO_FIJO) { toast('Este equipo ahora registra siempre ' + MODO_FIJO.toUpperCase() + 'S: la cámara se queda abierta.'); iniciarContinuo(true); }
     else { cancelarVuelta(); toast('Este equipo ahora registra con los botones (Normal).'); }
     pintarFijo();
   }
@@ -7485,8 +7633,19 @@
     });
     return ult;
   }
+  /** (LAL, cuidado 59) Lo que dice abajo la cámara si ESE QR sigue enfrente cuando se quita su resultado. A todos les decía «ya se leyó… para marcar la salida, vuelve a pasarlo»: quien salió en
+      rojo entendía que quedó registrado. Cómo se marca la salida, sólo a quien acaba de entrar en verde */
+  function siSigueEnfrente(d) {
+    var t = String(d.titulo || ''), rojo = d.color === 'rojo';
+    if (/^SALIDA /.test(t)) return { repetido: '✔ Ya se registró tu salida: retira el QR' };
+    if (/^ENTRADA /.test(t) && d.color === 'verde') return { repetido: '✔ Ya se leyó este QR: retíralo. Para marcar la salida, vuelve a pasarlo en unos segundos' };
+    if (rojo && !/^ENTRADA /.test(t)) return { repetido: 'No puede pasar: retira el QR y pasa con el guardia', repetidoMal: true };
+    return { repetido: 'Retira el QR y pasa con el guardia', repetidoMal: rojo };
+  }
   function mostrarEnApp(d) {
     if (!LECTOR || !LECTOR.mostrar) return;
+    if (LECTOR.web && resultadoSimple() && d.codigo && !d.repetido) d = Object.assign({}, d, siSigueEnfrente(d));
+    if (!LECTOR.web && d.lineas) d = Object.assign({}, d, { lineas: d.lineas.map(function (x) { return x && x.t !== undefined ? x.t : x; }) });      // (los renglones en rojo son del lector de la página)
     // Con una versión nueva de la app que falta instalar, la cámara tapa el aviso de arriba: un renglón al final del panel
     var n = window.CA_APP && CA_APP.pendiente ? CA_APP.pendiente() : 0;
     if (n) d = Object.assign({}, d, { lineas: (d.lineas || []).concat(['⬆ Hay una versión nueva de la app' + (n > 0 ? ' (' + n + ')' : '') + ': sal de la cámara y toca «Actualizar» arriba']) });
@@ -7496,6 +7655,7 @@
   function alLeerContinuo(r) {
     var tipo = carril();
     if (!tipo || !r) return;
+    ULT_LECTURA = Date.now();                       // (con la fila enfrente, la página no se recarga sola: intentarRecarga)
     if (r.desconocido) { documentoEnContinuo(r); return; }          // (TMZ) un documento oficial que no se conoce
     anotarDocumento(r);
     var leida = r.codigo;                           // (como la leyó el lector: para acusarle recibo)
@@ -7718,6 +7878,9 @@
     var ctC = condicionesDe(codigo);
     if (ctC) { lineas.unshift('⚠ CONDICIONES DE TRABAJO: ' + ctC); aviso = true; }
     if (denC !== null) { lineas.unshift('⛔ ' + (resultadoSimple() ? 'YA NO ESTÁ AUTORIZADO PARA ENTRAR' + (denC ? ': «' + denC + '»' : '') : textoDenegado(denC))); aviso = true; }          // (CDU) su salida sí se registra
+    // (LAL, cuidado 59) por sus documentos o su baja, que aquí es lo de casi todos: salía azul como cualquiera y se enteraba al otro día, en la puerta
+    var rutaS = tipo === 'salida' ? rutaCriticaDe(codigo) : [];
+    if (rutaS.length) { lineas.unshift('⛔ YA NO ESTÁ AUTORIZADO PARA ENTRAR: ' + lineasRuta(rutaS).join(' · ')); aviso = true; }
     if (veto) { lineas.unshift('⛔ PERSONA VETADA: «' + veto.motivo + '»'); aviso = true; }      // su salida sí se registra
     if (!pb && soloLeido && PADRON.total) lineas.push('La cámara leyó: ' + soloLeido);
     if (txtPrevio) lineas.push(txtPrevio);
@@ -7751,10 +7914,10 @@
     if (falta && conFotoAqui) lineas.push('📷 Primera vez: en un momento la cámara te toma tu foto');
     if (fotoNueva) lineas.push('📷 Primera vez: se tomó tu foto (la verás cada vez que pases)');
     var orgC = conConsultaEnLinea() ? origenDe(codigo) : null;      // CDU: sin internet, lo dice (los datos son los de la copia del equipo)
-    if (orgC && orgC.de === 'equipo') lineas.push(textoOrigen(codigo));
+    if (orgC && orgC.de === 'equipo') lineas.push({ t: textoOrigen(codigo), mal: origenViejo(codigo) });      // (LAL: en rojo si la copia es de hace más de 3 horas)
     var segs = veto || incC.length || obsC.length || clases.length || reqMalC.length || ctC ? 6 : aviso ? 3.5 : 2.5;
     if (web && fotoUrl) segs = Math.max(segs, 4);      // con su foto en grande: tiempo para comparar
-    var simple = resultadoSimple(), negado = !!veto || denC !== null;
+    var simple = resultadoSimple(), negado = !!veto || denC !== null || rutaS.length > 0;
     segs = auto && !simple ? SEG_AUTO : simple && negado ? 5 : segResultado(segs);       // CDU (la tableta sola): a lo más 3 s (SEG_RESULTADO_QR); con botones (TMZ), 5
     if (auto && r.__it) {
       LEIDAS_FIJO[claveId(codigo) + '|' + tipo] = r.__it.capturado;      // (la hora exacta del registro: así se olvida al corregirlo)
@@ -7842,6 +8005,7 @@
   // Lo que quedó en cola y el servidor ya tiene (se cortó la señal a medio envío) sale sin volver a subir la foto
   paso('fotos de las credenciales', function () { cargarFotosLocales().then(function () { try { pintarLista(); } catch (e) {} }); });
   paso('lo pendiente por enviar', function () { leerCola().then(function (c) {
+    if (cola.length) pintarLista();                // (LAL) lo que no se aceptó antes se ve al abrir, no hasta la siguiente vuelta de la lista
     if (!c.length) return;
     return api('ACCESOS_EXISTEN', { uids: c.map(function (x) { return x.uid; }) }).then(function (r) {
       var ya = r.existen || {};
@@ -7862,6 +8026,73 @@
   paso('turno', function () { firmaVista = turnosVista().join(','); pintarTurno(); });
   paso('lista', function () { pintarLista(); cargar(true); });
   paso('personas vetadas', pintarVetados);         // Administración y la planta: quiénes tienen negado el acceso
+
+  /* ══ La versión nueva (LAL, cuidado 9) ════════════════════════════════════════════════════════════════════════════
+     La caseta se queda abierta días y lo que se corregía no le llegaba hasta que alguien recargara; nada en la pantalla lo decía. Cada 10 minutos se lee publicado.json (la huella que deja cada
+     publicación: .github/workflows/subir-planta.yml; mientras se publica dice «en camino») y, si no es la de esta página, se recarga sola: con internet, sin nada por enviar, sin una ventana abierta y
+     sin que nadie haya tocado el equipo ni pasado un QR en 2 minutos. La cámara vuelve a abrirse sola: el equipo recuerda cómo registra. Por cada versión se recarga a lo más 3 veces y con media hora
+     entre una y otra (y si el equipo no lo puede recordar, ninguna): si algo dejara a la página con la de antes, nunca se queda dando vueltas. */
+  var CLAVE_RECARGA = 'ca_accesos_recarga', VERSION_CADA_MS = +window.CA_VERSION_MS || 600000, SIN_USO_MS = +window.CA_SIN_USO_MS || 120000;      // (las pruebas cambian los tiempos)
+  var EN_CAMINO = 'en camino', ABIERTA = Date.now(), ULT_LECTURA = 0, tRecarga = null, VISTA_PREVIA = !!(window.CA_VISTA_PREVIA && CA_VISTA_PREVIA.activa);
+  // aqui: la huella con la que abrió esta página ('' no se sabe: con la que haya, se recarga una vez); la que abrió sin internet trae la de su copia (sw-caseta.js)
+  var VERSION = { aqui: window.CA_COPIA ? String(window.CA_COPIA.huella || '') : null, nueva: '' };
+  /** La huella de lo publicado; '' si el sitio no la dice y null si no contestó */
+  function versionPublicada() {
+    return fetch('publicado.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.status === 404 ? { huella: '' } : r.ok ? r.json() : null; })
+      .then(function (p) { return p && typeof p === 'object' ? String(p.huella || '') : null; }).catch(function () { return null; });
+  }
+  function revisarVersion() {
+    if (!enLinea() || VISTA_PREVIA || window.CA_AREA) return;      // (el área de pruebas se actualiza al abrir su portada: ahí no hay publicado.json)
+    versionPublicada().then(function (v) {
+      if (!v) return;
+      if (VERSION.aqui === null) {
+        // La de esta página es la que hay al abrirla. Si se estaba publicando, o no se pudo leer en los primeros 2 minutos, no se sabe
+        var recien = Date.now() - ABIERTA < 120000;
+        VERSION.aqui = recien && v !== EN_CAMINO ? v : '';
+        if (recien) return;
+      }
+      if (v !== EN_CAMINO) VERSION.nueva = v !== VERSION.aqui ? v : '';
+      intentarRecarga();
+    });
+  }
+  function sinUso() {
+    return !equipoEnUso() && !document.querySelector('#lqr:not([hidden]) .lqr-panel:not([hidden])') && Date.now() - Math.max(ABIERTA, ULT_TOQUE, ULT_LECTURA) >= SIN_USO_MS;
+  }
+  function intentarRecarga() {
+    clearTimeout(tRecarga);
+    var v = VERSION.nueva, m = leer(CLAVE_RECARGA, null) || {}, luego = function () { tRecarga = setTimeout(intentarRecarga, Math.min(20000, SIN_USO_MS)); };
+    if (!v || (m.v === v && (m.n >= 3 || Math.abs(Date.now() - m.t) < 30 * 60000))) return;
+    if (!enLinea() || enviando || colaTodo.some(function (x) { return !x.error && sePuedeSubir(x); }) || !sinUso() || (!DE_CASETA && (CONTINUO.activo || vista || modoPlanta))) { luego(); return; }
+    // Que la página de verdad conteste: recargar con el sitio caído dejaría la tableta en la pantalla de error del navegador
+    fetch('accesos.html', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+      if (t.indexOf('CA_ARRANQUE_OK') < 0 || !sinUso()) { luego(); return; }
+      guardar(CLAVE_RECARGA, { v: v, n: (m.v === v ? m.n : 0) + 1, t: Date.now() });
+      if ((leer(CLAVE_RECARGA, null) || {}).v !== v) return;
+      window.__saliendo = true;
+      location.reload();
+    }).catch(luego);
+  }
+  /* ══ Abrir sin internet (LAL, cuidado 9) ══════════════════════════════════════════════════════════════════════════
+     La base y la cola ya vivían en el equipo, pero la página no: con la tableta reiniciada en un corte de luz, el navegador enseñaba su error y no se podía leer ningún QR. sw-caseta.js guarda una copia
+     de esta página y de sus archivos, y la entrega sólo cuando la red no contesta. Aquí se registra (sólo con una cuenta de la caseta, en un navegador) y se le pide que ponga su copia al día. */
+  var GUARDIAN = null;
+  function guardarPagina() { if (GUARDIAN && GUARDIAN.active && enLinea()) try { GUARDIAN.active.postMessage({ que: 'guardar' }); } catch (e) {} }
+  function registrarCopia() {
+    if (!DE_CASETA || VISTA_PREVIA || window.CA_AREA || !navigator.serviceWorker || (window.CA_PLANTA && CA_PLANTA.app)) return;
+    navigator.serviceWorker.register('sw-caseta.js', { scope: './', updateViaCache: 'none' }).then(function (reg) {
+      var w = reg.installing || reg.waiting || reg.active;
+      GUARDIAN = reg;
+      if (!w || w.state === 'activated') { guardarPagina(); return; }
+      w.addEventListener('statechange', function () { if (w.state === 'activated') guardarPagina(); });
+    }).catch(function () {});                      // (sin él la caseta sigue como antes: abre con internet)
+  }
+  paso('versión y copia de la página', function () {
+    var mirar = function () { revisarVersion(); guardarPagina(); };
+    setTimeout(revisarVersion, 3000);
+    setTimeout(registrarCopia, 6000);              // (después de abrir: que no le quite tiempo a la cámara)
+    setInterval(mirar, VERSION_CADA_MS);
+    window.addEventListener('online', function () { setTimeout(mirar, 3000); });
+  });
   window.CA_ARRANQUE_OK = true;                    // abrió completa: de aquí en adelante ya no se avisa «no terminó de abrir»
 })();
 </script>

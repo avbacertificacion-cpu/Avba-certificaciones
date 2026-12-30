@@ -2,6 +2,8 @@
 
 El supervisor: los cursos DC-3 de quien escanea y levantar incidencias.
 
+**En La Laguna** enseña la constancia DC-3 aprobada en Control documental, vigente o vencida, con su fecha (cuidado 21); a quien no la tiene le dice «Sin constancia DC-3 aprobada» y por qué puede ser.
+
 **El supervisor** (perfil SUPERVISOR, sólo en CDU; también ADMIN, para revisarla, con su flecha al menú; cuidado 21). Pedido del usuario: «un perfil para supervisor, una pantalla muy básica solo con un botón muy grande que pida escanear qr y muestre todos los cursos Dc3 que tiene activos».
 
 **Un solo botón muy grande** «ESCANEAR QR» (`#b-escanear`): abre el lector de QR de la página (`CA_LECTOR_QR.leer` con la cámara de atrás, el recuadro al centro —`centrado`— y «Escribir ID» con el botón «Ver sus cursos» —`botonEscrito`—) y enseña (`#res`, `mostrar`) su carnet («AVBA-0001»: `textoCarnet`, la regla `qr.carnet`), nombre y empresa y **sus cursos DC-3 vigentes** («✔ 2 cursos DC-3 vigentes» en verde, `#res-resumen`; cada uno con «Vigente hasta …», cuándo lo tomó, su grupo y, sin columna de vigencia, «vigencia calculada: 12 meses desde el curso»; los que vencen en los próximos días, en ámbar: «⚠ Vence el … · en 10 días»); los vencidos, aparte y chicos (`#res-vencidos`, «N vencidos (no cuentan)», cerrado si hay vigentes); «✖ Sin cursos DC-3 vigentes» en rojo, «Sin cursos registrados», «No está en la base del personal» y «Es una credencial temporal». Con un resultado el botón queda abajo, fijo: «ESCANEAR OTRO QR».

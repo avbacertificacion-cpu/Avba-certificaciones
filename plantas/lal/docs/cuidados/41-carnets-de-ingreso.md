@@ -1,5 +1,8 @@
 # Cuidado 41 · Los carnets de ingreso desde la plataforma
 
+> **En La Laguna** no se imprime el de quien se dio de baja ni el de la gente de una empresa desactivada (`Personal::sinQr`, también en las etiquetas QR). A una empresa la página le
+> dice «Planta La Laguna», no las siglas del cliente.
+
 **Los carnets de ingreso, desde la plataforma** (pedido del usuario: «Necesito que desde la plataforma se puedan generar los
 carnets con el diseño que ya manejamos de manera individual, por rango de fechas, por empresa o todos. Esto desde el perfil de
 administrador o el administrador de […] plantas. También desde el perfil auxiliar»; `carnets.html`, `Personal::carnetsIngreso`).

@@ -65,10 +65,10 @@
 <body>
 <header class="barra">
   <a class="atras" href="index.html" id="atras" aria-label="Regresar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
-  <div><h1>Lectura automática</h1><div class="sub">Gemini, de Google · <span data-planta="siempre"></span></div></div>
+  <div><h1>Lectura automática</h1><div class="sub"><span id="con-que"></span><span data-planta="siempre"></span></div></div>
 </header>
 <main class="ancho">
-  <div class="card" id="sin-permiso" hidden><p class="aviso mal" id="sp-tx">Sólo Administración AVBA maneja la conexión con Gemini.</p><a class="btn sec" href="index.html">Regresar</a></div>
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal" id="sp-tx">Esta página es sólo de Administración AVBA.</p><a class="btn sec" href="index.html">Regresar</a></div>
 
   <div id="todo" hidden>
     <!-- Cómo está -->
@@ -126,7 +126,7 @@
             <div class="campo" id="m-otro-c" hidden style="margin:10px 0 0"><label for="m-otro">Nombre del modelo, como lo pone Google</label><input id="m-otro" maxlength="59" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
           </div>
           <!-- (cuidado 64) El SUA y la carta responsiva traen muchos nombres: con el básico se escapa alguno si están escaneados -->
-          <label class="fila" id="m-listas-c" style="align-items:flex-start;gap:10px;margin:14px 0 4px;cursor:pointer"><input type="checkbox" id="m-listas" style="width:22px;height:22px;flex:none;margin-top:2px"><span><b>Leer las listas de personal con el más preciso</b><br><small>El SUA y la carta responsiva pueden traer cientos de nombres. Cuesta más, pero se equivoca mucho menos con hojas escaneadas. <span id="m-hoy-lista"></span></small></span></label>
+          <label class="fila" id="m-listas-c" style="flex-wrap:nowrap;align-items:flex-start;gap:10px;margin:14px 0 4px;cursor:pointer"><input type="checkbox" id="m-listas" style="width:22px;height:22px;flex:none;margin-top:2px"><span><b>Leer con el más preciso las listas del personal y los documentos médicos</b><br><small>El SUA y la carta responsiva pueden traer cientos de nombres, y lo médico casi siempre viene escrito a mano. Cuesta más, pero se equivoca mucho menos. <span id="m-hoy-lista"></span></small></span></label>
           <div class="aviso mal" id="m-err" hidden role="alert"></div>
           <div class="fila" style="align-items:center"><button class="btn" type="submit" id="b-modelo">Usar este modelo</button><button class="enl" type="button" id="b-lista">Actualizar la lista</button></div>
           <span class="ayuda" id="m-cuando"></span>
@@ -155,7 +155,7 @@
         <p id="u-tx"></p>
         <form id="f-tope" novalidate style="margin-top:14px">
           <div class="fila" style="gap:14px 18px"><div class="campo tope"><label for="tope-mes">Pesos al mes, a lo más</label><input id="tope-mes" inputmode="numeric" maxlength="6"><span class="ayuda">0: sin límite</span></div>
-          <div class="campo tope"><label for="tope">Documentos al día, a lo más</label><input id="tope" inputmode="numeric" maxlength="4"></div></div>
+          <div class="campo tope"><label for="tope">Lecturas al día, a lo más</label><input id="tope" inputmode="numeric" maxlength="4"></div></div>
           <div class="aviso mal" id="t-err" hidden role="alert"></div>
           <button class="btn" type="submit" id="b-tope">Guardar</button>
         </form>
@@ -176,6 +176,7 @@
   try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
   if (!ses || !ses.token) { location.replace('login.html?volver=gemini.html'); return; }
   if (ses.rol !== 'ADMIN') { $('sin-permiso').hidden = false; return; }
+  $('con-que').textContent = 'Gemini, de Google · ';      // con quién se lee sólo lo ve Administración AVBA (cuidado 66)
   // De dónde se llegó: el menú o el control documental
   if (/documental\.html/.test(document.referrer)) $('atras').href = 'documental.html';
 
@@ -220,16 +221,18 @@
   }
   function pintar(r) {
     U = r; IA = r.ia;
-    var c = IA, mal = c.ilegible || (c.conectada && c.activa && c.falla), e = $('estado');
+    var c = IA, mal = c.ilegible || (c.conectada && c.activa && (c.falla || c.sin_saldo || c.lleno)), e = $('estado');
     e.className = 'est' + (mal ? ' mal' : c.conectada && c.activa ? ' bien' : '');
-    $('e-tit').textContent = c.ilegible ? 'Hay que volver a pegar la clave' : !c.conectada ? 'Sin conectar' : !c.activa ? 'Apagada' : c.falla ? 'Con un problema' : 'Funcionando';
+    $('e-tit').textContent = c.ilegible ? 'Hay que volver a pegar la clave' : !c.conectada ? 'Sin conectar' : !c.activa ? 'Apagada' : c.sin_saldo ? 'Llegó al límite del mes' : c.lleno ? 'Llegó al límite de hoy' : c.falla ? 'Con un problema' : 'Funcionando';
     $('e-tx').textContent = c.ilegible ? 'Cambiaron los datos de la base en el servidor y la clave guardada ya no se puede leer. Pégala otra vez abajo.'
       : !c.conectada ? 'Con la clave de Gemini, cada documento que suben las empresas se lee solo y se compara con lo registrado: de quién es, su fecha y si ya venció.'
       : !c.activa ? 'La clave sigue guardada, pero los documentos no se leen solos.'
+      : c.sin_saldo ? 'Los documentos ya no se leen solos: AVBA los revisa a mano hasta que empiece el otro mes o subas el límite, abajo.'
+      : c.lleno ? 'Hoy ya se hicieron ' + miles(c.tope) + ' lecturas: los demás documentos se leen mañana, o sube el límite, abajo.'
       : c.falla ? c.falla.texto + ' (' + cuando(c.falla.cuando) + ')'
       : 'Cada documento se lee solo en cuanto llega.';
     var d = !c.conectada ? [] : [['Modelo en uso', '<span class="codigo">' + esc(c.modelo || 'por elegir') + '</span>'], ['Última vez que funcionó', esc(c.ok ? cuando(c.ok) : 'todavía no')],
-      ['Leídos hoy', miles(r.hoy) + ' de ' + miles(c.tope)]];
+      ['Lecturas de hoy', miles(r.hoy) + ' de ' + miles(c.tope)]];
     $('e-datos').innerHTML = d.map(function (x) { return '<div><dt>' + x[0] + '</dt><dd>' + x[1] + '</dd></div>'; }).join('');
     $('e-datos').hidden = $('e-bot').hidden = !c.conectada;
     $('b-activa').textContent = c.activa ? 'Apagar' : 'Encender';

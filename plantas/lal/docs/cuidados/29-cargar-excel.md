@@ -1,5 +1,7 @@
 # Cuidado 29 · «Cargar Excel» deja cada celda con lo último; quién ya no viene; reemplazar
 
+> **En La Laguna no se carga un Excel de personal** (`Personal::sinCarga`): entrarían sin documentos (cuidado 61).
+
 **«Cargar Excel» deja cada celda con la última información de la base de ingreso** (pedido del usuario: «revisa el último Excel que
 te mandé y ajusta lo necesario para que al subir un archivo de ese estilo se actualicen cada una de las celdas con la última
 información, porque me parece que hay algunas inconsistencias»; `api/Personal.php` importar, `api/Requisitos.php`, `personal.html`).

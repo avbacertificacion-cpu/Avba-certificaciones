@@ -161,11 +161,12 @@ try {
   ok(listaDe(m, 'HUGO') === 'EN REVISIÓN: SU NOMBRE EN CARTA RESPONSIVA' && JSON.stringify(per(m, 'HUGO').por_ver) === '["Carta responsiva"]' && JSON.stringify(m.personas.filter(p => p.activo && !/^HUGO/.test(p.nombre)).map(p => [p.nombre, p.acceso.motivos])) === otros0,
      'quien se registra después espera a que la busquen; los demás siguen igual');
   r = await pedir('DOC_COLA', 'tok-admin', {}, 'GET');
-  ok(r.por_buscar.length === 1 && r.por_buscar[0].tipo === 'Carta responsiva' && /^HUGO/.test(r.por_buscar[0].personas.join()), 'AVBA ve en su fila a quién falta buscar');
+  const busca = (x, t) => x.por_buscar.filter(b => b.tipo === t).map(b => b.personas.join() + (b.leido ? ' (se leyó solo)' : '')).join();
+  ok(/^HUGO[^(]*$/.test(busca(r, 'Carta responsiva')) && /HUGO.*se leyó solo/.test(busca(r, 'SUA')), 'AVBA ve en su fila a quién falta buscar: ' + r.por_buscar.map(b => b.tipo + ': ' + b.personas.join()).join(' · '));
   r = await pedir('DOC_LISTA_MARCA', 'tok-planta', { id: carta.id, persona_id: A9.id, si: -1 }); m = await mio();
   ok(listaDe(m, 'HUGO') === 'FALTA: SU NOMBRE EN CARTA RESPONSIVA' && /no viene en/.test(r.message) && per(m, 'HUGO').no_viene.includes('Carta responsiva'), '«No está»: sólo a esa persona se le niega (' + r.message + ')');
   await pedir('DOC_LISTA_MARCA', 'tok-planta', { id: carta.id, persona_id: A9.id, si: 1 }); m = await mio();
-  ok(listaDe(m, 'HUGO') === '' && (await pedir('DOC_COLA', 'tok-admin', {}, 'GET')).por_buscar.length === 0, '«Sí está»: queda cubierta y sale de la fila');
+  ok(listaDe(m, 'HUGO') === '' && busca(await pedir('DOC_COLA', 'tok-admin', {}, 'GET'), 'Carta responsiva') === '', '«Sí está»: queda cubierta y sale de la fila');
   await pedir('DOC_LISTA_MARCA', 'tok-planta', { id: carta.id, persona_id: A9.id, si: 0 }); ok(/^EN REVISIÓN/.test(listaDe(await mio(), 'HUGO')), 'quitar la marca la regresa a «falta buscarla»');
   ok((await pedir('DOC_LISTA_MARCA', P, { id: carta.id, persona_id: A9.id, si: 1 })).status === 'error', 'la empresa no se puede marcar sola');
   await pedir('DOC_PERSONA_BAJA', P, { id: A9.id, activo: 0 });

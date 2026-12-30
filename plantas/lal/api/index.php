@@ -9,7 +9,7 @@
      POST api/index.php  {action, payload}      cambios (JSON)
      POST api/index.php  multipart (action, …)  registro con foto
 
-   El token va en «Authorization: Bearer …» (o en token=… para los enlaces).
+   El token va en «Authorization: Bearer …» (en la dirección, sólo descargar.php).
    ══════════════════════════════════════════════════════════════ */
 
 // Un espacio o salto de línea fuera de las etiquetas de PHP en config.php no debe colarse en las respuestas
@@ -42,6 +42,7 @@ require_once __DIR__ . '/ReportesMedico.php';
 require_once __DIR__ . '/ReportesInduccion.php';
 require_once __DIR__ . '/Gemini.php';
 require_once __DIR__ . '/Documental.php';
+require_once __DIR__ . '/Vencimientos.php';
 require_once __DIR__ . '/BaseEmpresas.php';
 require_once __DIR__ . '/AreaAccesos.php';
 
@@ -71,7 +72,7 @@ if ($metodo === 'POST') {
 }
 $accion = (string)($metodo === 'GET' ? ($_GET['action'] ?? '') : ($cuerpo['action'] ?? ''));
 $datos  = $metodo === 'GET' ? $_GET : (is_array($cuerpo['payload'] ?? null) ? $cuerpo['payload'] : $cuerpo);
-$token  = tokenDePeticion($cuerpo);
+$token  = tokenDePeticion();
 
 try {
     $pdo  = Database::conexion();
@@ -182,6 +183,7 @@ try {
     }
     if (!$usr) respuesta(['status' => 'error', 'codigo' => 'SIN_SESION', 'message' => 'Tu sesión venció. Vuelve a iniciar sesión.'], 401);
     $usr['token'] = $token;
+    Vencimientos::alTerminar($pdo, $accion);                              // (cuidado 70) una vez al día, el correo de lo que está por vencer
     if (CuentasCaseta::es($pdo, $usr)) $usr['caseta'] = true;             // (TMZ, cuidado 58) el administrador de la planta que también es la caseta
     // Crear o cambiar cuentas, invitar, dar un enlace o una clave (sirven sin cuenta) o agregar un correo: si la cuenta es de otra planta,
     // se confirma con ella en ese momento
@@ -487,7 +489,18 @@ try {
         case 'ACCESOS_TARJETA_REGLAS': respuesta(ControlAccesos::reglasTarjeta());
         case 'ACCESOS_EN_PLANTA':      respuesta($ca->enPlanta($datos, $usr));
         case 'ACCESOS_COPIA':          respuesta($ca->copia($datos, $usr));
-        case 'ACCESOS_ALERTAS_16H':    respuesta($ca->alertas16($datos, $usr));
+        case 'ACCESOS_ALERTAS_16H':
+            // (LAL, cuidado 9) La caseta pregunta esto cada minuto: mientras se use, su sesión se alarga sola. Duraba 12 h fijas y, al vencer, la cámara seguía abierta decidiendo con la copia de
+            // antes: dejaba pasar a quien se acababa de negar. Sólo las cuentas de la caseta (Administración y la vista previa, no) y cuando ya se gastó un doceavo de su tiempo: con 12 h, si le
+            // quedan menos de 11 (se escribe una vez por hora, no cada minuto). La página guarda la hora nueva: con ella se sabe si en ese navegador hay alguien con su sesión abierta (js/planta.js)
+            $alargada = [];
+            if ($token && (ControlAccesos::esCaseta($usr) || !empty($usr['caseta'])) && empty($usr['vista_previa'])) {
+                $dura = max(600, defined('TOKEN_TTL') ? (int)TOKEN_TTL : 43200); $hasta = date('Y-m-d H:i:s', time() + $dura);
+                $st = $pdo->prepare("UPDATE sesiones_usuario SET expira = ? WHERE token = ? AND expira < ?");
+                $st->execute([$hasta, $token, date('Y-m-d H:i:s', time() + $dura - intdiv($dura, 12))]);
+                if ($st->rowCount() > 0) $alargada = ['sesion_expira' => $hasta];
+            }
+            respuesta($ca->alertas16($datos, $usr) + $alargada);
         case 'ACCESOS_PERSONA':        respuesta($ca->persona($datos, $usr));
         // CDU (regla consultaEnLinea, cuidado 25): con internet, lo de la persona que se acaba de leer, de la base de datos
         case 'PERSONA_EN_LINEA':       respuesta($ca->personaEnLinea($datos, $usr));
@@ -612,7 +625,7 @@ try {
         // …y las invitaciones: el administrador de la planta (y Administración AVBA) escribe el nombre y el correo de la empresa y le
         // llegan su usuario y su contraseña para subir sus documentos (pedido del usuario, 21/12/2026). El administrador de la planta también da de alta a las
         // empresas, registra a su personal y sube por ellas (Documental::ACCIONES_PLANTA); no revisa ni cambia la lista de documentos.
-        case 'DOC_INVITAR': case 'DOC_SUB_AGREGAR': case 'DOC_PRIVACIDAD': case 'DOC_INVITACIONES': case 'DOC_INVITACION_REENVIAR': case 'DOC_INVITACION_CANCELAR': case 'DOC_MEDICOS':
+        case 'DOC_INVITAR': case 'DOC_SUB_AGREGAR': case 'DOC_SUB_REENVIAR': case 'DOC_PRIVACIDAD': case 'DOC_INVITACIONES': case 'DOC_INVITACION_REENVIAR': case 'DOC_INVITACION_CANCELAR': case 'DOC_MEDICOS':
         // …el registro en Excel y, al terminar el proyecto de una empresa, eliminar sus documentos (sólo Administración AVBA; cuidado 68)
         case 'DOC_REGISTRO': case 'DOC_FIN_VER': case 'DOC_FIN':
             if (!Documental::disponible()) respuesta(Documental::noDisponible());

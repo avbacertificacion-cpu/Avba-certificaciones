@@ -49,8 +49,8 @@ class VistaPrevia {
 
     /** Los perfiles que se pueden ver, en este orden, y qué ve cada uno (perfiles.html). Administración AVBA no: es quien mira. */
     public const PERFILES = [
-        'ACCESOS'    => 'Registra entradas y salidas con el QR de la credencial, incidencias, observaciones y credenciales temporales; da permisos (también de celular); autoriza o niega la entrada de una persona; ve la lista del turno y busca personas (y les cambia la fotografía).',
-        'PLANTA'     => 'Su menú: el tablero, el control de accesos (registros, En planta, dar salida, vetos y los permisos de celular), Personal y permisos, los carnets de ingreso y los reportes del servicio médico y de las inducciones; donde está el control documental (TMZ), las empresas con su personal y sus documentos, y sus invitaciones.',
+        'ACCESOS'    => 'Registra entradas y salidas con el QR de la credencial, incidencias, observaciones y credenciales temporales; da permisos (también de celular); autoriza o niega la entrada de una persona; ve la lista del turno y busca personas.',
+        'PLANTA'     => 'Su menú: el tablero, el control de accesos (registros, En planta, dar salida, vetos y los permisos de celular), Personal y permisos, los carnets de ingreso y los reportes del servicio médico y de las inducciones; y en el control documental, las empresas con su personal y sus documentos, y sus invitaciones.',
         'CLIENTE'    => 'Sólo el tablero (accesos y servicio médico), con sus gráficas, Excel y PDF.',
         'AVBA'       => 'El tablero de entradas y salidas sólo con la gente de AVBA: días y horas de cada quien.',
         'MEDICO'     => 'La toma de tensión arterial (escanear o escribir el ID, apto o no apto) y, al terminar su turno, el reporte: cuántas TA tomó y la foto de sus hojas.',

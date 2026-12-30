@@ -1,7 +1,7 @@
 # Cuidado 19 · Copia automática de la base desde Drive
 
 **En TMZ no se usa** (cuidado 54): la hoja de la base por empresa tiene su propio script, que también escribe en ella, y esta tarjeta no se ve. Si llega una
-copia por aquí, se junta igual (`BaseEmpresas::cargar`).
+copia por aquí, se junta igual (`BaseEmpresas::cargar`). En LAL, otro Excel que no sea esa base no se carga (`Personal::sinCarga`, cuidado 61).
 
 **Copia automática de la base desde Drive** (pedido del usuario: «Tengo una base de datos que está en Drive. Esa la actualiza
 el cliente todos los días. Necesito que se verifique cada hora, se descargue una copia y se actualice lo de nosotros… Nosotros

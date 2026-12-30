@@ -243,7 +243,11 @@ final class Correo {
         if (defined('SIN_CORREO') && SIN_CORREO) $error = 'en el área de pruebas no sale ningún correo (en la planta sí llega).';
         elseif (!$cfg) $error = 'No hay correo de salida: revisa la «Configuración de correo» del Sistema de Gestión.';
         elseif ($bytes > self::MAX_BYTES) $error = 'Lo que se adjunta pesa ' . number_format($bytes / 1048576, 1) . ' MB (a lo más ' . (self::MAX_BYTES / 1048576) . ' MB): manda menos a la vez.';
-        else $error = self::mandar($cfg, $para, $asunto, $html, $texto, $adjuntos);
+        else {
+            // La base del hosting cierra una conexión que pasa 20 segundos sin usarse: con el correo lento ya no se podía anotar el envío (y salía un error aunque hubiera llegado)
+            try { $this->pdo->exec('SET SESSION wait_timeout = 900'); } catch (\Throwable $e) { error_log('[correo] ' . $e->getMessage()); }
+            $error = self::mandar($cfg, $para, $asunto, $html, $texto, $adjuntos);
+        }
         $this->pdo->prepare("INSERT INTO correos_envios (cuando, usuario, usuario_nombre, rol, tipo, para, asunto, adjunto, bytes, items, resumen, resultado, error)
                              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                   ->execute([self::ahoraTxt(), (string)($usr['usuario'] ?? ''), self::quien($usr), self::rol($usr), $tipo, implode(', ', $para),
@@ -272,7 +276,7 @@ final class Correo {
             if ($cfg['cifrado'] === 'tls') $m->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
             elseif ($cfg['cifrado'] === 'ninguna') { $m->SMTPSecure = ''; $m->SMTPAutoTLS = false; }
             else $m->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS;
-            $m->Timeout = 25;
+            $m->Timeout = 15; $m->getSMTPInstance()->Timelimit = 15;      // lo que se espera cada respuesta (por omisión, 5 minutos)
             $m->CharSet = PHPMailer::CHARSET_UTF8;
             $m->setFrom($cfg['de'], $cfg['de_nombre']);
             foreach ($para as $c) $m->addAddress($c);
@@ -303,20 +307,22 @@ final class Correo {
              . self::h(' · Planta ' . Planta::nombrePublico()) . ', el ' . self::h(Tablero::fechaHora(self::ahoraTxt())) . '. ' . self::h($firma) . '.</p>'
              . '</div></div>';
     }
+    /** « · Planta La Laguna»: quien recibe un correo no conoce las siglas (cuidado 50) */
+    private static function planta(): string { return ' · Planta ' . Planta::nombrePublico(false); }
     private static function nombreRol(array $usr): string {
         return ['ADMIN' => 'Administración AVBA', 'PLANTA' => 'administrador de la planta', 'ACCESOS' => 'guardia de caseta', 'AUXILIAR' => 'auxiliar',
-                'REVISOR' => 'revisión documental de AVBA', 'MEDICOQUANTUM' => 'servicio médico de Quantum'][self::rol($usr)] ?? self::rol($usr);
+                'REVISOR' => 'revisión documental de AVBA', 'MEDICOQUANTUM' => 'servicio médico de Quantum', 'PROVEEDOR' => 'empresa contratista', 'SISTEMA' => 'aviso automático'][self::rol($usr)] ?? self::rol($usr);
     }
 
     /**
      * El aviso del control documental (api/Documental.php, cuidado 51): a los correos de la empresa, cuando la revisión observa o
-     * rechaza uno de sus documentos. Sin tope por hora (es un aviso de la plataforma, uno por cada documento revisado) y en la bitácora
-     * como «documental» (sólo el id del documento). ['ok' => bool, 'message' => texto]
+     * rechaza uno de sus documentos, y el de lo que está por vencer (api/Vencimientos.php). El tope lo lleva quien lo manda; en la bitácora
+     * como «documental» o «vencimientos» (sólo los ids de los documentos). ['ok' => bool, 'message' => texto]
      */
-    public function avisoDocumental(array $usr, array $para, string $asunto, string $titulo, string $dentro, string $texto, array $items): array {
+    public function avisoDocumental(array $usr, array $para, string $asunto, string $titulo, string $dentro, string $texto, array $items, string $tipo = 'documental'): array {
         $para = array_slice(array_values(array_filter($para, fn($c) => filter_var($c, FILTER_VALIDATE_EMAIL))), 0, self::MAX_DESTINOS);
         if (!$para) return ['ok' => false, 'message' => 'La empresa no tiene un correo válido.'];
-        return $this->enviar($usr, 'documental', $para, $asunto, self::cuerpo($titulo, $dentro, $usr, ''), $texto, [], $items, ['tipo' => 'documental']);
+        return $this->enviar($usr, $tipo, $para, $asunto, self::cuerpo($titulo, $dentro, $usr, ''), $texto, [], $items, ['tipo' => $tipo]);
     }
 
     /**
@@ -346,7 +352,7 @@ final class Correo {
         if (($t = $this->topeHora($usr)) !== '') return ['status' => 'error', 'message' => $t];
         [$para, $err] = $this->para($p, $usr);
         if ($err !== '') return ['status' => 'error', 'message' => $err];
-        $asunto = 'Prueba del correo · AVBA Control de Accesos' . Planta::enTitulo();
+        $asunto = 'Prueba del correo · AVBA Control de Accesos' . self::planta();
         $html = self::cuerpo($asunto, '<p style="margin:0">Este es un correo de prueba: si te llegó, la plataforma ya puede mandar los carnets de ingreso y los reportes de incidencias a este correo.</p>', $usr, '');
         $r = $this->enviar($usr, 'prueba', $para, $asunto, $html, 'Correo de prueba de la plataforma de control de accesos de AVBA.', [], [], []);
         return ['status' => $r['ok'] ? 'success' : 'error', 'message' => $r['ok'] ? 'Se mandó el correo de prueba a ' . implode(', ', $para) . '. Revisa que llegue (también en «Spam»).' : $r['message']];
@@ -392,22 +398,22 @@ final class Correo {
         if (isset($pdf['error'])) return ['status' => 'error', 'message' => $pdf['error']];
         $turnos = self::textoTurnos($inc);
         $n = count($inc);
-        $asunto = 'Incidencias' . Planta::enTitulo() . ' · ' . $turnos . ' (' . $n . ')';
+        $asunto = 'Incidencias' . self::planta() . ' · ' . $turnos . ' (' . $n . ')';
         $nota = mb_substr(trim((string)($p['nota'] ?? '')), 0, 1000);
-        $tabla = '<p style="margin:0 0 10px">' . ($n === 1 ? 'Se reporta 1 incidencia' : 'Se reportan ' . $n . ' incidencias') . ' · ' . self::h($turnos) . '. Van también en el PDF adjunto.</p>'
+        $tabla = '<p style="margin:0 0 10px">' . ($n === 1 ? 'Se reporta 1 incidencia' : 'Se reportan ' . $n . ' incidencias') . ' · ' . self::h($turnos) . '. ' . ($n === 1 ? 'Va' : 'Van') . ' también en el PDF adjunto.</p>'
                . '<table cellspacing="0" cellpadding="6" style="border-collapse:collapse;width:100%;font-size:13px">'
-               . '<tr style="background:#0C447C;color:#ffffff;text-align:left"><th>Fecha y hora</th><th>Tipo</th><th>ID</th><th>Nombre</th><th>Empresa</th><th>Qué pasó</th><th>Reportó</th></tr>';
-        foreach ($inc as $i) {
-            $tabla .= '<tr style="border-bottom:1px solid #dfe5ef;vertical-align:top"><td style="white-space:nowrap">' . self::h(Tablero::fechaHora((string)$i['capturado'])) . '</td>'
-                    . '<td style="color:#8A3B00;font-weight:bold">' . self::h($i['tipo_nombre']) . '</td><td><b>' . self::h($i['codigo']) . '</b></td>'
-                    . '<td>' . self::h($i['persona']) . '</td><td>' . self::h($i['empresa'] ?? '') . '</td><td>' . self::h($i['detalle']) . '</td>'
-                    . '<td>' . self::h($i['nombre']) . ($i['supervisor'] ? ' (supervisor)' : '') . '</td></tr>';
+               . '<tr style="background:#0C447C;color:#ffffff;text-align:left"><th>Cuándo y qué</th><th>Quién</th></tr>';
+        foreach ($inc as $i) {      // en dos renglones: en un teléfono las siete columnas no cabían
+            $tabla .= '<tr style="vertical-align:top"><td>' . self::h(Tablero::fechaHora((string)$i['capturado'])) . '<br><span style="color:#8A3B00;font-weight:bold">' . self::h($i['tipo_nombre']) . '</span></td>'
+                    . '<td>' . ((string)$i['codigo'] !== '' ? '<b>' . self::h($i['codigo']) . '</b> · ' : '') . self::h($i['persona']) . (($i['empresa'] ?? '') !== '' ? '<br><span style="color:#5a6072">' . self::h($i['empresa']) . '</span>' : '') . '</td></tr>'
+                    . '<tr style="border-bottom:1px solid #dfe5ef"><td colspan="2" style="padding-top:0">' . ((string)$i['detalle'] !== '' ? self::h($i['detalle']) . '<br>' : '')
+                    . '<span style="color:#5a6072">Reportó ' . self::h($i['nombre']) . ($i['supervisor'] ? ' (supervisor)' : '') . '</span></td></tr>';
         }
         $tabla .= '</table>';
-        $texto = 'Incidencias' . Planta::enTitulo() . ' · ' . $turnos . "\n\n" . implode("\n", array_map(fn($i) =>
+        $texto = 'Incidencias' . self::planta() . ' · ' . $turnos . "\n\n" . implode("\n", array_map(fn($i) =>
             Tablero::fechaHora((string)$i['capturado']) . ' · ' . $i['tipo_nombre'] . ' · ' . ($i['codigo'] !== '' ? 'ID ' . $i['codigo'] . ' · ' : '') . $i['persona']
             . ($i['detalle'] !== '' ? ' · ' . $i['detalle'] : ''), $inc));
-        $html = self::cuerpo('Reporte de incidencias' . Planta::enTitulo(), $tabla, $usr, $nota);
+        $html = self::cuerpo('Reporte de incidencias' . self::planta(), $tabla, $usr, $nota);
         $adj = 'Incidencias_' . strtoupper(Planta::clave()) . '_' . date('Y-m-d', ControlAccesos::ahora()) . '.pdf';
         $r = $this->enviar($usr, 'incidencias', $para, $asunto, $html, $texto, [[$pdf['ruta'], $adj]], array_column($inc, 'id'),
                            ['n' => $n, 'turnos' => $turnos, 'paginas' => $pdf['paginas']]);
@@ -455,7 +461,7 @@ final class Correo {
               . 'table.t td{padding:1.4mm 2mm;border-bottom:0.2mm solid #dfe5ef;vertical-align:top}.nota{font-size:8.3pt;color:#5a6072}.tipo{color:#8A3B00;font-weight:bold}</style>'
               . '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse"><tr>'
               . '<td style="width:42mm;vertical-align:middle">' . ($logo ? '<img src="' . $h($logo) . '" style="width:38mm">' : '') . '</td>'
-              . '<td style="vertical-align:middle;padding-left:4mm"><div style="font-size:17pt;font-weight:bold;color:#0C447C">REPORTE DE INCIDENCIAS' . $h(mb_strtoupper(Planta::enTitulo(), 'UTF-8')) . '</div>'
+              . '<td style="vertical-align:middle;padding-left:4mm"><div style="font-size:17pt;font-weight:bold;color:#0C447C">REPORTE DE INCIDENCIAS' . $h(mb_strtoupper(self::planta(), 'UTF-8')) . '</div>'
               . '<div style="font-size:11pt">' . $h(self::textoTurnos($inc)) . ' · ' . (count($inc) === 1 ? '1 incidencia' : count($inc) . ' incidencias') . '</div>'
               . '<div class="nota">Lo envió ' . $h(self::quien($usr)) . ' (' . $h(self::nombreRol($usr)) . ') el ' . $h(Tablero::fechaHora(self::ahoraTxt())) . '.</div></td></tr></table>'
               . '<table class="t" repeat_header="1" style="margin-top:5mm"><thead><tr><th width="4%">N.º</th><th width="11%">Fecha y hora</th><th width="6%">Turno</th><th width="12%">Tipo</th>'
@@ -478,9 +484,9 @@ final class Correo {
         try {
             $mpdf = new \Mpdf\Mpdf(['mode' => 'utf-8', 'format' => 'A4', 'orientation' => 'L', 'margin_top' => 10, 'margin_bottom' => 14,
                                     'margin_left' => 10, 'margin_right' => 10, 'margin_header' => 0, 'margin_footer' => 6, 'tempDir' => self::tmpMpdf()]);
-            $mpdf->SetTitle('Incidencias' . Planta::enTitulo());
+            $mpdf->SetTitle('Incidencias' . self::planta());
             $mpdf->SetAuthor('AVBA Control de Accesos');
-            $mpdf->SetFooter('Reporte de incidencias' . Planta::enTitulo() . '||Página {PAGENO} de {nbpg}');
+            $mpdf->SetFooter('Reporte de incidencias' . self::planta() . '||Página {PAGENO} de {nbpg}');
             $mpdf->WriteHTML($html);
             $ruta = Tablero::carpetaReportes() . 'CORREO_INC_' . bin2hex(random_bytes(8)) . '.pdf';
             $mpdf->Output($ruta, 'F');
@@ -595,7 +601,7 @@ final class Correo {
         if (isset($pdf['error'])) return ['status' => 'error', 'message' => $pdf['error']];
         $n = count($gente);
         $hoy = date('Y-m-d', ControlAccesos::ahora());
-        $asunto = 'Carnets de ingreso' . Planta::enTitulo() . ' · ' . Tablero::fecha($hoy) . ' (' . $n . ')';
+        $asunto = 'Carnets de ingreso' . self::planta() . ' · ' . Tablero::fecha($hoy) . ' (' . $n . ')';
         $lista = '<table cellspacing="0" cellpadding="5" style="border-collapse:collapse;font-size:13px;margin-top:6px">'
                . '<tr style="background:#06407C;color:#ffffff;text-align:left"><th>Carnet</th><th>Nombre</th><th>Empresa</th></tr>';
         foreach (array_slice($gente, 0, 80) as $g) $lista .= '<tr style="border-bottom:1px solid #dfe5ef"><td><b>' . self::h($g['texto']) . '</b></td><td>' . self::h($g['nombre']) . '</td><td>' . self::h($g['empresa']) . '</td></tr>';
@@ -609,7 +615,7 @@ final class Correo {
                 . '<li>Recorta por las líneas punteadas y enmica.</li></ol>';
         $texto = $asunto . "\n\nVan adjuntos los carnets para imprimir (Carta, 100 %, a doble cara volteando por el borde largo), recortar y enmicar.\n\n"
                . implode("\n", array_map(fn($g) => $g['texto'] . ' · ' . $g['nombre'] . ' · ' . $g['empresa'], array_slice($gente, 0, 200)));
-        $html = self::cuerpo('Carnets de ingreso' . Planta::enTitulo(), $dentro, $usr, mb_substr(trim((string)($p['nota'] ?? '')), 0, 1000));
+        $html = self::cuerpo('Carnets de ingreso' . self::planta(), $dentro, $usr, mb_substr(trim((string)($p['nota'] ?? '')), 0, 1000));
         $adj = 'Carnets_de_ingreso_' . strtoupper(Planta::clave()) . '_' . $hoy . '.pdf';
         $r = $this->enviar($usr, 'carnets', $para, $asunto, $html, $texto, [[$pdf['ruta'], $adj]], array_column($gente, 'codigo'),
                            ['n' => $n, 'hojas' => $pdf['hojas'], 'quien' => (string)($p['quien'] ?? '')]);

@@ -143,8 +143,8 @@ const deLado = p => p.evaluate(() => document.documentElement.scrollWidth - docu
     await p.check('#dper-acts input[value="Trabajos en altura"]');
     await foto(p, '04-persona-form');
     await p.click('#dper-ok');
-    ok(/Se registró/.test(await toast(p, /Se registró/)), 'se registra');
     await p.waitForSelector('#dqr:not([hidden])');
+    ok(/Se registró/.test(await texto(p, '#dqr')), 'se registra: lo dice la ventana de su QR («' + (await texto(p, '#dqr-ok')).slice(0, 90) + '»)');
     ok(/todavía no entra: faltan 13 documentos/.test(await texto(p, '#dqr-entra')) && await p.isHidden('#dqr-con') && await p.isVisible('#dqr-img'), 'y sale su QR, aunque todavía le faltan documentos');
     await p.click('#dqr-x');
     await p.waitForSelector('.dper.abierta');
@@ -153,15 +153,15 @@ const deLado = p => p.evaluate(() => document.documentElement.scrollWidth - docu
     // Su INE: dos fotos y hasta cuándo vale
     await p.locator('.dper.abierta .dreq', { hasText: 'Identificación oficial' }).locator('[data-subir]').click();
     await p.waitForSelector('#dsub:not([hidden])');
-    ok(await p.isVisible('#dsub-c-vence') && await p.isHidden('#dsub-c-fecha') && /Frente y reverso/.test(await texto(p, '#dsub-ayuda')), 'la INE pide hasta cuándo vale y dice qué traer');
+    ok(await p.isVisible('#dsub-ano') && await p.isHidden('#dsub-vence') && await p.isHidden('#dsub-c-fecha') && /Frente y reverso/.test(await texto(p, '#dsub-ayuda')), 'la INE pide hasta cuándo vale y dice qué traer');
     await p.click('#dsub-enviar');
     ok(/foto o el PDF/.test(await texto(p, '#dsub-err')), 'sin fotos no se manda');
     await p.setInputFiles('#dsub-a', [TMP + '/ine-frente.jpg', TMP + '/ine-reverso.jpg']);
     await p.waitForFunction(() => document.querySelectorAll('#dsub-hojas .dh img').length === 2);
     await p.click('#dsub-enviar');
-    ok(/hasta cuándo vale/.test(await texto(p, '#dsub-err')), 'sin la fecha no se manda');
-    await p.fill('#dsub-vence', dia(hoy, 1000));
-    ok(await p.isHidden('#dsub-err'), 'al escribir la fecha, el aviso rojo se quita');
+    ok(/hasta cuándo vale|año de vigencia/.test(await texto(p, '#dsub-err')), 'sin el año no se manda («' + (await texto(p, '#dsub-err')) + '»)');
+    await p.selectOption('#dsub-ano', { index: 4 });
+    ok(await p.isHidden('#dsub-err') && /^20\d\d-12-31$/.test(await p.inputValue('#dsub-vence')), 'la credencial sólo dice el año: se elige y vale hasta el 31 de diciembre (' + (await p.inputValue('#dsub-vence')) + '); el aviso rojo se quita');
     await foto(p, '05-subir');
     await p.click('#dsub-enviar');
     ok(/se mandó a revisión/.test(await toast(p, /se mandó a revisión/)), 'se manda: «se mandó a revisión»');
@@ -220,7 +220,7 @@ const deLado = p => p.evaluate(() => document.documentElement.scrollWidth - docu
     await r.waitForSelector('#rev:not([hidden])');
     await r.waitForFunction(() => [...document.querySelectorAll('#rev-hojas img')].filter(i => i.complete && i.naturalWidth > 0).length === 2);
     ok(/RAMIRO ESTEBAN VILLARREAL DUARTE/.test(await texto(r, '#rev-quien')) && new RegExp(C1).test(await texto(r, '#rev-quien')), 'la INE: sus dos hojas en grande, la persona y su CURP');
-    ok(await r.inputValue('#rv-vence') === dia(hoy, 1000), 'con la vigencia que escribió la empresa');
+    ok(/^20\d\d-12-31$/.test(await r.inputValue('#rv-vence')), 'con la vigencia que escribió la empresa (' + (await r.inputValue('#rv-vence')) + ')');
     await r.click('#rev-hojas img');
     await r.waitForSelector('#dvis:not([hidden]) img');
     await r.keyboard.press('ArrowRight');
@@ -234,7 +234,9 @@ const deLado = p => p.evaluate(() => document.documentElement.scrollWidth - docu
     await r.click('#rv-confirmar');
     ok(/Observado/.test(await toast(r, /Observado/)), 'observada');
     await r.waitForFunction(() => /Opinión de cumplimiento del SAT/.test(document.getElementById('rev-tit').textContent));
-    ok(/PDF/.test(await texto(r, '#rev-hojas')) && /Abrir el PDF/.test(await texto(r, '#rev-hojas')) && /Opinión positiva/.test(await texto(r, '#rev-quien')), 'sigue la siguiente: el PDF con su nota');
+    const pdf = await r.getAttribute('#rev-hojas iframe', 'src');
+    ok(/tipo=doc_hoja&id=\d+&k=[0-9a-f]{16}\.[0-9a-f]{32}#view=FitH$/.test(pdf) && !/token/.test(pdf) && /Opinión positiva/.test(await texto(r, '#rev-quien')), 'sigue la siguiente: el PDF ahí mismo, con su nota; su dirección no lleva la sesión');
+    ok((await r.evaluate(async u => (await fetch(u.split('#')[0])).headers.get('content-type'), pdf)) === 'application/pdf', 'y se abre');
     ok(await r.inputValue('#rv-fecha') === dia(hoy, -3), 'con la fecha que escribió la empresa');
     await r.click('#rv-aprobar');
     ok(/Aprobado/.test(await toast(r, /Aprobado/)), 'aprobada');
@@ -268,7 +270,7 @@ const deLado = p => p.evaluate(() => document.documentElement.scrollWidth - docu
     await p.click('.dper.abierta .dreq[data-estado=observado] [data-subir]');
     ok(/Se observó: No se lee el reverso/.test(await texto(p, '#dsub-motivo')), 'al corregir, la ventana recuerda el motivo');
     await foto(p, '10-corregir');
-    await p.fill('#dsub-vence', dia(hoy, 1000));
+    await p.selectOption('#dsub-ano', { index: 4 });
     await p.setInputFiles('#dsub-a', [TMP + '/ine-frente.jpg', TMP + '/ine-reverso.jpg']);
     await p.waitForFunction(() => document.querySelectorAll('#dsub-hojas .dh img').length === 2);
     await p.click('#dsub-enviar');

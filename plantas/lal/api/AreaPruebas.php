@@ -354,6 +354,15 @@ final class AreaPruebas {
             $con = (string)md5_file(__FILE__);
             if (($ya['huella'] ?? '') === $v && ($ya['con'] ?? '') === $con) return false;
             $c = @fopen(sys_get_temp_dir() . '/area-' . md5($a) . '.candado', 'c'); if (!$c || !flock($c, LOCK_EX | LOCK_NB)) return false;
+            // Primero las reglas con las que se copia: con las de antes, un cambio que no esperaban la dejaba para siempre en la versión vieja (30/12/2026). La página se vuelve a abrir sola y la vuelta siguiente ya usa éstas
+            $reglas = false;
+            foreach (['api/AreaPruebas.php', 'api/AreaEjemplos.php', 'api/AreaAccesos.php'] as $f) {
+                $t = (string)@file_get_contents("$de/$f"); if ($t === '' || md5($t) === @md5_file("$a/$f")) continue;
+                $tmp = "$a/$f.nuevo" . getmypid(); if (@file_put_contents($tmp, $t) !== strlen($t) || !@rename($tmp, "$a/$f")) { @unlink($tmp); throw new \RuntimeException("No se pudo guardar $f"); }
+                if (function_exists('opcache_invalidate')) @opcache_invalidate("$a/$f", true);
+                $reglas = true;
+            }
+            if ($reglas) return true;
             $n = self::copiar($de, $a);
             $p = json_decode((string)@file_get_contents("$de/publicado.json"), true);
             if (($p['huella'] ?? '') !== $v) return $n > 0;                            // se publicó otra mientras se copiaba: la siguiente vez se completa

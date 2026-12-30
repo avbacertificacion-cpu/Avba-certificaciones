@@ -68,8 +68,9 @@ ok(q({ 1: 'JUAN MANUEL LOPEZ PEREZ' }, cort('LOPEZ PEREZ', 'JUAN M'), { nac: () 
 ok(!q({ 1: 'JUAN LOPEZ PEREZ' }, doc('PEREZ LOPEZ', 'JUAN')).codigo && !q({ 1: 'JUAN PEREZ GOMEZ' }, doc('PEREZ LOPEZ', 'JUAN')).candidatos.length, 'los apellidos al revés no se deciden solos; otro apellido no es ella');
 
 // ══ 2) El servidor ══
-const alta = async n => { const x = await pide(LAL, 'PADRON_GUARDAR', 'tok-admin', { codigo: '', nombre: n, empresa: 'MONTAJES DEL GOLFO', cargo: 'AYUDANTE' }); if (x.status !== 'success') ok(false, JSON.stringify(x)); return sql(`SELECT codigo FROM personal WHERE nombre='${n}'`); };
-const A = await alta('RAMIRO ESTEBAN VILLARREAL DUARTE'), N = await alta('LUCIA FERNANDA OCHOA MIRELES');
+// (directo en la base: a mano sólo se agrega en «Personal por empresa», cuidado 61)
+const alta = (id, n) => { sql(`INSERT INTO personal (clave, codigo, nombre, empresa, cargo, creado, actualizado, actualizado_por) VALUES ('${id}', '${id}', '${n}', 'MONTAJES DEL GOLFO', 'AYUDANTE', NOW(), NOW(), 'PRUEBA')`); return id; };
+const A = alta('20001', 'RAMIRO ESTEBAN VILLARREAL DUARTE'), N = alta('20002', 'LUCIA FERNANDA OCHOA MIRELES');
 const reglas = await pide(LAL, 'ACCESOS_TARJETA_REGLAS', 'tok-punto1', {}, true);
 ok(reglas.reglas.documentoOficial === true, 'la regla de LAL llega a la tableta');
 const caja = v => pide(LAL, 'ACCESOS_ALERTAS_16H', 'tok-punto1', { docof_v: v }, true);

@@ -30,6 +30,10 @@ en GitHub → Actions → «Re-run failed jobs». `workflow_dispatch` sólo apar
 **Después de publicar, dónde se ven los errores:** en el servidor, `~/.logs/error_log_gestion_avba_com_mx` (los de PHP de todas las plantas y del Sistema de
 Gestión) y `~/.logs/mysql_connection_limit.log` (las conexiones que rechazó el hosting: acepta 20 nuevas por segundo entre todos). No en `public_html`.
 
-**Horario:** nada delicado de 05:00 a 06:30 ni de 17:00 a 18:30, hora de México (el cambio de turno en las casetas).
+**Horario:** nada delicado en el cambio de turno de las casetas, hora de México: ATC y CDU, de 05:00 a 06:30 y de 17:00 a 18:30; TMZ y LAL, de 06:15 a 07:30 y de 18:15 a 19:30
+(ahí se entra desde las 06:30 y las 18:30 y el corte es a las 07:00 y a las 19:00).
+
+**Los respaldos:** el hosting guarda una copia por semana de los archivos y de las bases (los miércoles a las 07:15, hora de México; de los últimos 49 días), en hPanel → Archivos → Copias de seguridad. Una planta recién instalada no está en
+ninguna hasta el miércoles siguiente. La Laguna guarda además su base cada día, con su tarea programada: [cómo y cómo regresarla](../plantas/lal/docs/cuidados/71-respaldo-diario.md). Las demás plantas todavía no.
 
 La app se publica aparte: [app-android.md](app-android.md).

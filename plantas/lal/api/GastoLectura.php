@@ -65,7 +65,7 @@ final class GastoLectura {
         $st = $pdo->prepare("SELECT a.documento_id, a.datos, a.modelo FROM doc_huellas h JOIN doc_analisis a ON a.documento_id = h.documento_id AND a.estado = 'ok' WHERE h.huella = ? AND h.documento_id <> ? ORDER BY a.cuando DESC LIMIT 1");
         $st->execute([$huella, $documentoId]); $f = $st->fetch(PDO::FETCH_ASSOC); if (!$f) return null;
         $j = json_decode((string)$f['datos'], true); if (!is_array($j['datos'] ?? null)) return null;
-        foreach ((array)($j['hallazgos'] ?? []) as $h) if (str_starts_with((string)($h[1] ?? ''), 'Sólo se analizaron')) return null;      // aquella vez no se leyó completo
+        foreach ((array)($j['hallazgos'] ?? []) as $h) if (preg_match('/^(Sólo se analizaron|Se leyó con la lectura sencilla)/u', (string)($h[1] ?? ''))) return null;      // aquella vez no se leyó completo, o con el modelo de respaldo
         $st = $pdo->prepare("SELECT nombre, nss, curp FROM doc_lista WHERE documento_id = ? ORDER BY n"); $st->execute([(int)$f['documento_id']]);
         return ['datos' => $j['datos'], 'salud' => $j['salud'] ?? null, 'lista' => $st->fetchAll(PDO::FETCH_NUM), 'modelo' => (string)$f['modelo']];
     }
@@ -74,6 +74,25 @@ final class GastoLectura {
         $pdo->prepare("INSERT INTO doc_huellas (documento_id, huella) VALUES (?, ?) ON DUPLICATE KEY UPDATE huella = VALUES(huella)")->execute([$documentoId, $huella]);
     }
 
+    /** Los documentos ya quitados con esas mismas hojas: su lectura ya la tiene el que los sustituyó */
+    public static function quitados(PDO $pdo, string $huella): array {
+        $st = $pdo->prepare("SELECT h.documento_id FROM doc_huellas h JOIN doc_documentos d ON d.id = h.documento_id AND d.estado = 'X' WHERE h.huella = ?"); $st->execute([$huella]);
+        return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+    }
+    public static function olvidar(PDO $pdo, int $documentoId): void { self::asegurar($pdo); $pdo->prepare("DELETE FROM doc_huellas WHERE documento_id = ?")->execute([$documentoId]); }
+
+    /** Cuántas lecturas de documentos se han hecho en un día (también las repetidas): para el límite del día. Las pruebas del modelo no cuentan */
+    public static function hechas(PDO $pdo, string $dia): int {
+        self::asegurar($pdo);
+        $st = $pdo->prepare("SELECT COUNT(*) FROM ia_lecturas WHERE documento_id > 0 AND cuando >= ? AND cuando < ? + INTERVAL 1 DAY"); $st->execute(["$dia 00:00:00", "$dia 00:00:00"]);
+        return (int)$st->fetchColumn();
+    }
+    /** Las de una empresa ese día: que una sola no se acabe el límite de todas */
+    public static function hechasDe(PDO $pdo, int $empresaId, string $dia): int {
+        self::asegurar($pdo);
+        $st = $pdo->prepare("SELECT COUNT(*) FROM ia_lecturas l JOIN doc_documentos d ON d.id = l.documento_id WHERE d.empresa_id = ? AND l.cuando >= ? AND l.cuando < ? + INTERVAL 1 DAY"); $st->execute([$empresaId, "$dia 00:00:00", "$dia 00:00:00"]);
+        return (int)$st->fetchColumn();
+    }
     /** Lo de un mes («2026-12»): ['lecturas', 'pesos'] */
     public static function mes(PDO $pdo, string $mes): array {
         self::asegurar($pdo);

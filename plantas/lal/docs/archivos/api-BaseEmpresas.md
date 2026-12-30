@@ -20,4 +20,4 @@ revisó y qué pasó). `asegurar` agrega las columnas a unas tablas de antes.
 
 **El personal de AVBA de la nómina** (cuidado 60): `deAvba` (los que siguen en la empresa AVBA, por su clave) y `agregarAvba` (agrega a quien Nómina da de alta: apto SÍ y con su QR).
 
-**En LAL** (cuidado 61), `guardarPersona` responde `YA_ESTA` también si esa persona ya está activa en el control documental (`enDocumental`): entra con sus documentos, no con un segundo QR que no los pide. Con `aunque`, es otra persona que se llama igual.
+**En LAL** (cuidado 61), `guardarPersona` responde `YA_ESTA` también si esa persona ya está activa en el control documental (`enDocumental`): entra con sus documentos, no con un segundo QR que no los pide. Con `aunque`, es otra persona que se llama igual. `aplicar` tampoco agrega ni regresa a esa gente, ni a quien allá se dio de baja, cuando viene en el Excel o en la hoja (va en `avisos` y en `cifras.con_documentos`), y `lista` marca a quien ya estaba (`documental`), salvo que se haya dicho que es otra (`otra`: se recuerda en `ca_ajustes`, `base_otra_…`). `clavesVigentes`: quién sigue en esta base (`Personal`).

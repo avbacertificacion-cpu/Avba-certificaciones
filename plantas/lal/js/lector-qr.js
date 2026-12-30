@@ -18,6 +18,8 @@
                          iconos grandes y renglones, con su tono; los botones de abajo siguen a la mano y tocarla la quita. El
                          ROJO se queda su tiempo: el resultado de otra credencial (que no sea rojo) sale cuando termina; y al
                          leer OTRA credencial con un resultado que no es rojo a la vista, ése se quita (se ve «LEÍDO…»).
+                         repetido y repetidoMal (LAL): lo que dice abajo la cámara si ESE QR sigue enfrente cuando se quita su
+                         resultado (sin ellos, o.avisoRepetido); un renglón de lineas puede ser { t, mal: true }: en rojo
                          acciones [{id, texto}] y accionesTit: botones para corregir el resultado (TMZ, la misma tableta para la
                          entrada y la salida: «¿No vas de salida?»); al tocar uno, el evento «accion» {codigo, id}
      foto(o)           → la fotografía de la persona (la primera vez que pasa su credencial): la misma cámara con un óvalo
@@ -30,6 +32,8 @@
                          antes (síncrona): lo nuevo es r.caraLista (abajo), si la página la pidió con o.quiereCara. Si no la
                          pidió (la copia decía que ya tenía foto y el servidor dice que no), la recorta a pedido de la foto de
                          la credencial de ESA lectura (a la mitad de detalle); sin foto de esa lectura, ''
+     aviso(texto)      → (LAL) una tira roja arriba de la cámara, encima de todo, hasta que se llame con '' (la hora de la
+                         tableta está mal: accesos.html, revisarReloj). Se puede poner antes de abrir la cámara
      recibido(id), anotar(d), medicion() → abajo, «Contrato con las páginas»
      prepararDocumento() → baja y prepara el lector de documentos oficiales (js/documento/: ~2.4 MB, una vez) para que después
                          sirva sin señal. Sólo lo llama la planta que entra con INE, licencia o pasaporte (TMZ)
@@ -328,7 +332,7 @@
       var lote = MED_PEND.slice();
       var mal = function () { try { localStorage.setItem(MED_CLAVE, String(Date.now() - cada + 10 * 60000)); } catch (e) {} };   // (otra vez en 10 min)
       fetch('api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ses.token },
-        body: JSON.stringify({ action: 'APP_DIAGNOSTICO', token: ses.token, payload: { reportes: lote } }) })
+        body: JSON.stringify({ action: 'APP_DIAGNOSTICO', payload: { reportes: lote } }) })
         .then(function (r) { return r.json(); })
         .then(function (j) { if (j && j.status === 'success') MED_PEND = MED_PEND.filter(function (x) { return lote.indexOf(x) < 0; }); else mal(); }, mal);
     } catch (e) {}
@@ -379,7 +383,7 @@
       localStorage.setItem('ca_qr_zxing_aviso', hoy);
       var pagina = String(location.pathname || '').split('/').pop() || 'index.html';
       fetch('api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.token },
-        body: JSON.stringify({ action: 'APP_DIAGNOSTICO', token: s.token, payload: { reportes: [{
+        body: JSON.stringify({ action: 'APP_DIAGNOSTICO', payload: { reportes: [{
           uid: 'qr-' + d.getTime().toString(36) + '-' + Math.random().toString(36).slice(2, 10), tipo: 'otro', version: '',
           equipo: String(navigator.userAgent || '').slice(0, 120), pantalla: pagina,
           cuando: hoy + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()),
@@ -557,6 +561,10 @@
     '#lqr .lqr-p-nom{font-size:clamp(22px,4.4vw,36px);font-weight:800;margin-top:10px;line-height:1.15}' +
     '#lqr .lqr-p-emp{font-size:clamp(15px,2.6vw,20px);font-weight:600;opacity:.9;margin-top:3px}' +
     '#lqr .lqr-p-lin{margin:10px auto 0;padding:0;list-style:none;font-size:clamp(16px,2.8vw,22px);font-weight:600;max-width:900px}#lqr .lqr-p-lin li{margin-top:4px}' +
+    '#lqr .lqr-p-lin li.mal{display:table;margin:8px auto 0;padding:5px 14px;border-radius:12px;background:#b3261e;color:#fff;font-weight:800;border:2px solid #fff}' +
+    // (LAL) La tira de aviso (LECTOR.aviso): encima del resultado; lo de abajo se recorre para que no le tape el título
+    '#lqr .lqr-aviso{position:absolute;z-index:8;left:0;right:0;top:0;padding:calc(9px + env(safe-area-inset-top)) 16px 9px;background:#8f1f1f;color:#fff;border-bottom:3px solid #fff;text-align:center;font-size:clamp(15px,2.6vw,21px);font-weight:900;line-height:1.2}' +
+    '#lqr .lqr-aviso[hidden]{display:none}#lqr.con-aviso .lqr-arriba{padding-top:calc(74px + env(safe-area-inset-top))}#lqr.con-aviso .lqr-panel{padding-top:calc(82px + env(safe-area-inset-top))}' +
     // Su foto registrada (la primera que se le tomó), LO MÁS GRANDE POSIBLE: quien vigila compara a la persona con ella. Ocupa el
     // espacio que queda (ajustarFoto le pone el tamaño exacto, vertical 3:4); con muchos avisos, al menos ~40 % de la pantalla
     '#lqr .lqr-p-fig{flex:1 1 0;min-height:min(40vh,62vw);margin:12px 0 8px;position:relative}' +
@@ -618,7 +626,7 @@
       '<div class="lqr-arriba"><div class="lqr-tit"></div><div class="lqr-sub"></div><div class="lqr-motor" hidden></div></div>' +
       '<div class="lqr-centro"><div class="lqr-marco"><div class="lqr-leido" aria-hidden="true">LEÍDO · consultando…</div></div>' +
         '<div class="lqr-cuenta" hidden aria-hidden="true"></div><div class="lqr-estado" aria-live="polite"></div></div>' +
-      '<div class="lqr-panel" hidden aria-live="assertive"></div>' +
+      '<div class="lqr-panel" hidden aria-live="assertive"></div>' + '<div class="lqr-aviso" hidden role="alert"></div>' +
       '<div class="lqr-abajo">' +
         '<button type="button" data-a="escribir">Escribir ID</button>' +
         '<button type="button" data-a="camara">Cambiar cámara</button>' +
@@ -643,6 +651,8 @@
     // La primera imagen en cuanto la cámara la tiene (antes se esperaban 300 ms fijos): ciclo() también revisa cada LISTO_MS
     ['loadeddata', 'playing'].forEach(function (ev) { el.video.addEventListener(ev, videoListo); });
     el.panel = d.querySelector('.lqr-panel');
+    el.aviso = d.querySelector('.lqr-aviso');
+    pintarAviso();
     el.cuenta = d.querySelector('.lqr-cuenta');
     // Tocar el resultado lo quita antes (y vuelve la cámara); el rojo (vetado) se queda su tiempo
     el.panel.addEventListener('click', function (ev) {
@@ -1126,6 +1136,8 @@
   }
   function ocultarLeido() { if (el.leido) el.leido.classList.remove('ver'); if (st) clearTimeout(st.tLeido); }
   function noEs(texto, c) { return c && c.clase === 'prueba' ? PRUEBA_TX : 'Ese QR no es de una credencial: «' + corto(texto) + '»'; }
+  var avisoFijo = '';
+  function pintarAviso() { if (!el.aviso) return; el.aviso.textContent = avisoFijo; el.aviso.hidden = !avisoFijo; el.raiz.classList.toggle('con-aviso', !!avisoFijo); }
   function alLeer(s, texto) {
     var o = s.o, c = clasificar(texto, o);
     if (s.entregada) return;                                        // (leer: ya se entregó una; la cámara se cierra en un momento)
@@ -1166,7 +1178,7 @@
     // credenciales a la vista no se turnan)
     var vistos = s.vistos || (s.vistos = {});
     for (var k in vistos) if (ahora - vistos[k] >= MISMA_MS) delete vistos[k];
-    if (vistos[texto]) { vistos[texto] = ahora; avisarRepetido(s); return; }
+    if (vistos[texto]) { vistos[texto] = ahora; avisarRepetido(s, c, texto); return; }
     vistos[texto] = ahora;
     if (c.clase === 'otro' || c.clase === 'prueba') { s.leido = texto; estado(noEs(texto, c), true); return; }
     s.pausaHasta = ahora + 900;
@@ -1188,10 +1200,14 @@
     if (pf || pc) setTimeout(function () { fotosDeLectura(s, pf, pc, regC, c.codigo, respC); }, 0);
   }
   /** (TMZ, cuidado 59) El mismo QR sigue frente a la cámara y ya no se ve su resultado: abajo se dice que ya se leyó y qué hacer (o.avisoRepetido);
-      se quita solo cuando la cámara deja de verlo */
-  function avisarRepetido(s) {
-    if (!s.o.avisoRepetido || !el.panel || !el.panel.hidden || Date.now() < s.pausaHasta) return;
-    estado(s.o.avisoRepetido);
+      se quita solo cuando la cámara deja de verlo. (LAL) Primero hay que ver qué QR es: el de otra planta o el de un volante se vuelve a decir en
+      rojo (no se registró nada) y el de una credencial dice lo de SU resultado (mostrar: repetido). A todos les salía «ya se leyó… para marcar la
+      salida, vuelve a pasarlo»: también al que no es de aquí, a quien salió en rojo y a quien acababa de marcar su salida */
+  function avisarRepetido(s, c, texto) {
+    var ajeno = c.clase === 'otro' || c.clase === 'prueba', de = !ajeno && s.dichos ? s.dichos[sin0(c.codigo)] : null, tx = ajeno ? noEs(texto, c) : de ? de.tx : s.o.avisoRepetido;
+    if (!tx || !el.panel || !el.panel.hidden || Date.now() < s.pausaHasta) return;
+    if (de) de.t = Date.now();
+    estado(tx, ajeno || !!(de && de.mal));
     clearTimeout(s.tRepetido);
     s.tRepetido = setTimeout(function () { if (st === s && !s.cerrado && !s.foto) estado(textoEspera(s)); }, 1800);
   }
@@ -1432,6 +1448,11 @@
     if (!s || s.cerrado) return;
     var color = { verde: 'verde', azul: 'azul', amarillo: 'amarillo', rojo: 'rojo', gris: 'gris', morado: 'morado' }[d.color] || '';
     var seg = Math.max(1, Math.min(8, +d.segundos || 2.5)), ya = Date.now();
+    if (d.repetido && d.codigo) {                                    // (lo de hace más de un minuto ya no hace falta: su QR se retiró)
+      s.dichos = s.dichos || {};
+      for (var q in s.dichos) if (ya - s.dichos[q].t > 60000) delete s.dichos[q];
+      s.dichos[sin0(d.codigo)] = { tx: String(d.repetido), mal: !!d.repetidoMal, t: ya };
+    }
     if (s.panel && s.panel.color === 'rojo' && ya < s.panel.hasta && el.panel && !el.panel.hidden && color !== 'rojo' && s.panel.codigo !== sin0(d.codigo)) {
       if (!d._provisional) { s.diferido = { d: d, t: ya }; if (s.provDe === sin0(d.codigo)) clearTimeout(s.tProv); }
       return;
@@ -1463,7 +1484,7 @@
     }).join('') + '</div>';
     else if (d.sinPermisos) h += '<div><div class="lqr-p-sinpm">🚫 SIN PERMISOS DE EQUIPOS</div></div>';
     var lin = Array.isArray(d.lineas) ? d.lineas : [];
-    if (lin.length) h += '<ul class="lqr-p-lin">' + lin.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+    if (lin.length) h += '<ul class="lqr-p-lin">' + lin.map(function (x) { var o = x && typeof x === 'object'; return '<li' + (o && x.mal ? ' class="mal"' : '') + '>' + esc(o ? x.t : x) + '</li>'; }).join('') + '</ul>';
     // Botones para corregir el resultado (acciones: [{id, texto}], accionesTit): al tocar uno, el evento «accion» {codigo, id}
     var acc = Array.isArray(d.acciones) ? d.acciones.slice(0, 3) : [];
     if (acc.length) h += '<div class="lqr-p-acc">' + (d.accionesTit ? '<p>' + esc(d.accionesTit) + '</p>' : '') + acc.map(function (x) {
@@ -1702,6 +1723,7 @@
       return abrir('continuo', o).catch(function (e) { cerrar(false); throw new Error(msgCamara(e)); });
     },
     mostrar: function (d) { mostrarPanel(d || {}); return Promise.resolve(); },
+    aviso: function (t) { avisoFijo = String(t || ''); pintarAviso(); return Promise.resolve(); },
     foto: function (o) { return new Promise(function (ok) { abrirFoto(o || {}, ok); }); },
     caraDeLectura: caraDeLectura,
     /** La página ya tiene la lectura continua (ver «Contrato con las páginas»): cancela el panel provisional «LEÍDA» */

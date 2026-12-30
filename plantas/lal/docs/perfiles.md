@@ -39,19 +39,19 @@ demás («Esta cuenta sólo manda el reporte de las inducciones.») y `descargar
 **MEDICOQUANTUM** («Servicio médico de Quantum · documentos médicos»; sólo LAL, cuidado [67](cuidados/67-documentos-medicos.md); la crea Administración en Cuentas): valida los documentos médicos del personal de las empresas en
 `documental.html` («Por validar» y «Revisados») y es el único que los abre, con lo que se leyó de salud, las sugerencias y su nota. Nada más. Ni AVBA ni la planta ven esos documentos, sólo cómo van.
 
-**REVISOR** («Revisión documental (AVBA)»; **sólo en TMZ**, la planta con el control documental —`perfiles` de `api/plantas/tmz.json`—; la crea
+**REVISOR** («Revisión documental (AVBA)»; **sólo en las plantas con el control documental**: LAL y TMZ —`perfiles` de `api/plantas/lal.json`—; la crea
 ADMIN en Cuentas; cuidado 51): revisa los documentos de los contratistas (`documental.html`): los aprueba, los observa o los rechaza con su motivo
 (a la empresa le llega el aviso por correo), ve las empresas con su personal y la lista de documentos (sin cambiarla) y sube o corrige un
 documento por la empresa; no da de alta empresas ni cuentas; sin llave de subida; el enrutador le rechaza todo lo demás y `descargar.php` sólo
 le da las hojas de los documentos.
 
-**PROVEEDOR** («Proveedor · control documental»; **sólo en TMZ**; cuidado 51): la cuenta de una empresa contratista, **ligada a su empresa**
+**PROVEEDOR** («Proveedor · control documental»; **sólo en LAL y TMZ**; cuidado 51): la cuenta de una empresa contratista, **ligada a su empresa**
 (`doc_cuentas`); **se crea sola al invitarla** (su usuario sale del nombre de la empresa y le llega por correo con su contraseña) y se cambia sólo en
 Control documental (Cuentas no la ofrece y la enseña sin «Editar»): registra a su personal —con nombre y puesto ya descarga su QR— y sube sus
 documentos y los de su gente (`proveedor.html`); sólo ve lo de su empresa; sin llave de subida; el enrutador le rechaza todo
 lo demás y `descargar.php` sólo le da las hojas de los documentos de su empresa.
 
-**SUPERVISOR** («Supervisor · cursos DC-3»; **ya no hace falta una cuenta por supervisor: entran sin usuario ni contraseña con el enlace especial** que crea Administración en Cuentas —`api/EnlaceSupervisor.php`, cuidado 21—; la cuenta sigue funcionando; **sólo en la planta que lo tiene en su archivo** —`perfiles` de `api/plantas/cdu.json`: CDU—, la crea ADMIN
+**SUPERVISOR** («Supervisor · cursos DC-3»; **ya no hace falta una cuenta por supervisor: entran sin usuario ni contraseña con el enlace especial** que crea Administración en Cuentas —`api/EnlaceSupervisor.php`, cuidado 21—; la cuenta sigue funcionando; **sólo en la planta que lo tiene en su archivo** —`perfiles` de `api/plantas/cdu.json`: CDU; también LAL, donde los cursos son las constancias DC-3 aprobadas en Control documental—, la crea ADMIN
 en Cuentas; en ATC el perfil no existe: `Auth::perfilDisponible`): una pantalla con un solo botón muy grande que lee el QR del carnet y enseña los
 cursos DC-3 vigentes de la persona (`supervisor.html`), también sin internet; sólo `SESION`, `CAMBIAR_MI_CONTRASENA`, `ACCESOS_TARJETA_REGLAS`,
 `CURSOS_CAJA` (su copia: nombre, empresa y cursos, sin permisos ni la salud), `CURSOS_PERSONA` (con internet, los de la persona leída: cuidado 25), `APP_DIAGNOSTICO` y **sus incidencias** (`SUP_INCIDENCIA`, `SUP_INCIDENCIA_QUITAR`: cuidado 24); no registra entradas ni salidas, no recibe llave de subida, el

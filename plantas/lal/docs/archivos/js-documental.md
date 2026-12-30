@@ -22,3 +22,7 @@ las pruebas miden si caben.
 `data-lista` dice cómo salió: `bien`, `falta`, `sin` (no trae nombres) o `leer` (todavía no se lee). La tarjeta de la persona dice «No viene en SUA» (`no_viene`). `data-lista-total` dice cuántas personas trae el documento y que sólo se busca a las registradas.
 
 **`CA_DOC.leerDocumento(api, {id | uid, otra?})`** (cuidado 64) pide la lectura y espera a que termine; también la usa `documental.html`. Si el hosting corta la respuesta (504) o alguien más ya lo está leyendo, pregunta cada 5 segundos con `sigue`.
+
+**Lo de la revisión de punta a punta** (30/12/2026, cuidado 72): el visor (`#dvis`) acerca, gira y, a quien revisa, le da «Ya no vale: regresarlo» (`o.regresar`); en la ficha, «Revisar» (`o.revisar`). `afuera()` dice quién no entra hoy y por qué, y
+`ABAJO` lo que falta de la empresa. Los avisos de la persona con veto, de quien se llama igual y de quien tiene otro QR. «✔ Sí cumple» en bloque con su casilla `#dcum-rev`. La INE: se elige el año (`anoTx`). El filtro de «Personal» se quita al cambiar
+de empresa. Las hojas se abren con su llave (`k`), nunca con la sesión.

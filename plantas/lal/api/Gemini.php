@@ -41,6 +41,8 @@ class Gemini
     private const PRUEBAS = 6;                          // cuántos modelos se prueban, a lo más, antes de rendirse
     private const EJEMPLO = __DIR__ . '/lib/gemini_ejemplo.png';   // «CONSTANCIA DE PRUEBA · Folio: 4827 · 15/12/2026» (inventado)
     private const FOLIO = '4827';
+    public const NO_ABRE = 'El archivo no se pudo abrir: puede estar dañado o pedir contraseña.';
+    public const MUY_LARGO = 'La lista es demasiado larga para leerla de una vez: revísala a mano o pide el documento en dos archivos.';
     private PDO $pdo;
     /** Para qué es la petición que sigue, para apuntar su gasto (GastoLectura, cuidado 69) */
     private string $que = 'prueba';
@@ -89,11 +91,13 @@ class Gemini
     /** basico (el más barato, por omisión) | preciso | fijo (el que escogió Administración) */
     public function eleccion(): string { $e = $this->ajuste('ia_eleccion'); return in_array($e, ['preciso', 'fijo'], true) ? $e : 'basico'; }
     /** Pesos al mes, a lo más (0: sin límite); al llegar se deja de leer (cuidado 69) */
-    public function topeMes(): int { $v = $this->ajuste('ia_tope_mes'); return $v === '' ? GastoLectura::TOPE_MES : max(0, min((int)$v, GastoLectura::TOPE_MAX)); }
+    public function topeMes(): int { $v = $this->ajuste('ia_tope_mes'); return $v === '' ? (defined('AREA_PRUEBAS') && AREA_PRUEBAS ? 100 : GastoLectura::TOPE_MES) : max(0, min((int)$v, GastoLectura::TOPE_MAX)); }
     /** ¿Ya se llegó al límite del mes? */
     public function sinSaldo(): bool { return $this->topeMes() > 0 && GastoLectura::mes($this->pdo, substr(self::ahora(), 0, 7))['pesos'] >= $this->topeMes(); }
-    /** Cuántos documentos se leen, a lo más, en un día */
+    /** Cuántas lecturas se hacen, a lo más, en un día (también las que se repiten: cada una se cobra) */
     public function tope(): int { $n = (int)$this->ajuste('ia_tope'); return $n > 0 ? min($n, self::TOPE_MAX) : self::TOPE; }
+    /** ¿Ya se llegó al límite del día? */
+    public function lleno(): bool { return GastoLectura::hechas($this->pdo, substr(self::ahora(), 0, 10)) >= $this->tope(); }
     /** «fecha|texto» → ['cuando', 'texto'] o null */
     private function nota(string $k): ?array { $v = explode('|', $this->ajuste($k), 2); return count($v) === 2 && $v[1] !== '' ? ['cuando' => $v[0], 'texto' => $v[1]] : null; }
     private function anotar(string $k, string $texto): void { $this->poner($k, self::ahora() . '|' . mb_substr($texto, 0, 230)); }
@@ -106,6 +110,7 @@ class Gemini
         if ($this->clave() === '') return 'Falta pegar su clave. Mientras, los documentos se revisan a mano.';
         $f = $this->encendida() ? $this->nota('ia_falla') : null;
         if ($this->encendida() && $this->sinSaldo()) return 'Se llegó al límite de gasto del mes ($' . number_format($this->topeMes()) . '): los documentos se revisan a mano. Se cambia en «Límite y uso».';
+        if ($this->encendida() && $this->lleno()) return 'Se llegó al límite de lecturas de hoy (' . number_format($this->tope()) . '): los demás documentos se leen mañana. Se cambia en «Límite y uso».';
         return $f ? $f['texto'] : '';
     }
     /** Hay una clave guardada que ya no se puede descifrar (cambió la contraseña de la base en config.php) y ninguna otra */
@@ -122,7 +127,7 @@ class Gemini
         return ['conectada' => $k !== '', 'activa' => $this->encendida(), 'fin' => $k !== '' ? substr($k, -4) : '', 'en_config' => $k !== '' && self::descifrar($this->ajuste('ia_clave')) === '',
                 'ilegible' => $this->ilegible(), 'modelo' => $k !== '' ? $this->ajuste('ia_modelo') : '', 'eleccion' => $this->eleccion(), 'fijo' => $this->ajuste('ia_fijo'),
                 'revisado' => $this->ajuste('ia_revisado'), 'cambio' => $this->nota('ia_cambio'), 'ok' => $this->ajuste('ia_ok'), 'falla' => $k !== '' ? $this->nota('ia_falla') : null,
-                'lista' => $this->paraListas(), 'modelo_lista' => $k !== '' ? $this->modeloLista(false) : '', 'tope' => $this->tope(), 'tope_mes' => $this->topeMes(), 'sin_saldo' => $k !== '' && $this->sinSaldo(), 'nota' => $this->ajuste('ia_nota'), 'modo' => $this->modo(), 'por' => $this->ajuste('ia_por'), 'fecha' => $this->ajuste('ia_fecha')];
+                'lista' => $this->paraListas(), 'modelo_lista' => $k !== '' ? $this->modeloLista(false) : '', 'tope' => $this->tope(), 'lleno' => $k !== '' && $this->lleno(), 'tope_mes' => $this->topeMes(), 'sin_saldo' => $k !== '' && $this->sinSaldo(), 'nota' => $this->ajuste('ia_nota'), 'modo' => $this->modo(), 'por' => $this->ajuste('ia_por'), 'fecha' => $this->ajuste('ia_fecha')];
     }
     /** Guarda una clave nueva sólo si con ella se puede leer el documento de ejemplo. ['ok', 'message'] */
     public function conectar(string $clave, string $quien, string $eleccion = '', string $fijo = ''): array {
@@ -188,16 +193,16 @@ class Gemini
         try { $this->pdo->exec('SET SESSION wait_timeout = 900'); } catch (\Throwable $e) { error_log('[Gemini] ' . $e->getMessage()); }
     }
     private static function url(): string { return defined('MODO_PRUEBAS') && MODO_PRUEBAS && defined('GEMINI_URL') ? rtrim((string)GEMINI_URL, '/') : self::URL; }
-    /** [código HTTP (0: no contestó), la respuesta] */
+    /** [código HTTP (0: no contestó), la respuesta, ¿se agotó la espera?] */
     private static function http(string $clave, string $ruta, ?array $cuerpo, int $espera): array {
         $c = curl_init(self::url() . $ruta);
         curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => $espera, CURLOPT_FOLLOWLOCATION => false,
                                CURLOPT_HTTPHEADER => array_merge(['x-goog-api-key: ' . $clave], $cuerpo !== null ? ['Content-Type: application/json'] : [])]);
         if ($cuerpo !== null) curl_setopt_array($c, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($cuerpo, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
-        $t = curl_exec($c);
+        $t0 = microtime(true); $t = curl_exec($c); $tardo = $t === false && microtime(true) - $t0 > $espera - 1;
         $http = (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE);
         curl_close($c);
-        return [$t === false ? 0 : $http, is_string($t) ? (json_decode($t, true) ?: []) : []];
+        return [$t === false ? 0 : $http, is_string($t) ? (json_decode($t, true) ?: []) : [], $tardo];
     }
     /** El error de Google en español (sin repetir nada de lo que se mandó) */
     private static function falla(int $http, array $r): array {
@@ -208,7 +213,9 @@ class Gemini
            : ($http === 403 ? 'Esa clave no tiene permiso para usar Gemini (revisa su proyecto y sus restricciones en Google AI Studio).'
            : ($http === 429 ? 'Se acabó el límite de uso de esa clave por ahora (revisa el plan y la facturación en Google AI Studio).'
            : ($http >= 500 ? 'Gemini está saturado en este momento.' : 'Gemini no pudo con la petición (' . $http . ($e !== '' ? ', ' . $e : '') . ').'))));
-        return ['ok' => false, 'http' => $http, 'message' => $t, 'detalle' => mb_substr($m, 0, 300)];
+        // Google no pudo abrir ESE archivo (vacío, dañado, con contraseña): no es una falla de la conexión, y el mensaje sirve a quien lo subió
+        $archivo = $http === 400 && preg_match('/(input|process|invalid|corrupt\w*) image|document has|no pages|\bpdf\b|password|encrypt/i', $m);
+        return ['ok' => false, 'http' => $http, 'message' => $archivo ? self::NO_ABRE : $t, 'detalle' => mb_substr($m, 0, 300), 'archivo' => (bool)$archivo];
     }
     /** Google ya no tiene ese modelo, o esa cuenta no lo puede usar */
     private static function retirado(array $r): bool {
@@ -331,7 +338,13 @@ class Gemini
         if ($r['ok']) {
             $l = self::ordenar($r['modelos'], 'preciso'); $i = array_search($m, array_column($l, 'id'), true);
             $mejores = $i === false ? $l : array_slice($l, 0, (int)$i);
-            if ($mejores) { $x = $this->elegir($clave, 'preciso', $mejores); if ($x['ok']) $this->poner('ia_modelo_lista', $m = $x['modelo']); elseif ($i === false) $this->poner('ia_modelo_lista', $m = ''); }
+            if ($mejores) {
+                $x = $this->elegir($clave, 'preciso', $mejores);
+                if ($x['ok']) {
+                    if ($m !== '' && $m !== $x['modelo']) $this->anotar('ia_cambio', 'Las listas del personal y los documentos médicos se leen ahora con «' . $x['modelo'] . '» (antes «' . $m . '»).');
+                    $this->poner('ia_modelo_lista', $m = $x['modelo']);
+                } elseif ($i === false) $this->poner('ia_modelo_lista', $m = '');
+            }
         }
         return $m !== '' ? $m : $todos;
     }
@@ -351,12 +364,13 @@ class Gemini
     private function pedir(string $clave, string $modelo, array $cuerpo, int $espera = self::ESPERA): array {
         $this->paciencia();
         for ($i = 0; ; $i++) {
-            [$http, $r] = self::http($clave, '/v1beta/models/' . rawurlencode($modelo) . ':generateContent', $cuerpo, $espera);
+            [$http, $r, $tardo] = self::http($clave, '/v1beta/models/' . rawurlencode($modelo) . ':generateContent', $cuerpo, $espera);
             if (($http === 429 || $http >= 500) && $i < 1) { usleep(defined('MODO_PRUEBAS') && MODO_PRUEBAS ? 100000 : 3000000); continue; }
             break;
         }
-        if ($http !== 200) return self::falla($http, $r);
+        if ($http !== 200) return ['tardo' => $tardo] + self::falla($http, $r);
         GastoLectura::apuntar($this->pdo, $modelo, (array)($r['usageMetadata'] ?? []), $this->que, $this->doc, self::ahora());      // Google ya la cobró, sirva o no lo que contestó
+        if (($r['candidates'][0]['finishReason'] ?? '') === 'MAX_TOKENS') return ['ok' => false, 'http' => 200, 'largo' => true, 'message' => self::MUY_LARGO];      // llegó cortada: pedirla otra vez, o a otro modelo, sólo la cobra de nuevo
         $t = '';
         foreach ((array)($r['candidates'][0]['content']['parts'] ?? []) as $p) if (isset($p['text']) && empty($p['thought'])) $t .= $p['text'];
         if (trim($t) === '') return ['ok' => false, 'http' => 200, 'message' => 'Gemini no quiso o no pudo leer este documento' . (isset($r['promptFeedback']['blockReason']) || isset($r['candidates'][0]['finishReason']) ? ' (' . mb_substr((string)($r['promptFeedback']['blockReason'] ?? $r['candidates'][0]['finishReason']), 0, 40) . ')' : '') . '.'];
@@ -389,30 +403,43 @@ class Gemini
         $cuerpo = ['systemInstruction' => ['parts' => [['text' => $sistema]]], 'contents' => [['role' => 'user', 'parts' => $partes]],
                    'generationConfig' => ['responseMimeType' => 'application/json', 'responseSchema' => $esquema]];
         $this->revisarModelo();
-        $modelo = $this->ajuste('ia_modelo');
-        if ($lista && ($ml = $this->modeloLista()) !== $modelo) {
+        $modelo = $this->ajuste('ia_modelo'); $r = null; $preciso = '';
+        if ($lista && ($ml = $this->modeloLista()) !== '') {
             // Copiar una lista no pide razonar: «poco» tarda la mitad y copia igual de bien (300 de 300, el 29/12/2026). A uno que no lo acepta, sin eso
             $poco = $cuerpo; $poco['generationConfig']['thinkingConfig'] = ['thinkingLevel' => 'low'];
             $r = $this->preguntar($clave, $ml, $poco, $espera);
             if (!$r['ok'] && (int)($r['http'] ?? 0) === 400 && !self::retirado($r)) $r = $this->preguntar($clave, $ml, $cuerpo, $espera);
             if ($r['ok']) { $this->funciono(); return ['ok' => true, 'datos' => $r['datos'], 'modelo' => $ml, 'tokens' => $r['tokens'], 'enviadas' => $n]; }
+            if (!empty($r['largo']) || !empty($r['tardo']) || !empty($r['archivo'])) return $this->noPudo($r);      // con el otro modelo sería igual, y se cobraría otra vez
             if (self::retirado($r)) $this->poner('ia_lista_rev', '');               // la próxima lista busca otro
-        }                                                                       // no pudo: con el de todos los documentos
-        $r = $modelo !== '' ? $this->preguntar($clave, $modelo, $cuerpo, $espera) : ['ok' => false, 'http' => 404];
+            if ($ml !== $modelo) { $preciso = $r['message']; $r = null; }           // no pudo: con el de todos los documentos, y se dice
+        }
+        $r = $r ?? ($modelo !== '' ? $this->preguntar($clave, $modelo, $cuerpo, $espera) : ['ok' => false, 'http' => 404]);
         if (!$r['ok'] && self::retirado($r)) {
             $m = $modelo !== '' ? $this->reemplazar($clave, $modelo) : $this->elegir($clave, $this->eleccion());
-            if (!$m['ok']) { $this->anotar('ia_falla', $m['message']); return $m; }
+            if (!$m['ok']) return $this->noPudo(['http' => 0] + $m);            // no hay modelo que sirva: es de la conexión, no de este documento
             $this->poner('ia_modelo', $modelo = $m['modelo']);
             $r = $this->preguntar($clave, $modelo, $cuerpo, $espera);
         }
-        if (!$r['ok']) { $this->anotar('ia_falla', $r['message']); return $r; }
+        if (!$r['ok']) return $this->noPudo($r);
         $this->funciono();
-        return ['ok' => true, 'datos' => $r['datos'], 'modelo' => $modelo, 'tokens' => $r['tokens'], 'enviadas' => $n];
+        if ($preciso !== '') $this->anotar('ia_falla', 'El SUA, la carta y lo médico se están leyendo con el modelo básico: el preciso no contestó (' . rtrim($preciso, '.') . ').');
+        return ['ok' => true, 'datos' => $r['datos'], 'modelo' => $modelo, 'tokens' => $r['tokens'], 'enviadas' => $n, 'respaldo' => $preciso !== ''];
+    }
+    /**
+     * No se leyó. Se avisa a Administración sólo si es de la conexión, no por ESE archivo (dañado, muy largo) ni por lo que contestó de él. 'servicio': el documento no gasta un intento y se vuelve
+     * a pedir solo cuando la conexión vuelva; a uno que agotó la espera sí se le cuenta (cada vez se puede cobrar)
+     */
+    private function noPudo(array $r): array {
+        $http = (int)($r['http'] ?? 0);
+        if ($http === 400 && empty($r['archivo']) && stripos((string)($r['detalle'] ?? ''), 'API key') === false && $this->ajuste('ia_ok') > date('Y-m-d H:i:s', ControlAccesos::ahora() - 86400)) $r = ['archivo' => true, 'message' => self::NO_ABRE] + $r;      // a los demás sí los lee: es éste
+        if (empty($r['archivo']) && $http !== 200) $this->anotar('ia_falla', (string)$r['message']);
+        return ['ok' => false, 'servicio' => $http !== 200 && $http !== 400 && empty($r['tardo'])] + $r;
     }
     /** Una petición que contesta un JSON. ['ok', 'datos', 'tokens'] o ['ok' => false, 'http', 'message', 'detalle'] */
     private function preguntar(string $clave, string $modelo, array $cuerpo, int $espera = self::ESPERA): array {
         $r = $this->pedir($clave, $modelo, $cuerpo, $espera);
-        if (!$r['ok'] && $r['http'] === 400 && !self::retirado($r) && stripos((string)($r['detalle'] ?? ''), 'API key') === false) {
+        if (!$r['ok'] && $r['http'] === 400 && empty($r['archivo']) && !self::retirado($r) && stripos((string)($r['detalle'] ?? ''), 'API key') === false) {
             unset($cuerpo['generationConfig']['responseSchema']);              // si no acepta la forma, la pregunta ya la describe
             $r = $this->pedir($clave, $modelo, $cuerpo, $espera);
         }

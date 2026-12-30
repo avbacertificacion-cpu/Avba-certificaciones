@@ -105,7 +105,7 @@ try {
   let q = req(f, 'Constancia de situación');
   ok(q.cumple && q.sin_archivo && q.estado === 'vigente' && q.vence === masDias(hoy, 90) && q.actual.nota === 'Lo vi en físico' && q.actual.revisor === 'ADMINISTRADOR DE PLANTA' && q.actual.hojas.length === 0,
      'cumple sin archivo por lo que vale ese documento (90 días), con quién y por qué: «' + q.texto + '»');
-  ok(f.resumen.sin_archivo === 1 && f.resumen.pendientes_empresa === 7 && f.resumen.documentos.sin_archivo === 1, 'el resumen cuenta los marcados sin archivo');
+  ok(f.resumen.sin_archivo === 1 && f.resumen.pendientes_empresa === 6 && f.resumen.pendientes.E.revision === 1 && f.resumen.documentos.sin_archivo === 1, 'el resumen cuenta los marcados sin archivo, los que faltan (6) y, aparte, el que está en revisión');
   r = await post('DOC_CUMPLE', { empresa_id: E, tipo_id: repse.tipo_id });
   q = req(await get('DOC_EMPRESA', { id: E }), 'Registro REPSE');
   ok(q.cumple && q.vence === null && q.estado === 'vigente' && q.accion === false, 'uno que trae su fecha, sin escribirla, cuenta sin vencimiento');
@@ -128,7 +128,9 @@ try {
   ok(c.mal === 6 && (await enCaseta(K2)).mal === 10, 'en la caseta sólo le queda lo de su empresa (6); la otra persona sigue igual');
   // ── Los de la empresa: con el acta esperando revisión ──
   r = await post('DOC_CUMPLE', { empresa_id: E, todo: 'empresa' });
-  ok(r.marcados === 6, 'los de la empresa que faltan: ' + r.marcados + ' (los que ya cumplían no se tocan)');
+  ok(r.marcados === 5 && /1 documento no: está en revisión o AVBA lo regresó/.test(r.message) && req(await get('DOC_EMPRESA', { id: E }), 'Acta').estado === 'revision', 'los de la empresa que faltan: ' + r.marcados + '; lo que AVBA está revisando no se marca en bloque sin decirlo: «' + r.message + '»');
+  r = await post('DOC_CUMPLE', { empresa_id: E, todo: 'empresa', revision: 1 });
+  ok(r.marcados === 1, 'pidiéndolo, también el que está en revisión');
   c = await enCaseta(K1);
   ok(c.mal === 0 && c.total === 13, 'el MISMO carnet ya entra: todo en orden, aunque no haya archivos');
   f = await get('DOC_EMPRESA', { id: E });
@@ -158,12 +160,14 @@ try {
   ok(r.quitadas === 1 && (await enCaseta(K2)).mal === 1 && (await enCaseta(K1)).mal === 0, 'quita la marca de la INE de una persona: esa ya no entra');
   r = await post('DOC_CUMPLE_QUITAR', { empresa_id: E, todo: 'todos' });
   f = await get('DOC_EMPRESA', { id: E });
-  ok(r.quitadas === 15 && f.resumen.sin_archivo === 0 && f.resumen.pendientes_empresa === 7 && req(f, 'Acta').cumple, 'quita todas (' + r.quitadas + '): sólo queda lo aprobado con archivo');
+  ok(r.quitadas === 15 && f.resumen.sin_archivo === 0 && f.resumen.pendientes_empresa === 6 && f.resumen.pendientes.E.regresados === 1 && req(f, 'Acta').cumple, 'quita todas (' + r.quitadas + '): sólo queda lo aprobado con archivo');
   ok((await enCaseta(K1)).mal === 12, 'y en la caseta vuelve a faltar');
   ok(+sql(`SELECT COUNT(*) FROM doc_documentos WHERE esperados = 0 AND estado = 'X' AND motivo = 'Quitó la marca ADMINISTRADOR DE PLANTA'`) === 16, 'queda en el historial quién las quitó');
 
-  // Una marca vence sola
-  await post('DOC_CUMPLE', { empresa_id: E, todo: 'todos', vence: masDias(hoy, 3) });
+  // Una marca vence sola (y lo que AVBA regresó no se marca en bloque: uno por uno, viendo por qué)
+  r = await post('DOC_CUMPLE', { empresa_id: E, todo: 'todos', revision: 1, vence: masDias(hoy, 3) });
+  ok(req(await get('DOC_EMPRESA', { id: E }), 'Constancia de situación').estado === 'rechazado' && /AVBA lo regresó/.test(r.message), 'lo que AVBA rechazó no se tapa marcando todo');
+  await post('DOC_CUMPLE', { empresa_id: E, tipo_id: csf.tipo_id, vence: masDias(hoy, 3) });
   f = await get('DOC_EMPRESA', { id: E });
   ok(f.personas.every(x => x.acceso.entra) && req(f, 'Póliza').estado === 'por_vencer', 'todo hasta una fecha (3 días): entran y avisa que vence');
   sql(`UPDATE doc_documentos SET vence = '${masDias(hoy, -1)}' WHERE esperados = 0 AND estado = 'A'`);

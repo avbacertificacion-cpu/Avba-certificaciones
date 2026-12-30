@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Reportes del servicio médico · Control de Accesos · AVBA</title>
 <script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<script src="js/llave-descarga.js"></script>
 <script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles (CDU) -->
 <link rel="icon" href="assets/logos/avba.png">
 <meta name="theme-color" content="#0B2545">
@@ -151,7 +152,7 @@
   var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   function fechaLarga(f) { var p = String(f).split('-'), d = new Date(+p[0], +p[1] - 1, +p[2], 12); return DIAS[d.getDay()] + ' ' + p[2] + '/' + p[1] + '/' + p[0]; }
   function cuando(t) { t = String(t || ''); return t ? t.slice(8, 10) + '/' + t.slice(5, 7) + ' a las ' + t.slice(11, 16) : ''; }
-  function url(a, mini) { return 'descargar.php?tipo=med_reporte&id=' + a.id + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(ses.token); }
+  function url(a, mini) { return 'descargar.php?tipo=med_reporte&id=' + a.id + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(CA_LLAVE(ses.token)); }
   function horas(r) { return r.turno === 'D' ? 'de las 07:00 a las 19:00' : 'de las 19:00 a las 07:00 del ' + fechaLarga(sumar(r.fecha, 1)).replace(/\/\d{4}$/, ''); }
 
   /* ── El periodo: por omisión los últimos 7 días (se recuerda en el equipo) ── */

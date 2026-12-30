@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Control documental · AVBA</title>
 <script src="js/planta.js"></script>  <!-- primero: de qué planta es y sus datos aparte en el navegador -->
+<script src="js/llave-descarga.js"></script>
 <script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles -->
 <link rel="icon" href="assets/logos/avba.png">
 <meta name="theme-color" content="#120824">
@@ -66,6 +67,7 @@
   .rev-hojas img{width:100%;height:auto;display:block;border-radius:6px;cursor:zoom-in;background:#f4f6fa}
   .rev-hojas figcaption{font-size:12.5px;color:var(--sub);margin-top:6px;display:flex;justify-content:space-between;gap:8px}
   .rev-hojas .pdfbox{padding:24px;text-align:center}
+  .rev-hojas .pdfm{display:block;width:100%;height:max(420px,calc(100vh - 170px));border:0;border-radius:6px;background:#f4f6fa}
   .rev-hojas .pdfbox b{display:block;font-size:28px;color:var(--rojo);margin-bottom:6px}
   .rev-datos .card{margin-bottom:10px}
   .dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:13.5px;line-height:1.4}
@@ -464,6 +466,8 @@
         <div class="ia-barra" id="ia-c" hidden><span id="ia-tx"></span><a class="btn sec chico" id="b-ia" href="gemini.html">Configurar</a></div>
       </div>
       <p class="aviso info med-aviso" id="med-aviso" hidden></p>  <!-- (cuidado 67) cuántos esperan al servicio médico de Quantum, y si todavía no tiene cuenta -->
+      <div class="card barra-e" id="cola-b" hidden><div class="herr"><input type="search" id="cola-q" placeholder="Buscar por empresa, persona, QR o documento" aria-label="Buscar por empresa, persona, QR o documento"></div>
+        <p class="tot" id="cola-tot"></p></div>
       <div class="lista rejilla" id="por-buscar" hidden></div>  <!-- (cuidado 64) a quién falta buscar en un SUA o una carta ya aprobados sin lectura automática -->
       <div class="lista rejilla" id="cola"></div>
     </section>
@@ -538,6 +542,7 @@
         <h2>Invitar a una empresa</h2>
         <p>Escribe su nombre y su correo. La plataforma le crea su <b>usuario</b> y su <b>contraseña</b> y se los manda por correo para que entre, registre a su personal y suba sus documentos. AVBA los revisa.</p>
         <p class="aviso mal" id="inv-aviso" hidden style="margin-top:10px"></p>
+        <button class="btn sec chico" type="button" id="b-inv-lista" hidden>Ir a «Documentos que se piden»</button>
         <form id="f-inv" autocomplete="off" novalidate style="margin-top:12px">
           <div class="campo"><label for="i-empresa">Nombre de la empresa</label>
             <input id="i-empresa" maxlength="200" placeholder="Ej. Montajes Industriales del Norte"><small>De aquí sale su usuario (por ejemplo, «montajes»).</small></div>
@@ -590,7 +595,7 @@
       <div class="card rev-decide">
         <h2 id="rv-tit">Al aprobar</h2>
         <div class="campo" id="rv-c-fecha"><label for="rv-fecha" id="rv-l-fecha">Fecha del documento</label><input type="date" id="rv-fecha"><small id="rv-fecha-tx"></small></div>
-        <div class="campo" id="rv-c-vence"><label for="rv-vence">Vale hasta</label><input type="date" id="rv-vence"></div>
+        <div class="campo" id="rv-c-vence"><label for="rv-vence" id="rv-l-vence">Vale hasta</label><input type="date" id="rv-vence"><small id="rv-vence-tx"></small></div>
         <div class="campo" id="rv-c-nota" hidden><label for="rv-nota">Nota médica (opcional)</label><textarea class="t" id="rv-nota" maxlength="1000" placeholder="Sólo la ve el servicio médico"></textarea></div>
         <div class="acciones-rev">
           <button class="btn verde" type="button" id="rv-aprobar">✔ Aprobar</button>
@@ -601,7 +606,7 @@
           <span class="dlbl" id="rv-motivo-l">¿Por qué?</span>
           <div class="motivos" id="rv-motivos"></div>
           <textarea class="t" id="rv-motivo" maxlength="500" placeholder="Lo que verá la empresa para corregirlo"></textarea>
-          <p id="rv-motivo-med" hidden style="font-size:13px;line-height:1.4;margin-top:6px">Este motivo lo ven la empresa, AVBA y la planta, y va por correo: no escribas aquí nada de la salud de la persona. Eso va en la nota médica.</p>
+          <p id="rv-motivo-med" hidden style="font-size:13px;line-height:1.4;margin-top:6px">Este motivo lo ve la empresa y va por correo: no escribas aquí nada de la salud de la persona. Eso va en la nota médica.</p>
           <div class="fila" style="margin-top:8px"><button class="btn rojo" type="button" id="rv-confirmar">Observar</button><button class="btn sec" type="button" id="rv-cancelar">Cancelar</button></div>
         </div>
         <div class="aviso mal" id="rv-err" hidden role="alert" style="margin-top:10px;scroll-margin:12px"></div>
@@ -644,6 +649,7 @@
     <h3 id="ic-tit">Mandar su acceso</h3><p class="de" id="ic-de"></p>
     <form id="f-ic" autocomplete="off" novalidate>
       <p style="font-size:14px;margin-bottom:12px;line-height:1.45" id="ic-tx"></p>
+      <div class="campo" id="ic-c-cta" hidden><label for="ic-cta">¿De qué cuenta?</label><select id="ic-cta"></select></div>
       <div class="campo"><label for="ic-correo">Correo de la empresa</label><input id="ic-correo" type="email" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="190"></div>
       <div class="campo"><label for="ic-nota">Mensaje (opcional)</label><textarea class="t" id="ic-nota" maxlength="500"></textarea></div>
       <div class="aviso mal" id="ic-err" hidden role="alert"></div>
@@ -663,6 +669,27 @@
       <div class="aviso mal" id="fin-err" hidden role="alert"></div>
       <div class="fila"><button class="btn peligro" type="submit" id="fin-ok" disabled>Eliminar para siempre</button><button class="btn sec" type="button" id="fin-no">Cancelar</button></div>
     </form>
+  </div>
+</div>
+
+<!-- Regresar un documento que ya se había aprobado -->
+<div class="dfondo" id="reg-v" hidden>
+  <div class="dventana" role="dialog" aria-modal="true" aria-labelledby="reg-tit">
+    <h3 id="reg-tit">Ya no vale: regresarlo</h3><p class="de" id="reg-de"></p>
+    <form id="f-reg" autocomplete="off" novalidate>
+      <p class="aviso info">Deja de contar desde ahora: la caseta le niega la entrada a quien ampara hasta que se apruebe otro. A la empresa le llega un correo con el motivo.</p>
+      <div class="campo"><span class="dlbl">¿Por qué? (lo verá la empresa)</span><div class="motivos" id="reg-motivos"></div><textarea class="t" id="reg-motivo" maxlength="500" aria-label="Motivo"></textarea>
+        <small id="reg-med" hidden>No escribas aquí nada de la salud de la persona: va por correo.</small></div>
+      <div class="aviso mal" id="reg-err" hidden role="alert"></div>
+      <div class="fila"><button class="btn rojo" type="submit" id="reg-ok">Regresarlo</button><button class="btn sec" type="button" id="reg-no">Cancelar</button></div>
+    </form>
+  </div>
+</div>
+
+<!-- Una pregunta con sus respuestas -->
+<div class="dfondo" id="preg-v" style="z-index:70" hidden>  <!-- sale encima de otra ventana: «Agregar documento» -->
+  <div class="dventana" role="alertdialog" aria-modal="true" aria-labelledby="preg-tit" aria-describedby="preg-tx">
+    <h3 id="preg-tit"></h3><p id="preg-tx" style="font-size:15px;line-height:1.5;margin:8px 0 14px"></p><div class="fila" id="preg-b"></div>
   </div>
 </div>
 
@@ -777,9 +804,6 @@
       : fetch(API, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ action: accion, payload: payload || {} }) });
     return p.then(leer, function () { throw new Error('No se pudo conectar: revisa tu internet.'); });
   }
-  function postForm(fd) {
-    return fetch(API, { method: 'POST', headers: { Authorization: 'Bearer ' + ses.token }, body: fd }).then(leer, function () { throw new Error('Se cortó la conexión: revisa tu internet.'); });
-  }
   /* Los dibujos de las tarjetas (adorno: el texto lo dice todo) */
   function ico(d) { return '<span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg></span>'; }
   var I_EMPRESA = '<path d="M3 21V6l8-3v18M11 9h8a2 2 0 012 2v10M3 21h18"/><path d="M6.5 9h1M6.5 13h1M6.5 17h1M15 13h2M15 17h2"/>',
@@ -819,9 +843,33 @@
   function abrirV(id) { $(id).hidden = false; document.body.classList.add('dv-abierto'); }
   function cerrarV(id) { $(id).hidden = true; if (!document.querySelector('.dfondo:not([hidden]),.rev:not([hidden])')) document.body.classList.remove('dv-abierto'); }
 
+  /** Una pregunta con sus respuestas: [[valor, texto, clase]…]. Contesta el valor, o null si se cierra */
+  function preguntar(titulo, texto, botones) {
+    return new Promise(function (listo) {
+      $('preg-tit').textContent = titulo; $('preg-tx').textContent = texto;
+      $('preg-b').innerHTML = botones.map(function (b, i) { return '<button class="btn ' + (b[2] || 'sec') + '" type="button" data-p="' + i + '">' + esc(b[1]) + '</button>'; }).join('') + '<button class="btn sec" type="button" data-p="-1">Cancelar</button>';
+      var fin = function (v) { $('preg-b').onclick = $('preg-v').onkeydown = null; cerrarV('preg-v'); listo(v); };
+      $('preg-b').onclick = function (ev) { var b = ev.target.closest('[data-p]'); if (b) { var i = +b.getAttribute('data-p'); fin(i < 0 ? null : botones[i][0]); } };
+      $('preg-v').onkeydown = function (ev) { if (ev.key === 'Escape') { ev.stopPropagation(); fin(null); } };
+      abrirV('preg-v'); $('preg-b').querySelector('[data-p="-1"]').focus();
+    });
+  }
+  /** Los motivos de la lista, con un toque; lo escrito a mano se conserva */
+  function chipsMotivo(c, area) {
+    c.innerHTML = MOTIVOS.map(function (m) { return '<button type="button" aria-pressed="false" data-m="' + esc(m) + '">' + esc(m) + '</button>'; }).join(''); area.value = '';
+    c.onclick = function (ev) {
+      var b = ev.target.closest('[data-m]'); if (!b) return;
+      b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
+      var sel = [].slice.call(c.querySelectorAll('[aria-pressed=true]')).map(function (x) { return x.getAttribute('data-m'); });
+      var libre = area.value.split('. ').filter(function (x) { return x && MOTIVOS.indexOf(x.replace(/\.$/, '')) < 0; });
+      area.value = sel.concat(libre).join('. ').replace(/\.?$/, sel.length || libre.length ? '.' : '');
+    };
+  }
+
   var FICHA = 0;      // la empresa abierta
-  var DOC = CA_DOC.iniciar({ api: api, postForm: postForm, token: function () { return ses.token; }, toast: toast, revisa: true, marca: INVITA, previa: previa,
+  var DOC = CA_DOC.iniciar({ api: api, sinSesion: function () { fuera(); }, token: function () { return ses.token; }, toast: toast, revisa: true, marca: INVITA, previa: previa,
                              empresaId: function () { return FICHA; }, recargar: function () { return cargarFicha(FICHA); },
+                             revisar: ADMIN && !previa || ses.rol === 'REVISOR' ? revisarUno : null, regresar: previa || PLANTA ? null : abrirRegresar,
                              eliminar: function (p) { abrirFin({ persona_id: p.id }); } });      // (cuidado 68) los datos de quien ya se dio de baja, si lo pide
 
   /* ── Las pestañas ── */
@@ -842,12 +890,15 @@
   document.querySelector('.tabs').addEventListener('click', function (ev) { var b = ev.target.closest('[data-tab]'); if (b) irTab(b.getAttribute('data-tab')); });
 
   /* ── Por revisar ── */
-  var COLA = [], MOTIVOS = [], IA_ON = false, LEYENDO = 0;
+  var COLA = [], MOTIVOS = [], IA_ON = false, LEYENDO = 0, PIDE = 0;      // PIDE: el que se pidió leer mientras se leía otro
   function chipIa(d) {
     if (LEYENDO === d.id) return '<span class="dchip" data-ia="va">🤖 Leyendo…</span>';
     if (!d.ia || d.ia.estado !== 'ok') return '';
     if (d.ia.pedido) return '<span class="dchip ambar" data-ia="pedido">La empresa pide que lo revises</span>';
-    return '<span class="dchip ' + { bien: 'verde', duda: 'ambar', mal: 'rojo' }[d.ia.veredicto] + '" data-ia="' + d.ia.veredicto + '">🤖 ' + esc(d.ia.texto) + '</span>';
+    // (cuidado 67) Al servicio médico el verde sólo le dice que el papel es de esa persona; lo de su salud va aparte
+    var p = MEDICO && d.ia.salud && d.ia.salud.puntos || [], hay = function (n) { return p.some(function (x) { return x[0] === n; }); };
+    return '<span class="dchip ' + { bien: 'verde', duda: 'ambar', mal: 'rojo' }[d.ia.veredicto] + '" data-ia="' + d.ia.veredicto + '">🤖 ' + esc(MEDICO && d.ia.veredicto === 'bien' ? 'Es de la persona' : d.ia.texto) + '</span>' +
+      (hay('mal') ? '<span class="dchip rojo" data-salud="mal">🩺 Revisa su salud</span>' : hay('duda') ? '<span class="dchip ambar" data-salud="duda">🩺 Hay algo que ver</span>' : '');
   }
   /** Lo que llegó sin leerse (la empresa cerró la página antes): se lee aquí, uno a la vez */
   function leerPendientes() {
@@ -855,19 +906,25 @@
     var d = COLA.filter(function (x) { return !x.ia || (x.ia.estado !== 'ok' && x.ia.intentos < 3); })[0];
     if (d) leerDoc(d, false);
   }
+  /** Terminó uno: sigue el que se pidió mientras tanto o, si no, el siguiente sin leer */
+  function sigueLeyendo(solos) {
+    var id = PIDE, d = COLA.filter(function (x) { return x.id === id; })[0] || (R && R.d.id === id ? R.d : null); PIDE = 0;
+    if (d) leerDoc(d, true); else if (solos) leerPendientes();
+  }
   function leerDoc(d, otra) {
     LEYENDO = d.id; pintarCola();
     if (R && R.d.id === d.id) { pintarIaRev(d); pintarPersonalRev(d); }
     return CA_DOC.leerDocumento(api, { id: d.id, otra: otra ? 1 : 0 }).then(function (r) {
       LEYENDO = 0;
-      if (r.status !== 'success') { if (otra) toast(r.message, true); pintarCola(); return; }
+      if (r.status !== 'success') { if (otra) toast(r.message, true); pintarCola(); sigueLeyendo(); return; }
       if (r.ia) { [d, R && R.d.id === d.id ? R.d : d].forEach(function (x) { x.ia = r.ia; if (r.personal) x.personal = r.personal; }); }
       cargarIa();
-      if (r.decidio) { toast('🤖 «' + d.tipo + '» de ' + (d.persona || d.empresa) + ': ' + (r.decidio === 'A' ? 'aprobado solo.' : 'se regresó a la empresa.')); cargarCola(); return; }
+      if (r.decidio) { toast('🤖 «' + d.tipo + '» de ' + (d.persona || d.empresa) + ': ' + (r.decidio === 'A' ? 'aprobado solo.' : 'se regresó a la empresa.')); cargarCola(); sigueLeyendo(); return; }
       pintarCola();
-      if (R && R.d.id === d.id) { pintarIaRev(d); pintarPersonalRev(d); }
-      if (r.ia && r.ia.estado === 'ok') leerPendientes(); else if (otra) toast(r.message || 'No se pudo leer.', true);
-    }).catch(function () { LEYENDO = 0; pintarCola(); });
+      if (R && R.d.id === d.id) { pintarIaRev(d); pintarPersonalRev(d); fechaIne(d); }
+      var bien = r.ia && r.ia.estado === 'ok'; if (!bien && otra) toast(r.message || 'No se pudo leer.', true);
+      sigueLeyendo(bien);
+    }).catch(function () { LEYENDO = 0; pintarCola(); if (R && R.d.id === d.id) pintarIaRev(R.d); sigueLeyendo(); });
   }
   function haceCuanto(t) {
     var p = String(t).split(/[- :]/); var d = new Date(+p[0], +p[1] - 1, +p[2], +p[3], +p[4]);
@@ -875,7 +932,9 @@
     return m < 60 ? 'hace ' + m + ' min' : m < 48 * 60 ? 'hace ' + Math.round(m / 60) + ' h' : 'hace ' + Math.round(m / 1440) + ' días';
   }
   function cargarCola() {
-    return api('DOC_COLA', null, 'GET').then(function (r) {
+    var q = MEDICO || !PLANTA ? $('cola-q').value.trim() : '';
+    return api('DOC_COLA', q ? { q: q } : null, 'GET').then(function (r) {
+      if (q !== $('cola-q').value.trim()) return;                              // ya se escribió otra cosa
       if (r.status !== 'success') { $('cola-tx').textContent = r.message || 'No se pudo leer.'; sinCifras(['cf-rev']); return; }
       COLA = r.cola || []; MOTIVOS = r.motivos || []; IA_ON = !!r.ia_activa && !previa;
       $('n-cola').textContent = r.total;
@@ -884,17 +943,20 @@
       $('p-cola').classList.toggle('listo', !r.total);
       $('cola-tx').textContent = r.total ? (r.total + (r.total === 1 ? ' documento espera' : ' documentos esperan') + ' revisión, lo más viejo primero. ' + (r.revisados_hoy ? 'Hoy revisaste ' + r.revisados_hoy + '.' : ''))
                                          : '✔ No hay documentos por revisar.' + (r.revisados_hoy ? ' Hoy revisaste ' + r.revisados_hoy + '.' : '');
-      pintarCola(); pintarPorBuscar(r.por_buscar || []);
+      $('cola-b').hidden = !q && r.total <= 8;
+      $('cola-tot').textContent = q ? (COLA.length ? COLA.length + (COLA.length === 1 ? ' coincide' : ' coinciden') + ' con «' + q + '».' : 'Nada por revisar con «' + q + '».') : r.total > COLA.length ? 'Se ven los ' + COLA.length + ' más antiguos: busca por empresa o persona para ver los demás.' : '';
+      pintarCola(); pintarPorBuscar(q ? [] : r.por_buscar || []);
       seguirRev();
       leerPendientes();
     }).catch(function (e) { $('cola-tx').textContent = e.message; sinCifras(['cf-rev']); });
   }
+  var tCola; $('cola-q').addEventListener('input', function () { clearTimeout(tCola); tCola = setTimeout(cargarCola, 300); });
   function pintarCola() {
     $('cola').innerHTML = COLA.map(function (d, i) {
       return '<button class="item doc" type="button" data-rev="' + i + '">' + ico(d.persona ? I_PERSONA : I_EMPRESA) + '<span class="n"><b>' + esc(d.tipo) + '</b>' +
         '<small class="de-q">' + esc(d.empresa) + (d.persona ? '<i> · </i><span class="per">' + esc(d.persona) + '</span>' : ' · de la empresa') + '</small>' +
         (d.nota ? '<small>«' + esc(d.nota) + '»</small>' : '') +
-        '<span class="pie"><small>Subido ' + esc(haceCuanto(d.completo || d.subido)) + ' · ' + d.hojas.length + (d.hojas.length === 1 ? ' hoja' : ' hojas') + '</small>' + (d.anterior ? '<span class="dchip azul">' + (d.anterior.sin_archivo ? 'Marcado sin archivo' : 'Renovación') + '</span>' : '') +
+        '<span class="pie"><small>Subido ' + esc(haceCuanto(d.completo || d.subido)) + ' · ' + (d.hojas.length === 1 && d.hojas[0].tipo === 'pdf' ? '1 PDF' : d.hojas.length + (d.hojas.length === 1 ? ' hoja' : ' hojas')) + '</small>' + (d.anterior ? '<span class="dchip azul">' + (d.anterior.sin_archivo ? 'Marcado sin archivo' : 'Renovación') + '</span>' : '') +
         chipIa(d) + '<span class="ir">Revisar ›</span></span></span></button>';
     }).join('');
   }
@@ -904,7 +966,7 @@
     $('por-buscar').innerHTML = l.map(function (x) {
       var n = x.personas, uno = n.length === 1;
       return '<button class="item doc" type="button" data-buscar="' + x.empresa_id + '">' + ico(I_PERSONA) + '<span class="n"><b>Busca a ' + (uno ? esc(n[0]) : n.length + ' personas') + ' en: ' + esc(x.tipo) + '</b><small class="de-q">' + esc(x.empresa) + '</small>' +
-        '<small>' + (uno ? 'Se registró' : esc(n.slice(0, 4).join(', ') + (n.length > 4 ? ' y ' + (n.length - 4) + ' más' : '')) + '. Se registraron') + ' después de aprobarlo. Mientras, no ' + (uno ? 'puede' : 'pueden') + ' entrar.</small><span class="pie"><span class="dchip ambar">Falta buscar</span><span class="ir">Abrir ›</span></span></span></button>';
+        '<small>' + (uno ? '' : esc(n.slice(0, 4).join(', ') + (n.length > 4 ? ' y ' + (n.length - 4) + ' más' : '')) + '. ') + (x.leido ? 'No ' + (uno ? 'viene' : 'vienen') + ' en el que se aprobó: ' + (uno ? 'se registró' : 'se registraron') + ' después. Si la empresa mandó su alta del IMSS, toca «Sí está»' : (uno ? 'Se registró' : 'Se registraron') + ' después de aprobarlo') + '. Mientras, no ' + (uno ? 'puede' : 'pueden') + ' entrar.</small><span class="pie"><span class="dchip ambar">Falta buscar</span><span class="ir">Abrir ›</span></span></span></button>';
     }).join('');
   }
   $('por-buscar').addEventListener('click', function (ev) { var b = ev.target.closest('[data-buscar]'); if (b) { FICHA = +b.getAttribute('data-buscar'); irTab('emp'); window.scrollTo({ top: 0 }); } });
@@ -912,7 +974,31 @@
 
   // R.d: el documento que se está VIENDO (lo que se aprueba es siempre éste); R.i: su lugar en la fila, que cambia sola
   var R = null;
-  function abrirRev(i) { if (!COLA[i]) return; R = { i: i, d: COLA[i], accion: '' }; pintarRev(); abrirV('rev'); $('rev-x').focus(); }
+  function abrirRev(i) { if (!COLA[i]) return; R = { i: i, d: COLA[i], accion: '' }; pintarRev(); abrirV('rev'); CA_DOC.ATRAS.abrir('rev', cerrarRev); $('rev-x').focus(); }
+  /** «Revisar» en la ficha de la empresa: ese documento, sin buscarlo en la fila */
+  function revisarUno(id) {
+    api('DOC_COLA', { id: id }, 'GET').then(function (r) {
+      if (r.status !== 'success' || !(r.cola || []).length) { toast(r.message || 'Ese documento ya no espera revisión.', true); if (FICHA) cargarFicha(FICHA); return; }
+      COLA = r.cola; MOTIVOS = r.motivos || []; IA_ON = !!r.ia_activa && !previa; abrirRev(0);
+    }).catch(function (e) { toast(e.message, true); });
+  }
+  var REG = 0;
+  function abrirRegresar(id, titulo) {
+    REG = id; $('reg-de').textContent = titulo || ''; $('reg-err').hidden = true; $('reg-ok').disabled = false; $('reg-med').hidden = !MEDICO;
+    (MOTIVOS.length ? Promise.resolve() : api('DOC_COLA', null, 'GET').then(function (r) { MOTIVOS = r.motivos || []; })).catch(function () {}).then(function () { chipsMotivo($('reg-motivos'), $('reg-motivo')); abrirV('reg-v'); CA_DOC.ATRAS.abrir('reg-v', cerrarReg); $('reg-no').focus(); });
+  }
+  function cerrarReg() { REG = 0; cerrarV('reg-v'); CA_DOC.ATRAS.cerrar('reg-v'); }
+  $('reg-no').addEventListener('click', cerrarReg);
+  $('f-reg').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var m = $('reg-motivo').value.trim(), mal = function (t) { $('reg-ok').disabled = false; $('reg-err').textContent = t; $('reg-err').hidden = false; };
+    if (m.length < 4) { mal('Escribe el motivo (o toca uno de la lista): es lo que verá la empresa.'); return; }
+    $('reg-ok').disabled = true;
+    api('DOC_REVISAR', { id: REG, accion: 'observar', motivo: m }).then(function (r) {
+      if (r.status !== 'success') { mal(r.message || 'No se pudo guardar.'); return; }
+      toast(r.message, r.aviso === 'error'); cerrarReg(); if (MEDICO) cargarMed(); else if (FICHA) cargarFicha(FICHA); else contarEmpresas();
+    }).catch(function (e) { mal(e.message); });
+  });
   function irRev(i) { if (!R || !COLA[i]) return; R.i = i; R.d = COLA[i]; pintarRev(); }
   /** La fila se volvió a leer: el documento abierto se queda donde está (con lo que se estaba escribiendo). Si ya no espera, se dice */
   function seguirRev() {
@@ -931,8 +1017,9 @@
     $('rev-tit').innerHTML = esc(d.tipo) + '<small>' + esc(d.empresa) + (d.persona ? ' · ' + esc(d.persona) : '') + ' · ' + (R.fuera ? 'ya no está en la fila' : (R.i + 1) + ' de ' + COLA.length) + '</small>';
     $('rev-ant').disabled = R.i <= 0; $('rev-sig').disabled = R.fuera ? R.i >= COLA.length : R.i >= COLA.length - 1;
   }
+  var BOTONES = ['rv-aprobar', 'rv-observar', 'rv-rechazar', 'rv-confirmar'], TOPE = '';      // TOPE: hasta cuándo vale a lo más, por su fecha
   var REVISO = false;      // se decidió algo: al cerrar se vuelven a contar las empresas al día y quién entra
-  function cerrarRev() { R = null; cerrarV('rev'); if (REVISO) { REVISO = false; contarEmpresas(); } }
+  function cerrarRev() { R = null; cerrarV('rev'); CA_DOC.ATRAS.cerrar('rev'); if (TAB === 'emp' && FICHA) { cargarFicha(FICHA); cargarCola(); } if (REVISO) { REVISO = false; contarEmpresas(); } }
   function masDias(f, n) { var p = String(f).split('-'); var d = new Date(+p[0], +p[1] - 1, +p[2], 12); d.setDate(d.getDate() + n);
     return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function pintarRev() {
@@ -940,10 +1027,10 @@
     R.accion = ''; R.fuera = false; $('rv-motivo-c').hidden = true; $('rv-err').hidden = true;
     titRev();
     $('rev-hojas').innerHTML = d.hojas.map(function (h, k) {
-      var url = DOC.hojaUrl(h.id);
-      return '<figure>' + (h.tipo === 'pdf' ? '<div class="pdfbox"><b>PDF</b>' + esc(h.nombre || 'Documento') + '<br><a class="btn" style="margin-top:10px" href="' + url + '" target="_blank" rel="noopener">Abrir el PDF</a></div>'
+      var url = DOC.hojaUrl(h);
+      return '<figure>' + (h.tipo === 'pdf' && window.matchMedia('(min-width:821px)').matches ? '<iframe class="pdfm" src="' + url + '#view=FitH" title="Hoja ' + (k + 1) + ': ' + esc(h.nombre || 'PDF') + '"></iframe>' : h.tipo === 'pdf' ? '<div class="pdfbox"><b>PDF</b>' + esc(h.nombre || 'Documento') + '<br><a class="btn" style="margin-top:10px" href="' + url + '" target="_blank" rel="noopener">Abrir el PDF</a></div>'
                                            : '<img src="' + url + '" alt="Hoja ' + (k + 1) + '" data-zoom="' + k + '">') +
-        '<figcaption><span>Hoja ' + (k + 1) + ' de ' + d.hojas.length + '</span><a href="' + url + '" target="_blank" rel="noopener">Abrir aparte</a></figcaption></figure>';
+        '<figcaption><span>' + (d.hojas.length === 1 && h.tipo === 'pdf' ? 'PDF' : 'Hoja ' + (k + 1) + ' de ' + d.hojas.length) + '</span><a href="' + url + '" target="_blank" rel="noopener">Abrir aparte</a></figcaption></figure>';
     }).join('') || '<p class="vacio">Sin hojas.</p>';
     var vigTx = d.vigencia === 'V' ? 'Trae su fecha de vencimiento' : d.vigencia_texto;
     $('rev-quien').innerHTML = '<h2>' + esc(d.tipo) + '</h2>' + (d.ayuda ? '<p style="margin-bottom:8px">' + esc(d.ayuda) + '</p>' : '') +
@@ -958,11 +1045,18 @@
     pintarIaRev(d); pintarPersonalRev(d); $('rv-nota').value = '';
     $('rv-c-fecha').hidden = false;
     $('rv-l-fecha').textContent = d.vigencia === 'D' ? 'Fecha del documento (la que dice)' : 'Fecha del documento (opcional)';
-    $('rv-c-vence').hidden = d.vigencia !== 'V';
-    $('rv-fecha').value = d.fecha || ''; $('rv-vence').value = d.vence || '';
+    $('rv-c-vence').hidden = d.vigencia === 'N'; TOPE = '';
+    $('rv-fecha').value = d.fecha || ''; $('rv-vence').value = d.vigencia === 'V' ? d.vence || '' : ''; fechaIne(d);
     fechaTx();
-    ['rv-aprobar', 'rv-observar', 'rv-rechazar', 'rv-confirmar'].forEach(function (id) { $(id).disabled = previa; });
+    // Los botones se encienden un momento después: con un doble clic en «Aprobar» se aprobaba también el que seguía, sin verlo
+    BOTONES.forEach(function (id) { $(id).disabled = true; });
+    if (!previa) setTimeout(function () { if (R && R.d.id === d.id && !R.fuera) BOTONES.forEach(function (id) { $(id).disabled = false; }); }, 800);
     $('rev-hojas').scrollTop = 0; document.querySelector('.rev-datos').scrollTop = 0; document.querySelector('.rev-cuerpo').scrollTop = 0;
+  }
+  /** La INE sólo dice el año: se pone su 31 de diciembre, no el día que haya escrito quien la subió */
+  function fechaIne(d) {
+    var f = d.vigencia === 'V' && d.ia && d.ia.estado === 'ok' && d.ia.datos.fecha_vencimiento || '', c = $('rv-vence');
+    if (/-12-31$/.test(f) && d.vence && c.value === d.vence && f.slice(0, 4) === d.vence.slice(0, 4)) c.value = f;
   }
   /** (cuidado 64) El personal de la empresa contra la lista que trae el documento; «Sí está» si la lectura no encontró a alguien */
   function pintarPersonalRev(d) { var h = LEYENDO === d.id ? '' : DOC.htmlPersonal(d, true); $('rev-personal').hidden = !h; $('rev-personal').innerHTML = h; }
@@ -977,7 +1071,8 @@
     var c = $('rev-ia'), ia = d.ia, x = ia && ia.datos || {};
     c.hidden = !IA_ON && !(ia && ia.estado === 'ok');
     if (c.hidden) return;
-    if (LEYENDO === d.id) { c.innerHTML = '<h2>🤖 Lectura automática</h2><p>Leyendo el documento… (unos segundos)</p>'; return; }
+    if (LEYENDO === d.id) { c.innerHTML = '<h2>🤖 Lectura automática</h2><p>Leyendo el documento… Tarda unos segundos; con una lista larga, uno o dos minutos.</p>'; return; }
+    if (PIDE === d.id) { c.innerHTML = '<h2>🤖 Lectura automática</h2><p>Se está leyendo otro documento: éste sigue en cuanto termine.</p>'; return; }
     if (!ia || ia.estado !== 'ok') {
       c.innerHTML = '<h2>🤖 Lectura automática</h2><p>' + (ia ? esc(ia.error) : 'Todavía no se lee.') + '</p><button class="btn sec chico" type="button" data-leer style="margin-top:8px">Leerlo ahora</button>'; return;
     }
@@ -987,7 +1082,7 @@
       '<ul>' + ia.hallazgos.map(function (h) { return '<li class="' + h[0] + '">' + { mal: '✖ ', duda: '⚠ ', bien: '✔ ' }[h[0]] + esc(h[1]) + '</li>'; }).join('') + '</ul>' +
       '<dl class="dl">' + [['Dice ser', x.que_es], ['A nombre de', x.titular], ['CURP', x.curp], ['NSS', x.nss], ['RFC', x.rfc], ['Fecha', DOC.dmy(x.fecha_documento)], ['Vale hasta', DOC.dmy(x.fecha_vencimiento)], ['Resultado', x.resultado_texto]]
         .filter(function (z) { return z[1]; }).map(function (z) { return '<dt>' + z[0] + '</dt><dd>' + esc(z[1]) + '</dd>'; }).join('') + '</dl>' +
-      '<div class="fila" style="margin-top:10px">' + (f && f !== mia && d.vigencia !== 'N' ? '<button class="btn sec chico" type="button" data-usar="' + campo + '" data-f="' + esc(f) + '">Usar ' + esc(DOC.dmy(f)) + '</button>' : '') +
+      '<div class="fila" style="margin-top:10px">' + (f && f !== mia && d.vigencia !== 'N' && !(R && R.d.id === d.id && $(campo).value === f) ? '<button class="btn sec chico" type="button" data-usar="' + campo + '" data-f="' + esc(f) + '">Usar ' + esc(DOC.dmy(f)) + '</button>' : '') +
       (IA_ON ? '<button class="btn sec chico" type="button" data-leer>Leer otra vez</button>' : '') + '</div><p style="font-size:12px;margin-top:8px">Es una ayuda y se puede equivocar: compara con el documento.</p>';
   }
   /** (cuidado 67) Lo que lee el servicio médico: qué conviene ver antes de decidir (de las reglas del servidor, no del lector) y los valores que trae el documento */
@@ -1008,14 +1103,21 @@
   $('rev-ia').addEventListener('click', function (ev) {
     var u = ev.target.closest('[data-usar]'), l = ev.target.closest('[data-leer]');
     if (u) { $(u.getAttribute('data-usar')).value = u.getAttribute('data-f'); fechaTx(); toast('Se puso la fecha que dice el documento.'); }
-    if (l && R && !LEYENDO) leerDoc(R.d, true);
+    if (l && R) { if (LEYENDO) { PIDE = R.d.id; pintarIaRev(R.d); } else leerDoc(R.d, true); }
   });
   function fechaTx() {
     var d = R && R.d; if (!d) return;
-    var f = $('rv-fecha').value;
-    $('rv-fecha-tx').textContent = d.vigencia === 'D' ? (f ? 'Vale hasta el ' + DOC.dmy(masDias(f, d.dias)) + ' (' + d.vigencia_texto.replace(/^Vale /, '') + ').' : 'Vale ' + d.vigencia_texto.replace(/^Vale /, '') + '.') : '';
+    var f = $('rv-fecha').value, dd = d.vigencia === 'D', v = $('rv-vence');
+    $('rv-fecha-tx').textContent = dd ? 'Vale ' + d.vigencia_texto.replace(/^Vale /, '') + '.' : '';
+    v.max = ''; $('rv-vence-tx').textContent = ''; if (!dd) return;
+    // Lo que vale un tiempo desde su fecha: hasta ese día o menos, si la hoja dice menos («vigencia 1 mes») o quien lo valida lo da por menos tiempo
+    var tope = f ? masDias(f, d.dias) : '', leido = d.ia && d.ia.estado === 'ok' && d.ia.datos.fecha_vencimiento || '';
+    if (!v.value || v.value === TOPE || v.value > tope) v.value = tope && leido && leido < tope && leido >= f ? leido : tope;
+    TOPE = tope; v.max = tope;
+    $('rv-vence-tx').textContent = tope ? (v.value < tope ? 'Por su fecha valdría hasta el ' + DOC.dmy(tope) + (leido === v.value ? '; el documento dice menos.' : '; se le da menos tiempo.') : 'Puedes poner una fecha antes, si vale menos.') : '';
   }
   $('rv-fecha').addEventListener('input', fechaTx);
+  $('rv-vence').addEventListener('change', function () { var d = R && R.d; if (d && d.vigencia === 'D' && TOPE && this.value > TOPE) toast('Por su fecha, a lo más vale hasta el ' + DOC.dmy(TOPE) + '.', true); fechaTx(); });
   $('rev-hojas').addEventListener('click', function (ev) {
     var im = ev.target.closest('[data-zoom]'); if (!im || !R) return;
     var d = R.d;
@@ -1046,30 +1148,28 @@
     var d = R.d; revErr('');
     if (d.vigencia === 'D' && !$('rv-fecha').value) { revErr('Escribe la fecha del documento (la que dice).'); $('rv-fecha').focus(); return; }
     if (d.vigencia === 'V' && !$('rv-vence').value) { revErr('Escribe hasta cuándo vale (la fecha que dice el documento).'); $('rv-vence').focus(); return; }
+    // Lo que conviene ver antes: que todavía se lee, que la lectura encontró algo mal, o que la fecha escrita no es la de la hoja
+    var x = d.ia && d.ia.estado === 'ok' ? d.ia.datos || {} : {}, pre = [], q1 = d.vigencia === 'V' ? $('rv-vence').value : $('rv-fecha').value, q2 = d.vigencia === 'V' ? x.fecha_vencimiento : d.vigencia === 'D' ? x.fecha_documento : '';
+    if (LEYENDO === d.id) pre.push('Todavía se está leyendo: la lectura puede avisar que no es de esta persona o que alguien no viene en la lista.');
+    if (d.ia && d.ia.estado === 'ok') d.ia.hallazgos.forEach(function (h) { if (h[0] === 'mal') pre.push('✖ ' + h[1]); });
+    if (MEDICO && d.ia && d.ia.salud && d.ia.salud.puntos) d.ia.salud.puntos.forEach(function (h) { if (h[0] === 'mal') pre.push('✖ ' + h[1]); });
+    if (q1 && q2 && q1 !== q2) pre.push('La fecha que se va a guardar es ' + DOC.dmy(q1) + ' y el documento dice ' + DOC.dmy(q2) + '.');
+    if (pre.length && !confirm(pre.join('\n') + '\n\n¿' + (MEDICO ? 'Validarlo' : 'Aprobarlo') + ' de todos modos?')) return;
     var no = d.personal && d.personal.modo === 'S' ? d.personal.filas.filter(function (f) { return f.e === 'no'; }) : [];
     if (no.length && !confirm('No ' + (no.length === 1 ? 'aparece ' : 'aparecen ') + no.slice(0, 5).map(function (f) { return f.nombre; }).join(', ') + (no.length > 5 ? ' y ' + (no.length - 5) + ' más' : '') +
       '. Si lo apruebas, los demás quedan cubiertos y ' + (no.length === 1 ? 'esa persona no puede' : 'ellos no pueden') + ' entrar hasta que venga en uno nuevo o marques «Sí está». ¿Aprobar?')) return;
-    revisar('aprobar', { fecha: $('rv-fecha').value, vence: $('rv-vence').value });
+    revisar('aprobar', d.vigencia === 'D' ? { fecha: $('rv-fecha').value, hasta: $('rv-vence').value } : { fecha: $('rv-fecha').value, vence: $('rv-vence').value });
   });
   function pedirMotivo(accion) {
     R.accion = accion; revErr('');
     $('rv-motivo-c').hidden = false; $('rv-motivo-c').setAttribute('data-accion', accion);      // ámbar al observar, rojo al rechazar
     $('rv-motivo-l').textContent = accion === 'observar' ? '¿Qué hay que corregir? (lo verá la empresa)' : '¿Por qué se rechaza? (lo verá la empresa)';
     $('rv-confirmar').textContent = accion === 'observar' ? 'Observar' : 'Rechazar';
-    $('rv-motivos').innerHTML = MOTIVOS.map(function (m) { return '<button type="button" aria-pressed="false" data-m="' + esc(m) + '">' + esc(m) + '</button>'; }).join('');
-    $('rv-motivo').value = '';
+    chipsMotivo($('rv-motivos'), $('rv-motivo'));
     $('rv-motivo-c').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   $('rv-observar').addEventListener('click', function () { pedirMotivo('observar'); });
   $('rv-rechazar').addEventListener('click', function () { pedirMotivo('rechazar'); });
-  $('rv-motivos').addEventListener('click', function (ev) {
-    var b = ev.target.closest('[data-m]'); if (!b) return;
-    var on = b.getAttribute('aria-pressed') !== 'true';
-    b.setAttribute('aria-pressed', String(on));
-    var sel = [].slice.call($('rv-motivos').querySelectorAll('[aria-pressed=true]')).map(function (x) { return x.getAttribute('data-m'); });
-    var libre = $('rv-motivo').value.split('. ').filter(function (x) { return x && MOTIVOS.indexOf(x.replace(/\.$/, '')) < 0; });
-    $('rv-motivo').value = sel.concat(libre).join('. ').replace(/\.?$/, sel.length || libre.length ? '.' : '');
-  });
   $('rv-cancelar').addEventListener('click', function () { $('rv-motivo-c').hidden = true; R.accion = ''; });
   $('rv-confirmar').addEventListener('click', function () {
     var m = $('rv-motivo').value.trim();
@@ -1132,14 +1232,14 @@
     }).catch(function (e) { $('emp-lista').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; sinCifras(CF_EMP); });
   }
   function pintarEmpresas() {
-    var q = $('emp-q').value.trim().toUpperCase();
-    var c = { todas: EMPRESAS.length, falta: 0, al_dia: 0, apagada: 0 };
-    EMPRESAS.forEach(function (e) { c[vaEmpresa(e)]++; });
+    var q = CA_DOC.llano($('emp-q').value).trim();
+    var c = { todas: EMPRESAS.length, falta: 0, vence: 0, al_dia: 0, apagada: 0 }, vence = function (e) { return e.activo && (e.resumen.por_vencer || e.resumen.vencidos); };
+    EMPRESAS.forEach(function (e) { c[vaEmpresa(e)]++; if (vence(e)) c.vence++; });
     if (!c[FE]) FE = 'todas';
     $('emp-filtros').hidden = EMPRESAS.length < 2;
-    $('emp-filtros').innerHTML = [['todas', 'Todas'], ['falta', 'Les falta algo'], ['al_dia', 'Al día'], ['apagada', 'Desactivadas']].filter(function (x) { return x[0] === 'todas' || c[x[0]]; })
+    $('emp-filtros').innerHTML = [['todas', 'Todas'], ['falta', 'Les falta algo'], ['vence', 'Por vencer o vencidos'], ['al_dia', 'Al día'], ['apagada', 'Desactivadas']].filter(function (x) { return x[0] === 'todas' || c[x[0]]; })
       .map(function (x) { return '<button type="button" data-fe="' + x[0] + '" aria-pressed="' + (FE === x[0]) + '">' + x[1] + ' (' + c[x[0]] + ')</button>'; }).join('');
-    var l = EMPRESAS.filter(function (e) { return (FE === 'todas' || vaEmpresa(e) === FE) && (!q || (e.nombre + ' ' + e.rfc + ' ' + e.contrato).toUpperCase().indexOf(q) >= 0); });
+    var l = EMPRESAS.filter(function (e) { return (FE === 'todas' || (FE === 'vence' ? vence(e) : vaEmpresa(e) === FE)) && (!q || CA_DOC.llano(e.nombre + ' ' + e.rfc + ' ' + e.contrato).indexOf(q) >= 0); });
     $('emp-lista').innerHTML = l.length ? l.map(function (e) {
       var s = e.resumen, d = s.documentos;
       // los datos chicos, sin huecos: sólo lo que haya
@@ -1147,17 +1247,21 @@
       return '<button class="item emp' + (e.activo ? '' : ' inactiva') + '" type="button" data-emp="' + e.id + '"><span class="arriba">' + anillo(d.cumple, d.total) +
         '<span class="n"><b>' + esc(e.nombre) + '</b><small>Documentos de la empresa ' + d.cumple + '/' + d.total + '</small>' + (mas ? '<small>' + mas + '</small>' : '') + '</span></span>' +
         '<span class="gente"><small>' + (s.personas ? s.entran + ' de ' + s.personas + (s.personas === 1 ? ' persona puede' : ' personas pueden') + ' entrar' : 'sin personal registrado') + '</small>' + avance(s.entran, s.personas) + '</span>' +
-        '<span class="der">' + (!e.activo ? '<span class="dchip gris">Desactivada</span>' : s.completa ? '<span class="dchip verde">Al día</span>' : '') +
+        '<span class="der">' + (!e.activo ? '<span class="dchip gris">Desactivada</span>' : s.completa ? '<span class="dchip verde">Al día</span>' : s.papeles && s.fuera.length ? '<span class="dchip rojo">' + (s.fuera.length === 1 ? '1 no entra' : (s.personas - s.entran) + ' no entran') + ': abre para ver por qué</span>' : '') +
         (s.por_revisar ? '<span class="dchip azul">' + s.por_revisar + ' por revisar</span>' : '') +
         (s.corregir ? '<span class="dchip rojo">' + s.corregir + ' por corregir</span>' : '') +
-        (e.activo && s.faltan ? '<span class="dchip ambar">' + s.faltan + ' por subir</span>' : '') + '<span class="ir" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span></button>';
+        (e.activo && s.vencidos ? '<span class="dchip rojo">' + (s.vencidos === 1 ? 'Venció ' + esc(s.vencio[0][0]) : s.vencidos + ' vencidos') + '</span>' : '') +
+        (e.activo && s.por_vencer ? '<span class="dchip ambar">' + (s.por_vencer === 1 ? esc(s.proximos[0][0]) + ' vence el ' : s.por_vencer + ' por vencer, el primero el ') + esc(DOC.dmy(s.proximos[0][2])) + '</span>' : '') +
+        (e.activo && s.faltan - s.vencidos > 0 ? '<span class="dchip ambar">' + (s.faltan - s.vencidos) + ' por subir</span>' : '') + '<span class="ir" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></span></button>';
     }).join('') : '<p class="vacio">' + (EMPRESAS.length ? 'Ninguna empresa coincide.' : 'Todavía no hay empresas. ' + (GESTIONA ? 'Toca «+ Nueva empresa» para dar de alta a la primera o invítala por correo.' : '')) + '</p>';
   }
   $('emp-q').addEventListener('input', pintarEmpresas);
   $('emp-filtros').addEventListener('click', function (ev) { var b = ev.target.closest('[data-fe]'); if (b) { FE = b.getAttribute('data-fe'); pintarEmpresas(); } });
   $('b-emp-invitar').addEventListener('click', function () { irTab('inv'); $('i-correo').focus(); });
-  $('emp-lista').addEventListener('click', function (ev) { var b = ev.target.closest('[data-emp]'); if (b) cargarFicha(+b.getAttribute('data-emp')); });
-  $('b-ficha-volver').addEventListener('click', function () { FICHA = 0; $('ficha').hidden = true; $('emp-todas').hidden = false; cargarEmpresas(); });
+  var ALTURA = 0;      // en qué parte de la lista se estaba: al regresar se vuelve ahí
+  $('emp-lista').addEventListener('click', function (ev) { var b = ev.target.closest('[data-emp]'); if (b) { ALTURA = window.scrollY; cargarFicha(+b.getAttribute('data-emp')).then(function () { window.scrollTo({ top: 0 }); }); } });
+  function volverALista() { FICHA = 0; $('ficha').hidden = true; $('emp-todas').hidden = false; CA_DOC.ATRAS.cerrar('ficha'); cargarEmpresas().then(function () { if (TAB === 'emp') window.scrollTo({ top: ALTURA }); }); }
+  $('b-ficha-volver').addEventListener('click', volverALista);
 
   var FD = null;
   function cargarFicha(id) {
@@ -1165,14 +1269,16 @@
     return api('DOC_EMPRESA', { id: id }, 'GET').then(function (r) {
       if (r.status !== 'success') { toast(r.message || 'No se pudo abrir.', true); return; }
       FD = r;
-      $('emp-todas').hidden = true; $('ficha').hidden = false;
+      $('emp-todas').hidden = true; $('ficha').hidden = false; CA_DOC.ATRAS.abrir('ficha', volverALista);      // el botón «atrás» cierra la ficha, no saca de la página
       var e = r.empresa, s = r.resumen;
       $('f-nombre').textContent = e.nombre;
       $('f-datos').textContent = [e.rfc ? 'RFC ' + e.rfc : '', e.contacto, e.telefono, e.correos ? 'Avisos a: ' + e.correos : 'Sin correo para los avisos', e.activo ? '' : 'DESACTIVADA'].filter(Boolean).join(' · ');
-      $('f-estado').textContent = s.completa ? '✔ Al día: la empresa y todo su personal tienen sus documentos vigentes.'
-        : [s.por_revisar ? s.por_revisar + ' por revisar' : '', s.corregir ? s.corregir + ' por corregir' : '', s.faltan ? s.faltan + ' por subir' : '',
-           s.personas ? '' : 'todavía sin personal registrado'].filter(Boolean).join(' · ');
-      $('f-estado').style.color = s.completa ? 'var(--verde)' : 'var(--ambar)';
+      var pv = s.por_vencer ? (s.por_vencer === 1 ? s.proximos[0][0] + (s.proximos[0][1] ? ' de ' + s.proximos[0][1] : '') + ' vence el ' : s.por_vencer + ' por vencer, el primero el ') + DOC.dmy(s.proximos[0][2]) : '';
+      $('f-estado').textContent = s.completa ? (pv ? '⏳ ' + pv + ': si no se renueva, su gente deja de entrar.' : '✔ Al día: la empresa y todo su personal tienen sus documentos vigentes.')
+        : s.papeles && s.fuera.length ? '⛔ Los documentos están bien, pero ' + (s.personas - s.entran === 1 ? '1 persona no entra: ' : (s.personas - s.entran) + ' personas no entran: ') + s.fuera.slice(0, 3).map(function (x) { return x[0] + ' (' + x[1].slice(0, 2).join(', ').toLowerCase() + ')'; }).join('; ') + (s.personas - s.entran > 3 ? '…' : '') + '.'
+        : [s.vencidos ? '⛔ ' + (s.vencidos === 1 ? 'venció ' + s.vencio[0][0] + (s.vencio[0][1] ? ' de ' + s.vencio[0][1] : '') + ' el ' + DOC.dmy(s.vencio[0][2]) : s.vencidos + ' vencidos') : '', s.por_revisar ? s.por_revisar + ' por revisar' : '', s.corregir ? s.corregir + ' por corregir' : '',
+           s.faltan - s.vencidos > 0 ? (s.faltan - s.vencidos) + ' por subir' : '', pv, s.personas ? '' : 'todavía sin personal registrado'].filter(Boolean).join(' · ');
+      $('f-estado').style.color = s.completa && !pv ? 'var(--verde)' : s.vencidos || (s.papeles && s.fuera.length) ? 'var(--rojo)' : 'var(--ambar)';
       $('f-avance').innerHTML = '<div>' + anillo(s.documentos.cumple, s.documentos.total, 'g') + '<span>Documentos de la empresa</span></div>' +
         (s.personas ? '<div>' + anillo(s.entran || 0, s.personas, 'g') + '<span>' + (s.personas === 1 ? 'persona puede' : 'personas pueden') + ' entrar</span></div>' : '');
       GESTIONA = !!r.gestiona && !previa;
@@ -1203,7 +1309,7 @@
     api('DOC_REGISTRO', id ? { empresa_id: id } : {}).then(function (r) {
       b.disabled = false;
       if (r.status !== 'success') { toast(r.message || 'No se pudo preparar el Excel.', true); return; }
-      location.href = r.url + '&token=' + encodeURIComponent(ses.token);
+      location.href = r.url + '&token=' + encodeURIComponent(CA_LLAVE(ses.token));
     }).catch(function (e) { b.disabled = false; toast(e.message, true); });
   }
   $('b-emp-excel').addEventListener('click', function () { bajarRegistro(this, 0); });
@@ -1284,7 +1390,12 @@
   function mandarAcceso(p) {
     return api('DOC_INVITAR', p).then(function (r) {
       if (r.status === 'success' || !r.codigo) return r;
-      if (r.codigo === 'YA_EMPRESA') return confirm(r.message + '\n\n¿Mandarle su acceso a ' + p.correo + '?') ? mandarAcceso(Object.assign({ correo: p.correo, nota: p.nota, empresa_id: r.empresa_id }, p.padre_id ? { padre_id: p.padre_id } : {})) : { status: 'no' };
+      if (r.codigo === 'CORREO_RARO') return confirm(r.message + '\n\n«Aceptar» lo corrige; «Cancelar» te deja revisarlo.') ? mandarAcceso(Object.assign({}, p, { correo: r.sugerido })) : confirm('¿Mandarlo a ' + p.correo + ' tal como está?') ? mandarAcceso(Object.assign({}, p, { correo_ok: 1 })) : { status: 'no' };
+      if (r.codigo === 'YA_EMPRESA') {
+        if (confirm(r.message + '\n\n¿Es la misma? «Aceptar» le manda su acceso a ' + p.correo + '.')) return mandarAcceso(Object.assign({ correo: p.correo, nota: p.nota, empresa_id: r.empresa_id }, p.correo_ok ? { correo_ok: 1 } : {}, p.padre_id ? { padre_id: p.padre_id } : {}));
+        return r.parecida && confirm('Entonces, ¿es otra empresa? «Aceptar» da de alta a «' + p.empresa + '».') ? mandarAcceso(Object.assign({}, p, { otra: 1 })) : { status: 'no' };
+      }
+      if (r.codigo === 'YA_INACTIVA') return confirm(r.message) ? mandarAcceso(Object.assign({}, p, { activar: 1 })) : confirm('Entonces, ¿doy de alta otra empresa con ese nombre, vacía?') ? mandarAcceso(Object.assign({}, p, { otra: 1 })) : { status: 'no' };
       if (r.codigo === 'YA_CORREO' || r.codigo === 'YA_ENTRO') return confirm(r.message) ? mandarAcceso(Object.assign({}, p, { aunque: 1 })) : { status: 'no' };
       return r;
     });
@@ -1323,6 +1434,9 @@
       : ACCESO === 'otra' ? 'Todavía no entra al portal. Le llega su usuario con una contraseña nueva; la anterior deja de servir.'
       : 'Ya entra al portal. Le llega una contraseña nueva; la que usa hoy deja de servir y se cierran sus sesiones.';
     $('ic-correo').value = FD.invitacion ? FD.invitacion.correo : String(FD.empresa.correos || '').split(/[\s,;]+/)[0];
+    var cs = FD.cuentas.filter(function (c) { return c.activo; }).sort(function (a, b) { return !!a.ultimo_acceso - !!b.ultimo_acceso || a.id - b.id; });
+    $('ic-c-cta').hidden = cs.length < 2; $('ic-cta').innerHTML = cs.map(function (c) { return '<option value="' + c.id + '">' + esc(c.usuario) + (c.ultimo_acceso ? ' (entró el ' + esc(DOC.cuando(c.ultimo_acceso)) + ')' : ' (nunca ha entrado)') + '</option>'; }).join('');
+    if (cs.length > 1) $('ic-tx').textContent = 'A la cuenta que elijas le llega una contraseña nueva; la que usa hoy deja de servir y se cierran sus sesiones. Las demás siguen igual.';
     $('ic-nota').value = ''; $('ic-err').hidden = true;
     abrirV('ic-v'); $('ic-correo').focus();
   });
@@ -1334,7 +1448,7 @@
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c)) { mal('Escribe un correo válido (por ejemplo, contacto@empresa.com).'); return; }
     $('ic-ok').disabled = true;
     // La ventana ya dijo qué pasa con la contraseña que usa hoy
-    mandarAcceso({ empresa_id: FICHA, correo: c, nota: $('ic-nota').value.trim(), aunque: 1 }).then(function (r) {
+    mandarAcceso(Object.assign({ empresa_id: FICHA, correo: c, nota: $('ic-nota').value.trim(), aunque: 1 }, $('ic-c-cta').hidden ? {} : { usuario_id: +$('ic-cta').value })).then(function (r) {
       $('ic-ok').disabled = false;
       if (r.status === 'no') return;
       if (r.status !== 'success') { mal(r.message || 'No se pudo mandar.'); return; }
@@ -1367,7 +1481,9 @@
     if (como === 'correo' && !correo1) { $('e-err').textContent = 'Escribe el correo de la empresa: ahí le llegan su usuario y su contraseña.'; $('e-err').hidden = false; $('e-correos').focus(); return; }
     if (EE && EE.activo && !p.activo && !confirm('¿Desactivar «' + EE.nombre + '»? Su cuenta ya no entra al portal y su personal ya no entra a la planta.')) return;
     $('e-ok').disabled = true;
-    api('DOC_EMPRESA_GUARDAR', p).then(function (r) {
+    api('DOC_EMPRESA_GUARDAR', p).then(function (r) {      // «Techumbres Demo» y «Techumbres Demo SA de CV» casi siempre son la misma
+      return r.codigo === 'PARECIDA' && confirm(r.message + '\n\n«Aceptar» la guarda como otra; «Cancelar» te deja revisarla.') ? api('DOC_EMPRESA_GUARDAR', Object.assign({ otra: 1 }, p)) : r;
+    }).then(function (r) {
       $('e-ok').disabled = false;
       if (r.status !== 'success') { $('e-err').textContent = r.message || 'No se pudo guardar.'; $('e-err').hidden = false; return; }
       toast(r.message); cerrarV('emp-v');
@@ -1440,7 +1556,7 @@
           return '<div class="tipo' + (t.activo ? '' : ' inactivo') + '" data-tipo="' + t.id + '"><div class="n"><b>' + esc(t.nombre) + '</b>' +
             (t.activo ? '' : ' <span class="dchip gris">Ya no se pide</span>') + (t.actividad ? ' <span class="etq azul">Sólo: ' + esc(t.actividad) + '</span>' : '') + (t.medico ? ' <span class="etq azul" data-medico>🩺 Lo valida el servicio médico</span>' : '') +
             '<small>' + esc(t.vigencia_texto) + (t.vigencia !== 'N' ? ' · aviso ' + t.aviso_dias + ' días antes' : '') + ' · ' + t.paginas + (t.paginas === 1 ? ' hoja' : ' hojas') +
-            (t.lista ? ' · ' + (t.lista === 'S' ? 'cada persona debe venir ahí' : 'si trae nombres, avisa quién falta') : '') + (t.usados ? ' · ' + t.usados + ' subidos' : '') + (t.ayuda ? '<br>' + esc(t.ayuda) : '') + '</small></div>' +
+            (t.lista ? ' · ' + (t.lista === 'S' ? 'cada persona debe venir ahí' : 'si trae nombres, avisa quién falta') : '') + (t.usados ? ' · ' + t.usados + (t.usados === 1 ? ' subido' : ' subidos') : '') + (t.ayuda ? '<br>' + esc(t.ayuda) : '') + '</small></div>' +
             (ADM_T ? '<div class="acc">' + (t.activo ? '<button class="btn sec chico" type="button" data-sube="' + t.id + '"' + (k <= 0 ? ' disabled' : '') + ' aria-label="Subir en la lista">↑</button>' +
               '<button class="btn sec chico" type="button" data-baja-t="' + t.id + '"' + (k >= activos.length - 1 ? ' disabled' : '') + ' aria-label="Bajar en la lista">↓</button>' : '') +
               '<button class="btn sec chico" type="button" data-editar-t="' + t.id + '">Editar</button>' +
@@ -1449,8 +1565,16 @@
       });
     }).catch(function (e) { $('tipos-tx').textContent = e.message; });
   }
+  /** Guarda el documento; si deja afuera a gente que hoy entra, o cambia la vigencia de lo ya aprobado, primero pregunta (null: se canceló) */
+  function mandarTipo(p) {
+    return api('DOC_TIPO_GUARDAR', p).then(function (r) {
+      if (r.codigo === 'DEJA_FUERA') return preguntar('Deja afuera a quien hoy entra', r.message, [['si', 'Pedirlo desde ahora', 'peligro']]).then(function (v) { return v ? mandarTipo(Object.assign({}, p, { aunque: 1 })) : null; });
+      if (r.codigo === 'YA_APROBADOS') return preguntar('¿También los que ya están aprobados?', r.message, [[1, 'Sí, a todos', r.vencidos ? 'peligro' : ''], [0, 'Sólo a los que se aprueben desde ahora', 'sec']]).then(function (v) { return v === null ? null : mandarTipo(Object.assign({}, p, { aprobados: v })); });
+      return r;
+    });
+  }
   function guardarTipo(p) {
-    return api('DOC_TIPO_GUARDAR', p).then(function (r) { toast(r.message || 'Listo.', r.status !== 'success'); if (r.status === 'success') cargarTipos(); return r; });
+    return mandarTipo(p).then(function (r) { if (!r) return r; toast(r.message || 'Listo.', r.status !== 'success'); if (r.status === 'success') cargarTipos(); return r; });
   }
   ['E', 'P'].forEach(function (a) {
     $('tipos-' + a).addEventListener('click', function (ev) {
@@ -1497,8 +1621,10 @@
   $('b-tipo-nuevo').addEventListener('click', function () { abrirTipo(null); });
   $('t-no').addEventListener('click', function () { cerrarV('tipo-v'); });
   $('t-vig').addEventListener('change', formTipo);
+  // Las mismas palabras de DocMedicos::porNombre (api/DocMedicos.php): si cambian allá, aquí también
+  var MEDICOS_RE = /\b(MEDIC[OA]S?|ANTI ?DOPING|DOPING|TOXICOLOGIC[OA]|AUDIOMETRIA|ESPIROMETRIA|ELECTROCARDIOGRAMA|LABORATORIO|QUIMICA SANGUINEA|VACUNA(CION|S)?|OPTOMETRIA|AGUDEZA VISUAL)\b/;
   // Uno nuevo que por su nombre es médico se propone para el servicio médico (cuidado 67); se puede cambiar
-  $('t-nombre').addEventListener('input', function () { if (!TT) $('t-med-v').value = /m[eé]dic[oa]\b|doping|toxicol[oó]gic/i.test(this.value) ? '1' : '0'; });
+  $('t-nombre').addEventListener('input', function () { if (!TT) $('t-med-v').value = MEDICOS_RE.test(CA_DOC.llano(this.value)) && !/\b(CEDULA|CURSO|DC.?3|CV|CURRICULUM|SEGURO|POLIZA)\b/.test(CA_DOC.llano(this.value)) ? '1' : '0'; });
   document.querySelectorAll('input[name=t-ambito]').forEach(function (r) { r.addEventListener('change', formTipo); });
   $('t-presets').addEventListener('click', function (ev) { var b = ev.target.closest('[data-d]'); if (b) $('t-dias').value = b.getAttribute('data-d'); });
   $('f-tipo').addEventListener('submit', function (ev) {
@@ -1508,15 +1634,16 @@
     if (ambito() === 'P') p.medico = +$('t-med-v').value;
     if (TT) p.id = TT.id;
     $('t-ok').disabled = true;
-    api('DOC_TIPO_GUARDAR', p).then(function (r) {
-      $('t-ok').disabled = false;
+    mandarTipo(p).then(function (r) {
+      $('t-ok').disabled = false; if (!r) return;                                // se canceló: la ventana sigue abierta
       if (r.status !== 'success') { $('t-err').textContent = r.message || 'No se pudo guardar.'; $('t-err').hidden = false; return; }
       toast(r.message); cerrarV('tipo-v'); cargarTipos();
     }).catch(function (e) { $('t-ok').disabled = false; $('t-err').textContent = e.message; $('t-err').hidden = false; });
   });
   // Cerrar una ventana tocando afuera
-  ['emp-v', 'cta-v', 'tipo-v', 'ic-v'].forEach(function (id) { $(id).addEventListener('click', function (ev) { if (ev.target === this) cerrarV(id); }); });
-  document.addEventListener('keydown', function (ev) { if (ev.key !== 'Escape') return; if (AC) { cerrarAcceso(); return; } ['emp-v', 'cta-v', 'tipo-v', 'ic-v'].forEach(function (id) { if (!$(id).hidden) cerrarV(id); }); });
+  ['emp-v', 'cta-v', 'tipo-v', 'ic-v'].forEach(function (id) { $(id).addEventListener('click', function (ev) { if (CA_DOC.afuera(ev, this)) cerrarV(id); }); });
+  $('reg-v').addEventListener('click', function (ev) { if (CA_DOC.afuera(ev, this)) cerrarReg(); });
+  document.addEventListener('keydown', function (ev) { if (ev.key !== 'Escape') return; if (AC) { cerrarAcceso(); return; } if (REG) { cerrarReg(); return; } ['emp-v', 'cta-v', 'tipo-v', 'ic-v'].forEach(function (id) { if (!$(id).hidden) cerrarV(id); }); });
 
   /* ── Invitaciones (Administración y el administrador de la planta) ── */
   var INV = [], INV_R = null;
@@ -1532,14 +1659,15 @@
       var av = $('inv-aviso');
       av.textContent = !r.lista ? 'Todavía no hay documentos en la lista que se pide: ' + (r.administra ? 'ármala en «Documentos que se piden»' : 'Administración AVBA la arma') + ' antes de invitar.'
                      : !r.correo ? 'No hay correo de salida (el de certificaciones@avba.com.mx): su acceso se crea, pero tendrás que mandárselo tú (se enseña aquí).' : '';
-      av.hidden = !av.textContent;
+      av.hidden = !av.textContent; $('b-inv-lista').hidden = !!r.lista || !r.administra;
       $('i-ok').disabled = previa || !r.lista;
       pintarInv();
     }).catch(function (e) { $('inv-tot').textContent = e.message; });
   }
+  $('b-inv-lista').addEventListener('click', function () { irTab('tipos'); window.scrollTo({ top: 0 }); });
   function pintarInv() {
-    var q = $('inv-q').value.trim().toLowerCase();
-    var l = INV.filter(function (i) { return !q || (i.correo + ' ' + i.empresa + ' ' + i.cuenta).toLowerCase().indexOf(q) >= 0; });
+    var q = CA_DOC.llano($('inv-q').value).trim();
+    var l = INV.filter(function (i) { return !q || CA_DOC.llano(i.correo + ' ' + i.empresa + ' ' + i.cuenta).indexOf(q) >= 0; });
     $('inv-lista').innerHTML = l.length ? l.map(function (i) {
       var chip, det = [], acc = '', g = i.registrada;
       if (g && g.contrato) det.push('<span class="reg">Subcontratada por ' + esc(g.contrato) + '</span>');
@@ -1557,9 +1685,9 @@
         chip = '<span class="dchip azul">Todavía no entra</span>';
         if (!previa) acc += '<button class="btn sec chico" type="button" data-inv-re="' + i.id + '">Mandar otra vez</button><button class="btn peligro chico" type="button" data-inv-x="' + i.id + '">Cancelar</button>';
       }
-      if (i.envio === 'error' && i.estado === 'pendiente') det.push('<span style="color:var(--rojo)">✖ El correo no salió' + (i.envio_error ? ': ' + esc(i.envio_error) : '') + '</span>');
+      if (i.envio === 'error' && i.estado === 'pendiente') det.push('<span style="color:var(--rojo)">✖ El correo no salió' + (ADMIN ? (i.envio_error ? ': ' + esc(i.envio_error) : '') : ': avísale a Administración AVBA o mándale su acceso por otro medio') + '</span>');
       return '<div class="inv' + (i.estado === 'cancelada' ? ' apagada' : '') + '" data-inv="' + i.id + '" data-estado="' + i.estado + '"><div class="n"><b>' + esc(i.empresa || i.correo) + '</b>' +
-        '<small>' + (i.cuenta ? 'Usuario <b style="display:inline;font-size:inherit">' + esc(i.cuenta) + '</b> · ' : '') + esc(i.correo) + ' · mandado el ' + esc(dmyH(i.enviado || i.creado)) + ' por ' + esc(i.por) + '</small>' +
+        '<small>' + (i.cuenta ? 'Usuario <b style="display:inline;font-size:inherit">' + esc(i.cuenta) + '</b> · ' : '') + esc(i.correo) + (i.envio === 'error' && !i.enviado ? ' · preparado el ' : ' · mandado el ') + esc(dmyH(i.enviado || i.creado)) + ' por ' + esc(i.por) + '</small>' +
         '<small>' + chip + (det.length ? ' ' + det.join(' · ') : '') + '</small></div>' + (acc ? '<div class="acc">' + acc + '</div>' : '') + '</div>';
     }).join('') : '<p class="vacio">' + (INV.length ? 'Ninguna invitación coincide.' : 'Escribe el nombre y el correo de la primera empresa.') + '</p>';
   }

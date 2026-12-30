@@ -1,5 +1,8 @@
 # Cuidado 21 · Inducción, salud y cursos DC-3; el supervisor y su enlace especial
 
+> **En La Laguna** no hay base de ingreso: lo que ve el supervisor es la constancia DC-3 **aprobada** en Control documental, vigente o vencida, con su fecha
+> (`Requisitos::cursosDe`, de la lista `dc` de cada persona). La que falta, está en revisión o se regresó no sale, y el personal de AVBA y de la planta no la sube.
+
 **Requisitos de ingreso: salud, inducción y cursos de cada persona** (pedido del usuario: «tenemos salud, exámenes médicos, y ahí
 dice que ya están vencidos… Nos tiene que dar ese aviso de que está vencido. Todos los que estén aprobados en calificación de
 inducción también, la vigencia de inducción y toda esa información»; y el siguiente paso: «un supervisor de izajes haga el escaneo

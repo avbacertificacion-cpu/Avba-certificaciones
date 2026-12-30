@@ -211,7 +211,7 @@ final class Omitidos {
             $this->pdo->query("SELECT * FROM accesos_omitidos WHERE activo = 0 ORDER BY quitado DESC LIMIT 20")->fetchAll(PDO::FETCH_ASSOC));
         return ['status' => 'success', 'dias' => array_values($dias), 'omitidos' => $omitidos, 'historial' => $historial,
                 'hoy' => date('Y-m-d', ControlAccesos::ahora()), 'ahora' => date('H:i', ControlAccesos::ahora()),
-                'fin_noche' => ControlAccesos::hora(ControlAccesos::CAMBIO_DIA - ControlAccesos::MARGEN_ENTRADA), 'con_fotos' => self::conFotos(), 'turno_noche' => self::conTurnoNoche()];
+                'fin_noche' => ControlAccesos::hora(ControlAccesos::CAMBIO_DIA - ControlAccesos::MARGEN_ENTRADA), 'con_fotos' => self::conFotos() && Planta::fotografias(), 'turno_noche' => self::conTurnoNoche()];
     }
 
     private static function fila(array $o): array {
@@ -280,7 +280,8 @@ final class Omitidos {
         $ult = array_pop($partes);
         $total = $n + $cuenta['incidencias'] + $cuenta['temporales'];
         $msg = 'Listo: ' . ($partes ? implode(', ', $partes) . ' y ' : '') . $ult
-             . ' ya no cuenta' . ($total === 1 ? '' : 'n') . ' en el tablero, los turnos, el PDF ni En planta.';
+             . ' ya no cuenta' . ($total === 1 ? '' : 'n') . ' en el tablero, los turnos, el PDF ni En planta.'
+             . ($n ? ' Tampoco como día trabajado del personal de AVBA (Asistencia y Pagos): si sí trabajaron, márcalos en Pase de lista.' : '');
         if ($f = (int)($cuenta['fotos'] ?? 0))
             $msg .= $f === 1 ? ' La fotografía de la persona que se tomó en ese periodo ya no se enseña: la caseta le tomará otra la próxima vez que pase.'
                              : ' Las ' . $f . ' fotografías de personas que se tomaron en ese periodo ya no se enseñan: la caseta les tomará otra la próxima vez que pasen.';

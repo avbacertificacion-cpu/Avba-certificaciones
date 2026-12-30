@@ -16,3 +16,5 @@ El portal del proveedor.
 - **Los avisos** (`#c-avisos`): a la vista lo que hay que corregir y lo último (hasta 5); «Ver los N avisos» abre los demás. En computadora se quedan a un lado de los documentos (`fijarLado`).
 - **Sin internet al abrir**, el mensaje se queda con el botón «Volver a intentar» (`#b-otra-vez`).
 - **La subcontratación** (cuidado 65): `#c-contrato` avisa si a la que la contrató le falta algo; `#c-subs` lista a las que subcontrató con su avance y «+ Registrar subcontratada» (`#sub-v`, `DOC_SUB_AGREGAR`).
+
+**Lo de la revisión de punta a punta** (30/12/2026, cuidado 72): el encabezado dice cuántas personas no entran hoy y por qué, y lo que vence pronto. La cifra «N/M personas que pueden entrar» cuenta sólo a los activos.

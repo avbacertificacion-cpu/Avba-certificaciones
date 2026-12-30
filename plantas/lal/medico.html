@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Servicio médico · Control de Accesos · AVBA</title>
 <script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<script src="js/llave-descarga.js"></script>
 <script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles (CDU) -->
 <link rel="icon" href="assets/logos/avba.png">
 <meta name="theme-color" content="#0B2545">
@@ -398,6 +399,12 @@
     while (n.length < d) n = '0' + n;
     return pre + '-' + n;
   }
+  /** Lo contrario: lo escrito como viene en su carnet («LAL-0001», «lal 1») es su número, como lo entiende el servidor (Personal::limpiarId) */
+  function sinLetras(c) {
+    var q = ((leer('ca_tarjeta_reglas', {}) || {}).qr || {}).carnet, pre = q && String(q.prefijo || '').replace(/[^A-Za-z]/g, '').toUpperCase();
+    c = String(c || '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase();
+    return pre && c.indexOf(pre) === 0 && /^-?\d{1,9}$/.test(c.slice(pre.length)) ? c.slice(pre.length).replace('-', '') : c;
+  }
   /* La medición del lector de QR en la planta (js/lector-qr.js; «QR más rápido»): lo que tarda la consulta y el resultado. Sólo
      con el lector de la página (CDU) y sólo números (nunca el ID). */
   function ahoraMs() { return window.performance && performance.now ? performance.now() : Date.now(); }
@@ -451,7 +458,7 @@
   });
   $('f-id').addEventListener('submit', function (ev) {
     ev.preventDefault();
-    var c = $('id').value.replace(/[^0-9A-Za-z-]/g, '').toUpperCase();
+    var c = sinLetras($('id').value);
     if (!c) { $('id').focus(); return; }
     conAvisoConsulta(consultarPersona(c), { codigo: c, manual: true }).then(function (de) { identificar(c, '', 'manual', null, de); });   // CDU: con internet, del servidor
   });
@@ -624,7 +631,7 @@
   }
   function pintarLista() {
     var l = todas().filter(function (t) { return t.capturado.slice(0, 10) === hoy(); });
-    var q = mayus($('q').value), qId = clave(q);
+    var q = mayus($('q').value), qId = clave(sinLetras(q));
     var aptos = 0, no = 0, final = {};
     l.slice().reverse().forEach(function (t) { final[(t.codigo ? 'I' + clave(t.codigo) : 'N' + mayus(t.nombre))] = t.resultado; });
     Object.keys(final).forEach(function (k) { if (final[k] === 'A') aptos++; else no++; });

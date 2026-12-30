@@ -25,4 +25,7 @@ comparar modelos, y se llevaron cerca de la mitad de los tokens que contesta (lo
 
 Desde el 29/12/2026 La Laguna usa el económico para todo lo de una hoja; el preciso, sólo para las listas y lo médico (casi siempre a mano).
 
+**Límite por día y por empresa:** el del día cuenta cada lectura que se hizo (también «Leer otra vez»); una sola empresa usa a lo más tres cuartas partes, para que a las demás les quede. En el área de pruebas, 100 pesos al mes si no se puso otro.
+Un archivo que el lector no puede abrir (dañado, con contraseña) no gasta más intentos ni pone en rojo el menú; una falla de la conexión no cuenta como intento.
+
 Pruebas: `api/gasto_lectura`. En las demás, cada documento lleva sus propios bytes: dos iguales ya no se leen dos veces.

@@ -395,7 +395,7 @@
       var b = $('b-bajar'); if (b) b.onclick = actualizar;
       return;
     }
-    el.textContent = '📦 En este equipo: ' + miles(n) + (n === 1 ? ' persona' : ' personas') + ' con ' + miles(C.cursos) + (+C.cursos === 1 ? ' curso' : ' cursos') +
+    el.textContent = '📦 En este equipo: ' + miles(n) + (n === 1 ? ' persona' : ' personas') + ' y ' + miles(C.cursos) + (+C.cursos === 1 ? ' constancia DC-3 aprobada' : ' constancias DC-3 aprobadas') +
       (bajando ? ' · revisando…' : !enLinea() ? ' · sin internet: con la copia del equipo' + (cuando ? ' (revisada ' + cuando + ')' : '')
                                   : cuando ? ' · al día ' + cuando : '') + '. Sirve sin internet.';
   }
@@ -599,16 +599,17 @@
       if (ct) html += '<div class="condiciones' + (claves.length ? ' no-apto' : '') + '" id="res-condiciones"><b>' + (claves.length ? '⛔' : '⚠') +
         ' CONDICIONES DE TRABAJO</b><span>' + esc(ct) + '</span>' + (restringidos.length ? '<small>No puede realizar ' +
         esc(restringidos.map(function (c) { return c[0]; }).join(', ')) + ' aunque su curso esté vigente.</small>' : '') + '</div>';
-      if (!cursos.length) html += '<div class="resumen gris"><i>—</i><span>Sin cursos registrados</span></div><p class="nota">La base de ingreso no trae cursos DC-3 de esta persona.</p>';
+      // (LAL, cuidado 21) la constancia sale del control documental (Requisitos::cursosDe): sólo la aprobada
+      if (!cursos.length) html += '<div class="resumen gris"><i>—</i><span>Sin constancia DC-3 aprobada</span></div><p class="nota">Su empresa todavía no la sube, está en revisión o la tiene que corregir. El personal de AVBA y el de la planta no la suben a la plataforma.</p>';
       else {
         // primero los cursos vigentes que NO puede realizar (chocan con sus condiciones de trabajo), después los que sí
         if (restringidos.length) html += '<div class="resumen no" id="res-restringidos-tx"><i>⛔</i><span>' + restringidos.length +
           (restringidos.length === 1 ? ' curso vigente que NO puede realizar' : ' cursos vigentes que NO puede realizar') + '</span></div>' +
           '<ul id="res-restringidos">' + restringidos.map(function (c) { return filaCurso(c, h, ct); }).join('') + '</ul>';
-        html += puede.length ? '<div class="resumen si" id="res-resumen"><i>✔</i><span>' + puede.length + (puede.length === 1 ? ' curso DC-3 vigente' : ' cursos DC-3 vigentes') + '</span></div>'
-                             : '<div class="resumen no" id="res-resumen"><i>✖</i><span>' + (restringidos.length ? 'Sin otros cursos DC-3 vigentes' : 'Sin cursos DC-3 vigentes') + '</span></div>';
+        html += puede.length ? '<div class="resumen si" id="res-resumen"><i>✔</i><span>' + puede.length + (puede.length === 1 ? ' constancia DC-3 vigente' : ' constancias DC-3 vigentes') + '</span></div>'
+                             : '<div class="resumen no" id="res-resumen"><i>✖</i><span>' + (restringidos.length ? 'Sin otras constancias DC-3 vigentes' : 'Sin constancia DC-3 vigente') + '</span></div>';
         if (puede.length) html += '<ul id="res-activos">' + puede.map(function (c) { return filaCurso(c, h); }).join('') + '</ul>';
-        if (vencidos.length) html += '<details id="res-vencidos"' + (activos.length ? '' : ' open') + '><summary>' + vencidos.length + (vencidos.length === 1 ? ' vencido (no cuenta)' : ' vencidos (no cuentan)') + '</summary><ul>' +
+        if (vencidos.length) html += '<details id="res-vencidos"' + (activos.length ? '' : ' open') + '><summary>' + vencidos.length + (vencidos.length === 1 ? ' vencida (no cuenta)' : ' vencidas (no cuentan)') + '</summary><ul>' +
                                      vencidos.map(function (c) { return filaCurso(c, h); }).join('') + '</ul></details>';
       }
     }

@@ -2,6 +2,9 @@
 
 Cuentas, sesiones, límite de intentos, conexión a la base y utilidades.
 
+**La sesión va en el encabezado** (`tokenDePeticion`: `Authorization: Bearer …`). En la dirección (`?token=`) sólo la acepta `descargar.php`, que se abre en otra pestaña: con el enlace de un comprobante que alguien
+compartió no se entra a la API.
+
 Cuentas, sesiones por equipo, límite de intentos; conexión a la base propia y utilidades. `login` responde `base_local` (`Planta::baseLocal`: si la planta baja la base local al iniciar sesión; CDU sí, ATC no).
 
 **La conexión a la base** (`Database::conexion` → `Database::abrir`): el hosting acepta **20 conexiones nuevas por segundo** entre todas las plantas y el Sistema de Gestión; las que pasan de ahí las rechaza en ese instante («[2002] Operation not permitted»). Del 26/11 al 23/12/2026 fueron unas 13,000, en ráfagas: un equipo nuevo bajando sus fotos (cuidado 22) o varias consultas a la vez al abrir una página. `abrir` espera un momento (de 0.3 a 0.6 s y de 0.8 a 1.1 s, con algo de azar) y lo intenta otra vez, hasta dos; sólo con esos rechazos y con los límites de MySQL (`deUnMomento`: 1040, 1203, 1226). Una base apagada o una contraseña equivocada se dicen de inmediato. **Dónde verlo en el servidor**: `~/.logs/error_log_gestion_avba_com_mx` (los errores de PHP; los de aquí dicen «[Database]») y `~/.logs/mysql_connection_limit.log` (cada rechazo). Prueba: `php/reintento`.
@@ -15,3 +18,6 @@ Cuentas, sesiones por equipo, límite de intentos; conexión a la base propia y 
 **Perfiles de una planta** (`ROLES_DE_PLANTA`: SUPERVISOR y AUXILIAR —cuidado 30—): sólo se crean o se ponen donde la planta los tiene (`perfilDisponible`, con `Planta::perfiles`; si no, «El perfil «Supervisor · cursos DC-3» no existe en la planta ATC.»); `listar` responde `perfiles_planta`. El supervisor, el auxiliar y el de permisos de dispositivos (cuidado 47) no reciben llave de subida.
 
 **En CDU la cuenta del guardia no tiene «Cómo registra»** (`modoPorTableta`: regla `modoEquipo`): `crear` no lo guarda aunque llegue (pide su turno) y `editar` se lo quita a una cuenta de antes que lo tenía (y ya lleva turno); su inicio de sesión lo trae vacío.
+
+**En LAL** (30/12/2026, cuidado 72): `facil` no acepta una contraseña que se adivina (el usuario, «12345678», «qwerty», «laguna2026»…) y equivocarse en la actual al cambiarla también hace esperar: con una sesión abierta en otro equipo se podía
+probar sin límite. La llave de subida de la caseta cuenta sus 30 días desde su último uso (cuidado 11).

@@ -17,7 +17,8 @@
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   LLAVE = leer('ca_area'); var EMP = +leer('ca_area_emp') || 0;
   function guarda(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} }
-  if (pagina !== 'area.html' && !LLAVE) { location.replace('area.html'); return; }
+  // «Salir», o la sesión que venció: aquí se entra por la portada; el inicio de sesión de la planta no conoce los accesos del área
+  if (pagina === 'login.html' || (pagina !== 'area.html' && !LLAVE)) { location.replace('area.html'); return; }
   try { PAPEL = (JSON.parse(leer('ca_sesion') || 'null') || {}).papel || ''; } catch (e) {}
 
   function pedir(accion, mas) {

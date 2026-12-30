@@ -180,15 +180,16 @@
     }).catch(function (e) { $('todo').hidden = false; if (!D) $('lista').innerHTML = '<p class="aviso mal">' + esc(e.message) + '</p>'; });
   }
   function pintarArriba() {
-    var h = D.hoja, s = { p: 0, SI: 0, NO: 0, SR: 0, CO: 0, SC: 0 };
-    D.empresas.forEach(function (e) { e.confirmar = e.personas.filter(function (p) { return p.confirmar; }).length; s.CO += e.confirmar; if (!e.correos) s.SC++; s.p += e.personas.length; s.SI += e.aptas; s.NO += e.no_aptas; s.SR += e.sin_revisar; });
-    if ((filtro === 'CO' || filtro === 'SC') && !s[filtro]) filtro = '';
+    var h = D.hoja, s = { p: 0, SI: 0, NO: 0, SR: 0, CO: 0, SC: 0, DO: 0 };
+    D.empresas.forEach(function (e) { e.confirmar = e.personas.filter(function (p) { return p.confirmar; }).length; s.CO += e.confirmar; e.conDoc = e.personas.filter(function (p) { return p.documental; }).length; s.DO += e.conDoc; if (!e.correos) s.SC++; s.p += e.personas.length; s.SI += e.aptas; s.NO += e.no_aptas; s.SR += e.sin_revisar; });
+    if (/^(CO|SC|DO)$/.test(filtro) && !s[filtro]) filtro = '';
     $('cifras').innerHTML = [['', s.p, (s.p === 1 ? 'persona' : 'personas') + ' de ' + plural(D.empresas.length, 'empresa', 'empresas'), ''], ['SR', s.SR, 'sin revisar: no entran', s.SR ? 'ambar' : ''],
       ['SI', s.SI, s.SI === 1 ? 'apta: entra' : 'aptas: entran', 'verde'], ['NO', s.NO, s.NO === 1 ? 'no apta' : 'no aptas', s.NO ? 'rojo' : '']]
       .map(function (x) { return '<button class="cifra ' + x[3] + '" type="button" data-filtro="' + x[0] + '" aria-pressed="' + (filtro === x[0]) + '"><b>' + x[1] + '</b><span>' + esc(x[2]) + '</span></button>'; }).join('') +
       // Lo que falta corregir, sin ir a la hoja (al terminar, el renglón desaparece solo)
-      [['CO', s.CO, plural(s.CO, 'persona con datos por confirmar', 'personas con datos por confirmar')], ['SC', s.SC, plural(s.SC, 'empresa sin correo', 'empresas sin correo')]]
-      .map(function (x) { return x[1] ? '<button class="pend" type="button" data-filtro="' + x[0] + '" aria-pressed="' + (filtro === x[0]) + '">✎ ' + x[2] + '<u>' + (filtro === x[0] ? 'Ver a todos' : 'Corregir') + '</u></button>' : ''; }).join('');
+      [['DO', s.DO, plural(s.DO, 'persona ya sube sus documentos y aquí tiene otro QR', 'personas ya suben sus documentos y aquí tienen otro QR')],
+       ['CO', s.CO, plural(s.CO, 'persona con datos por confirmar', 'personas con datos por confirmar')], ['SC', s.SC, plural(s.SC, 'empresa sin correo', 'empresas sin correo')]]
+      .map(function (x) { return x[1] ? '<button class="pend" type="button" data-filtro="' + x[0] + '" aria-pressed="' + (filtro === x[0]) + '">' + (x[0] === 'DO' ? '⚠ ' : '✎ ') + x[2] + '<u>' + (filtro === x[0] ? 'Ver a todos' : 'Corregir') + '</u></button>' : ''; }).join('');
     var chip = !h.activa ? ['Hoja sin conectar', ''] : !h.revisado ? ['Esperando a la hoja', 'azul'] : h.sin_noticias ? ['Hoja sin noticias', 'roja'] : ['Hoja conectada', 'verde'];
     $('h-chip').textContent = chip[0]; $('h-chip').className = 'etq ' + chip[1];
     $('h-texto').textContent = (!h.activa ? 'Lo que cambias aquí ya vale en la caseta, pero todavía no se escribe en la hoja de Google, ni lo de la hoja llega aquí.'
@@ -197,12 +198,13 @@
       : 'Al día ' + cuando(h.revisado) + '.') + (h.activa && h.faltan ? ' ' + plural(h.faltan, 'cambio tuyo se escribe', 'cambios tuyos se escriben') + ' en la hoja en unos minutos.' : '');
     var mal = h.resultado === 'retenida' || h.resultado === 'error';
     $('h-mal').hidden = !mal; $('h-mal-tx').textContent = mal ? h.mensaje : ''; $('b-forzar').hidden = !(h.resultado === 'retenida' && D.escribe);
-    avisos(h.avisos);
+    avisos(h.activa ? h.avisos : SUBIDA);
     $('b-hoja').hidden = !/^https:\/\//.test(h.enlace); if (!$('b-hoja').hidden) $('b-hoja').href = $('vc-hoja').href = h.enlace;
     $('b-conectar').hidden = !h.puede_conectar; $('b-conectar').textContent = h.activa ? 'Conexión' : 'Conectar la hoja';
     $('b-subir').hidden = !D.escribe || h.activa; $('b-empresa').hidden = !D.escribe;
     if (!$('v-conectar').hidden && !$('vc-2').hidden && h.revisado) { cerrar(); toast('La hoja quedó conectada.'); }
   }
+  var SUBIDA = [];                                 // lo que avisó la última vez que se subió el Excel a mano: se queda a la vista aunque la página se ponga al día
   function avisos(l) {
     $('h-avisos').hidden = !l || !l.length;
     if (!l || !l.length) return;
@@ -212,14 +214,17 @@
   function htmlPersona(p) {
     var conf = !p.confirmar ? '' : '<div class="conf"><span>⚠ ' + esc(p.nota) + '</span>' + (!D.escribe ? '' : (p.sugerido ? '<button class="btn chico" type="button" data-corregir>Cambiar a ' + esc(p.sugerido) + '</button>'
       : '<button class="btn chico" type="button" data-persona>Corregir</button>') + '<button class="btn sec chico" type="button" data-bien>Está bien así</button>') + '</div>';
-    var dice = conf ? '' : p.apto === 'NO' ? '<small class="mot">' + esc(p.nota || 'Sin motivo escrito') + '</small>' : p.nota ? '<small>' + esc(p.nota) + '</small>' : '';
+    // (LAL, cuidado 61) Su empresa ya la registró: con los dos QR entra con el que no pide documentos
+    if (p.documental) conf += '<div class="conf"><span>⚠ Ya sube sus documentos en ' + esc(p.documental.empresa) + ', con el QR ' + esc(p.documental.qr) + '. Con el de aquí entra sin que se los pidan: quítala de esta lista.</span>' +
+      (!D.escribe ? '' : '<button class="btn chico" type="button" data-quitar>Quitar de aquí</button><button class="btn sec chico" type="button" data-otra>Es otra persona</button>') + '</div>';
+    var dice = p.confirmar ? '' : p.apto === 'NO' ? '<small class="mot">' + esc(p.nota || 'Sin motivo escrito') + '</small>' : p.nota ? '<small>' + esc(p.nota) + '</small>' : '';
     var quien = p.apto && p.reviso ? ' · ' + (p.reviso === 'LA HOJA' ? 'desde la hoja' : 'la revisó ' + p.reviso) + (p.revisado ? ' ' + cuando(p.revisado) : '') : '';
     var b = function (v, cl, tx) { return '<button class="' + cl + '" type="button" data-apto="' + v + '" aria-pressed="' + (p.apto === v) + '"' + (D.escribe ? '' : ' disabled') + '>' + tx + '</button>'; };
     return '<div class="per" data-id="' + esc(p.id) + '"><button class="n" type="button" data-persona>' + esc(p.nombre) + '<small>' + esc((p.area ? p.area + ' · ' : '') + 'QR ' + p.qr + quien) + '</small>' + dice + '</button>' +
       '<div class="dec">' + b('SI', 'si', '✔ Apta') + b('NO', 'no', '✖ No apta') + '</div>' + conf + '</div>';
   }
   function htmlEmpresa(e, q) {
-    var ps = e.personas.filter(function (p) { return !filtro || filtro === 'SC' || (filtro === 'CO' ? p.confirmar : filtro === 'SR' ? p.apto === '' : p.apto === filtro); });
+    var ps = e.personas.filter(function (p) { return !filtro || filtro === 'SC' || (filtro === 'DO' ? p.documental : filtro === 'CO' ? p.confirmar : filtro === 'SR' ? p.apto === '' : p.apto === filtro); });
     if (q && !coincide(e.nombre, q)) ps = ps.filter(function (p) { return coincide(p.nombre + ' ' + p.qr, q); });
     var n = e.personas.length, enviar = !D.escribe || !n ? '' : !e.correos ? '<button class="btn sec chico" type="button" disabled>Enviar sus QR</button>'
       : !e.enviado ? '<button class="btn sec chico" type="button" data-enviar>' + (n === 1 ? 'Enviar su QR' : 'Enviar sus ' + n + ' QR') + '</button>'
@@ -236,7 +241,7 @@
   }
   function pintar() {
     var q = $('q').value.trim(), l = D.empresas;
-    if (filtro) l = l.filter(function (e) { return filtro === 'SC' ? !e.correos : filtro === 'CO' ? e.confirmar : filtro === 'SR' ? e.sin_revisar : filtro === 'SI' ? e.aptas : e.no_aptas; });
+    if (filtro) l = l.filter(function (e) { return filtro === 'SC' ? !e.correos : filtro === 'DO' ? e.conDoc : filtro === 'CO' ? e.confirmar : filtro === 'SR' ? e.sin_revisar : filtro === 'SI' ? e.aptas : e.no_aptas; });
     if (q) l = l.filter(function (e) { return coincide(e.nombre, q) || e.personas.some(function (p) { return coincide(p.nombre + ' ' + p.qr, q); }); });
     $('lista').innerHTML = l.length ? l.map(function (e) { return htmlEmpresa(e, q); }).join('')
       : '<p class="vacio">' + (!D.empresas.length ? 'Todavía no hay empresas. Agrega la primera con su correo y después a su gente.' : q ? 'Nada coincide con «' + esc(q) + '».' : filtro === 'SR' ? 'Ya se revisó a todos.' : 'No hay nadie así.') + '</p>';
@@ -291,7 +296,7 @@
   }
   function mandarPersona(aunque) {
     var d = { id: editando ? editando.id : '', empresa: $('vp-empresa').value, nombre: $('vp-nombre').value, area: $('vp-area').value, tipo: $('vp-tipo').value, apto: apto, nota: $('vp-nota').value };
-    if (aunque) d.aunque = 1;
+    if (aunque) d.aunque = d.otra = 1;               // otra: si la del mismo nombre es la del control documental, ya no se vuelve a avisar
     abiertas[d.empresa] = true;
     guardar('v-persona', 'BASE_PERSONA_GUARDAR', d, function (r) {
       if (r && r.codigo === 'YA_ESTA' && confirm(r.message + '\n\n¿Es otra persona que se llama igual?')) { mandarPersona(true); return true; }
@@ -315,6 +320,14 @@
     if ((b.hasAttribute('data-corregir') || b.hasAttribute('data-bien')) && x) {           // lo que estaba por confirmar: se corrige o se queda como está
       b.closest('.conf').querySelectorAll('button').forEach(function (y) { y.disabled = true; });
       return api('BASE_PERSONA_GUARDAR', { id: x.p.id, empresa: x.e.clave, nombre: b.hasAttribute('data-corregir') ? x.p.sugerido : x.p.nombre, area: x.p.area, tipo: x.p.tipo, apto: x.p.apto, nota: '' })
+        .then(function (r) { toast((r && r.message) || 'No se pudo guardar.', !r || r.status !== 'success'); return cargar(); }).catch(function (er) { toast(er.message, true); return cargar(); });
+    }
+    if ((b.hasAttribute('data-quitar') || b.hasAttribute('data-otra')) && x) {             // la que ya sube documentos: se quita de aquí, o es otra que se llama igual
+      var fuera = b.hasAttribute('data-quitar');
+      if (!confirm(fuera ? '¿Quitar a ' + x.p.nombre + ' de esta lista? Su QR ' + x.p.qr + ' deja de servir y entra con el ' + x.p.documental.qr + ', cuando sus documentos estén aprobados.'
+                         : '¿Es otra persona que se llama igual que la del QR ' + x.p.documental.qr + '? Se queda aquí, sin subir documentos.')) return;
+      b.closest('.conf').querySelectorAll('button').forEach(function (y) { y.disabled = true; });
+      return api(fuera ? 'BASE_PERSONA_QUITAR' : 'BASE_PERSONA_GUARDAR', fuera ? { id: x.p.id } : { id: x.p.id, empresa: x.e.clave, nombre: x.p.nombre, area: x.p.area, tipo: x.p.tipo, apto: x.p.apto, nota: x.p.nota, otra: 1 })
         .then(function (r) { toast((r && r.message) || 'No se pudo guardar.', !r || r.status !== 'success'); return cargar(); }).catch(function (er) { toast(er.message, true); return cargar(); });
     }
     if (b.hasAttribute('data-persona')) { if (D.escribe && x) ventanaPersona(x.p, x.e); return; }
@@ -352,7 +365,8 @@
         return;
       }
       toast((r && r.message) || 'No se pudo cargar.', !r || r.status !== 'success');
-      return cargar().then(function () { if (r && r.avisos) avisos(r.avisos); });
+      SUBIDA = (r && r.avisos) || [];
+      return cargar().then(function () { $('h-avisos').open = SUBIDA.length > 0; });
     }).catch(function (x) { b.disabled = false; b.textContent = 'Subir el Excel'; toast(x.message, true); });
   }
 

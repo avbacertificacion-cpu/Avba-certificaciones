@@ -98,7 +98,7 @@ try {
     [INE, { vence: masDias(hoy, 900) }, { titular: 'JORGE LOPEZ HERRERA', fecha_vencimiento: masDias(hoy, 900) }, 'mal', /a nombre de «JORGE LOPEZ HERRERA»/, 'de otra persona'],
     [INE, { vence: masDias(hoy, 900) }, { titular: 'Ramiro Esteban Villarreal Duarte', curp: C2, fecha_vencimiento: masDias(hoy, 900) }, 'mal', /La CURP del documento .* no es la de/, 'con la CURP de alguien más'],
     [INE, { vence: masDias(hoy, 900) }, { titular: 'Ramiro Esteban Villarreal Duarte', fecha_vencimiento: masDias(hoy, -10) }, 'mal', /Ya venció el/, 'vencida aunque la empresa escribió otra fecha'],
-    [INE, { vence: masDias(hoy, 900) }, { titular: 'Ramiro Esteban Villarreal Duarte', fecha_vencimiento: masDias(hoy, 300) }, 'duda', /La empresa escribió que vale hasta/, 'con otra fecha de vencimiento'],
+    [INE, { vence: masDias(hoy, 900) }, { titular: 'Ramiro Esteban Villarreal Duarte', fecha_vencimiento: masDias(hoy, 300) }, 'duda', /Al subirlo se escribió que vale hasta/, 'con otra fecha de vencimiento'],
     [INE, { vence: masDias(hoy, 900) }, { legible: 'no' }, 'mal', /No se lee/, 'borrosa'],
     [MED, { fecha: hoy }, { titular: 'Ramiro E. Villarreal Duarte', fecha_documento: hoy, resultado: 'desfavorable', resultado_texto: 'No apto' }, 'mal', /no es favorable: «No apto»/, 'el certificado médico «No apto»'],
     [SAT, { fecha: hoy }, { titular: 'MONTAJES INDUSTRIALES DEMO', fecha_documento: hoy, resultado: 'desfavorable', resultado_texto: 'Negativa' }, 'mal', /no es favorable/, 'la opinión del SAT negativa'],
@@ -143,7 +143,7 @@ try {
   r = await pedir('DOC_IA', 'tok-admin', {}, 'GET');
   ok(r.errores === 1 && /límite de uso/.test(r.ultimo_error.error) && r.analizados > 10, 'sólo Administración ve la falla de verdad: «' + r.ultimo_error.error + '»');
   r = await leer(u);
-  ok(r.ia.estado === 'ok' && r.ia.intentos === 2, 'y se vuelve a intentar');
+  ok(r.ia.estado === 'ok' && r.ia.intentos === 1, 'y se vuelve a intentar: que falle el servicio no gasta uno de sus intentos');
   u = await subir(INE, { vence: masDias(hoy, 900) }); g.modelos = ['gemini-4.0-flash', 'gemini-3.6-flash'];
   r = await leer(u);
   ok(r.ia.estado === 'ok' && (await pedir('DOC_IA', 'tok-admin', {}, 'GET')).ia.modelo === 'gemini-4.0-flash', 'si Google retira el modelo, toma el más nuevo');
@@ -181,7 +181,8 @@ try {
   g.respuesta = bien({ que_es: 'Recibo de luz', es_lo_pedido: 'no' });
   for (let i = 0; i < 8; i++) await leer(await subir(MED, { fecha: hoy }));
   d = sql(`SELECT SUM(aviso IN ('enviado', 'error')), SUM(aviso = 'tope') FROM doc_documentos WHERE revisor_usuario = '' AND estado IN ('O', 'X')`).split('\t');
-  ok(d[0] === '6' && d[1] === '2', 'subir muchos malos no llena de correos: ' + d[0] + ' avisos y ' + d[1] + ' que sólo se ven en el portal');
+  const aMano = +sql(`SELECT COUNT(*) FROM doc_documentos WHERE revisor_usuario <> '' AND aviso IN ('enviado', 'error')`);      // el tope es por empresa: cuenta también los de una persona
+  ok(+d[0] + aMano === 6 && +d[0] + +d[1] === 8, 'subir muchos malos no llena de correos: ' + d[0] + ' avisos (y ' + aMano + ' de una persona) y ' + d[1] + ' que sólo se ven en el portal');
 
   // ── Aprueba lo que está bien ──
   await pedir('DOC_IA_GUARDAR', 'tok-admin', { modo: 'aprueba' });

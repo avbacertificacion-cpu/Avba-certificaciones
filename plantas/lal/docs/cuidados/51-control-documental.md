@@ -135,3 +135,5 @@ antes de presentarla). Pruebas: `api_documental_planta_test.mjs`, `api_documenta
 
 **Lo que no se pudo probar aquí:** Gemini de verdad (qué tan
 bien lee una INE tomada con un teléfono: por eso empieza en «Sólo avisa»), el correo real y los teléfonos de las empresas.
+
+**En La Laguna**, lo que cambió con la revisión del 30/12/2026 está en [72](72-la-revision-de-punta-a-punta.md): quién entra, cómo se decide, la llave de cada hoja y los correos.

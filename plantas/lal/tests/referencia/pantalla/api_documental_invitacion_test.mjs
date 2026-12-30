@@ -172,7 +172,7 @@ define('DB_PASS', 'prueba');
   ok(+sql(`SELECT COUNT(*) FROM correos_envios WHERE tipo = 'invitacion'`) >= 12, 'cada envío queda en la bitácora como «invitacion»');
   r = await get(LAL, 'CORREOS_ENVIADOS', 'tok-admin');
   ok(r.envios.some(e => e.tipo === 'invitacion' && e.quien === 'ADMINISTRADOR DE PLANTA') && !r.crudo.includes(A.clave), 'Administración ve los envíos, sin la contraseña');
-  for (let i = 0; i < 2; i++) sql(`INSERT INTO correos_envios (cuando, usuario, usuario_nombre, rol, tipo, para, resultado) SELECT NOW(), 'planta', 'X', 'PLANTA', 'invitacion', 'x@demo.com', 'enviado' FROM doc_tipos LIMIT 16`);
+  for (let i = 0; i < 4; i++) sql(`INSERT INTO correos_envios (cuando, usuario, usuario_nombre, rol, tipo, para, resultado) SELECT NOW(), 'planta', 'X', 'PLANTA', 'invitacion', 'x@demo.com', 'enviado' FROM doc_tipos LIMIT 16`);
   r = await post(LAL, 'DOC_INVITAR', 'tok-planta', { correo: 'tope@demo.com', empresa: 'Tope Demo' });
   ok(r.status === 'error' && /última hora/.test(r.message) && sql(`SELECT COUNT(*) FROM doc_empresas WHERE nombre = 'Tope Demo'`) === '0', 'el tope por hora: «' + r.message + '»');
 

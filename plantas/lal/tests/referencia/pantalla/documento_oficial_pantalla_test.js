@@ -80,12 +80,13 @@ const buscar = async (p, id) => { await p.fill('#buscar-q', id); await p.click('
 (async () => {
   const b = await chromium.launch();
   try {
-    const alta = async nombre => { const r = await post(LAL, 'PADRON_GUARDAR', 'tok-admin', { codigo: '', nombre, empresa: 'MONTAJES DEL GOLFO', cargo: 'AYUDANTE' }); if (r.status !== 'success') ok(false, JSON.stringify(r)); return sql(`SELECT codigo FROM personal WHERE nombre='${nombre.toUpperCase()}' ORDER BY id DESC LIMIT 1`); };
-    const P1 = await alta('RAMIRO ESTEBAN VILLARREAL DUARTE'), P2 = await alta('LUCIA OCHOA MIRELES'), P3 = await alta('PEDRO VEGA CRUZ'), P4 = await alta('NORMA ISELA TREVIÑO GARZA');
+    // (directo en la base: a mano sólo se agrega en «Personal por empresa», cuidado 61)
+    const alta = (id, nombre) => { sql(`INSERT INTO personal (clave, codigo, nombre, empresa, cargo, creado, actualizado, actualizado_por) VALUES ('${id}', '${id}', '${nombre}', 'MONTAJES DEL GOLFO', 'AYUDANTE', NOW(), NOW(), 'PRUEBA')`); return id; };
+    const P1 = alta('20001', 'RAMIRO ESTEBAN VILLARREAL DUARTE'), P2 = alta('20002', 'LUCIA OCHOA MIRELES'), P3 = alta('20003', 'PEDRO VEGA CRUZ'), P4 = alta('20004', 'NORMA ISELA TREVIÑO GARZA');
     await listaTipica(LAL);
     await post(LAL, 'DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Andamios de Prueba' });
     const doc = await post(LAL, 'DOC_PERSONA_GUARDAR', 'tok-admin', { empresa_id: +sql('SELECT MAX(id) FROM doc_empresas'), nombre: 'Julián Mercado Sifuentes', puesto: 'Andamiero' });
-    ok([P1, P2, P3, P4].every(Boolean) && doc.persona && doc.persona.carnet === 'LAL-0001', 'cuatro personas en la base y una del control documental sin sus documentos');
+    ok(sql('SELECT COUNT(*) FROM personal WHERE CAST(clave AS UNSIGNED) > 20000') === '4' && doc.persona && doc.persona.carnet === 'LAL-0001', 'cuatro personas en la base y una del control documental sin sus documentos');
     const INE = {
       ramiro: { apellidos: 'VILLARREAL DUARTE', nombres: 'RAMIRO ESTEBAN', nac: '870315', cic: '204816357' },
       lucia: { apellidos: 'OCHOA MIRELES', nombres: 'LUCIA FERNANDA', nac: '910720', cic: '731950248', sexo: 'M' },

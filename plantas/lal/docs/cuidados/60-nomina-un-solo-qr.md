@@ -13,7 +13,8 @@ sólo cuenta el propio, les dio 0 días. Aquí ya no hay QR propio aparte: se qu
    El puesto queda vacío: lo que esa base llama «cargo» es el área. Se le pone su puesto y su turno. Quien no sea de la nómina se da de baja: sigue entrando y no
    se vuelve a agregar.
 2. **Sueldo por día** de cada puesto, o el propio, en Pagos.
-3. **Sus datos de pago**: a mano, o con el enlace de Registros. El formulario no pregunta por ningún QR (`un_solo_qr` en `REG_FORM`).
+3. **Sus datos de pago**: a mano, o con el enlace de Registros. El formulario no pregunta por ningún QR (`un_solo_qr` en `REG_FORM`): quien ya tiene el suyo lo conserva y a
+   quien es nuevo le aparece en ese mismo enlace cuando Nómina lo aprueba (el texto lo dice, para que nadie llegue a la puerta sin QR).
 4. Cada semana (de domingo a sábado): los días salen de la caseta; se paga y se adjunta el comprobante.
 
 **Los días cuentan desde siempre** (`QR_DE_SIEMPRE`): un QR de aquí nunca pasa a otra persona, así que lo que leyó la caseta antes de abrir la nómina también son sus
@@ -27,6 +28,7 @@ credenciales». Con varias empresas de AVBA, va a la que tiene más gente; sin n
 **No cambia:** quién puede (sólo Nómina y Administración AVBA; la planta, la caseta y el cliente no ven sueldos, cuentas ni comprobantes), la CLABE completa sólo al
 pedirla, y ATC y CDU, que siguen como estaban. El carnet verde de AVBA (cuidado 38) aquí no existe: el QR se imprime o se manda por correo desde «Personal por empresa».
 
-**Depende de la caseta:** si no se le lee el QR al entrar, ese día sale «sin entrada». Se corrige en Pase de lista o con la plantilla de la semana.
+**Depende de la caseta:** si no se le lee el QR al entrar, ese día sale «sin entrada». Se corrige en Pase de lista o con la plantilla de la semana. Un día **omitido** por pruebas
+(`omitidos.html`) tampoco cuenta como trabajado: la página y su mensaje lo avisan.
 
 Pruebas: `api_nomina_un_qr_test.mjs` (de punta a punta en el servidor) y `nomina_un_qr_pantalla_test.js` (el menú, Colaboradores, el teléfono de quien se registra, el pago).

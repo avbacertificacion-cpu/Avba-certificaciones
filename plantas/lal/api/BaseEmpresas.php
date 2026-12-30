@@ -286,6 +286,18 @@ final class BaseEmpresas {
         // ── Las personas ──
         $S = array_map(fn($p) => ['empresa' => $cual[$p['empresa']]] + $p, $l['personas']);
         $de = $this->quienEsQuien($S, $P);
+        // (LAL, cuidado 61) Quien es de Control documental no llega por la hoja, ni nueva ni de regreso: con otro QR entraría sin documentos. Tampoco si allá se dio de
+        // baja (la hoja se revisa sola cada 5 minutos: la volvería a dejar entrar). Sólo se avisa: agregarla la decide alguien, con «+ Agregar persona»
+        $conDoc = 0; $deContratista = [];
+        foreach ($S as $k => $s) {
+            $f = isset($de[$k]) ? $P[$de[$k]] : null;
+            if (($f && ($f['vigente'] || $f['en_hoja'])) || !($d = $this->enDocumental($s['nombre'], true))) continue;
+            $avisos[] = $d[3] ? "{$s['nombre']} ya está en Control documental, en {$d[2]}, con el QR {$d[1]}: entra con sus documentos y no se agregó aquí. Si es otra persona que se llama igual, agrégala con «+ Agregar persona»."
+                : "{$s['nombre']} era de {$d[2]} en Control documental y se dio de baja: no se agregó aquí. Si ahora es de AVBA o de la planta, agrégala con «+ Agregar persona».";
+            unset($S[$k], $de[$k]); $conDoc++; $deContratista[$s['empresa']] = true;
+        }
+        foreach (array_keys($deContratista) as $c)                                       // si en la hoja sólo venían ellos, su empresa (nueva) tampoco se agrega
+            if (!isset($E0[$c]) && !in_array((string)$c, array_column($S, 'empresa'), true)) { unset($E[$c]); $cual = array_diff($cual, [(string)$c]); }
         $nuevos = array_values(array_filter(array_keys($S), fn($k) => !isset($de[$k])));
         if ($nuevos) {
             $this->guardarFilas('base_empresas', $E, $E0); $E0 = $E;
@@ -361,10 +373,11 @@ final class BaseEmpresas {
         $v = array_filter($P, fn($f) => $f['vigente']); $em = array_filter($E, fn($e) => $e['vigente']);
         $n = array_count_values(array_column($v, 'apto')) + ['SI' => 0, 'NO' => 0, '' => 0];
         $cifras = ['personas' => count($v), 'empresas' => count($em), 'aptas' => $n['SI'], 'no_aptas' => $n['NO'], 'sin_revisar' => $n[''], 'nuevas' => count($nuevos), 'fuera' => $fuera,
-                   'corregidas' => count($corregidos), 'sin_correo' => count(array_filter($em, fn($e) => $e['correos'] === ''))];
+                   'corregidas' => count($corregidos), 'con_documentos' => $conDoc, 'sin_correo' => count(array_filter($em, fn($e) => $e['correos'] === ''))];
         $dice = [count($v) . ' personas de ' . count($em) . ' empresas', 'aptas: ' . $n['SI'], 'no aptas: ' . $n['NO'], 'sin revisar: ' . $n['']];
         if ($nuevos) $dice[] = 'con QR nuevo: ' . count($nuevos);
         if ($fuera) $dice[] = 'ya no vienen: ' . $fuera;
+        if ($conDoc) $dice[] = 'no se agregaron: ' . $conDoc . ' (de Control documental)';
         return ['resultado' => 'cargada', 'mensaje' => 'Al día: ' . implode(' · ', $dice) . '.', 'cifras' => $cifras, 'cambios' => $cambios,
                 'avisos' => array_merge($avisos, array_map(fn($t) => "Nombre corregido, con su mismo QR: $t.", $corregidos))];
     }
@@ -440,6 +453,15 @@ final class BaseEmpresas {
         if (!self::disponible()) return [];
         self::asegurar($pdo);
         return array_fill_keys(array_map('strval', $pdo->query("SELECT clave FROM base_personas WHERE vigente = 0")->fetchAll(PDO::FETCH_COLUMN)), true);
+    }
+
+    /** (personal.html) De esas claves, las que siguen en esta base: [clave => true]. Lo suyo se cambia y se quita aquí (Personal::guardar, eliminar) */
+    public static function clavesVigentes(PDO $pdo, array $claves): array {
+        if (!self::disponible() || !$claves) return [];
+        self::asegurar($pdo);
+        $st = $pdo->prepare("SELECT clave FROM base_personas WHERE vigente = 1 AND clave IN (" . implode(',', array_fill(0, count($claves), '?')) . ")");
+        $st->execute(array_map('strval', array_values($claves)));
+        return array_fill_keys(array_map('strval', $st->fetchAll(PDO::FETCH_COLUMN)), true);
     }
 
     /* ── La hoja de Google (el script que vive en ella; lo arma base-empresas.html) ── */
@@ -567,18 +589,37 @@ final class BaseEmpresas {
     }
     /**
      * (LAL, cuidado 61) ¿Esa persona ya está en el control documental, con su QR? Aquí quien decide son sus documentos: con otro QR de esta lista entraría sin
-     * ellos. [su nombre, su QR, su empresa] o null. Sólo quien sigue activa en una empresa activa; se compara el nombre completo.
+     * ellos. [su nombre, su QR, su empresa, si sigue activa] o null. Sólo quien sigue activa en una empresa activa ($bajas: también quien ya no); se compara el
+     * nombre completo.
      */
-    private function enDocumental(string $nombre): ?array {
-        if (!Planta::documental()) return null;
-        Documental::asegurar($this->pdo);
-        $llave = self::letras($nombre);
-        foreach ($this->pdo->query("SELECT p.nombre, p.codigo, e.nombre AS empresa FROM doc_personas p JOIN doc_empresas e ON e.id = p.empresa_id WHERE p.activo = 1 AND e.activo = 1")->fetchAll(PDO::FETCH_ASSOC) as $f)
-            if (self::letras((string)$f['nombre']) === $llave) return [(string)$f['nombre'], Planta::textoCarnet((string)$f['codigo']), (string)$f['empresa']];
-        return null;
+    private function enDocumental(string $nombre, bool $bajas = false): ?array {
+        if ($this->docs === null) {
+            $this->docs = [];
+            if (Planta::documental()) {
+                Documental::asegurar($this->pdo);
+                foreach ($this->pdo->query("SELECT p.nombre, p.codigo, e.nombre AS empresa, (p.activo = 1 AND e.activo = 1) AS activa FROM doc_personas p JOIN doc_empresas e ON e.id = p.empresa_id ORDER BY activa DESC, p.id DESC")->fetchAll(PDO::FETCH_ASSOC) as $f)
+                    $this->docs[self::letras((string)$f['nombre'])] ??= [(string)$f['nombre'], Planta::textoCarnet((string)$f['codigo']), (string)$f['empresa'], (bool)$f['activa']];
+            }
+        }
+        $d = $this->docs[self::letras($nombre)] ?? null;
+        return $d && ($d[3] || $bajas) ? $d : null;
+    }
+    private ?array $docs = null;                                                     // la lista de arriba, leída una vez: [letras de su nombre => …]
+    /** Quien la agregó o la revisó dijo que no es la del control documental (es otra que se llama igual): se recuerda para no volver a avisar (lista) */
+    private function esOtra(string $clave, string $nombre): void {
+        if ($d = $this->enDocumental($nombre)) $this->pdo->prepare("INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES (?, ?, NOW()) ON DUPLICATE KEY UPDATE valor = VALUES(valor), actualizado = NOW()")->execute([self::OTRA . $clave, $d[1]]);
+    }
+    private const OTRA = 'base_otra_';
+    /** (La ficha del control documental: Documental::otrosQr) Quien aquí tiene un QR que entra sin documentos: [nombre, su QR, el QR del control documental del que se dijo «es otra persona» o ''] */
+    public static function conQrSinDocumentos(PDO $pdo): array {
+        if (!self::disponible()) return [];
+        try {
+            $otra = $pdo->query("SELECT clave, valor FROM ca_ajustes WHERE clave LIKE '" . self::OTRA . "%'")->fetchAll(PDO::FETCH_KEY_PAIR);
+            return array_map(fn($f) => [(string)$f[1], Planta::textoCarnet((string)$f[2]), (string)($otra[self::OTRA . $f[0]] ?? '')], $pdo->query("SELECT clave, nombre, codigo FROM base_personas WHERE vigente = 1 AND apto = 'SI'")->fetchAll(PDO::FETCH_NUM));
+        } catch (\Throwable $e) { return []; }                                       // esa base todavía no existe (aquí no se crea: quien pregunta puede estar a media transacción)
     }
     /**
-     * BASE_PERSONA_GUARDAR {id (vacío: nueva), empresa, nombre, area, tipo, apto, nota, aunque}. Una nueva recibe su QR; quien ya había estado regresa con
+     * BASE_PERSONA_GUARDAR {id (vacío: nueva), empresa, nombre, area, tipo, apto, nota, aunque, otra (no es la del control documental)}. Una nueva recibe su QR; quien ya había estado regresa con
      * el suyo. Cambiar el nombre es corregirlo: otra persona se agrega aparte, para que no use el QR de la anterior.
      */
     public function guardarPersona(array $p, array $usr): array {
@@ -596,6 +637,7 @@ final class BaseEmpresas {
                 if (!Personal::correccionDeNombre($P[$id]['nombre'], $nombre)) return self::error("Su QR es de {$P[$id]['nombre']}. Si es otra persona, agrégala como nueva y quita a ésta.");
                 if ($nombre !== $P[$id]['nombre'] && $nota === $P[$id]['nota'] && preg_match(self::POR_CONFIRMAR, $nota)) $nota = '';       // ya se corrigió
                 $P[$id] = ['nombre' => $nombre, 'empresa' => $em, 'area' => $area, 'tipo' => $tipo !== '' ? $tipo : $P[$id]['tipo']] + self::marcar($P[$id], $apto, $nota, $quien);
+                if (!empty($p['otra'])) $this->esOtra($id, $nombre);
                 return ['status' => 'success', 'id' => $id, 'message' => "Se guardó $nombre."];
             }
             // Quien ya sube sus documentos no lleva otro QR (con «aunque», es otra persona que se llama igual)
@@ -608,11 +650,13 @@ final class BaseEmpresas {
             $suya = array_key_first(array_filter($antes, fn($f) => $f['empresa'] === $em)) ?? (count($antes) === 1 && empty($p['aunque']) ? array_key_first($antes) : null);
             if ($suya !== null) {
                 $P[$suya] = $datos + ['vigente' => 1] + self::marcar($P[$suya], $apto, $nota, $quien);
+                if (!empty($p['otra'])) $this->esOtra((string)$suya, $nombre);
                 return ['status' => 'success', 'id' => (string)$suya, 'message' => "$nombre ya había estado: regresa con su mismo QR, " . Planta::textoCarnet($P[$suya]['codigo']) . '.'];
             }
             $clave = '';
             $r = (new Personal($this->pdo))->agregarConIdsNuevos([['nombre' => $nombre, 'empresa' => $E[$em]['nombre'], 'cargo' => $area]], $quien, function (int $i, string $c) use (&$clave) { $clave = $c; });
             if (isset($r['error'])) return self::error($r['error']);
+            if (!empty($p['otra'])) $this->esOtra($clave, $nombre);
             $P[$clave] = $datos + ['vigente' => 1] + self::marcar(['clave' => $clave, 'codigo' => Personal::idMostrado($clave), 'apto' => '', 'nota' => '', 'enviado' => null, 'reviso' => '', 'revisado' => null] + self::SIN_HOJA, $apto, $nota, $quien);
             return ['status' => 'success', 'id' => $clave, 'message' => "Se agregó $nombre con el QR " . Planta::textoCarnet($P[$clave]['codigo']) . '.'];
         });
@@ -692,6 +736,7 @@ final class BaseEmpresas {
         if (!self::puede($usr)) return self::error('Sólo Administración AVBA y el administrador de la planta.');
         $em = []; $faltan = 0;                                                         // $faltan: lo que se cambió aquí y todavía no está en la hoja
         $P = $this->todas('base_personas'); $E = $this->todas('base_empresas');
+        $otras = $this->pdo->query("SELECT clave, valor FROM ca_ajustes WHERE clave LIKE '" . self::OTRA . "%'")->fetchAll(PDO::FETCH_KEY_PAIR);
         uasort($P, fn($a, $b) => strcoll(self::plano($a['nombre']), self::plano($b['nombre']))); uasort($E, fn($a, $b) => strcoll(self::plano($a['nombre']), self::plano($b['nombre'])));
         foreach ($E as $c => $e) {
             if ($e['vigente'] ? !$e['en_hoja'] || $e['nombre'] !== $e['h_nombre'] || $e['correos'] !== $e['h_correos'] : $e['en_hoja']) $faltan++;
@@ -704,9 +749,10 @@ final class BaseEmpresas {
             if (!$p['vigente'] || !isset($em[$e])) continue;
             $em[$e][['SI' => 'aptas', 'NO' => 'no_aptas', '' => 'sin_revisar'][$p['apto']]]++;
             if ($p['enviado'] === null) $em[$e]['sin_enviar']++;
+            $d = $this->enDocumental($p['nombre']); if ($d && ($otras[self::OTRA . $p['clave']] ?? '') === $d[1]) $d = null;       // (LAL) su empresa ya la registró: tiene dos QR y éste no pide documentos
             $em[$e]['personas'][] = ['id' => $p['clave'], 'qr' => Planta::textoCarnet($p['codigo']), 'nombre' => $p['nombre'], 'area' => $p['area'], 'tipo' => $p['tipo'], 'apto' => $p['apto'], 'nota' => $p['nota'],
                                      'confirmar' => $p['apto'] !== 'NO' && preg_match(self::POR_CONFIRMAR, $p['nota']) === 1, 'sugerido' => $p['apto'] !== 'NO' ? self::sugerido($p['nombre'], $p['nota']) : '',
-                                     'enviado' => $p['enviado'] !== null, 'reviso' => $p['reviso'], 'revisado' => (string)($p['revisado'] ?? '')];
+                                     'enviado' => $p['enviado'] !== null, 'reviso' => $p['reviso'], 'revisado' => (string)($p['revisado'] ?? '')] + ($d ? ['documental' => ['qr' => $d[1], 'empresa' => $d[2]]] : []);
         }
         $h = $this->conexion(); $activa = $h['clave'] !== '';
         $st = $this->pdo->query("SELECT valor FROM ca_ajustes WHERE clave = 'drive_enlace'");

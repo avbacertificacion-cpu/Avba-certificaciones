@@ -196,7 +196,9 @@
   #todo>#c-doc{background:none;border:0;box-shadow:none;padding:0}
   #c-cuenta h2{margin-bottom:12px}
   #f-pass{max-width:520px;margin-top:18px}
-  .toast{pointer-events:none}      /* sale encima de las ventanas: que no estorbe al tocar «Guardar» */
+  /* arriba y a lo ancho: abajo y a la mitad tapaba los botones de las ventanas y salía como una torre de renglones */
+  .toast,.noche .toast{pointer-events:none;left:16px;right:16px;top:calc(14px + env(safe-area-inset-top));bottom:auto;transform:none;width:fit-content;max-width:560px;margin:0 auto}
+  .dfaltan{display:flex;align-items:center;gap:9px;min-height:44px;font-size:15px;font-weight:600;cursor:pointer}.dfaltan input{width:21px;height:21px;flex:none}
 
   @media(min-width:1080px){
     #todo{grid-template-columns:minmax(0,1fr) 352px;grid-auto-flow:dense}
@@ -253,7 +255,9 @@
   </div>
 </header>
 <main class="ancho sobre">
-  <div class="card" id="sin-permiso" hidden><p class="aviso mal" id="sin-permiso-tx">Esta página es de las cuentas de los proveedores.</p><a class="btn sec" href="index.html">Regresar</a></div>
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal" id="sin-permiso-tx">Esta página es de las cuentas de los proveedores.</p><div class="fila"><button class="btn" type="button" id="b-otra" hidden>Entrar con otra cuenta</button><a class="btn sec" id="a-regresar" href="index.html">Regresar</a></div></div>
+  <div class="card" id="c-otra" hidden><h2>Este acceso es de otra cuenta</h2><p style="margin:6px 0 14px" id="otra-tx"></p>
+    <div class="fila"><button class="btn" type="button" id="b-otra-si"></button><button class="btn sec" type="button" id="b-otra-no"></button></div></div>
   <div class="card" id="cargando"><p id="cargando-tx" role="status">Cargando…</p><button class="btn" type="button" id="b-otra-vez" style="margin-top:12px" hidden>Volver a intentar</button></div>
 
   <!-- (cuidado 66) La primera vez, antes que nada: el aviso de privacidad. Su texto, en js/aviso-privacidad.js -->
@@ -297,7 +301,7 @@
     <!-- Con todo vigente (pintarResumen) -->
     <section class="card" id="c-listo" aria-labelledby="t-listo" hidden>
       <div><h2 id="t-listo">¡Todo listo!</h2>
-      <p>Tu gente ya puede entrar a la planta. Cuando un documento esté por vencer, aquí lo verás para renovarlo a tiempo.</p>
+      <p>Tu gente ya puede entrar a la planta. Cuando un documento esté por vencer, aquí lo verás (y te llega un correo) para renovarlo a tiempo.</p>
       <button class="btn" type="button" id="b-listo">Ver a mi personal</button></div>
     </section>
 
@@ -321,12 +325,13 @@
         <button class="btn sec chico" type="button" id="b-pass">Cambiar mi contraseña</button>
         <a class="liga-priv" href="privacidad.html" target="_blank" rel="noopener">Aviso de privacidad</a>
       </div>
+      <p style="font-size:14px;margin-top:12px">¿Necesitas ayuda? Escribe a <a href="mailto:certificaciones@avba.com.mx" style="color:inherit;font-weight:700">certificaciones@avba.com.mx</a>.</p>
       <form id="f-pass" hidden autocomplete="off">
         <div class="aviso" id="msg-pass" hidden role="status"></div>
-        <div class="campo"><label for="p-actual">Contraseña actual</label><input type="password" id="p-actual" required autocomplete="current-password"></div>
+        <div id="p-campos"><div class="campo"><label for="p-actual">Contraseña actual</label><input type="password" id="p-actual" required autocomplete="current-password"></div>
         <div class="campo"><label for="p-nueva">Contraseña nueva (al menos 8 caracteres)</label><input type="password" id="p-nueva" required minlength="8" autocomplete="new-password"></div>
         <div class="campo"><label for="p-nueva2">Otra vez la nueva</label><input type="password" id="p-nueva2" required minlength="8" autocomplete="new-password"></div>
-        <div class="fila"><button class="btn" type="submit" id="b-pass-ok">Cambiar</button><button class="btn sec" type="button" id="b-pass-no">Cancelar</button></div>
+        <div class="fila"><button class="btn" type="submit" id="b-pass-ok">Cambiar</button><button class="btn sec" type="button" id="b-pass-no">Cancelar</button></div></div>
       </form>
     </div>
     </div>
@@ -338,7 +343,7 @@
 <!-- Registrar a una empresa subcontratada (cuidado 65) -->
 <div class="dfondo" id="sub-v" hidden>
   <div class="dventana" role="dialog" aria-modal="true" aria-labelledby="sub-tit">
-    <h3 id="sub-tit">Empresa subcontratada</h3><p class="de">Recibe su propio usuario para subir su SUA, su REPSE, su carta responsiva y los documentos de su gente.</p>
+    <h3 id="sub-tit">Empresa subcontratada</h3><p class="de" id="sub-de">Recibe su propio usuario para subir su SUA, su REPSE, su carta responsiva y los documentos de su gente.</p>
     <form id="f-sub" autocomplete="off" novalidate>
       <div class="campo"><label for="s-nombre">Nombre de la empresa</label><input id="s-nombre" maxlength="200" placeholder="Como viene en su SUA"></div>
       <div class="campo"><label for="s-correo">Su correo</label><input id="s-correo" type="email" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="190" placeholder="contacto@empresa.com">
@@ -378,7 +383,9 @@
   var API = 'api/index.php', CLAVE = window.CA_SESION || 'ca_sesion';
   var ses = null;
   try { ses = JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (e) {}
-  if (!ses || !ses.token) { location.replace('login.html?volver=proveedor.html'); return; }
+  // La liga del correo dice de qué cuenta es el acceso (?cuenta=): si aquí hay otra abierta, se pregunta antes de subir papeles en la empresa equivocada
+  var CUENTA = (new URLSearchParams(location.search).get('cuenta') || '').toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 50);
+  if (!ses || !ses.token) { location.replace('login.html?volver=proveedor.html' + (CUENTA ? '&cuenta=' + encodeURIComponent(CUENTA) : '')); return; }
   var previa = !!(window.CA_VISTA_PREVIA && window.CA_VISTA_PREVIA.activa);
   // La revisión documental, Administración y la planta van a la suya; los demás perfiles, a su página
   if (ses.rol === 'ADMIN' || ses.rol === 'REVISOR' || ses.rol === 'PLANTA' || ses.rol === 'MEDICOQUANTUM') { location.replace('documental.html'); return; }
@@ -387,12 +394,12 @@
     if (d && d !== 'proveedor.html') { location.replace(d); return; }
     $('cargando').hidden = true; $('sin-permiso').hidden = false; return;
   }
-  function fuera() { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=proveedor.html'); }
+  function fuera(vencio) { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=proveedor.html' + (vencio === true ? '&vencio=1' : '') + (CUENTA ? '&cuenta=' + encodeURIComponent(CUENTA) : '')); }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   var tToast;
   function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(tToast); tToast = setTimeout(function () { el.hidden = true; }, 5000); }
   function leer(r) {
-    if (r.status === 401) { fuera(); throw new Error('Tu sesión venció.'); }
+    if (r.status === 401) { fuera(true); throw new Error('Tu sesión venció.'); }
     return r.json().catch(function () { return { status: 'error', http: r.status, message: 'El servidor no respondió bien (' + r.status + ').' }; });
   }
   function api(accion, payload, metodo) {
@@ -402,17 +409,15 @@
       : fetch(API, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, h), body: JSON.stringify({ action: accion, payload: payload || {} }) });
     return p.then(leer, function () { throw new Error('No se pudo conectar: revisa tu internet.'); });
   }
-  function postForm(fd) {
-    return fetch(API, { method: 'POST', headers: { Authorization: 'Bearer ' + ses.token }, body: fd }).then(leer, function () { throw new Error('Se cortó la conexión: revisa tu internet.'); });
-  }
-  var DOC = CA_DOC.iniciar({ api: api, postForm: postForm, token: function () { return ses.token; }, toast: toast, recargar: cargar, revisa: false, previa: previa });
+  var DOC = CA_DOC.iniciar({ api: api, sinSesion: function () { fuera(true); }, token: function () { return ses.token; }, toast: toast, recargar: cargar, revisa: false, previa: previa });
   var ULTIMO = null;
 
   function cargar() {
     return api('DOC_MIO', null, 'GET').then(function (r) {
+      if (r.http) throw new Error(ULTIMO ? 'El servidor no respondió un momento: vuelve a intentar.' : r.message);      // un tropiezo del servidor no borra lo que se ve
       $('cargando').hidden = true;
       if (r.codigo === 'AVISO_PRIVACIDAD') { pedirAviso(r); return; }
-      if (r.status !== 'success') { $('todo').hidden = true; $('sin-permiso-tx').textContent = r.message || 'No se pudo abrir el portal.'; $('sin-permiso').hidden = false; return; }
+      if (r.status !== 'success') { $('todo').hidden = true; $('sin-permiso-tx').textContent = r.message || 'No se pudo abrir el portal.'; $('sin-permiso').hidden = false; $('b-otra').hidden = previa; $('a-regresar').hidden = !previa; return; }
       ULTIMO = r;
       $('sin-permiso').hidden = true; $('todo').hidden = false;
       $('c-clave').hidden = !r.clave_inicial || previa;
@@ -423,7 +428,7 @@
       var t = e.message || 'No se pudo conectar.';
       toast(t, true);
       // Si todavía no hay nada que ver (sin internet al abrir), el mensaje se queda con su botón: la página no se queda en blanco
-      $('cargando').hidden = !!ULTIMO || !$('sin-permiso').hidden; $('cargando-tx').textContent = t; $('b-otra-vez').hidden = false;
+      $('cargando').hidden = !!ULTIMO || !$('sin-permiso').hidden || !$('c-privacidad').hidden; $('cargando-tx').textContent = t; $('b-otra-vez').hidden = false;
     });
   }
   /* ── La primera vez: el aviso de privacidad (cuidado 66). El servidor no da nada hasta que se acepta ── */
@@ -447,11 +452,12 @@
     }).catch(function (e) { $('b-priv').disabled = false; err(e.message); });
   });
   $('priv-ok').addEventListener('change', function () { if (this.checked) $('priv-err').hidden = true; });
+  $('b-otra').addEventListener('click', function () { api('LOGOUT', {}).then(fuera, fuera); });
   $('b-otra-vez').addEventListener('click', function () { this.hidden = true; $('cargando-tx').textContent = 'Cargando…'; cargar(); });
   /** En qué va: quien empieza (sin nadie registrado o sin subir nada) ve primero los pasos; quien ya subió algo, su avance; con todo vigente, «¡Todo listo!» */
   function momento(r) {
     var s = r.resumen, nada = !s.documentos.cumple && !s.corregir && !s.por_revisar && !(r.avisos || []).length;
-    var m = s.completa && s.entran === s.personas ? 'listo' : (!s.personas || nada) ? 'inicio' : 'camino', a = $(m === 'inicio' ? 'c-pasos' : 'c-empresa'), b = $(m === 'inicio' ? 'c-empresa' : 'c-pasos');
+    var m = s.completa && s.entran === s.personas && !s.por_vencer ? 'listo' : (!s.personas || nada) ? 'inicio' : 'camino', a = $(m === 'inicio' ? 'c-pasos' : 'c-empresa'), b = $(m === 'inicio' ? 'c-empresa' : 'c-pasos');
     $('todo').setAttribute('data-momento', m);
     if (b.compareDocumentPosition(a) & 4) $('todo').insertBefore(a, b);      // sólo si están al revés: no se mueve lo que se está usando
     $('bienvenida').hidden = m !== 'inicio'; $('c-listo').hidden = m !== 'listo';
@@ -460,9 +466,9 @@
   /** Los primeros pasos: registrar a su personal (con nombre y puesto ya hay QR) y subir los documentos; se quitan cuando ya hizo todo */
   function pintarPasos(r) {
     var act = r.personas.filter(function (p) { return p.activo; }), s = r.resumen;
-    var subio = s.faltan === 0 && s.personas > 0;
-    $('c-pasos').hidden = subio;
-    if (subio) return;
+    var subio = s.faltan === 0 && s.personas > 0, yaIba = s.vencidos > 0 && s.vencidos === s.faltan;      // si lo único que falta es renovar, ya conoce los pasos
+    $('c-pasos').hidden = subio || yaIba;
+    if (subio || yaIba) return;
     var qr = act.some(function (p) { return p.carnet; }), ine = r.documento_oficial === true;      // (TMZ) se entra con la INE; el QR, de respaldo
     var sube = [false, 'Sube los documentos', (s.faltan === 1 ? 'Falta 1' : 'Faltan ' + s.faltan) + ' por subir. ' + (ine ? 'Cada quien entra cuando se aprueban los suyos' : 'El QR abre la puerta cuando están aprobados'), s.faltan ? '<button class="btn sec chico" type="button" data-paso="docs">Subir documentos</button>' : ''];
     $('pasos').innerHTML = [
@@ -476,21 +482,39 @@
   $('pasos').addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-paso]'); if (!b) return;
     var v = b.getAttribute('data-paso');
-    DOC.irA(v === 'docs' ? 'docs' : 'personal');
+    if (v === 'docs') { irALoQueFalta(); return; }
+    DOC.irA('personal');
     if (v === 'persona') DOC.nuevaPersona(); else $('doc').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
-  $('b-clave').addEventListener('click', function () { $('f-pass').hidden = false; $('p-actual').focus(); $('f-pass').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  /** Baja hasta un documento (o, si no está, a la persona o a la lista) */
+  function verDoc(pid, tipo) {
+    DOC.irA(pid ? 'personal' : 'docs', pid || null);
+    var c = pid ? document.querySelector('[data-persona="' + pid + '"]') : $('doc'), d = tipo ? document.querySelector('[data-req="' + (pid || 0) + ':' + tipo + '"]') : null, el = d || c || $('doc');
+    el.scrollIntoView({ behavior: 'smooth', block: d ? 'center' : 'start' });
+  }
+  /** Lo primero que hay que subir, corregir o renovar: de la empresa o, si lo suyo ya está, de su gente */
+  function irALoQueFalta() {
+    var de = function (l) { return l.filter(function (x) { return x.accion; })[0]; }, r = de(ULTIMO.req), p = null;
+    if (!r) { p = ULTIMO.personas.filter(DOC.debeAlgo)[0]; r = p && de(p.req); }
+    if (r) verDoc(p ? p.id : 0, r.tipo_id); else { DOC.irA('docs'); $('doc').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  }
+  $('b-clave').addEventListener('click', function () { $('p-campos').hidden = false; $('f-pass').hidden = false; $('p-actual').focus(); $('f-pass').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
 
   /* ── Los datos de la empresa ── */
-  function cerrarDatos() { $('dat-v').hidden = true; document.body.classList.remove('dv-abierto'); }
+  var ATRAS = CA_DOC.ATRAS;
+  /** Una ventana que no pierde lo escrito al tocar afuera, y que «atrás» cierra */
+  function abreV(id, form, cerrar) { var w = $(id); w.hidden = false; document.body.classList.add('dv-abierto'); w.querySelector('.dventana').scrollTop = 0; w.dataset.antes = CA_DOC.escrito($(form)); ATRAS.abrir(id, cerrar); }
+  function cierraV(id) { $(id).hidden = true; document.body.classList.remove('dv-abierto'); ATRAS.cerrar(id); }
+  function afuera(id, form, cerrar) { $(id).addEventListener('click', function (ev) { if (ev.target !== this) return; if (CA_DOC.escrito($(form)) === this.dataset.antes) cerrar(); else toast(CA_DOC.ATRAS_TX); }); }
+  function cerrarDatos() { cierraV('dat-v'); }
   $('b-datos').addEventListener('click', function () {
     var e = ULTIMO.empresa;
     $('dat-de').textContent = e.nombre;
     $('d-rfc').value = e.rfc; $('d-contacto').value = e.contacto; $('d-tel').value = e.telefono; $('d-correos').value = e.correos;
-    $('d-err').hidden = true; $('dat-v').hidden = false; document.body.classList.add('dv-abierto'); $('d-rfc').focus();
+    $('d-err').hidden = true; abreV('dat-v', 'f-dat', cerrarDatos); $('d-rfc').focus();
   });
   $('d-no').addEventListener('click', cerrarDatos);
-  $('dat-v').addEventListener('click', function (ev) { if (ev.target === this) cerrarDatos(); });
+  afuera('dat-v', 'f-dat', cerrarDatos);
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !$('dat-v').hidden) cerrarDatos(); });
   $('f-dat').addEventListener('submit', function (ev) {
     ev.preventDefault();
@@ -516,21 +540,33 @@
     $('subs').innerHTML = l.map(function (k) {
       var d = k.documentos;
       return '<li data-sub="' + k.id + '"><span class="n"><b>' + esc(k.nombre) + '</b><small>Documentos de la empresa ' + d.cumple + '/' + d.total + ' · ' + (k.personas ? k.entran + ' de ' + k.personas + (k.personas === 1 ? ' persona puede' : ' personas pueden') + ' entrar' : 'todavía sin personal registrado') +
-        (k.falta.length ? '<br>Le falta: ' + k.falta.map(esc).join(', ') : '') + (k.entro ? '' : '<br>Todavía no entra a su portal' + (k.correos ? ' (' + esc(k.correos) + ')' : '')) + '</small></span>' +
+        (k.falta.length ? '<br>Le falta: ' + k.falta.map(esc).join(', ') : '') + (k.entro ? '' : '<br>Todavía no entra a su portal' + (k.correos ? ' (' + esc(k.correos) + ')' : '')) + '</small>' + (k.reenviar && !previa ? '<button class="btn sec chico" type="button" style="margin-top:8px" data-reenviar="' + k.id + '">Mandar otra vez o corregir su correo</button>' : '') + '</span>' +
         '<span class="dchip ' + (!k.activo ? '' : k.completa ? 'verde' : 'ambar') + '">' + (!k.activo ? 'Desactivada' : k.completa ? 'Al día' : 'Le falta algo') + '</span></li>';
     }).join('');
   }
-  function cerrarSub() { $('sub-v').hidden = true; document.body.classList.remove('dv-abierto'); }
-  $('b-sub').addEventListener('click', function () { $('f-sub').reset(); $('s-err').hidden = true; $('sub-v').hidden = false; document.body.classList.add('dv-abierto'); $('s-nombre').focus(); });
+  var OTRA = 0;      // a la que se le manda otra vez su acceso (0: se registra una nueva)
+  function cerrarSub() { cierraV('sub-v'); }
+  function abrirSub(k) {
+    OTRA = k ? k.id : 0; $('f-sub').reset(); $('s-err').hidden = true;
+    $('sub-tit').textContent = k ? 'Mandar otra vez su acceso' : 'Empresa subcontratada';
+    $('sub-de').textContent = k ? 'Le llega su usuario con una contraseña nueva. Si el correo estaba mal, corrígelo aquí.' : 'Recibe su propio usuario para subir su SUA, su REPSE, su carta responsiva y los documentos de su gente.';
+    $('s-nombre').value = k ? k.nombre : ''; $('s-nombre').disabled = !!k; $('s-correo').value = k ? String(k.correos || '').split(',')[0].trim() : ''; $('s-ok').textContent = k ? 'Mandar' : 'Registrarla';
+    abreV('sub-v', 'f-sub', cerrarSub); $(k ? 's-correo' : 's-nombre').focus();
+  }
+  $('b-sub').addEventListener('click', function () { abrirSub(null); });
+  $('subs').addEventListener('click', function (ev) { var b = ev.target.closest('[data-reenviar]'); if (b) abrirSub(ULTIMO.subcontratacion.subs.filter(function (k) { return k.id === +b.getAttribute('data-reenviar'); })[0]); });
   $('s-no').addEventListener('click', cerrarSub);
-  $('sub-v').addEventListener('click', function (ev) { if (ev.target === this) cerrarSub(); });
+  afuera('sub-v', 'f-sub', cerrarSub);
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !$('sub-v').hidden) cerrarSub(); });
   function registrarSub(p) {
-    return api('DOC_SUB_AGREGAR', p).then(function (r) { return r.codigo === 'MI_CORREO' ? (confirm(r.message) ? registrarSub(Object.assign({}, p, { aunque: 1 })) : { status: 'no' }) : r; });
+    return api(p.id ? 'DOC_SUB_REENVIAR' : 'DOC_SUB_AGREGAR', p).then(function (r) {
+      if (r.codigo === 'CORREO_RARO') return confirm(r.message + '\n\n«Aceptar» lo corrige; «Cancelar» te deja revisarlo.') ? registrarSub(Object.assign({}, p, { correo: r.sugerido })) : confirm('¿Mandarlo a ' + p.correo + ' tal como está?') ? registrarSub(Object.assign({}, p, { correo_ok: 1 })) : { status: 'no' };
+      return r.codigo === 'MI_CORREO' ? (confirm(r.message) ? registrarSub(Object.assign({}, p, { aunque: 1 })) : { status: 'no' }) : r;
+    });
   }
   $('f-sub').addEventListener('submit', function (ev) {
     ev.preventDefault(); $('s-ok').disabled = true; $('s-err').hidden = true;
-    registrarSub({ empresa: $('s-nombre').value.trim(), correo: $('s-correo').value.trim() }).then(function (r) {
+    registrarSub(OTRA ? { id: OTRA, correo: $('s-correo').value.trim() } : { empresa: $('s-nombre').value.trim(), correo: $('s-correo').value.trim() }).then(function (r) {
       $('s-ok').disabled = false;
       if (r.status === 'no') return;
       if (r.status !== 'success') { $('s-err').textContent = r.message || 'No se pudo registrar.'; $('s-err').hidden = false; return; }
@@ -564,9 +600,14 @@
     $('emp-nombre').innerHTML = esc(e.nombre) + (e.rfc ? ' · RFC ' + esc(e.rfc) : ' · <span class="falta">falta tu RFC</span>');
     // su nombre, no las siglas (cuidado 61)
     $('hola').innerHTML = '<span class="titulo-n' + (e.nombre.length > 48 ? ' muy-largo' : e.nombre.length > 24 ? ' largo' : '') + '">' + esc(e.nombre) + '</span><span class="sep"> · </span><span class="lugar">' + esc(r.planta_publica ? 'Planta ' + r.planta_publica : 'Control documental') + '</span>';
-    var ok = s.completa;
-    $('emp-estado').className = 'estado-g ' + (ok ? 'ok' : 'no');
-    $('emp-estado').textContent = ok ? '✔ Todo al día: los documentos de la empresa y de todo tu personal están vigentes.'
+    var ok = s.completa, ven = s.vencio || [], pro = s.proximos || [];
+    function cual(x) { return x[0] + (x[1] ? ' de ' + x[1] : ''); }
+    function dia(f) { var h = r.hoy, n = Math.round((new Date(f + 'T12:00:00') - new Date(h + 'T12:00:00')) / 86400000); return n <= 0 ? 'hoy' : n === 1 ? 'mañana' : 'el ' + DOC.dmy(f) + ' (en ' + n + ' días)'; }
+    $('emp-estado').className = 'estado-g ' + (ok && !pro.length ? 'ok' : 'no');
+    $('emp-estado').textContent = ven.length ? '⛔ ' + (s.vencidos === 1 ? 'Venció ' + cual(ven[0]) + ' el ' + DOC.dmy(ven[0][2]) + '. Súbelo de nuevo para que tu gente vuelva a entrar.' : 'Vencieron ' + s.vencidos + ' documentos: ' + ven.slice(0, 3).map(cual).join(', ') + (s.vencidos > 3 ? ' y ' + (s.vencidos - 3) + ' más' : '') + '. Súbelos de nuevo.')
+      : ok && pro.length ? '⏳ ' + (s.por_vencer === 1 ? cual(pro[0]) + ' vence ' + dia(pro[0][2]) + '. Renuévalo antes para que tu gente siga entrando.' : s.por_vencer + ' documentos están por vencer. El primero: ' + cual(pro[0]) + ', ' + dia(pro[0][2]) + '. Renuévalos antes para que tu gente siga entrando.')
+      : ok ? '✔ Todo al día: los documentos de la empresa y de todo tu personal están vigentes.'
+      : s.papeles && s.fuera && s.fuera.length ? '⛔ Tus documentos están bien, pero ' + (s.personas - s.entran === 1 ? '1 persona no entra: ' : (s.personas - s.entran) + ' personas no entran: ') + s.fuera.slice(0, 3).map(function (x) { return x[0] + ' (' + x[1].slice(0, 2).join(', ').toLowerCase() + ')'; }).join('; ') + (s.personas - s.entran > 3 ? '…' : '') + '.'
       : (s.corregir ? '⚠ Tienes ' + s.corregir + (s.corregir === 1 ? ' documento por corregir.' : ' documentos por corregir.')
          : s.faltan ? (s.faltan === 1 ? 'Falta 1 documento por subir.' : 'Faltan ' + s.faltan + ' documentos por subir.') : !s.por_revisar && s.en_medico ? 'En revisión: el servicio médico de Quantum está validando los documentos médicos.' : 'En revisión: se está revisando lo que subiste.');
     $('cifras').innerHTML = aro(d.cumple, d.total, 'Documentos de la empresa vigentes', 'docs', '') +
@@ -574,6 +615,8 @@
       aro(s.entran || 0, s.personas, 'Personas que pueden entrar', 'gente', 'c-entran') +
       '<div class="cifra dato' + (s.corregir ? ' rojo' : '') + '"><b>' + s.corregir + '</b><span>Por corregir</span></div>' +
       '<div class="cifra dato' + (s.por_revisar + s.en_medico ? ' azul' : '') + '"><b>' + (s.por_revisar + s.en_medico) + '</b><span>En revisión</span></div>';
+    // Con el dedo se llega a lo que hay que renovar
+    var urge = ven[0] || (ok && pro[0]); $('emp-estado').onclick = urge ? function () { irALoQueFalta(); } : null; $('emp-estado').style.cursor = urge ? 'pointer' : '';
     // Los avisos: lo que se revisó en los últimos días (lo observado o rechazado, con su motivo y «Corregir»)
     var av = (r.avisos || []).slice(0, 12);
     $('c-avisos').hidden = !av.length;
@@ -585,24 +628,29 @@
       return '<li data-aviso="' + a.id + '"' + (malo ? ' class="malo"' : guarda ? ' class="demas"' : '') + '><div><b style="color:' + (malo ? 'var(--rojo)' : 'var(--verde)') + '">' + (a.estado === 'A' ? '✔ Aprobado' : a.estado === 'O' ? '⚠ Observado' : '✖ Rechazado') + '</b> · ' +
         esc(a.tipo) + (a.persona ? ' de ' + esc(a.persona) : '') + (a.motivo ? '<br>«' + esc(a.motivo) + '»' : '') +
         '<small>' + esc(DOC.cuando(a.revisado)) + '</small></div>' +
-        (malo && !previa ? '<button class="btn chico" type="button" data-ir="' + a.persona_id + '">Ver y corregir</button>' : '') + '</li>';
+        (malo && !previa ? '<button class="btn chico" type="button" data-ir="' + a.persona_id + '" data-tipo="' + a.tipo_id + '">Ver y corregir</button>' : '') + '</li>';
     }).join('');
     $('b-avisos').hidden = !demas; verAvisos(av.length);
     $('todo').classList.toggle('con-lado', !!av.length);
   }
   $('avisos').addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-ir]'); if (!b) return;
-    var pid = +b.getAttribute('data-ir');
-    DOC.irA(pid ? 'personal' : 'docs', pid || null);
-    var el = pid ? document.querySelector('[data-persona="' + pid + '"]') : $('doc');
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    verDoc(+b.getAttribute('data-ir'), +b.getAttribute('data-tipo'));
   });
 
   // El servidor confirma quién es (si Administración le cambió el perfil, a su página)
   api('SESION', null, 'GET').then(function (r) {
     if (r && r.status === 'success' && r.rol && r.rol !== 'PROVEEDOR' && !previa) location.replace((window.CA_DESTINOS || {})[r.rol] || 'index.html');
   }).catch(function () {});
-  cargar();
+  // La liga era de otra cuenta (la de su subcontratada, por ejemplo): se pregunta antes de abrir ésta
+  var MIA = String(ses.usuario || '').toLowerCase();
+  if (CUENTA && MIA && CUENTA !== MIA && !previa) {
+    $('cargando').hidden = true; $('c-otra').hidden = false;
+    $('otra-tx').innerHTML = 'Aquí está abierta la cuenta <b>' + esc(MIA) + '</b>' + (ses.nombre ? ' (' + esc(ses.nombre) + ')' : '') + ' y la liga que abriste es de <b>' + esc(CUENTA) + '</b>.';
+    $('b-otra-si').textContent = 'Salir y entrar con ' + CUENTA; $('b-otra-no').textContent = 'Seguir con ' + MIA;
+    $('b-otra-si').addEventListener('click', function () { api('LOGOUT', {}).then(fuera, fuera); });
+    $('b-otra-no').addEventListener('click', function () { CUENTA = ''; history.replaceState(history.state, '', 'proveedor.html'); $('c-otra').hidden = true; $('cargando').hidden = false; cargar(); });
+  } else { if (CUENTA) { CUENTA = ''; history.replaceState(history.state, '', 'proveedor.html'); } cargar(); }
   // Al volver a la página (otra pestaña, el teléfono bloqueado), lo último de la revisión
   document.addEventListener('visibilitychange', function () { if (!document.hidden && ULTIMO && !document.querySelector('.dfondo:not([hidden])')) cargar(); });
 
@@ -613,7 +661,7 @@
     api('LOGOUT', {}).then(fuera, fuera);
   });
   if (previa) $('b-pass').hidden = $('c-cuenta').hidden = true;
-  $('b-pass').addEventListener('click', function () { $('f-pass').hidden = false; $('p-actual').focus(); });
+  $('b-pass').addEventListener('click', function () { $('p-campos').hidden = false; $('msg-pass').hidden = true; $('f-pass').hidden = false; $('p-actual').focus(); });
   $('b-pass-no').addEventListener('click', function () { $('f-pass').hidden = true; $('f-pass').reset(); $('msg-pass').hidden = true; });
   $('f-pass').addEventListener('submit', function (ev) {
     ev.preventDefault();
@@ -623,7 +671,7 @@
     $('b-pass-ok').disabled = true;
     api('CAMBIAR_MI_CONTRASENA', { actual: $('p-actual').value, nueva: $('p-nueva').value }).then(function (r) {
       $('b-pass-ok').disabled = false;
-      if (r && r.status === 'success') { msg(r.message, true); $('f-pass').reset(); $('c-clave').hidden = true; } else msg((r && r.message) || 'No se pudo cambiar.');
+      if (r && r.status === 'success') { msg(r.message, true); $('f-pass').reset(); $('p-campos').hidden = true; $('c-clave').hidden = true; } else msg((r && r.message) || 'No se pudo cambiar.');
     }).catch(function (e) { $('b-pass-ok').disabled = false; msg((e && e.message) || 'No se pudo conectar con el servidor.'); });
   });
 })();

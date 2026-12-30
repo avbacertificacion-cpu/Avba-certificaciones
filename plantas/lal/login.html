@@ -34,13 +34,14 @@
   <form class="card" id="f-login" autocomplete="on" hidden>
     <h2>Iniciar sesión</h2>
     <p style="margin-bottom:14px" id="login-tx">Con tu cuenta de Control de Accesos (guardia de caseta, administrador de la planta, cliente o Administración AVBA).</p>
+    <div class="aviso info" id="vencio" hidden role="status">Tu sesión venció: entra otra vez. Lo que ya habías mandado se quedó guardado.</div>
     <div class="aviso info" id="planta-nueva" hidden>Esta planta es nueva y todavía no tiene cuentas. Entra con tu cuenta de <b>Administración AVBA de la planta ATC</b> (la que ve todas las plantas) y da de alta a su personal en «Cuentas».
       <button type="button" id="b-primera" style="background:none;border:0;padding:0;font:inherit;text-decoration:underline;color:inherit;cursor:pointer">O crea una cuenta sólo de esta planta</button></div>
     <div class="aviso mal" id="err-login" hidden role="alert"></div>
     <div class="campo"><label for="usuario">Usuario</label>
       <input id="usuario" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="50"></div>
     <div class="campo"><label for="password">Contraseña</label>
-      <div class="pass"><input id="password" name="password" type="password" autocomplete="current-password" required>
+      <div class="pass"><input id="password" name="password" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required>
         <button type="button" data-ver="password" aria-label="Mostrar contraseña"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
     <button class="btn ancho" id="b-login" type="submit">Entrar</button>
   </form>
@@ -65,7 +66,7 @@
   </form>
 
   <div class="card" id="cargando"><p>Cargando…</p></div>
-  <p id="pie"><a href="index.html">Inicio</a></p>
+  <p id="pie">¿Perdiste tu contraseña? Pide una nueva a Administración AVBA: <a href="mailto:certificaciones@avba.com.mx">certificaciones@avba.com.mx</a>.<br><a href="index.html" style="display:inline-block;padding:10px 6px">Inicio</a></p>
 </main>
 
 <script src="js/conexion.js"></script>  <!-- entrar a la planta de la cuenta y a las otras que ve: igual en todas las plantas -->
@@ -131,8 +132,11 @@
   if (DE_EMPRESA) {
     document.title = 'Portal de proveedores · AVBA';
     $('cab-tit').textContent = 'Portal de proveedores'; $('cab-tx').textContent = 'Sube los documentos de tu empresa y de tu personal';
-    $('login-tx').textContent = 'Con el usuario y la contraseña que te llegaron por correo.';
-    $('pie').innerHTML = '¿Perdiste tu contraseña? Pide a quien te invitó que te la mande otra vez.<br><a href="privacidad.html" style="display:inline-block;padding:10px 6px">Aviso de privacidad</a>';
+    $('login-tx').textContent = 'Con tu usuario y tu contraseña: los que te llegaron por correo o, si ya la cambiaste, la tuya.';
+    var de = new URLSearchParams(location.search), cta = (de.get('cuenta') || '').toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 50);
+    if (cta) $('usuario').value = cta;                                       // la liga del correo dice de qué cuenta es
+    if (de.get('vencio')) $('vencio').hidden = false;
+    $('pie').innerHTML = '¿Perdiste tu contraseña? Pide a quien te invitó que te la mande otra vez o escribe a <a href="mailto:certificaciones@avba.com.mx">certificaciones@avba.com.mx</a>.<br><a href="privacidad.html" style="display:inline-block;padding:10px 6px">Aviso de privacidad</a>';
     document.querySelector('.cab .planta-nombre').removeAttribute('data-planta');
   }
   // Como en el menú de las plantas: regresar a elegir otra. La empresa no elige (su liga es de esta planta) y en la app no hay menú

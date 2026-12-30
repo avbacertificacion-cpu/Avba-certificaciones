@@ -65,7 +65,7 @@
     <div class="card" id="c-correos">
       <h2>✉ Correos del cliente <span class="planta-nombre" data-planta="siempre" hidden></span></h2>
       <p>A estos correos se mandan los <b>carnets de ingreso</b> (desde «Carnets de ingreso») y el <b>reporte de incidencias</b> que eligen los guardias al terminar su turno.
-        Los guardias y el auxiliar sólo eligen de esta lista; Administración y el administrador de la planta también pueden escribir otro.</p>
+        Los guardias sólo eligen de esta lista; Administración y el administrador de la planta también pueden escribir otro.</p>
       <!-- Cada planta tiene su propia lista (su base de datos): pedido del usuario, «asignar cada correo a cada planta para que el guardia no se equivoque» -->
       <div class="aviso" id="co-planta" style="margin-top:8px"></div>
       <div id="co-estado" style="margin-top:10px"><p>Cargando…</p></div>
@@ -227,7 +227,7 @@
       var base = MIS_PLANTAS.indexOf(x.clave) >= 0 && P.baseDe && !P.app ? P.baseDe(x.clave) : '';
       return base ? '<a href="' + esc(base) + 'cuentas.html" id="co-ir-' + esc(x.clave) + '" data-ir-planta="' + esc(x.clave) + '">Ir a Cuentas de la planta ' + esc(x.nombre) + ' ›</a>' : '';
     }).filter(Boolean);
-    $('co-planta').innerHTML = '📍 Esta lista es <b>sólo de la planta ' + aqui + '</b>: sólo la ven los guardias, el administrador y el auxiliar de ' + aqui + '.' +
+    $('co-planta').innerHTML = '📍 Esta lista es <b>sólo de la planta ' + aqui + '</b>: sólo la ven los guardias y el administrador de ' + aqui + '.' +
       (PLANTAS_OTRAS.length ? ' Los correos de otra planta se agregan en su propia pantalla de Cuentas' + (ir.length ? ': ' + ir.join(' · ') : '.') : '');
   }
   // Si en este navegador esa planta está abierta con la cuenta de otra persona, se pregunta antes (js/planta.js)
@@ -317,7 +317,8 @@
   });
   /* ── ✉ Los correos del cliente (api/Correo.php, cuidado 43): a ellos se mandan los carnets de ingreso y las incidencias. Sale del
         correo del Sistema de Gestión (certificaciones@avba.com.mx): aquí sólo se dice cuál y si responde, con un correo de prueba ── */
-  var TIPO_ENVIO = { prueba: 'Correo de prueba', incidencias: 'Incidencias', carnets: 'Carnets de ingreso', documental: 'Aviso de un documento', invitacion: 'Invitación a una empresa' };
+  var TIPO_ENVIO = { prueba: 'Correo de prueba', incidencias: 'Incidencias', carnets: 'Carnets de ingreso', documental: 'Aviso de un documento', invitacion: 'Invitación a una empresa',
+                     qr_empresa: 'QR de una empresa', vencimientos: 'Aviso de vencimientos', acceso_prueba: 'Acceso al área de pruebas' };
   function cargarCorreos() {
     api('CORREO_ESTADO', null, 'GET').then(function (r) {
       $('co-estado').innerHTML = !r || r.status !== 'success' ? '<p class="aviso mal">' + esc((r && r.message) || 'No se pudo leer el correo de salida.') + '</p>'
@@ -419,7 +420,7 @@
         (verPlantas.length ? '<span class="etq azul" data-ve-plantas>' + (veTodas ? 'Ve todas las plantas' : 'Ve las plantas ' + esc(enLista(verPlantas))) + '</span> ' : '') +
         // El mismo usuario en otra planta: al entrar, la que la acepte primero gana (la de la tableta o la dirección). Mejor cambiar uno
         (c.otra_planta ? '<span class="etq" title="Al entrar, cada quien va a su planta por su usuario: mejor que no se repita entre plantas">⚠ También existe en la planta ' + esc(c.otra_planta) + '</span> ' : '') +
-        '· último acceso: ' + esc(fecha(c.ultimo_acceso)) + (c.sesiones ? ' · ' + c.sesiones + ' sesión' + (c.sesiones === 1 ? '' : 'es') + ' abierta' + (c.sesiones === 1 ? '' : 's') : '') + '</div></div>' +
+        '· último acceso: ' + esc(fecha(c.ultimo_acceso)) + (c.sesiones ? ' · ' + c.sesiones + (c.sesiones === 1 ? ' sesión abierta' : ' sesiones abiertas') : '') + '</div></div>' +
         '<div class="acc"><button class="btn sec chico" type="button" data-editar="' + c.id + '">Editar</button>' +
         (yo ? '' : '<button class="btn ' + (c.activo ? 'peligro' : 'sec') + ' chico" type="button" data-activo="' + c.id + '">' + (c.activo ? 'Desactivar' : 'Activar') + '</button>') +
         '</div></div>';

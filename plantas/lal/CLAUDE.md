@@ -60,10 +60,10 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - [24](docs/cuidados/24-incidencias-supervisor.md) Incidencias que levanta el supervisor
 - [25](docs/cuidados/25-consulta-en-linea.md) Con internet, lo de cada persona se le pregunta al servidor
 - [26](docs/cuidados/26-ruta-critica.md) Sin IMSS o SUA no entra
-- [27](docs/cuidados/27-sharepoint.md) Actualizar la base desde el SharePoint del cliente
+- [27](docs/cuidados/27-sharepoint.md) Actualizar la base desde el SharePoint del cliente (aquí, apagado: 61)
 - [28](docs/cuidados/28-avba-en-verde.md) El personal de AVBA entra en verde aunque le falte algo
-- [29](docs/cuidados/29-cargar-excel.md) «Cargar Excel» deja cada celda con lo último; quién ya no viene; reemplazar
-- [30](docs/cuidados/30-auxiliar.md) El perfil Auxiliar
+- [29](docs/cuidados/29-cargar-excel.md) «Cargar Excel» deja cada celda con lo último; quién ya no viene; reemplazar (aquí, cerrado: 61)
+- [30](docs/cuidados/30-auxiliar.md) El perfil Auxiliar (aquí no existe)
 - [31](docs/cuidados/31-qr-propio-avba.md) El QR propio del personal de AVBA
 - [32](docs/cuidados/32-registro-por-enlace.md) El registro del personal de AVBA por enlace
 - [33](docs/cuidados/33-varias-plantas.md) Una misma cuenta que ve varias plantas
@@ -75,7 +75,7 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - [39](docs/cuidados/39-descansos.md) Descansos programados
 - [40](docs/cuidados/40-validar-persona.md) «VALIDAR PERSONA» sin registrar nada
 - [41](docs/cuidados/41-carnets-de-ingreso.md) Los carnets de ingreso desde la plataforma
-- [42](docs/cuidados/42-sustituir-la-base.md) «Sustituir toda la base con un Excel»
+- [42](docs/cuidados/42-sustituir-la-base.md) «Sustituir toda la base con un Excel» (aquí, cerrado: 61)
 - [43](docs/cuidados/43-correo.md) El envío por correo: carnets e incidencias
 - [44](docs/cuidados/44-reporte-medico.md) El reporte del turno del servicio médico
 - [46](docs/cuidados/46-acceso-denegado.md) «ACCESO DENEGADO: <motivo>» en la base de ingreso
@@ -102,6 +102,9 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - [67](docs/cuidados/67-documentos-medicos.md) **Los documentos médicos**: sólo los abre y los decide el servicio médico de Quantum (`MEDICOQUANTUM`); la lectura copia y las sugerencias salen de reglas nuestras
 - [68](docs/cuidados/68-terminar-el-proyecto.md) **Al terminar el proyecto** de una empresa se eliminan sus documentos y quedan los registros; el registro en Excel
 - [69](docs/cuidados/69-cuanto-cuesta-leer.md) **Cuánto cuesta leer los documentos**: el gasto en pesos, su límite al mes y las hojas iguales, que no se pagan dos veces
+- [70](docs/cuidados/70-aviso-de-vencimientos.md) **El correo de lo que está por vencer**: uno al día por empresa, quién lo dispara y qué no se avisa
+- [71](docs/cuidados/71-respaldo-diario.md) **El respaldo diario de la base** (el hosting sólo guarda una copia por semana) y cómo regresarla a un día
+- [72](docs/cuidados/72-la-revision-de-punta-a-punta.md) **Lo que se cerró en la revisión de punta a punta**: las reglas que salieron de ahí; léelo antes de cambiar quién entra, cómo se decide o qué ve cada quien
 
 ### Archivos
 
@@ -121,7 +124,7 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - `api/CuentasCaseta.php` — La casilla «También es la caseta» del administrador de la planta · [detalle](docs/cuidados/58-planta-que-es-caseta.md)
 - `api/CuentasPlantas.php`, `js/conexion.js` — Lo que une a las plantas: una misma cuenta que ve varias (iguales en todas) · [servidor](docs/archivos/api-CuentasPlantas.md), [inicio de sesión](docs/archivos/js-conexion.md)
 - `js/destinos.js` — La pantalla de inicio de cada perfil · [detalle](docs/archivos/js-destinos.md)
-- `cargar-base.html` — La página del que sube el Excel de la base (y del auxiliar) · [detalle](docs/archivos/cargar-base.md)
+- `cargar-base.html` — La página del que sube el Excel de la base (aquí nadie la usa: el servidor no lo acepta) · [detalle](docs/archivos/cargar-base.md)
 - `js/carga-base.js`, `css/carga-base.css` — «Cargar Excel» con su revisión, sustituir la base y SharePoint (la pantalla) · [detalle](docs/archivos/js-carga-base.md)
 - `dispositivos.html` — La página del perfil «Permisos de dispositivos electrónicos» · [detalle](docs/archivos/dispositivos.md)
 - `js/permisos-dispositivos.js`, `css/permisos-dispositivos.css` — La tarjeta de permisos de dispositivos, un solo código para dos páginas · [detalle](docs/archivos/js-permisos-dispositivos.md)
@@ -161,6 +164,7 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - `privacidad.html`, `js/aviso-privacidad.js`, `api/Privacidad.php` — El aviso de privacidad: su texto, su página y quién lo aceptó · [detalle](docs/cuidados/66-aviso-de-privacidad.md)
 - `api/DocMedicos.php` — Qué documento es médico, lo que se copia de él y las sugerencias para el servicio médico de Quantum · [detalle](docs/cuidados/67-documentos-medicos.md)
 - `api/FinProyecto.php` — Eliminar los documentos de una empresa que terminó o de una persona que lo pide · [detalle](docs/cuidados/68-terminar-el-proyecto.md)
+- `api/Vencimientos.php` — El correo diario a cada empresa con lo que está por vencer · [detalle](docs/cuidados/70-aviso-de-vencimientos.md)
 - `api/Gemini.php` — La conexión con Gemini, que lee los documentos · [detalle](docs/archivos/api-Gemini.md)
 - `api/GastoLectura.php`, `api/precios-lectura.json` — Lo que se gasta en leer, en pesos, y las hojas que ya se leyeron · [detalle](docs/cuidados/69-cuanto-cuesta-leer.md)
 - `gemini.html` — El apartado «Inteligencia artificial»: la clave, el modelo y qué hace · [detalle](docs/archivos/gemini.md)
@@ -198,5 +202,6 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - `api/CarnetsPdf.php`, `api/lib/fuentes/` — Los carnets de ingreso en PDF, armados en el servidor · [detalle](docs/archivos/api-CarnetsPdf.md)
 - `js/correo.js` — «¿A quién?»: elegir los correos del cliente · [detalle](docs/archivos/js-correo.md)
 - `config/config.example.php` — La plantilla de la configuración (config.php vive sólo en el servidor) · [detalle](docs/archivos/config.example.php.md)
+- `api/respaldo.sh` — El respaldo diario de la base, que corre el hosting · [detalle](docs/cuidados/71-respaldo-diario.md)
 - `sql/esquema-inicial.sql` — Las tablas de la base · [detalle](docs/archivos/sql-esquema-inicial.md)
 - `tests/referencia/` — Las pruebas · [detalle](docs/archivos/tests.md)

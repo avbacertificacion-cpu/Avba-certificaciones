@@ -77,12 +77,13 @@ const seVen = (p, l) => p.evaluate(l => l.filter(s => { const e = document.query
 (async () => {
   const b = await chromium.launch(), original = fs.readFileSync(REGLAS, 'utf8');
   try {
-    const ids = [];
+    const ids = [];                                                          // directo en la base: a mano sólo se agrega en «Personal por empresa» (cuidado 61)
     for (const nombre of ['RAMIRO ESTEBAN VILLARREAL DUARTE', 'LUCIA FERNANDA OCHOA MIRELES', 'PEDRO VEGA CRUZ', 'NORMA ISELA TREVIÑO GARZA', 'JORGE ALBERTO CANTU SALAZAR', 'ANA PAULINA ESCOBEDO RIVAS']) {
-      await post('PADRON_GUARDAR', 'tok-admin', { codigo: '', nombre, empresa: 'MONTAJES DEL GOLFO', cargo: 'AYUDANTE' }); ids.push(sql(`SELECT codigo FROM personal WHERE nombre='${nombre}'`));
+      const id = String(20001 + ids.length); ids.push(id);
+      sql(`INSERT INTO personal (clave, codigo, nombre, empresa, cargo, creado, actualizado, actualizado_por) VALUES ('${id}', '${id}', '${nombre}', 'MONTAJES DEL GOLFO', 'AYUDANTE', NOW(), NOW(), 'PRUEBA')`);
     }
     const [P1, P2, P3, P4, P5, P6] = ids;
-    ok(ids.every(x => /^2\d{4}$/.test(x)), 'seis personas en la base: ' + ids.join(', '));
+    ok(sql('SELECT COUNT(*) FROM personal') === '6', 'seis personas en la base: ' + ids.join(', '));
     await listaTipica(LAL);
     await post('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Andamios de Prueba', usuario: 'andamios.prueba', password: 'proveedor-123' });
     const prov = (await post('LOGIN', '', { usuario: 'andamios.prueba', password: 'proveedor-123' })).token;

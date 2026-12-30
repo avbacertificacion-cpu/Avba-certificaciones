@@ -25,8 +25,8 @@ quien la empresa se lo marca al registrarlo («¿Es o hace algo de esto?»).
 ## Quién viene en el documento (`api/ListaPersonal.php`)
 
 1. **Gemini sólo copia** los nombres que ve, con su NSS y su CURP si vienen. **Nunca se le dice a quién se busca**: no puede «encontrar» a alguien por quedar bien. Se guardan en `doc_lista`.
-2. **El servidor busca** a cada persona registrada, en este orden: su NSS (y que coincidan dos palabras del nombre), su CURP, su nombre en cualquier orden («VILLARREAL DUARTE RAMIRO ESTEBAN»). El SUA
-   escribe la Ñ como «/» o «#» («TREVI/O»), y a veces también separa con ellos: se prueban las dos lecturas.
+2. **El servidor busca** a cada persona registrada: por su NSS o su CURP (**siempre que el nombre sea el suyo**: con el de un compañero no queda cubierta) y por su nombre en cualquier orden («VILLARREAL DUARTE RAMIRO ESTEBAN»). El SUA
+   escribe la Ñ como «/», «#», «¥» o un hueco («TREVI/O»), abrevia (MA., GPE., FCO., HDZ, MTZ) y corta los nombres largos: se prueban todas las lecturas (`ListaPersonal::formas`; los casos, en `php/lectura_casos`).
 3. **Lo que no es seguro no niega el paso**: un nombre parecido, con el segundo nombre en una inicial («RAMIRO E») o el mismo nombre con otro NSS (un homónimo) sale como duda, para que lo vea quien aprueba.
 4. **Se busca cada vez que se mira**, no una sola vez: a quien se registra después se le busca en el SUA que ya estaba, sin volver a leerlo (y sin gastar en Gemini).
 
@@ -43,7 +43,7 @@ aprobar, los demás quedan cubiertos. Un documento aprobado antes se puede leer 
 **A quien la empresa agrega después** (pedido del usuario, 29/12/2026: «la empresa puede ir agregando más personas dentro de su lista de trabajadores. Todas las demás entran excepto la que no esté dada… se tiene que hacer la
 validación del personal que agregó»):
 
-- Si el SUA se leyó solo, se le busca en ese momento en lo ya leído: entra si viene; si no, «FALTA: SU NOMBRE EN SUA».
+- Si el SUA se leyó solo, se le busca en ese momento en lo ya leído: entra si viene; si no, «FALTA: SU NOMBRE EN SUA», y si sólo se parece a alguien, «EN REVISIÓN…». En los dos casos sale en la fila de AVBA: puede traer su alta del IMSS.
 - Si se aprobó a mano, nadie la ha buscado: **«EN REVISIÓN: SU NOMBRE EN SUA»** (`e: 'ver'`, quien se registró después de `revisado`) y no entra. AVBA la ve arriba de su fila («Busca a … en: SUA», `por_buscar` de `DOC_COLA`), la abre en la
   ficha de su empresa y toca «Sí está» o «No está». En el portal, su tarjeta dice «Falta buscarla en SUA».
 - A los demás de la empresa no les cambia nada. Igual con la carta responsiva. Los documentos de cada persona (INE, certificado…) son sólo suyos.

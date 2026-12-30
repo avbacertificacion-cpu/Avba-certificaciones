@@ -359,6 +359,17 @@ class Personal {
     }
     public const TXT_PROPIO = 'Es personal de AVBA con su QR propio: su nombre y su puesto se cambian, y se le da de baja, en Control de asistencia → Colaboradores.';
     public const TXT_DOCUMENTAL = 'Ese carnet es del control documental: la persona se registra, se cambia y se da de baja en Control documental → Empresas (o en el portal de su empresa).';
+    public const TXT_POR_EMPRESA = 'Esa persona es de «Personal por empresa»: ahí se cambia y ahí se quita.';
+    /**
+     * (LAL, cuidado 61) Aquí los documentos deciden quién entra: a la base nadie llega con un Excel (subido, de Drive o al sustituirla) ni agregándolo a mano en
+     * «Personal y permisos», porque recibiría un QR que entra en verde sin un solo documento. El texto que lo dice, o '' donde la base sí se carga.
+     */
+    public static function sinCarga(): string {
+        return !Planta::documental() || !BaseEmpresas::disponible() ? '' : 'Aquí no se agrega gente ni se carga un Excel de personal: los contratistas se registran en Control documental '
+             . 'y el personal de AVBA y de la planta se agrega en «Personal por empresa».';
+    }
+    /** ¿Sigue en «Personal por empresa»? Lo suyo se cambia y se quita allá: si no, cada lista diría una cosa (guardar, eliminar) */
+    private static function porEmpresa(PDO $pdo, string $clave): bool { return $clave !== '' && isset(BaseEmpresas::clavesVigentes($pdo, [$clave])[$clave]); }
     /** Sube la versión de la base (las tabletas bajan la copia): después de actualizarPropio, quitarPropio o de apagar los carnets. */
     public static function tocarPropios(PDO $pdo): void { (new self($pdo))->tocarVersion(); }
     /** Lo mismo, para la base que pone el control documental (Documental::sincronizar). */
@@ -434,14 +445,15 @@ class Personal {
     /**
      * La empresa de cada ID de la base (clave del ID → clave de la empresa, '' si no tiene) y la lista de empresas
      * [{clave, nombre, personas}] en orden alfabético; el nombre es como más veces viene escrito en la base.
+     * $menos: las claves que no se cuentan (carnets y QR: sinQr).
      * @return array{0:array<string,string>,1:array}
      */
-    public static function empresas(PDO $pdo): array {
+    public static function empresas(PDO $pdo, array $menos = []): array {
         $porId = []; $variantes = []; $cuantas = [];
         try {
             self::asegurarTablas($pdo);
             foreach ($pdo->query("SELECT clave, nombre, empresa FROM personal")->fetchAll(PDO::FETCH_NUM) as [$c, $n, $e]) {
-                if (trim((string)$n) === '') continue;                    // como datosDeBase: sin nombre no está en la base
+                if (trim((string)$n) === '' || isset($menos[(string)$c])) continue;       // como datosDeBase: sin nombre no está en la base
                 $k = self::claveEmpresa((string)$e);
                 $porId[(string)$c] = $k;
                 if ($k === '') continue;
@@ -459,6 +471,13 @@ class Personal {
         }
         usort($lista, fn($a, $b) => strcmp($a['clave'], $b['clave']));
         return [$porId, $lista];
+    }
+    /** (LAL) A quién ya no le sirve su QR: quien se quitó de «Personal por empresa», quien se dio de baja y la gente de una empresa desactivada. La caseta no los
+     *  deja entrar: no se imprime su carnet ni su QR (carnetsIngreso, etiquetasQr). [clave => true] */
+    private static function sinQr(PDO $pdo): array {
+        $r = BaseEmpresas::clavesFuera($pdo);
+        if (Planta::documental()) foreach (Requisitos::de($pdo) as $c => $q) if (isset($q['db']) && $q['db'] !== Documental::BD_LISTA) $r[(string)$c] = true;
+        return $r;
     }
     /** La clave de la empresa de un ID ('' si no está en la base o no tiene empresa). */
     public static function empresaDeId(array $porId, string $codigo): string {
@@ -1024,12 +1043,13 @@ class Personal {
         $st->execute($args);
         $filas = $st->fetchAll(PDO::FETCH_ASSOC);
         $perm = $this->permisosDe(array_column($filas, 'clave'), $usr);
+        $deLista = BaseEmpresas::clavesVigentes($this->pdo, array_column($filas, 'clave'));
         $r = ['status' => 'success', 'total' => $total, 'desde' => $desde,
               'total_base' => (int)$this->pdo->query("SELECT COUNT(*) FROM personal")->fetchColumn(),
               // (donde el sistema pone los IDs —CDU—, sólo los de la base, que son los que se ven aquí; en ATC también los de fuera: fuera_base)
               'con_permisos' => (int)$this->pdo->query("SELECT COUNT(DISTINCT clave) FROM personal_permisos WHERE activo = 1"
                                                       . (Planta::ids()['automaticos'] ? ' AND clave IN (SELECT clave FROM personal)' : ''))->fetchColumn(),
-              'personas' => array_map(fn($f) => self::filaPersona($f) + ['permisos' => $perm[$f['clave']] ?? []], $filas),
+              'personas' => array_map(fn($f) => self::filaPersona($f, $deLista) + ['permisos' => $perm[$f['clave']] ?? []], $filas),
               'tipos' => self::tipos(),
               // La planta que pone sus IDs (CDU): el ID de alguien nuevo puede quedar vacío (se le pone éste)
               'ids' => Planta::ids()['automaticos'] ? ['automaticos' => true, 'siguiente' => (string)$this->siguienteId()] : ['automaticos' => false]];
@@ -1052,12 +1072,13 @@ class Personal {
         }
         return array_values($out);
     }
-    private static function filaPersona(array $f): array {
+    private static function filaPersona(array $f, array $deLista): array {
         return ['id' => (int)$f['id'], 'clave' => (string)$f['clave'], 'codigo' => (string)$f['codigo'], 'nombre' => (string)$f['nombre'],
                 'empresa' => (string)$f['empresa'], 'cargo' => (string)$f['cargo'],
                 'actualizado' => (string)$f['actualizado'], 'actualizado_por' => (string)$f['actualizado_por']]
                + (Planta::idPropio((string)$f['clave']) ? ['propio' => true] : [])    // (CDU) su QR propio: se cambia en la asistencia
-               + (Planta::idDocumental((string)$f['clave']) ? ['documental' => true] : []);   // (TMZ) su carnet es del control documental
+               + (Planta::idDocumental((string)$f['clave']) ? ['documental' => true] : [])   // (TMZ) su carnet es del control documental
+               + (isset($deLista[(string)$f['clave']]) ? ['por_empresa' => true] : []);       // y ella, de «Personal por empresa»
     }
 
     /** Una persona (por ID) con sus permisos, también los quitados (historial). */
@@ -1070,7 +1091,7 @@ class Personal {
         $f = $st->fetch(PDO::FETCH_ASSOC);
         $st = $this->pdo->prepare("SELECT * FROM personal_permisos WHERE clave = ? ORDER BY activo DESC, creado DESC, id DESC LIMIT 100");
         $st->execute([$clave]);
-        $r = ['status' => 'success', 'en_base' => (bool)$f, 'persona' => $f ? self::filaPersona($f) : null, 'clave' => $clave,
+        $r = ['status' => 'success', 'en_base' => (bool)$f, 'persona' => $f ? self::filaPersona($f, BaseEmpresas::clavesVigentes($this->pdo, [$clave])) : null, 'clave' => $clave,
               'permisos' => array_map(fn($x) => $this->filaPermiso($x, $usr), $this->conFotoEquipo($st->fetchAll(PDO::FETCH_ASSOC))), 'tipos' => self::tipos()];
         // La planta con la ficha de la persona (CDU): su fotografía, para quitarla si salió mal (pedido del usuario: «al buscar a una
         // persona y seleccionarla, permita eliminar la fotografía que tiene, y la próxima vez que vuelva a escanear, iniciar el proceso
@@ -1178,7 +1199,7 @@ class Personal {
         $req = Requisitos::de($this->pdo);
         $personas = []; $cursos = 0;
         foreach ($this->pdo->query("SELECT clave, codigo, nombre, empresa FROM personal")->fetchAll(PDO::FETCH_NUM) as [$c, $cod, $n, $e]) {
-            $cu = $req[(string)$c]['cu'] ?? [];
+            $cu = Requisitos::cursosDe($req[(string)$c] ?? []);
             // (CDU) 5.º dato: sus condiciones de trabajo u observaciones (Requisitos::condiciones), si tiene
             $ct = (string)($req[(string)$c]['ct'] ?? '');
             $personas[$c] = $ct !== '' ? [$cod, $n, $e, $cu, $ct] : ($cu ? [$cod, $n, $e, $cu] : [$cod, $n, $e]);
@@ -1231,7 +1252,7 @@ class Personal {
         $persona = null;
         if ($f) {
             $q = Requisitos::de($this->pdo, [$clave])[$clave] ?? [];
-            $cu = $q['cu'] ?? []; $ct = (string)($q['ct'] ?? '');                 // (CDU) como en cursosCaja: sus condiciones de trabajo, 5.º dato
+            $cu = Requisitos::cursosDe($q); $ct = (string)($q['ct'] ?? '');       // (CDU) como en cursosCaja: sus condiciones de trabajo, 5.º dato
             $persona = $ct !== '' ? [(string)$f[0], (string)$f[1], (string)$f[2], $cu, $ct]
                      : ($cu ? [(string)$f[0], (string)$f[1], (string)$f[2], $cu] : [(string)$f[0], (string)$f[1], (string)$f[2]]);
         }
@@ -1351,6 +1372,7 @@ class Personal {
         $nombre = mb_substr(textoEstandar($p['nombre'] ?? ''), 0, 150);
         $empresa = mb_substr(textoEstandar($p['empresa'] ?? ''), 0, 150);
         $cargo = mb_substr(textoEstandar($p['cargo'] ?? ''), 0, 150);
+        if ($id === 0 && !Planta::idDocumental($clave) && ($no = self::sinCarga()) !== '') return ['status' => 'error', 'message' => $no];   // (LAL) nadie nuevo llega por aquí
         // La planta que pone sus IDs (CDU): a alguien nuevo sin ID se le pone el siguiente (con el candado: nunca dos iguales)
         $candado = ''; $asignado = 0;
         if ($clave === '' && $id === 0 && Planta::ids()['automaticos']) {
@@ -1378,12 +1400,14 @@ class Personal {
             $this->soltarCandado($candado);
             return ['status' => 'error', 'message' => self::TXT_PROPIO];
         }
-        // (TMZ) Los carnets del control documental se dan, se cambian y se dan de baja en Control documental
-        $docAntes = false;
-        if ($id > 0) { $st = $this->pdo->prepare("SELECT clave FROM personal WHERE id = ?"); $st->execute([$id]); $docAntes = Planta::idDocumental((string)$st->fetchColumn()); }
-        if ($docAntes || Planta::idDocumental($clave)) {
+        // (TMZ) Los carnets del control documental se dan, se cambian y se dan de baja en Control documental; (LAL) lo de «Personal por empresa», ahí
+        $antesC = '';
+        if ($id > 0) { $st = $this->pdo->prepare("SELECT clave FROM personal WHERE id = ?"); $st->execute([$id]); $antesC = (string)$st->fetchColumn(); }
+        $no = Planta::idDocumental($antesC) || Planta::idDocumental($clave) ? self::TXT_DOCUMENTAL
+            : (self::porEmpresa($this->pdo, $antesC) || self::porEmpresa($this->pdo, $clave) ? self::TXT_POR_EMPRESA : '');
+        if ($no !== '') {
             $this->soltarCandado($candado);
-            return ['status' => 'error', 'message' => self::TXT_DOCUMENTAL];
+            return ['status' => 'error', 'message' => $no];
         }
         $st = $this->pdo->prepare("SELECT * FROM personal WHERE clave = ?");
         $st->execute([$clave]);
@@ -1530,6 +1554,7 @@ class Personal {
         if (!$f) return ['status' => 'success', 'message' => 'Esa persona ya no estaba en la base.'];
         if (Planta::idPropio((string)$f['clave'])) return ['status' => 'error', 'message' => self::TXT_PROPIO];
         if (Planta::idDocumental((string)$f['clave'])) return ['status' => 'error', 'message' => self::TXT_DOCUMENTAL];
+        if (self::porEmpresa($this->pdo, (string)$f['clave'])) return ['status' => 'error', 'message' => self::TXT_POR_EMPRESA];
         $quien = mb_substr((string)($usr['nombre'] ?? $usr['usuario'] ?? ''), 0, 150);
         $this->pdo->prepare("DELETE FROM personal WHERE id = ?")->execute([(int)$f['id']]);
         $st = $this->pdo->prepare("UPDATE personal_permisos SET activo = 0, actualizado = NOW(), quitado_por = ? WHERE clave = ? AND activo = 1");
@@ -1946,6 +1971,7 @@ class Personal {
      */
     public function importar(array $p, array $archivo, array $usr): array {
         if (!self::puedeCargar($usr)) return self::sinPermiso();
+        if (($no = self::sinCarga()) !== '') return ['status' => 'error', 'message' => $no];       // (LAL) ni subido, ni la copia de Drive, ni al sustituir la base
         $auxiliar = ControlAccesos::esAuxiliar($usr);                    // (CDU) el auxiliar: sólo sube el Excel, con sus guardas (abajo)
         $copiaDrive = (int)($p['copia_drive'] ?? 0);
         if ($copiaDrive > 0 && $auxiliar) return ['status' => 'error', 'message' => 'Las copias de Drive las revisa Administración AVBA o el administrador de la planta.'];
@@ -3354,22 +3380,23 @@ class Personal {
     public function etiquetasQr(array $p, array $usr): array {
         $soloAsistencia = !self::puedeAdministrar($usr);
         if ($soloAsistencia && !Asistencia::puedeAdministrar($usr)) return self::sinPermiso();
+        $fuera = self::sinQr($this->pdo);
         if (isset($p['buscar'])) {                      // «Unos IDs»: buscar por nombre mientras se escribe (Nómina, sólo su personal)
             self::asegurarTablas($this->pdo);
             $suyos = $soloAsistencia ? Asistencia::clavesDeColaboradores($this->pdo) : null;
             $gente = [];
             foreach ($this->pdo->query("SELECT clave, codigo, nombre, empresa FROM personal WHERE nombre <> ''")->fetchAll(PDO::FETCH_ASSOC) as $f) {
-                if ($suyos !== null && !isset($suyos[(string)$f['clave']])) continue;
+                if (($suyos !== null && !isset($suyos[(string)$f['clave']])) || isset($fuera[(string)$f['clave']])) continue;
                 $gente[] = ['codigo' => Planta::textoCarnet((string)$f['codigo']), 'nombre' => (string)$f['nombre'], 'empresa' => (string)$f['empresa']];
             }
             return ['status' => 'success'] + self::coincidencias($gente, $p['buscar']);
         }
         $quien = (string)($p['quien'] ?? ($soloAsistencia ? 'asistencia' : 'todos'));
         if ($quien === 'empresas') {                    // para elegir: las empresas de la base, con cuántas personas
-            [, $lista] = $soloAsistencia ? [null, []] : self::empresas($this->pdo);
+            [, $lista] = $soloAsistencia ? [null, []] : self::empresas($this->pdo, $fuera);
             $r = Temporales::reglas();
             return ['status' => 'success', 'empresas' => $lista, 'planta' => Planta::nombre(), 'solo_asistencia' => $soloAsistencia,
-                    'asistencia' => count(Asistencia::clavesDeColaboradores($this->pdo)), 'propios' => Planta::ids()['propios'] !== null,
+                    'asistencia' => count(array_diff_key(Asistencia::clavesDeColaboradores($this->pdo), $fuera)), 'propios' => Planta::ids()['propios'] !== null,
                     'temporal' => ['prefijo' => (string)$r['prefijos'][0], 'digitos' => (int)$r['digitos'], 'digitosMax' => (int)$r['digitosMax']]];
         }
         if ($soloAsistencia && !in_array($quien, ['asistencia', 'ids'], true)) {
@@ -3413,6 +3440,7 @@ class Personal {
             }
             $vistos = [];
             foreach ($filas as $f) {
+                if (isset($fuera[(string)$f['clave']])) continue;
                 if ($emp !== '' && self::claveEmpresa((string)$f['empresa']) !== $emp) continue;
                 if ($pedidos && !isset($pedidos[(string)$f['clave']])) continue;
                 $vistos[(string)$f['clave']] = 1;
@@ -3466,9 +3494,11 @@ class Personal {
         if ($prov) {
             $suyas = (new Documental($this->pdo))->clavesDe($usr);
             if ($suyas === null) return ['status' => 'error', 'message' => 'Tu cuenta no tiene una empresa: comunícate con AVBA.'];
+            $st = $this->pdo->prepare("SELECT e.activo FROM doc_cuentas c JOIN doc_empresas e ON e.id = c.empresa_id WHERE c.usuario_id = ?"); $st->execute([(int)($usr['id'] ?? 0)]);
+            if (!(int)$st->fetchColumn()) return ['status' => 'error', 'message' => 'Tu empresa está desactivada en el control documental: comunícate con AVBA.'];
             $filas = array_values(array_filter($filas, fn($f) => isset($suyas[(string)$f['clave']])));
         }
-        $fuera = BaseEmpresas::clavesFuera($this->pdo);          // (TMZ) quien ya no viene en la base por empresa no lleva carnet
+        $fuera = self::sinQr($this->pdo);                        // a quien ya no le sirve su QR no se le imprime
         if ($fuera) $filas = array_values(array_filter($filas, fn($f) => !isset($fuera[(string)$f['clave']])));
         $propios = 0; $base = [];
         foreach ($filas as $f) { if (Planta::idPropio((string)$f['clave'])) $propios++; else $base[] = $f; }
@@ -3477,7 +3507,7 @@ class Personal {
                      'nombre' => (string)$f['nombre'], 'empresa' => (string)$f['empresa']], $base), $p['buscar']);
         }
         if (!empty($p['cuantos'])) {
-            [, $empresas] = self::empresas($this->pdo);
+            [, $empresas] = self::empresas($this->pdo, $fuera);
             if ($prov) {                                // el proveedor: sólo la suya
                 $em = [];
                 foreach ($base as $f) { $k = self::claveEmpresa((string)$f['empresa']); $em[$k] = ['clave' => $k, 'nombre' => (string)$f['empresa'], 'personas' => ($em[$k]['personas'] ?? 0) + 1]; }
@@ -3486,7 +3516,7 @@ class Personal {
             $deHoy = 0;
             foreach ($base as $f) if ((string)$f['alta'] === $hoy) $deHoy++;
             return ['status' => 'success', 'total' => count($base), 'empresas' => $empresas, 'hoy' => $hoy, 'hoy_n' => $deHoy,
-                    'propios' => $propios, 'prefijo' => $c['prefijo'], 'planta' => Planta::nombre()] + ($prov ? ['proveedor' => true] : []);
+                    'propios' => $propios, 'prefijo' => $c['prefijo'], 'planta' => Planta::nombre()] + ($prov ? ['proveedor' => true, 'planta_publica' => Planta::nombrePublico(false)] : []);
         }
         $quien = (string)($p['quien'] ?? 'todos');
         $pedidos = []; $emp = ''; $desde = ''; $hasta = '';

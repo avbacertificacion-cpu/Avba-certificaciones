@@ -27,3 +27,16 @@ caseta lo niega sin saber nada nuevo. Cada persona lleva `no_viene`. `DOC_LISTA_
 **Las subcontratadas** (29/12/2026, cuidado 65): `padre_id` en `DOC_EMPRESA_GUARDAR` y `DOC_INVITAR` (0: la contrató la planta; sin mandarlo, no cambia) y `DOC_SUB_AGREGAR` {empresa, correo, aunque?} para la cuenta de la principal (`MI_CORREO`: pregunta
 antes; nunca regresa la contraseña). `dcArriba` agrega a la gente de la subcontratada los documentos de la que la contrató, «REPSE (de …)»; `cruce` dice en el de cuál otra empresa viene quien falta; `subcontratacion` va en `DOC_MIO` y `DOC_EMPRESA`:
 `contrato` (la que la contrató, con lo que le falta) y `subs` (el avance de las que contrató, sin su gente). `alDia` de una empresa rehace también a las que subcontrató.
+
+**Lo de la revisión de punta a punta** (30/12/2026, cuidado 72):
+
+- `DOC_COLA` {q?, id?}: `q` busca (empresa, persona o documento) y `id` abre uno, también ya aprobado (`accion` «Ya no vale: regresarlo»). Sólo lo de empresas y personas activas. `por_buscar` trae también a los nuevos y a los que regresaron, con `leido`.
+- `resumen.pendientes` {E, P}: `faltan`, `revision` y `regresados`; `fuera`, quién no entra hoy y por qué; `papeles` y `completa` (todos sus activos pueden entrar).
+- `DOC_TIPO_GUARDAR` responde `DEJA_FUERA` (con `personas`: se manda otra vez con `aunque`) y `YA_APROBADOS` (con `aprobados` 0 | 1: ¿cambia también la vigencia de los que ya están?). La actividad que piden las reglas de la planta (`actividadPorPuesto`)
+  no se borra ni se cambia de nombre.
+- `DOC_CUMPLE` en bloque: `revision` 1 para incluir lo que se está revisando; lo que AVBA regresó, nunca.
+- La persona lleva `vetada`, `como_vetada` (se llama igual que alguien con veto), `otro_qr` (también está en «Personal por empresa») y `baja_ajena` (la dio de baja la planta o AVBA: su empresa no la reactiva).
+- `sincronizar` y `alDia` toman turno (`GET_LOCK`): dos cambios a la vez no dejan la base atrasada. `reservarPersona`: dos toques en «Guardar» no registran a la misma persona dos veces.
+- `llaveHoja`/`sesionDeHoja`: la llave de una sola hoja, para su dirección (`k` en cada hoja; `descargar.php`).
+- `compararOtraVez`: al corregir un nombre, una CURP, un NSS o un RFC, `juzgar` otra vez con lo que ya se leyó (no cuesta). `curpEnOtra`: la CURP activa en otra empresa.
+- Los topes: `Correo` 6 avisos por hora y 20 al día por empresa; de las lecturas del día, una sola empresa usa a lo más tres cuartas partes.

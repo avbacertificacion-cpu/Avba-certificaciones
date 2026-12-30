@@ -171,6 +171,7 @@ const leerQr = async (p, src) => {
     ok(q.texto === 'LAL-0002' && yaNo, 'Juan recibe el suyo (' + q.texto + ') y dice que el de Pedro ya no sirve');
     await p.click('#dqr-x');
     await p.click('.dbajas summary');
+    if (!(await p.$('.dbajas .dper.abierta'))) await p.click('.dbajas .dper-cab');      // sólo queda abierta la última persona
     await p.waitForSelector('.dbajas .dper.abierta');
     ok(/Su QR LAL-0001 ya no sirve y no se le da a nadie más/.test(await texto(p, '.dbajas')) && !(await p.$('.dbajas [data-qr]')), 'Pedro queda en «Dadas de baja» con su QR apagado');
     await foto(p, 'inv-10-bajas');

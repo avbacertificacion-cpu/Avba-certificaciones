@@ -38,7 +38,7 @@
   function enLinea() { try { return window.AVBAApp ? AVBAApp.enLinea() : navigator.onLine !== false; } catch (e) { return navigator.onLine !== false; } }
   function miles(n) { return (+n || 0).toLocaleString('es-MX'); }
   function api(token, accion, datos) {
-    var q = new URLSearchParams(datos || {}); q.set('action', accion); q.set('token', token);
+    var q = new URLSearchParams(datos || {}); q.set('action', accion);       // (la sesión va en el encabezado, nunca en la dirección)
     return fetch(API + '?' + q.toString(), { headers: { Authorization: 'Bearer ' + token } }).then(function (r) {
       if (r.status === 401) { var e = new Error('Tu sesión venció: vuelve a iniciar sesión.'); e.sinSesion = true; throw e; }
       return r.json().catch(function () { throw new Error('El servidor no respondió bien (' + r.status + ').'); });
@@ -254,7 +254,7 @@
         return esperarTurno().then(function () { return parar ? null : pedirFoto(k); }).then(siguiente);
       }
       function pedirFoto(k) {
-        return fetch(need[k] + '&token=' + encodeURIComponent(token), { headers: { Authorization: 'Bearer ' + token } }).then(function (r) {
+        return fetch(need[k], { headers: { Authorization: 'Bearer ' + token } }).then(function (r) {
           if (r.status === 404 || r.status === 403) { faltan[k] = 1; return null; }     // ya no está (o no es para esta cuenta)
           if (r.status === 401) { parar = true; return null; }                        // la sesión venció: se sigue al volver a entrar
           if (!r.ok) throw new Error('HTTP ' + r.status);

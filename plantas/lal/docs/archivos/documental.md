@@ -28,3 +28,7 @@ El control documental de AVBA: por revisar, empresas, lista e invitaciones.
 - **El personal en el documento** (cuidado 64): `#rev-personal`, junto a la lectura, lo pinta `DOC.htmlPersonal(d, true)`; al aprobar con alguien fuera se pregunta con su nombre. En el tipo, `#t-lista` («¿Trae los
   nombres del personal?») sólo sale en los de la empresa.
 - **La subcontratación** (cuidado 65): `#f-sub` en la ficha (`pintarSub`): quién la contrató, con lo que le falta, y a quiénes subcontrató; «+ Empresa subcontratada» abre el alta con `#e-padre` ya puesto. En «Invitaciones», `#i-padre`.
+
+**Lo de la revisión de punta a punta** (30/12/2026, cuidado 72): el buscador de la fila (`#cola-q`, sin acentos), «Revisar» desde la ficha (`revisarUno`), regresar un aprobado (`abrirRegresar`, `#reg-v`), las preguntas en una ventana propia (`preguntar`,
+`#preg-v`, por encima de las demás) y los motivos de un toque (`chipsMotivo`). Al cambiar de documento los botones se encienden 800 ms después: un doble clic aprobaba el siguiente. «Vale hasta» también sale en los documentos que valen por días, para
+acortarlo. El PDF se ve dentro de la revisión en pantallas de más de 820 px. Al regresar de una ficha, la lista queda donde estaba.

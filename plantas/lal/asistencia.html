@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Control de asistencia · AVBA</title>
 <script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<script src="js/llave-descarga.js"></script>
 <script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles (CDU) -->
 <link rel="icon" href="assets/logos/avba.png">
 <meta name="theme-color" content="#0B2545">
@@ -531,7 +532,7 @@
           <p class="nota" id="fc-qr" hidden style="margin:0 0 10px"></p>
           <!-- (CDU) los datos que mandó con el enlace del registro -->
           <div id="fc-reg" hidden style="margin:0 0 12px"><button class="btn sec chico" type="button" id="fc-reg-ver">📝 Ver sus datos del registro</button><div id="fc-reg-datos"></div></div>
-          <div class="campo"><label for="fc-cred" id="fc-l-cred">Número de su credencial de acceso</label><input id="fc-cred" maxlength="40" inputmode="decimal" placeholder="Opcional · el del recuadro azul (5 dígitos)">
+          <div class="campo"><label for="fc-cred" id="fc-l-cred">Número de su credencial de acceso</label><input id="fc-cred" maxlength="40" inputmode="decimal" placeholder="Opcional · el de su QR (20001)">
             <small><b>No es su número de empleado.</b> Con él, lo que le registra la caseta cuenta como asistencia y no hay que pasarle lista. Si tiene dos credenciales, sepáralas con una coma.</small></div>
           <div class="campo fecha" id="fc-campo-desde" hidden style="max-width:270px"><label for="fc-desde">Contar sus entradas desde</label><input type="date" id="fc-desde"></div>
           <div class="quita" id="fc-quita" hidden><b id="fc-quita-tit"></b>
@@ -1074,6 +1075,8 @@
     if (v === 'plantas') cargarPlantasAdmin();
     if (v === 'cuentas') cargarCuentas();
     if (v === 'registros') { cargarRegEnlace(); cargarRegistros(); }
+    // En el teléfono las pestañas no caben: la fila se recorre hasta la elegida (el menú abre directo en «Pagos»)
+    var t = document.querySelector('#pestanas button[aria-selected=true]'); if (t && !t.hidden) t.scrollIntoView({ inline: 'center', block: 'nearest' });
   }
   $('pestanas').addEventListener('click', function (ev) { var b = ev.target.closest('button[data-v]'); if (b) verVista(b.dataset.v); });
   var TODAS_PLANTAS = [];         // con las cerradas (administración)
@@ -1210,7 +1213,7 @@
     api('ASIS_SEMANA_EXCEL', { desde: SEM.desde, planta_id: SEM.planta }).then(function (r) {
       b.disabled = false; b.textContent = antes;
       if (!r || r.status !== 'success') { toast((r && r.message) || 'No se pudo preparar el Excel.', true); return; }
-      var a = document.createElement('a'); a.href = r.url + '&token=' + encodeURIComponent(ses.token); a.download = r.archivo;
+      var a = document.createElement('a'); a.href = r.url + '&token=' + encodeURIComponent(CA_LLAVE(ses.token)); a.download = r.archivo;
       document.body.appendChild(a); a.click(); a.remove();
     }).catch(function () { b.disabled = false; b.textContent = antes; toast('No se pudo conectar con el servidor.', true); });
   });
@@ -1261,7 +1264,7 @@
     api('ASIS_PLANTILLA', { desde: SEM.desde, planta_id: SEM.planta }).then(function (r) {
       b.disabled = false; b.textContent = antes;
       if (!r || r.status !== 'success') { toast((r && r.message) || 'No se pudo preparar la plantilla.', true); return; }
-      var a = document.createElement('a'); a.href = r.url + '&token=' + encodeURIComponent(ses.token); a.download = r.archivo;
+      var a = document.createElement('a'); a.href = r.url + '&token=' + encodeURIComponent(CA_LLAVE(ses.token)); a.download = r.archivo;
       document.body.appendChild(a); a.click(); a.remove();
       toast('Plantilla de la semana del ' + fechaDMA(r.desde) + ' al ' + fechaDMA(r.hasta) + ' con ' + r.personas + (r.personas === 1 ? ' colaborador.' : ' colaboradores.'));
     }).catch(function () { b.disabled = false; b.textContent = antes; toast('No se pudo conectar con el servidor.', true); });
@@ -1474,7 +1477,7 @@
         (sc.length ? sc.map(function (p) { return htmlSinCredencial(p, todas); }).join('') : '<p class="nota">Nadie coincide con la búsqueda.</p>') + '</details></div>';
     }
     if (!(r.turnos || []).some(function (t) { return t.personas.length; }) && !(r.sin_entrada || []).length && !(r.sin_credencial || []).length)
-      h += '<div class="card"><p>Todavía no hay colaboradores' + (todas ? '' : ' en esta planta') + '. El personal de AVBA de la base del cliente se agrega solo; también se agregan en «Colaboradores».</p></div>';
+      h += '<div class="card"><p>Todavía no hay colaboradores' + (todas ? '' : ' en esta planta') + '. El personal de AVBA de «Personal por empresa» se agrega solo; también se agregan en «Colaboradores».</p></div>';
     $('t-listas').innerHTML = h;
   }
   function irDia(n) {
@@ -2163,7 +2166,7 @@
       var donde = c.rol === 'NOMINA' ? '<span class="etq azul">Administración de asistencia</span>'
         : (c.plantas.length ? 'Pasa lista en: ' + c.plantas.map(function (id) { return esc(nombrePlanta(id)); }).join(', ') : 'Pasa lista en todas las plantas');
       return '<div class="reng' + (c.activo ? '' : ' baja') + '"><div class="cd"><b>' + esc(c.nombre) + '</b> <span class="nota" style="font-family:ui-monospace,Consolas,monospace">' + esc(c.usuario) + '</span>' +
-        '<div class="nota" style="margin:2px 0 0">' + donde + (c.activo ? '' : ' · <span class="etq gris">Desactivada</span>') + ' · último acceso: ' + esc(fechaHora(c.ultimo_acceso)) + '</div></div>' +
+        '<div class="nota" style="margin:2px 0 0">' + donde + (c.activo ? '' : ' · <span class="etq gris">Desactivada</span>') + ' · último acceso: ' + (c.ultimo_acceso ? esc(fechaHora(c.ultimo_acceso)) : 'nunca') + '</div></div>' +
         '<div class="acc">' + (c.activo && !PREVIA ? '<button class="btn sec chico" type="button" data-u="' + c.id + '" data-a="ver" title="Ver la pantalla como la ve esta cuenta">👁 Ver como</button>' : '') +
         '<button class="btn sec chico" type="button" data-u="' + c.id + '" data-a="editar">Editar</button>' +
         '<button class="btn ' + (c.activo ? 'peligro' : 'sec') + ' chico" type="button" data-u="' + c.id + '" data-a="activo">' + (c.activo ? 'Desactivar' : 'Activar') + '</button></div></div>';
@@ -2338,7 +2341,7 @@
     }).catch(function (e) { $('rg-lista').innerHTML = '<p class="aviso mal">' + esc(msgError(e)) + '</p>'; });
   }
   function nombreSangre(s) { return s === 'NS' ? 'no lo sabe' : String(s || '').replace('-', '−'); }
-  function linkIdent(x, lado) { return API.replace('api/index.php', '') + 'descargar.php?tipo=registro_id&id=' + x.id + '&lado=' + lado + '&token=' + encodeURIComponent(ses.token); }
+  function linkIdent(x, lado) { return API.replace('api/index.php', '') + 'descargar.php?tipo=registro_id&id=' + x.id + '&lado=' + lado + '&token=' + encodeURIComponent(CA_LLAVE(ses.token)); }
   function htmlRegDatos(x) {
     var fotos = (x.con_frente ? ' · <a href="' + esc(linkIdent(x, 'f')) + '" target="_blank" rel="noopener">Ver frente</a>' : '') +
                 (x.con_reverso ? ' · <a href="' + esc(linkIdent(x, 'r')) + '" target="_blank" rel="noopener">Ver reverso</a>' : '');
@@ -2792,7 +2795,7 @@
     if (p) {
       est = '<div class="hecho">✔ Pagado ' + pesos(p.monto) + ' el ' + esc(fechaDMA(p.fecha)) + (p.referencia ? ' · Ref. ' + esc(p.referencia) : '') +
         '<div class="nota">Lo registró ' + esc(p.por || '') + ' el ' + esc(fechaHora(p.registrado)) + (Math.abs(p.monto - p.calculado) > 0.004 ? ' · el cálculo daba ' + pesos(p.calculado) : '') + '</div></div>' +
-        '<div class="acc">' + (p.con_comprobante ? '<a class="btn sec chico" target="_blank" rel="noopener" data-comprobante href="descargar.php?tipo=pago_comprobante&id=' + p.id + '&token=' + encodeURIComponent(ses.token) + '">📎 Ver comprobante' + (p.tipo === 'pdf' ? ' (PDF)' : '') + '</a>' : '') +
+        '<div class="acc">' + (p.con_comprobante ? '<a class="btn sec chico" target="_blank" rel="noopener" data-comprobante href="descargar.php?tipo=pago_comprobante&id=' + p.id + '&token=' + encodeURIComponent(CA_LLAVE(ses.token)) + '">📎 Ver comprobante' + (p.tipo === 'pdf' ? ' (PDF)' : '') + '</a>' : '') +
         (PREVIA ? '' : '<button class="btn sec chico" type="button" data-quitar-pago>Quitar el pago</button>') + sueldoBtn + '</div>';
     } else if (PAG.abierto === x.id) est = formPago(x);
     else if (!x.dias && x.total <= 0) est = '<div class="acc"><span class="nota" style="margin:0">Sin días laborados esta semana: nada que pagar.</span>' + sueldoBtn + '</div>';
@@ -2989,7 +2992,7 @@
     api('ASIS_PAGOS_EXCEL', datos).then(function (r) {
       b.disabled = false; b.textContent = antes;
       if (!r || r.status !== 'success') { toast((r && r.message) || 'No se pudo preparar el reporte.', true); return; }
-      var a = document.createElement('a'); a.href = r.url + '&token=' + encodeURIComponent(ses.token); a.download = r.archivo;
+      var a = document.createElement('a'); a.href = r.url + '&token=' + encodeURIComponent(CA_LLAVE(ses.token)); a.download = r.archivo;
       document.body.appendChild(a); a.click(); a.remove();
       toast('Reporte listo' + (r.puesto ? ' de ' + r.puesto : '') + ': ' + r.hojas.join(', ') + '.');
     }).catch(function () { b.disabled = false; b.textContent = antes; toast('No se pudo conectar con el servidor.', true); });
@@ -3015,7 +3018,7 @@
     return api('REG_LISTAR', { estado: 'P' }, 'GET').then(function (r) {
       if (!r || r.status !== 'success') return;
       $('tab-registros').hidden = false; UN_QR_REG = !!r.un_solo_qr;
-      if (UN_QR_REG) $('rg-qr-tx').innerHTML = '. Al aprobarlos aquí abajo quedan como sus <b>datos de pago</b>. Su QR de la caseta es el que ya tiene.';
+      if (UN_QR_REG) $('rg-qr-tx').innerHTML = '. Al aprobarlos aquí abajo quedan como sus <b>datos de pago</b>. Quien ya tiene su QR de la caseta conserva el mismo; a quien es nuevo se le da al aprobarlo y lo ve en ese mismo enlace.';
       $('tab-registros').textContent = 'Registros' + (r.cuenta && r.cuenta.P ? ' (' + r.cuenta.P + ')' : '');
       if (VISTA_INICIAL === 'registros' && VISTA !== 'registros') verVista('registros');
     }).catch(function () {});

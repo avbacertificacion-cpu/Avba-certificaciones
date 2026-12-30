@@ -82,7 +82,7 @@ try {
   const registro = (uid, nombre, c) => forma({ action: 'REG_ENVIAR', uid, token: uid.padEnd(40, 'T'), nombre, qr_pedido: '', sangre: 'O+', altura: '1.72', peso: '80', ident_tipo: 'PASAPORTE', ident_otra: '', clabe: c, titular: nombre, consentimiento: '1' },
                                                  { frente: [PNG, 'image/png', 'frente.png'] }, { 'X-Registro': K });
   r = await registro('reg-un-qr-0001', RAMIRO, C1);
-  ok(r.status === 'success' && !r.qr && /Tu QR de la caseta es el que ya tienes/.test(r.message), 'RAMIRO manda los suyos: «' + r.message + '»');
+  ok(r.status === 'success' && !r.qr && /Si ya tienes tu QR de la caseta, es el mismo\. Si eres nuevo, tu QR te aparece aquí/.test(r.message), 'RAMIRO manda los suyos: «' + r.message + '»');
   r = await get('REG_LISTAR', 'tok-admin', { estado: 'P' });
   ok(r.un_solo_qr === true && r.registros[0].candidatos.some(c => c.id === idR && c.qr === QR[RAMIRO]), 'y en Registros sale quién es, con su QR');
   r = await post('REG_APROBAR', 'tok-admin', { id: r.registros[0].id, colaborador_id: idR, puesto: 'Supervisores de seguridad', turno: 'D' });

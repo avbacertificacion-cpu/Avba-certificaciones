@@ -1804,7 +1804,7 @@ final class Asistencia {
     private bool $reintentarBase = false;
     public function avisoPlanta(): string {
         if (!$this->sinPlantaBase) return '';
-        return 'Hay ' . $this->sinPlantaBase . ($this->sinPlantaBase === 1 ? ' persona' : ' personas') . ' de AVBA en la base del cliente que no se '
+        return 'Hay ' . $this->sinPlantaBase . ($this->sinPlantaBase === 1 ? ' persona' : ' personas') . ' de AVBA en ' . (Planta::avbaDeLaBase() ? '«Personal por empresa»' : 'la base del cliente') . ' que no se '
              . ($this->sinPlantaBase === 1 ? 'pudo' : 'pudieron') . ' agregar: hay varias plantas y ninguna se llama «' . self::plantaDelPersonalNombre()
              . '». En «Plantas», ponle ese nombre a la planta donde trabaja el personal de AVBA (o cierra las que no se usan) y vuelve a abrir esta pantalla.';
     }
@@ -1968,7 +1968,7 @@ final class Asistencia {
      * Quien administra la asistencia (NOMINA) no ve de quién es una credencial que no se llama como su colaborador: no es su base.
      */
     private function sePuedeLigar(array $col, string $clave, array $usr, bool $forzar): array {
-        if ($clave === '' || !ctype_digit($clave) || strlen($clave) > 8) return ['message' => 'El número de la credencial lleva sólo números (el del recuadro azul).'];
+        if ($clave === '' || !ctype_digit($clave) || strlen($clave) > 8) return ['message' => 'El número de la credencial lleva sólo números (el de su QR).'];
         $id = Personal::idMostrado($clave);
         $st = $this->pdo->prepare("SELECT " . self::CAMPOS_LIGA . " FROM asis_credenciales WHERE clave = ? AND vigente = 1");
         $st->execute([$clave]);
@@ -2234,7 +2234,7 @@ final class Asistencia {
         $claves = null; $como = []; $sinLigar = ''; $pendientes = [];
         if (array_key_exists('credenciales', $p)) {
             $claves = self::clavesEscritas($p['credenciales']);
-            if ($claves === null) return ['status' => 'error', 'message' => 'El ID de la credencial lleva sólo números (el del recuadro azul); si son dos, sepáralos con una coma.'];
+            if ($claves === null) return ['status' => 'error', 'message' => 'El ID de la credencial lleva sólo números (el de su QR); si son dos, sepáralos con una coma.'];
             if ($claves && !$activo) return ['status' => 'error', 'message' => 'Está dado de baja: reactívalo primero para ligarle una credencial.'];
             // Lo que la pantalla tenía cuando abrió la ficha: si ya cambió (se ligó en otro lado), no se pisa
             if ($id && array_key_exists('credenciales_antes', $p)) {
@@ -3845,7 +3845,7 @@ final class Asistencia {
         }
         $txt = 'Se cargó la semana del ' . self::diaYFecha($desde) . ' al ' . self::diaYFecha($hasta) . ': ';
         $partes = [];
-        if ($cuenta['marcas']) $partes[] = $cuenta['marcas'] . ($cuenta['marcas'] === 1 ? ' día' : ' días') . ' (' . $cuenta['asistencias'] . ' asistencias y ' . $cuenta['faltas'] . ' faltas)';
+        if ($cuenta['marcas']) $partes[] = $cuenta['marcas'] . ($cuenta['marcas'] === 1 ? ' día' : ' días') . ' (' . $cuenta['asistencias'] . ($cuenta['asistencias'] === 1 ? ' asistencia' : ' asistencias') . ' y ' . $cuenta['faltas'] . ($cuenta['faltas'] === 1 ? ' falta)' : ' faltas)');
         if ($cuenta['montos']) $partes[] = 'los bonos o descuentos de ' . $cuenta['montos'] . ($cuenta['montos'] === 1 ? ' colaborador' : ' colaboradores');
         if ($cuenta['origen']) $partes[] = 'si es local o foráneo de ' . $cuenta['origen'] . ($cuenta['origen'] === 1 ? ' colaborador' : ' colaboradores');
         if ($cuenta['turno']) $partes[] = 'el turno de ' . $cuenta['turno'] . ($cuenta['turno'] === 1 ? ' colaborador' : ' colaboradores') . ' (desde esta semana)';

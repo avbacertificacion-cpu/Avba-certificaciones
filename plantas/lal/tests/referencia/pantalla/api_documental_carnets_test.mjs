@@ -155,6 +155,8 @@ ok(sql("SELECT nombre FROM personal WHERE clave = '1'") === 'RAMIRO ESTEBAN VILL
 
 // ── 6) Un documento nuevo en la lista: lo vuelve a detener ──
 r = await post(LAL, 'DOC_TIPO_GUARDAR', 'tok-admin', { ambito: 'P', nombre: 'Constancia de habilidades', vigencia: 'N' });
+ok(r.codigo === 'DEJA_FUERA' && r.personas > 0 && /Hoy puede(n)? entrar/.test(r.message) && sql("SELECT COUNT(*) FROM doc_tipos WHERE nombre = 'Constancia de habilidades'") === '0', 'antes de pedirlo dice a cuántos deja afuera: «' + r.message + '»');
+r = await post(LAL, 'DOC_TIPO_GUARDAR', 'tok-admin', { ambito: 'P', nombre: 'Constancia de habilidades', vigencia: 'N', aunque: 1 });
 ok(r.status === 'success', 'se agrega un documento de cada persona');
 r = await get(LAL, 'ACCESOS_PERSONA', 'tok-punto1', { id: '00001' });
 ok(r.requisitos.estado.some(x => x[2] === 'FALTA: CONSTANCIA DE HABILIDADES'), 'y la caseta ya se lo pide: «FALTA: CONSTANCIA DE HABILIDADES»');
@@ -173,7 +175,7 @@ const fd = new FormData();
 fd.append('action', 'PADRON_IMPORTAR'); fd.append('modo', 'revisar');
 fd.append('archivo', new Blob([fs.readFileSync(csv)], { type: 'text/csv' }), 'base.csv');
 r = await (await fetch(LAL + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer tok-admin' }, body: fd })).json();
-ok(r.status === 'success' && (r.problemas || []).some(p => /LAL-0001 es del control documental/.test(p.motivo)), '«Cargar Excel» no carga un carnet del control documental: «' + ((r.problemas || [])[0] || {}).motivo + '»');
+ok(r.status === 'error' && /no se agrega gente ni se carga un Excel/.test(r.message) && sql("SELECT COUNT(*) FROM personal WHERE nombre LIKE 'PERSONA DEL EXCEL%'") === '0', '«Cargar Excel» está cerrado aquí: quien entra es quien está en el control documental');
 
 // ── 8) Los carnets: el proveedor imprime los de su empresa ──
 r = await post(LAL, 'CARNETS_INGRESO', P1, { cuantos: 1 });

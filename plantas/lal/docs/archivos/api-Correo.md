@@ -23,3 +23,5 @@ El envío por correo: carnets, incidencias, avisos e invitaciones.
 **En LAL** (cuidado 50), el pie de los correos y «QR de ingreso» dicen «Planta La Laguna» (`Planta::nombrePublico`).
 
 **`SIN_CORREO`** (cuidado 63): con esa constante en `config.php` no se manda nada a nadie, aunque haya correo configurado. Sólo la tiene el área de pruebas.
+
+**Los avisos del control documental llevan su tipo** (LAL, cuidados 70 y 72): `documental` (un documento que se regresó) y `vencimientos` (lo que está por vencer). A lo más 6 por hora y 20 al día por empresa; el último dice que hay más en su portal.

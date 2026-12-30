@@ -329,12 +329,14 @@ class ControlAccesos {
        Reinicio diario a las 06:30 (REINICIO, cuando empieza a llegar el turno de día: a
        las 07:00 sacaría de «En planta» a quien ya llegó): quien no registró su salida deja de
        contar como dentro de la planta (En planta, el cuadre del tablero, el aviso de
-       16 h). Su salida después del reinicio sigue contando en su turno. */
+       16 h). Su salida después del reinicio sigue contando en su turno. (LAL) Menos quien
+       llegó temprano al turno de día, desde las 05:00: sigue dentro (LLEGA_ANTES). */
     public const CAMBIO_DIA     = 420;    // 07:00, en minutos (cambio de turno de la planta)
     public const CAMBIO_NOCHE   = 1140;   // 19:00
     public const MARGEN_ENTRADA = 30;     // la entrada cuenta para el turno que empieza desde media hora antes (06:30 y 18:30)
     public const MARGEN         = 120;    // la salida, hasta 2 horas después del fin
     public const REINICIO       = 390;    // 06:30: se reinicia quién está dentro (CAMBIO_DIA - MARGEN_ENTRADA)
+    public const LLEGA_ANTES    = 90;     // (LAL) el reinicio no saca a quien entró de las 05:00 a las 06:30: ya llegó al turno de día
 
     /**
      * La hora del servidor. Sólo en la configuración de pruebas (MODO_PRUEBAS, nunca en el servidor real) se puede
@@ -363,6 +365,15 @@ class ControlAccesos {
         $r = strtotime(date('Y-m-d', $t) . ' ' . self::hora(self::REINICIO) . ':00');
         return $r > $t ? $r : strtotime(date('Y-m-d', $t + 86400) . ' ' . self::hora(self::REINICIO) . ':00');
     }
+    /**
+     * (LAL, cuidado 4) El reinicio de las 06:30 saca a la noche, no a quien llegó temprano al turno de día. La fila empieza antes de las 06:30 y quien pasó su QR a las 06:20 desaparecía de
+     * «En planta» a los diez minutos: en una evacuación faltaba en la lista. Por eso una entrada de los últimos LLEGA_ANTES minutos (desde las 05:00) sigue abierta hasta el reinicio del día
+     * siguiente. A qué turno pertenece esa entrada NO cambia (turnoDe: antes de las 06:30, la noche). Las dos dicen lo mismo, una con la hora de ahora y otra con la de la entrada:
+     * dentroDesde($ahora) <= $entrada, si y sólo si reinicioDe($entrada) > $ahora.
+     */
+    public static function dentroDesde(int $ahora): int { return self::reinicioAntes($ahora) - self::LLEGA_ANTES * 60; }
+    /** El reinicio que cierra una entrada: el de la que se hizo hoy a las 05:50 es el de mañana. */
+    public static function reinicioDe(int $entrada): int { return self::reinicioDespues($entrada + self::LLEGA_ANTES * 60); }
     /** 420 → «07:00» */
     public static function hora(int $min): string { return sprintf('%02d:%02d', intdiv($min, 60), $min % 60); }
 
@@ -455,8 +466,7 @@ class ControlAccesos {
         if (!$tarjeta) return ['status' => 'error', 'message' => 'El servidor todavía no puede guardar tarjetas: avisa a AVBA.'];
 
         // La hora es la del dispositivo al tomar la foto o leer la tarjeta (puede llegar después, sin señal)
-        $cap = (string)($p['capturado'] ?? '');
-        if (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $cap) || strtotime($cap) === false) $cap = date('Y-m-d H:i:s', self::ahora());
+        $cap = self::horaCapturada($p['capturado'] ?? '');
         $fecha = substr($cap, 0, 10);
 
         $foto = ''; $mini = '';                       // sin foto en el servidor (columnas de los registros de antes)
@@ -517,12 +527,49 @@ class ControlAccesos {
         $desc = $tipo === 'entrada' && $codigo !== '' && !$darSalida ? Descansos::deHoy($this->pdo, self::claveId($codigo), $fecha) : null;
         // Y con «ACCESO DENEGADO: <motivo>» en la base de ingreso (CDU: Requisitos::accesoDenegado; también el personal de AVBA)
         $den = $tipo === 'entrada' && $codigo !== '' && !$darSalida ? Requisitos::denegadoDe($this->pdo, self::claveId($codigo)) : null;
+        // (LAL) …y queda escrito: el aviso de la tableta se va solo y nadie más se enteraba de que esa persona está adentro
+        if ($vetado || $ruta || $den !== null) $this->entroSinPoder($uid, $vetado, $den, $ruta, $codigo, $cap, $origen, $p, $usr);
         return ($vetado ? ['vetado' => $vetado['motivo']] : []) + ($ruta ? ['ruta_critica' => implode(' · ', $ruta)] : [])
              + ($den !== null ? ['denegado' => Requisitos::textoDenegado($den)] : [])
              + ($desc ? ['descanso' => Descansos::textoFecha($desc['fecha'])] : []) + ['status' => 'success', 'id' => $id, 'turno' => "$turnoFecha-$turno",
                 'codigo' => $codigo, 'persona' => $persona, 'validacion' => $val['resultado'] ?? '', 'sugerido' => $val['sugerido'] ?? '',
                 'message' => ($tipo === 'entrada' ? 'Entrada' : 'Salida') . ' registrada a las ' . substr($cap, 11, 5) . '.'
                              . ($persona !== '' ? ' ' . $persona . '.' : '')];
+    }
+
+    /** (LAL) Cuánto puede ir adelantado el reloj de una tableta (minutos). Más que eso, está mal puesto. */
+    public const RELOJ_ADELANTADO = 10;
+    /**
+     * La hora de lo que manda una tableta. Sin hora, o con una que todavía no llega (el reloj o la zona horaria mal puestos), la del servidor: con la de la tableta, esa entrada quedaba
+     * «después» de todo lo que registran las demás y la persona seguía en planta aunque ya hubiera salido. Una hora atrasada sí se acepta: así llega lo que se guardó sin internet.
+     */
+    public static function horaCapturada($v): string {
+        $cap = is_string($v) ? $v : '';
+        $t = preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $cap) ? strtotime($cap) : false;
+        return $t === false || $t > self::ahora() + self::RELOJ_ADELANTADO * 60 ? date('Y-m-d H:i:s', self::ahora()) : $cap;
+    }
+
+    /** (LAL) Con esto empieza el detalle de la incidencia de quien sí entró cuando ya no podía: no es un intento negado (accesos.html: esIntento) */
+    public const ENTRO_SIN_PODER = 'Entró sin internet cuando ya no podía: ';
+    /**
+     * La entrada de alguien vetado, negado, dado de baja o sin sus documentos: la dejó pasar una tableta sin internet, con su copia de antes. La entrada se queda (ya está adentro) y se anota
+     * una incidencia del mismo tipo que la de un intento negado. Su uid sale del uid del registro: si la tableta lo vuelve a mandar no se repite. Si el veto o el NO APTO se pusieron DESPUÉS
+     * de que entró, entró cuando podía: no se anota.
+     */
+    private function entroSinPoder(string $uid, ?array $veto, ?string $den, array $ruta, string $codigo, string $cap, string $origen, array $p, array $usr): void {
+        try {
+            if ($veto && (string)$veto['creado'] > $cap) $veto = null;
+            if (!$veto && $den !== null && BaseEmpresas::disponible() && $den !== BaseEmpresas::NO_ESTA) {
+                BaseEmpresas::asegurar($this->pdo);
+                $st = $this->pdo->prepare("SELECT revisado FROM base_personas WHERE clave = ? AND apto = 'NO'");
+                $st->execute([self::claveId($codigo)]);
+                if ((string)$st->fetchColumn() > $cap) $den = null;
+            }
+            if (!$veto && $den === null && !$ruta) return;
+            [$tipo, $que] = $veto ? ['VETADO', 'Veto: ' . $veto['motivo']] : ($den !== null ? [self::INC_DENEGADO, Requisitos::textoDenegado($den)] : [self::INC_RUTA, implode(' · ', $ruta)]);
+            $this->registrarIncidencia(['uid' => 'sinred-' . substr(hash('sha256', $uid), 0, 40), 'incidencia' => $tipo, 'detalle' => self::ENTRO_SIN_PODER . $que, 'codigo' => $codigo,
+                                        'capturado' => $cap, 'origen' => $origen, 'lugar' => $p['lugar'] ?? ''], [], $usr);
+        } catch (\Throwable $e) { error_log('[ControlAccesos] entró sin poder: ' . $e->getMessage()); }      // (la entrada ya está guardada: esto nunca la detiene)
     }
 
     /**
@@ -1202,8 +1249,7 @@ class ControlAccesos {
         $eq = $this->equipoDeCaseta($p, $usr);
         if (!$eq['ok']) return $eq['error'];
 
-        $cap = (string)($p['capturado'] ?? '');
-        if (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $cap) || strtotime($cap) === false) $cap = date('Y-m-d H:i:s', self::ahora());
+        $cap = self::horaCapturada($p['capturado'] ?? '');
         $fecha = substr($cap, 0, 10);
         $foto = ''; $mini = '';                       // sin foto en el servidor
         [$tf, $t] = ($tg = self::turnoCuenta($usr)) !== '' ? self::turnoDeGuardia($tg, $cap) : self::turnoReloj($cap);
@@ -1230,7 +1276,9 @@ class ControlAccesos {
     private function filaIncidencia(array $f, ?array $usr): array {
         $esAdmin = ($usr['rol'] ?? '') === 'ADMIN';
         return [
-            'id' => (int)$f['id'], 'uid' => $f['uid'], 'tipo' => $f['tipo'], 'tipo_nombre' => self::nombreIncidencia((string)$f['tipo']),
+            'id' => (int)$f['id'], 'uid' => $f['uid'], 'tipo' => $f['tipo'],
+            // (LAL) la de quien sí entró (entroSinPoder) es del tipo de un intento, pero «Intentó entrar…» diría lo contrario
+            'tipo_nombre' => str_starts_with((string)$f['detalle'], self::ENTRO_SIN_PODER) ? 'Entró cuando ya no podía' : self::nombreIncidencia((string)$f['tipo']),
             'supervisor' => (string)($f['origen'] ?? '') === IncidenciasSupervisor::ORIGEN,   // la levantó el supervisor (CDU)
             'detalle' => (string)$f['detalle'], 'capturado' => $f['capturado'], 'hora' => substr((string)$f['capturado'], 11, 8),
             'recibido' => (string)$f['recibido'],                // cuándo llegó al sistema (una de un turno anterior se anotó después)
@@ -1468,7 +1516,7 @@ class ControlAccesos {
        propio renglón, marcada. Los registros con foto y sin código no se
        pueden juntar: sólo se cuentan (están en el PDF con fotos). */
     /* ── El ID de la credencial: la llave de cada persona ─────────────────────
-       El número del recuadro azul es único para cada persona. Se compara sin los
+       El número de su QR es único para cada persona. Se compara sin los
        ceros de la izquierda: «00287» (leído de la credencial) y «287» (escrito a
        mano) son la misma persona. */
     public static function claveId(string $c): string {
@@ -1513,7 +1561,7 @@ class ControlAccesos {
      * Qué lecturas cuentan (la misma regla en la lista del turno, el tablero y sus reportes), por ID y en
      * orden de hora, con las lecturas de todas las casetas:
      *  - Varias ENTRADAS seguidas sin salida (lo regresaron sin pasar su salida): sólo cuenta la última;
-     *    las anteriores son «repetida». Si entre una y otra pasó el reinicio de las 06:30, las dos cuentan.
+     *    las anteriores son «repetida». Si entre una y otra pasó el reinicio de las 06:30 que cierra la primera (reinicioDe), las dos cuentan.
      *  - Una SALIDA cuenta si su lectura anterior es una entrada de las últimas HORAS_JORNADA_MAX horas;
      *    si no, es «sin_entrada» y va aparte (no descuadra las cifras).
      * Las lecturas sin ID (sólo foto) cuentan como están. @return array<int,string> id → '' (cuenta) | motivo
@@ -1531,7 +1579,7 @@ class ControlAccesos {
                 $t = strtotime((string)$regs[$i]['capturado']);
                 if ($regs[$i]['tipo'] === 'entrada') {
                     $sig = $regs[$i + 1] ?? null;
-                    if ($sig && $sig['tipo'] === 'entrada' && strtotime((string)$sig['capturado']) < self::reinicioDespues($t)) $out[(int)$regs[$i]['id']] = 'repetida';
+                    if ($sig && $sig['tipo'] === 'entrada' && strtotime((string)$sig['capturado']) < self::reinicioDe($t)) $out[(int)$regs[$i]['id']] = 'repetida';
                 } else {
                     $ant = $regs[$i - 1] ?? null;
                     if (!$ant || $ant['tipo'] !== 'entrada' || $t - strtotime((string)$ant['capturado']) > self::HORAS_JORNADA_MAX * 3600) $out[(int)$regs[$i]['id']] = 'sin_entrada';
@@ -1568,8 +1616,8 @@ class ControlAccesos {
             foreach ($regs as $r) {
                 if ($r['tipo'] === 'entrada') {
                     // Entró otra vez sin salida: queda la última entrada; la anterior sólo queda (sin salida)
-                    // si entre las dos pasó el reinicio de las 06:30
-                    if ($abierta && strtotime((string)$r['capturado']) >= self::reinicioDespues(strtotime((string)$abierta['capturado']))) $out[] = $renglon($abierta, null);
+                    // si entre las dos pasó el reinicio de las 06:30 que la cierra (reinicioDe)
+                    if ($abierta && strtotime((string)$r['capturado']) >= self::reinicioDe(strtotime((string)$abierta['capturado']))) $out[] = $renglon($abierta, null);
                     $abierta = $r;
                 } else {
                     $out[] = $renglon($abierta, $r);                          // con o sin entrada
@@ -1640,7 +1688,8 @@ class ControlAccesos {
 
     /**
      * Quiénes están en planta: cada ID cuya última lectura desde el reinicio de las 06:30 (en cualquier
-     * punto) es una ENTRADA. Quien no registró su salida antes de las 06:30 ya no cuenta. Si ya registró su salida, aunque sea por otro punto, no aparece.
+     * punto) es una ENTRADA. Quien no registró su salida antes de las 06:30 ya no cuenta, salvo quien llegó desde las 05:00 (dentroDesde). Si ya registró su salida, aunque sea por
+     * otro punto, no aparece.
      * Con «lugar», sólo los que entraron por ese punto.
      */
     public function enPlanta(array $p, array $usr): array {
@@ -1693,7 +1742,7 @@ class ControlAccesos {
     private function dentroAhora(string $lugar): array {
         $ahora = self::ahora();
         if (!self::conTarjeta($this->pdo)) return [];
-        $desde = date('Y-m-d H:i:s', self::reinicioAntes($ahora));     // desde el reinicio de las 06:30
+        $desde = date('Y-m-d H:i:s', self::dentroDesde($ahora));       // desde el reinicio de las 06:30 (y quien llegó poco antes)
         $st = $this->pdo->prepare(
             "SELECT id, tipo, capturado, lugar, nombre, codigo, origen, usuario_nombre, (foto <> '') AS con_foto
                FROM accesos_registros
@@ -1774,10 +1823,10 @@ class ControlAccesos {
         usort($movs, fn($a, $b) => strcmp(($b['entrada'] ?: $b['salida']), ($a['entrada'] ?: $a['salida'])));   // lo más reciente primero
         $ult = $filas[count($filas) - 1];
         // Cómo está ahora y desde cuándo (la regla de «En planta»): dentro, si su última lectura es una entrada de después del
-        // reinicio de las 06:30 (con varias entradas seguidas cuenta la última); fuera, si es una salida; sin salida, si entró
-        // antes del último reinicio y no registró su salida (ya no cuenta como dentro y no se sabe a qué hora salió)
+        // reinicio de las 06:30 (o de poco antes: dentroDesde; con varias entradas seguidas cuenta la última); fuera, si es una salida; sin
+        // salida, si entró antes del último reinicio y no registró su salida (ya no cuenta como dentro y no se sabe a qué hora salió)
         $t = strtotime((string)$ult['capturado']);
-        $dentro = $ult['tipo'] === 'entrada' && $t >= self::reinicioAntes($ahora);
+        $dentro = $ult['tipo'] === 'entrada' && $t >= self::dentroDesde($ahora);
         $estado = ['tipo' => $dentro ? 'dentro' : ($ult['tipo'] === 'entrada' ? 'sin_salida' : 'fuera'),
                    'desde' => (string)$ult['capturado'], 'lugar' => (string)$ult['lugar'], 'minutos' => max(0, (int)floor(($ahora - $t) / 60))];
         // En el periodo: sus lecturas, las visitas completas (entrada con su salida, de hasta 24 h: como el tablero) con el
@@ -1805,7 +1854,7 @@ class ControlAccesos {
      *   persona   [codigo, nombre, empresa, requisitos] de la base (PADRON_CAJA), o null si no está en ella
      *   permisos  los vigentes (como PADRON_CAJA)
      *   obs       sus observaciones (como ACCESOS_ALERTAS_16H)
-     *   mov       lo último que registró (de las últimas 48 h): ['E'|'S', 'AAAA-MM-DD HH:MM'] o null
+     *   mov       lo último que registró (de las últimas 48 h): ['E'|'S', 'AAAA-MM-DD HH:MM:SS'] o null
      *   foto, veto, inc   su fotografía, su veto vigente y sus incidencias del último año (con la ficha de la persona: CDU)
      *   padron_version    si la tableta tiene otra, baja su copia
      * El servicio médico sólo recibe el nombre y la compañía (persona sin requisitos): no ve lo demás. Con q (texto) en lugar de id:
@@ -1852,8 +1901,8 @@ class ControlAccesos {
         return round(max(0, microtime(true) - $t0) * 1000, 1);
     }
 
-    /** Lo último que se registró de una persona en las últimas HORAS_EN_PLANTA (sin lo omitido), como lo guarda cada teléfono
-        (movimientos): ['E'|'S', 'AAAA-MM-DD HH:MM'] o null. */
+    /** Lo último que se registró de una persona en las últimas HORAS_EN_PLANTA (sin lo omitido): ['E'|'S', 'AAAA-MM-DD HH:MM:SS'] o null. (LAL) Con segundos: de ellos depende la pausa
+        del mismo QR (regla entradaSalidaSeg); sin ellos, a los 3 segundos otra tableta le marcaba la salida a quien acababa de entrar. */
     private function movDe(string $raw, string $clave): ?array {
         if (!self::conTarjeta($this->pdo)) return null;
         $t = date('Y-m-d H:i:s', self::ahora() - self::HORAS_EN_PLANTA * 3600);
@@ -1862,7 +1911,7 @@ class ControlAccesos {
                                       AND " . Omitidos::fuera($this->pdo) . " ORDER BY capturado DESC, id DESC LIMIT 20");
         $st->execute([substr($t, 0, 10), $t, $raw, $clave]);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $f) {
-            if (self::claveId((string)$f['codigo']) === $clave) return [$f['tipo'] === 'salida' ? 'S' : 'E', substr((string)$f['capturado'], 0, 16)];
+            if (self::claveId((string)$f['codigo']) === $clave) return [$f['tipo'] === 'salida' ? 'S' : 'E', substr((string)$f['capturado'], 0, 19)];
         }
         return null;
     }
@@ -1986,13 +2035,13 @@ class ControlAccesos {
            . '<td style="background:#f3f6fa;padding:2mm 3mm"><b>Sin salida:</b> ' . number_format($info['sin_salida']) . '</td>'
            . '<td style="background:#f3f6fa;padding:2mm 3mm"><b>Generado:</b> ' . date('d/m/Y H:i') . '</td></tr>'
            . '<tr><td colspan="6" style="padding:2mm 3mm;color:#5a6072;font-size:8.5pt">El ID se leyó de la credencial de acceso en el teléfono de la caseta; el nombre es el de la base del personal para ese ID (si el ID no está en la base no hay nombre confirmado: sale lo que leyó la cámara, con su nota). '
-           . 'La entrada y la salida de cada persona se juntan por su ID (el número del recuadro azul). Entradas − salidas = sin salida. '
+           . 'La entrada y la salida de cada persona se juntan por su ID (el número de su QR). Entradas − salidas = sin salida. '
            . 'Si a alguien se le leyó la entrada varias veces sin salida, cuenta sólo la última; las salidas sin entrada se listan pero no se cuentan. '
            . 'Generado por ' . self::h($usr['nombre'] ?? $usr['usuario'] ?? '') . '.</td></tr></table>';
         if (!empty($info['base_vacia']))
-            $h .= '<p style="margin:3mm 0 0;padding:2.5mm 3mm;background:#FFF3D6;color:#8A5A00;font-size:9pt">⚠ La base del personal está vacía: no hay nombres confirmados ni empresas (lo que aparece es sólo lo que leyó la cámara). Cárgala en «Personal y permisos» (Cargar Excel) y vuelve a generar el PDF.</p>';
+            $h .= '<p style="margin:3mm 0 0;padding:2.5mm 3mm;background:#FFF3D6;color:#8A5A00;font-size:9pt">⚠ La base del personal está vacía: no hay nombres confirmados ni empresas (lo que aparece es sólo lo que leyó la cámara). Los contratistas llegan solos al registrarse en «Control documental»; el personal de AVBA y de la planta se agrega en «Personal por empresa». Después, vuelve a generar el PDF.</p>';
         elseif (!empty($info['fuera_base']))
-            $h .= '<p style="margin:3mm 0 0;padding:2.5mm 3mm;background:#FFF3D6;color:#8A5A00;font-size:9pt">⚠ ' . $info['fuera_base'] . ' de ' . $info['personas'] . ' personas del turno no están en la base del personal: no hay nombre confirmado, sale lo que leyó la cámara («No está en la base»). Dalas de alta en «Personal y permisos» o revisa si su ID se leyó mal.'
+            $h .= '<p style="margin:3mm 0 0;padding:2.5mm 3mm;background:#FFF3D6;color:#8A5A00;font-size:9pt">⚠ ' . $info['fuera_base'] . ' de ' . $info['personas'] . ' personas del turno no están en la base del personal: no hay nombre confirmado, sale lo que leyó la cámara («No está en la base»). Los contratistas se registran en «Control documental» y el personal de AVBA y de la planta, en «Personal por empresa»; o revisa si su ID se leyó mal.'
                 . (!empty($info['corregidos']) ? ' ' . $info['corregidos'] . ' se identificaron por el número y el nombre leído (ID mal leído): se indica en su renglón.' : '') . '</p>';
         $th = 'background:#0C447C;color:#fff;font-weight:bold;padding:2mm 2mm;text-align:left;font-size:9pt';
         $h .= '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin-top:4mm;font-size:9.5pt" repeat_header="1">'

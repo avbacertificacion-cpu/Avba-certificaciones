@@ -1,5 +1,7 @@
 # Cuidado 30 · El perfil Auxiliar
 
+> **En La Laguna no existe** (no está en `perfiles`): su trabajo es subir el Excel, y aquí no se sube (cuidado 61).
+
 **El perfil «Auxiliar»: sube el Excel de la base del personal (y da permisos de dispositivos electrónicos)** (pedido del usuario: «necesito poder crear un usuario que sea
 auxiliar, es decir, ese usuario solo podrá entrar a la pestaña para subir el Excel»; `cargar-base.html`, `js/carga-base.js`,
 `api/Personal.php`).

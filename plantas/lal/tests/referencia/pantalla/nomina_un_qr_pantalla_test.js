@@ -83,12 +83,12 @@ const tarjeta = n => `#pg-lista .pago:has-text("${n}")`;
 
     // ── El enlace para que cada quien ponga su cuenta ──
     await a.click('#tab-registros'); await a.waitForSelector('#rg-crear');
-    ok(/Su QR de la caseta es el que ya tiene/.test(await texto(a, '#rg-qr-tx')) && !/recibe el número/.test(await texto(a, '#v-registros')), 'Registros explica que su QR no cambia');
+    ok(/Quien ya tiene su QR de la caseta conserva el mismo; a quien es nuevo se le da al aprobarlo/.test(await texto(a, '#rg-qr-tx')) && !/recibe el número/.test(await texto(a, '#v-registros')), 'Registros explica que quien ya tiene QR conserva el suyo y a quien es nuevo se le da al aprobarlo');
     await a.click('#rg-crear'); await a.waitForSelector('#rg-url');
     const url = await a.inputValue('#rg-url');
     const t = await pagina(b, null, 390);
     await t.goto(url); await t.waitForSelector('#f:not([hidden])');
-    ok(await t.isHidden('#tiene-qr') && await t.isHidden('#preg-qr') && /Tu QR de la caseta es el que ya tienes: no cambia/.test(await texto(t, '#intro-tx')), 'en el teléfono no se pregunta por otro QR');
+    ok(await t.isHidden('#tiene-qr') && await t.isHidden('#preg-qr') && /Si ya tienes tu QR de la caseta, es el mismo\. Si eres nuevo, tu QR te aparece aquí/.test(await texto(t, '#intro-tx')), 'en el teléfono no se pregunta por otro QR');
     ok(!/QR de AVBA/.test((await t.innerText('body')).replace(/\s+/g, ' ')), 'ni se habla del QR de AVBA');
     await foto(t, 'nomina_4_registro');
     await t.fill('#nombre', RAMIRO); await t.click('#sangre button >> nth=0'); await t.fill('#altura', '1.72'); await t.fill('#peso', '80');
@@ -97,7 +97,7 @@ const tarjeta = n => `#pg-lista .pago:has-text("${n}")`;
     await t.waitForSelector('#foto-f img:not([hidden])');
     await t.fill('#clabe', C1); await t.click('#b-mio'); await t.check('#acepto'); await t.click('#b-enviar');
     await t.waitForSelector('#c-listo:not([hidden])');
-    ok(/Tu QR de la caseta es el que ya tienes/.test(await texto(t, '#listo-tx')) && await t.isHidden('#b-guardar-qr'), 'al enviarlo: «' + await texto(t, '#listo-tx') + '»');
+    ok(/Si eres nuevo, tu QR te aparece aquí, en este mismo enlace, cuando Nómina te apruebe/.test(await texto(t, '#listo-tx')) && await t.isHidden('#b-guardar-qr'), 'al enviarlo: «' + await texto(t, '#listo-tx') + '»');
 
     // ── Administración lo aprueba ──
     await a.click('[data-v=colab]'); await a.click('#tab-registros'); await a.waitForSelector('#rg-lista .reg');
@@ -129,9 +129,11 @@ const tarjeta = n => `#pg-lista .pago:has-text("${n}")`;
     const m = await pagina(b, { token: 'tok-admin', usuario: 'admin', rol: 'ADMIN', nombre: 'ADMINISTRACION' }, 390);
     await m.goto(LAL + 'asistencia.html#pagos'); await m.waitForSelector('#pg-lista .pago');
     ok(await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'en el teléfono cabe completo');
+    ok(await m.evaluate(() => { const b = document.querySelector('#pestanas button[aria-selected=true]'), r = b.getBoundingClientRect(); return b.dataset.v === 'pagos' && r.left >= 0 && r.right <= innerWidth; }), 'y la pestaña «Pagos» queda a la vista, marcada');
     await foto(m, 'nomina_8_telefono');
     await t.reload(); await t.waitForSelector('#c-envios .estado.A');
     ok(/Aprobado: Nómina ya tiene tus datos/.test(await texto(t, '#envios')), 'y a la persona le sale aprobado en su teléfono');
+    ok((await texto(t, '#envios')).includes(`Enviado el ${SAB.split('-').reverse().join('/')} a las 20:3`), 'con el día y la hora en que lo mandó (los de aquí, no la hora universal): ' + (/Enviado el [^·]+/.exec(await texto(t, '#envios')) || [''])[0].slice(0, 40));
   } catch (e) { fallas++; console.log('FALLA ' + (e && e.stack || e)); }
   await b.close();
   console.log(fallas ? `\n${fallas} FALLAS` : '\nTODO BIEN'); process.exit(fallas ? 1 : 0);

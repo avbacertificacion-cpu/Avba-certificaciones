@@ -89,7 +89,13 @@
 .dvisor .barra-v .tx small{display:block;font-weight:500;opacity:.8;font-size:12.5px}
 .dvisor button,.dvisor a.ap{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:10px;padding:9px 12px;font:inherit;font-size:14px;cursor:pointer;text-decoration:none;white-space:nowrap}
 .dvisor .lienzo{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 8px 8px;position:relative}
-.dvisor .lienzo img{max-width:100%;max-height:100%;object-fit:contain;background:#fff;border-radius:4px}
+.dvisor .lienzo img{max-width:100%;max-height:100%;object-fit:contain;background:#fff;border-radius:4px;cursor:zoom-in}
+.dvisor .lienzo.cerca{overflow:auto;display:block;padding:8px;-webkit-overflow-scrolling:touch}
+.dvisor .lienzo.cerca img{cursor:zoom-out;display:block}
+.dvisor .lienzo.cerca .flecha{position:fixed}
+.dvisor .barra-v button,.dvisor .barra-v a.ap{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.dvisor .barra-v button[hidden]{display:none}
+@media(max-width:640px){.dvisor .barra-v button span,.dvisor .barra-v a.ap span{display:none}}
 .dvisor .lienzo .pdfbox{background:#fff;border-radius:14px;padding:22px;text-align:center;max-width:320px}
 .dvisor .lienzo .pdfbox b{display:block;font-size:30px;color:var(--rojo);margin-bottom:8px}
 .dvisor .lienzo .pdfbox a{display:inline-flex;margin-top:12px}
@@ -156,3 +162,9 @@ form.pregunta>:not(.dotra){display:none}
 .dlista li .n{flex:1;min-width:0}.dlista li b{display:block;font-weight:700;overflow-wrap:anywhere}.dlista li small{color:var(--sub);font-size:12px}
 .dlista li .btn{flex:none}.dlista li .bs{flex:none;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:520px){.dlista li{flex-wrap:wrap}.dlista li .bs{width:100%;justify-content:flex-start;padding-left:27px}}
+
+/* Sólo a quien le falta algo, y lo que se pide de cada persona cuando todavía no hay nadie */
+.dper-barra .dfaltan{display:flex;align-items:center;gap:9px;flex:0 1 auto;min-height:44px;font-size:14.5px;font-weight:600;cursor:pointer}
+.dper-barra .dfaltan input{width:21px;height:21px;min-width:0;min-height:0;flex:none;padding:0;margin:0}
+.dpide{border:1px dashed var(--borde);border-radius:12px;padding:12px 14px;margin-top:10px;font-size:13.5px;line-height:1.45}
+.dpide ul{margin:6px 0 0;padding-left:18px}.dpide li{margin:4px 0}.dpide li small{display:block;color:var(--sub)}

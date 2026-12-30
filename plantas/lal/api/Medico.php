@@ -128,7 +128,7 @@ final class Medico {
         if ($s <= $d) return ['status' => 'error', 'message' => 'La sistólica (el número de arriba) debe ser mayor que la diastólica.'];
         if ($fc !== null && ($fc < 20 || $fc > 250)) return ['status' => 'error', 'message' => 'Revisa la frecuencia cardiaca (entre 20 y 250 lpm).'];
 
-        $codigo = strtoupper(substr((string)preg_replace('/[^0-9A-Za-z-]/', '', (string)($p['codigo'] ?? '')), 0, 32));
+        $codigo = Personal::idMostrado(Personal::limpiarId($p['codigo'] ?? ''));      // «LAL-0001», como viene en su carnet, es el 00001
         $clave = $codigo !== '' ? ControlAccesos::claveId($codigo) : '';
         $nombre = mb_substr(textoEstandar($p['nombre'] ?? ''), 0, 150);
         $empresa = mb_substr(textoEstandar($p['empresa'] ?? ''), 0, 150);
@@ -243,7 +243,7 @@ final class Medico {
     public function persona(array $p, array $usr): array {
         if (!self::puedeTomar($usr)) return ['status' => 'error', 'message' => 'Sólo el servicio médico consulta las tomas.'];
         self::asegurar($this->pdo);
-        $clave = ControlAccesos::claveId(strtoupper(substr((string)preg_replace('/[^0-9A-Za-z-]/', '', (string)($p['id'] ?? '')), 0, 32)));
+        $clave = ControlAccesos::claveId(Personal::limpiarId($p['id'] ?? ''));
         if ($clave === '') return ['status' => 'error', 'message' => 'Escribe el ID.'];
         $st = $this->pdo->prepare("SELECT * FROM medico_tomas WHERE clave = ? AND fecha >= ? AND " . Omitidos::fuera($this->pdo) . " ORDER BY capturado DESC, id DESC LIMIT 60");
         $st->execute([$clave, date('Y-m-d', strtotime('-30 days'))]);

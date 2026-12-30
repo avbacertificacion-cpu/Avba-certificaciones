@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Tablero · Control de Accesos · AVBA</title>
 <script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<script src="js/llave-descarga.js"></script>
 <script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles (CDU) -->
 <link rel="icon" href="assets/logos/avba.png">
 <meta name="theme-color" content="#120824">
@@ -520,7 +521,7 @@
       <div class="obs-res" id="obs-res" hidden></div>
       <div class="tabla-env" id="t-obs"></div>
     </section>
-    <p class="pie">Cada persona se identifica por el ID de su credencial de acceso (el número del recuadro azul). El Excel trae todo el detalle del periodo: movimientos de cada persona, horas por persona, por día, por hora, incidencias y observaciones.</p>
+    <p class="pie">Cada persona se identifica por el número de su QR (LAL-0001). El Excel trae todo el detalle del periodo: movimientos de cada persona, horas por persona, por día, por hora, incidencias y observaciones.</p>
   </div>
   </div>
 
@@ -948,11 +949,11 @@
       var p = d.permanencia, total = p.reduce(function (s, x) { return s + x.n; }, 0);
       if (!total) return { vacio: 'Sin visitas completas (entrada y salida) en este periodo.' };
       return {
-        sub: num(total) + ' visitas · promedio ' + hm(d.kpis.promedio_min),
+        sub: num(total) + (total === 1 ? ' visita' : ' visitas') + ' · promedio ' + hm(d.kpis.promedio_min),
         cfg: { type: 'bar', data: { labels: p.map(function (x) { return x.rango; }), datasets: [
                  barra('Visitas', p.map(function (x) { return x.n; }), C.orden, { maxBarThickness: 44 })] },
                options: opciones({ plugins: { legend: { display: false }, tooltip: { callbacks: {
-                   label: function (c) { return ' ' + num(c.raw) + ' visitas (' + Math.round(c.raw / total * 100) + ' %)'; } } } } }) },
+                   label: function (c) { return ' ' + num(c.raw) + (c.raw === 1 ? ' visita (' : ' visitas (') + Math.round(c.raw / total * 100) + ' %)'; } } } } }) },
         tabla: { cols: ['Tiempo dentro', 'Visitas', '%'], num: [1, 2], filas: p.map(function (x) { return [x.rango, num(x.n), Math.round(x.n / total * 100) + ' %']; }) }
       };
     },
@@ -1171,6 +1172,7 @@
   function pintarCuadre(d) {
     var c = d.cuadre; if (!c) { $('cuadre').hidden = true; return; }
     var h = function (s) { return s.slice(0, 10) === d.desde && d.desde === d.hasta ? s.slice(11, 16) : fechaHora(s); };
+    var dentro = function (s) { var t = h(s); return 'Dentro ' + (t.length === 5 ? 'a las ' : 'al ') + t; };       // «a las 07:00» o «al 23/12 00:00»
     var p = function (op, v, l, cls) { return '<div class="p' + (cls ? ' ' + cls : '') + '"><b>' + '<em>' + op + '</em>' + num(v) + '</b><span>' + l + '</span></div>'; };
     if (c.modo === 'entrada') { pintarCuadreEntrada(d, h, p); return; }
     var notas = [];
@@ -1198,8 +1200,8 @@
       return;
     }
     $('cuadre').innerHTML = '<h2>Cuadre ' + (d.horario ? 'del turno' : 'del periodo') + '</h2><div class="ec">' +
-      p('', c.inicio, 'Dentro a las ' + h(c.desde)) + p('+', c.entradas_validas, 'Entradas') + p('−', c.salidas_validas, 'Salidas') +
-      (c.vencidas ? p('−', c.vencidas, 'Sin salida al reinicio (' + c.reinicio + ')') : '') + p('=', c.fin, 'Dentro a las ' + h(c.corte), 'fin') + '</div>' + lista;
+      p('', c.inicio, dentro(c.desde)) + p('+', c.entradas_validas, 'Entradas') + p('−', c.salidas_validas, 'Salidas') +
+      (c.vencidas ? p('−', c.vencidas, 'Sin salida al reinicio (' + c.reinicio + ')') : '') + p('=', c.fin, dentro(c.corte), 'fin') + '</div>' + lista;
     $('cuadre').hidden = false;
   }
   /* Por entrada (turno, horario o sesión): la gente que entró entre el inicio y el fin, con su salida aunque sea después.
@@ -1493,7 +1495,7 @@
   /* ══ Descargas ══ */
   function bajar(url, archivo) {
     var a = document.createElement('a');
-    a.href = url + '&token=' + encodeURIComponent(ses.token); a.download = archivo || '';
+    a.href = url + '&token=' + encodeURIComponent(CA_LLAVE(ses.token)); a.download = archivo || '';
     document.body.appendChild(a); a.click(); a.remove();
     return a.href;
   }

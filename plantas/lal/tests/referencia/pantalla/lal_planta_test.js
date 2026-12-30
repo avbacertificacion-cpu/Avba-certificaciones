@@ -87,7 +87,10 @@ async function equipo(b, s, op = {}) {
     sql("INSERT INTO personal (clave, codigo, nombre, empresa, cargo, creado, actualizado, actualizado_por) VALUES ('7', '00007', 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'MONTAJES HUASTECA', 'SOLDADOR', NOW(), NOW(), 'PRUEBA')");
     ok(sql("SELECT codigo FROM personal WHERE nombre LIKE 'RAMIRO%'") === '00007', 'LAL: «LAL-0007» es el ID 00007');
     r = await post(LAL, 'PADRON_GUARDAR', 'tok-admin', { codigo: '', nombre: 'LUCIA FERNANDA OCHOA MIRELES', empresa: 'MONTAJES HUASTECA', cargo: 'AYUDANTE' });
-    ok(r.status === 'success' && sql("SELECT codigo FROM personal WHERE nombre LIKE 'LUCIA%'") === '20001', 'sin carnet, el sistema le pone el 20001 (en CDU empieza en el 10001)');
+    ok(r.status === 'error' && /Personal por empresa/.test(r.message) && sql("SELECT COUNT(*) FROM personal WHERE nombre LIKE 'LUCIA%'") === '0', 'sin carnet tampoco se agrega a mano en Personal y permisos: entraría sin documentos («' + r.message + '»)');
+    const MH = (await post(LAL, 'BASE_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'MONTAJES HUASTECA', correos: 'obra@prueba-demo.com' })).clave;
+    r = await post(LAL, 'BASE_PERSONA_GUARDAR', 'tok-admin', { nombre: 'LUCIA FERNANDA OCHOA MIRELES', empresa: MH, area: 'AYUDANTE', apto: 'SI' });
+    ok(r.status === 'success' && sql("SELECT codigo FROM personal WHERE nombre LIKE 'LUCIA%'") === '20001', 'en «Personal por empresa», el sistema le pone el 20001 (en CDU empieza en el 10001)');
     ok(sql("SELECT COUNT(*) FROM personal") === '2', 'LAL guarda su base en su propia base de datos');
     r = await post(LAL, 'QR_ETIQUETAS', 'tok-admin', { quien: 'ids', ids: '7, 20001' });
     const textos = (r.etiquetas || []).map(e => e.texto).join(',');

@@ -25,7 +25,7 @@ const entrar = async (p, u, c) => { await p.goto(LAL + 'login.html?volver=provee
     await api('DOC_TIPOS_TIPICOS', 'tok-admin'); const E = (await api('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes Industriales Demo SA de CV', usuario: 'montajes.demo', password: 'Montajes2026' })).id;
     // ── 1) Leerlo sin cuenta ──
     const l = await pagina(b, 390); await l.goto(LAL + 'login.html?volver=proveedor.html'); await l.waitForSelector('#f-login:not([hidden])');
-    await Promise.all([l.waitForURL(/privacidad\.html/), l.click('#pie a')]); ok(/Quién es responsable de tus datos/.test(await texto(l, '#aviso')) && /servidor privado y seguro/i.test(await texto(l, '#puntos')), 'desde el inicio de sesión se lee, sin cuenta');
+    await Promise.all([l.waitForURL(/privacidad\.html/), l.click('#pie a[href*=privacidad]')]); ok(/Quién es responsable de tus datos/.test(await texto(l, '#aviso')) && /servidor privado y seguro/i.test(await texto(l, '#puntos')), 'desde el inicio de sesión se lee, sin cuenta');
     await foto(l, 'priv-1-pagina'); ok(await deLado(l) <= 0, 'nada se sale de lado en el teléfono'); await l.setViewportSize({ width: 320, height: 640 }); ok(await deLado(l) <= 0, 'ni en uno angosto');
     await l.setViewportSize({ width: 1280, height: 900 }); await foto(l, 'priv-2-pagina-compu');
 

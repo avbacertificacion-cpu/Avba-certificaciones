@@ -149,6 +149,7 @@ final class CopiaDrive {
                 $b = (new BaseEmpresas($this->pdo))->cargar($filas, BaseEmpresas::QUIEN);
                 return $this->resultado($id, $b['resultado'], $b['cifras'] + ['mensaje' => $b['mensaje'], 'avisos' => array_slice($b['avisos'], 0, 60), 'por_empresa' => true]);
             }
+            if (($no = Personal::sinCarga()) !== '') return $this->resultado($id, 'error', ['mensaje' => 'No se cargó nada. ' . $no]);       // (LAL, cuidado 61)
             $rev = $per->importar(['modo' => 'revisar'], $arch, $usr);
             if (($rev['status'] ?? '') !== 'success') return $this->resultado($id, 'error', ['mensaje' => !empty($rev['necesita_columnas'])
                 ? 'No se pudo leer: no encontré las columnas del ID y del nombre. Elígelas con «Revisar y cargar».'

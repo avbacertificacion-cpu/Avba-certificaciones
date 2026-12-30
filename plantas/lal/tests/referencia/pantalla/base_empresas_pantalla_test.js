@@ -75,7 +75,8 @@ const foto = async (p, n) => { if (CAPTURAS) await p.screenshot({ path: `${CAPTU
        INSERT INTO avba_smtp_config VALUES (1, '127.0.0.1', ${PUERTO_SMTP}, 'ninguna', '${DE}', 'clave-smtp-prueba', '${DE}', 'AVBA', 'AVBA Inspections de prueba', '', '')`, 'ca_prueba_gestion');
   fs.mkdirSync('/tmp/ca-plantas/config', { recursive: true });
   fs.writeFileSync(CONFIG_GESTION, `<?php\ndefine('DB_HOST', '127.0.0.1');\ndefine('DB_NAME', 'ca_prueba_gestion');\ndefine('DB_USER', 'prueba');\ndefine('DB_PASS', 'prueba');\n`);
-  const F1 = excel(base, `/tmp/ca-be-1-${process.pid}.xlsx`), F2 = excel([base[0]], `/tmp/ca-be-2-${process.pid}.xlsx`);
+  const F1 = excel(base, `/tmp/ca-be-1-${process.pid}.xlsx`), F2 = excel([base[0]], `/tmp/ca-be-2-${process.pid}.xlsx`),
+    F3 = excel([...base, ['ANDAMIOS CERRO ALTO DEMO', 'obra@cerroalto-demo.com', [['OMAR ALEJANDRO SIFUENTES CARRANZA', 'OBRA', 'SI', '']]]], `/tmp/ca-be-3-${process.pid}.xlsx`);
   const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   try {
     // ── El menú del administrador de la planta (cuidado 55) y la página vacía ──
@@ -84,7 +85,8 @@ const foto = async (p, n) => { if (CAPTURAS) await p.screenshot({ path: `${CAPTU
     ok((await p.locator('main .mosaicos').first().locator('.mosaico:visible b').allInnerTexts()).join('|') === 'Contratistas y sus documentos|Entradas y salidas|Personal por empresa|Tablero|Mi contraseña', 'a la vista, sólo lo de todos los días: ' + (await p.locator('main .mosaicos').first().locator('.mosaico:visible b').allInnerTexts()).join(', '));
     await p.locator('#m-mas summary').click(); ok(await p.locator('#m-mas #m-personal').isVisible(), 'lo demás sigue en «Más opciones»');
     await p.locator('#m-personal').click();
-    ok(await hasta(() => p.locator('#en-empresas a').isVisible()) && !(await p.locator('#b-nueva').isVisible()) && !(await p.locator('#b-importar').isVisible()) && !(await p.locator('#c-drive').isVisible()), 'en «Personal y permisos» no se agrega gente por otro lado: manda a «Personal por empresa»');
+    ok(await hasta(() => p.locator('#en-empresas a[href="base-empresas.html"]').isVisible()) && await p.locator('#en-empresas a[href="documental.html"]').isVisible() && !(await p.locator('#b-nueva:visible, #b-importar:visible, #c-drive:visible, #c-sp:visible').count()), 'en «Personal y permisos» no se agrega gente por otro lado ni se carga un Excel: manda a Control documental y a «Personal por empresa»');
+    ok(await hasta(async () => /^Todavía no hay nadie\. Los contratistas llegan solos/.test(await p.locator('#lista').innerText())), 'y con la base vacía dice de dónde llega cada quien: «' + (await p.locator('#lista').innerText()) + '»');
     await p.goto(LAL + 'index.html'); await p.locator('#m-base-empresas').click();
     ok(await hasta(() => p.locator('#lista').getByText('Todavía no hay empresas').isVisible()) && /base-empresas/.test(p.url()), 'se abre y todavía no hay empresas');
     ok(await p.locator('#h-chip').textContent() === 'Hoja sin conectar' && !(await p.locator('#b-conectar').isVisible()), 'dice que la hoja no está conectada (conectarla es de Administración)');
@@ -151,6 +153,23 @@ const foto = async (p, n) => { if (CAPTURAS) await p.screenshot({ path: `${CAPTU
     p.acepta = false; p.dialogos = []; await p.locator('#archivo').setInputFiles(F2);
     ok(await hasta(() => p.dialogos.length === 1) && /La hoja trae 2 personas y había 13/.test(p.dialogos[0]) && /¿Cargarla de todos modos\?/.test(p.dialogos[0]), 'una hoja con menos de la mitad pregunta antes');
     await espera(300); ok(sql('SELECT COUNT(*) FROM base_personas WHERE vigente = 1') === '13', 'y si dices que no, no cambia nada');
+
+    // ── Quien ya sube sus documentos (cuidado 61): el Excel no le da otro QR; si ya estaba aquí, se avisa con su botón para quitarla ──
+    const [OMAR, HILDA, IVAN] = ['OMAR ALEJANDRO SIFUENTES CARRANZA', 'HILDA HUERTA NIETO', 'IVAN IBARRA COTA'];
+    const doc = (action, payload) => fetch(LAL + 'api/index.php', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok-admin' }, body: JSON.stringify({ action, payload }) }).then(r => r.json());
+    await doc('DOC_EMPRESA_GUARDAR', { nombre: 'Andamios Cerro Alto Demo' });
+    for (const n of [OMAR, HILDA, IVAN]) await doc('DOC_PERSONA_GUARDAR', { empresa_id: +sql('SELECT MAX(id) FROM doc_empresas'), nombre: n, puesto: 'ANDAMIERO' });
+    p.acepta = true; p.dialogos = []; await p.locator('#archivo').setInputFiles(F3);
+    ok(await hasta(async () => /OMAR ALEJANDRO SIFUENTES CARRANZA ya está en Control documental/.test(await p.locator('#h-avisos').innerText())) && await p.locator('.emp').count() === 4 && sql(`SELECT COUNT(*) FROM base_personas WHERE nombre = '${OMAR}'`) === '0', 'el contratista que viene en el Excel no se agrega, y el aviso queda a la vista');
+    ok(/2 personas ya suben sus documentos y aquí tienen otro QR/.test(await p.locator('[data-filtro="DO"]').innerText()), 'a quien ya estaba se le señala arriba: ' + (await p.locator('[data-filtro="DO"]').innerText()).replace(/\s+/g, ' '));
+    await p.click('[data-filtro="DO"]');
+    ok(await p.locator('.per').count() === 2 && /Ya sube sus documentos en Andamios Cerro Alto Demo, con el QR LAL-0003/.test(await per('IVAN').locator('.conf').innerText()), 'las enseña juntas y dice con qué QR suben sus documentos: «' + (await per('IVAN').locator('.conf span').innerText()) + '»');
+    await foto(p, 'base_dos_qr'); ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'sin salirse de la pantalla del teléfono');
+    await per('IVAN').locator('[data-quitar]').click();
+    ok(await hasta(async () => await p.locator('.per').count() === 1) && /¿Quitar a IVAN IBARRA COTA de esta lista\?/.test(p.dialogos[0]) && sql(`SELECT vigente FROM base_personas WHERE nombre = '${IVAN}'`) === '0', '«Quitar de aquí» pregunta y la quita: queda su otro QR');
+    await per('HILDA').locator('[data-otra]').click();
+    ok(await hasta(async () => !(await p.locator('[data-filtro="DO"]').count()) && await p.locator('.emp').count() === 4) && sql(`SELECT vigente FROM base_personas WHERE nombre = '${HILDA}'`) === '1', '«Es otra persona» la deja y quita el aviso');
+    await p.reload(); await hasta(async () => await p.locator('.emp').count() === 4); ok(!(await p.locator('[data-filtro="DO"]').count()), 'y ya no se vuelve a preguntar');
     ok(p.errores.length === 0, 'sin errores en la página' + (p.errores.length ? ': ' + p.errores.join(' | ') : ''));
     await ctx.close();
 
@@ -213,6 +232,6 @@ const foto = async (p, n) => { if (CAPTURAS) await p.screenshot({ path: `${CAPTU
     await ctx.setOffline(false);
     ok(p.errores.length === 0, 'sin errores en la caseta' + (p.errores.length ? ': ' + p.errores.join(' | ') : ''));
     await ctx.close();
-  } finally { await b.close(); await smtp.cerrar(); for (const f of [F1, F2, CONFIG_GESTION]) try { fs.unlinkSync(f); } catch (e) {} }
+  } finally { await b.close(); await smtp.cerrar(); for (const f of [F1, F2, F3, CONFIG_GESTION]) try { fs.unlinkSync(f); } catch (e) {} }
   console.log(fallas ? `\n${fallas} FALLAS` : '\nTODO BIEN'); process.exit(fallas ? 1 : 0);
 })().catch(e => { console.log('FALLA', e); process.exit(1); });

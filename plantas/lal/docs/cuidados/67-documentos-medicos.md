@@ -14,11 +14,11 @@ documento pertenece a la persona que se le asignó y podrá dar recomendaciones 
 |---|---|---|---|---|
 | Servicio médico de Quantum | sí | sí | sí | sí |
 | La empresa que lo subió | sí (es suyo) | no | no | sí, con el motivo |
-| AVBA (también Administración) y la planta | no | no | no | sí, con el motivo |
+| AVBA (también Administración) y la planta | no | no | no | sí, sin el motivo |
 | La caseta | no | no | no | sólo «FALTA» o vencido: nunca que se rechazó |
 
 - **Nunca se decide solo**, aunque la lectura automática esté en «aprueba lo que está bien», y nadie lo marca «sí cumple» sin archivo.
-- **La nota médica** (`doc_medico_notas`) sólo la ve el servicio médico; al renovar, sale la de la vez pasada. **El motivo** lo ven la empresa, AVBA y la planta y va por correo: la pantalla recuerda no escribir ahí nada de salud.
+- **La nota médica** (`doc_medico_notas`) sólo la ve el servicio médico; al renovar, sale la de la vez pasada. **El motivo** lo ve la empresa y le llega por correo (AVBA y la planta, sólo que se regresó): la pantalla recuerda no escribir ahí nada de salud. Uno validado por error se regresa desde «Revisados» → Ver → «Ya no vale».
 - **Sin ninguna cuenta de ese perfil nadie puede validar lo médico** y la persona no entra: Administración y la planta ven el aviso en Control documental.
 
 ## La lectura y las sugerencias
@@ -28,6 +28,8 @@ documento pertenece a la persona que se le asignó y podrá dar recomendaciones 
   casi siempre viene a mano, y sólo sale en las respuestas del servicio médico (`filaIa`).
 - **Las sugerencias salen de reglas nuestras** (`DocMedicos::sugerencias`), no del lector: la presión y el pulso con los límites de `api/medico.json` (NOM-030, los mismos de la toma de tensión); glucosa, oxígeno, temperatura, vista,
   peso, sustancias positivas y padecimientos, con los suyos; y los trabajos donde pesa más, por su puesto. Siempre dicen qué ver antes de decidir, nunca un diagnóstico.
+  - **Un valor que no se pudo entender se dice** («La presión viene como «…»: compruébala en la hoja»): antes se callaba, y una presión de 164/102 escrita de otra forma no salía. Se entienden «150 sobre 95», «14.5/9», °F, mmol/L y libras; de varias tomas
+    cuenta la más alta. Lo que el certificado **niega** («Diabetes: negado») no es advertencia, y lo de la familia se dice aparte.
   - **Por qué así:** los términos de la API de Gemini (versiones de 2024 y 2025) no dejan usarla «in clinical practice, to provide medical advice». Los vigentes no se pudieron abrir desde aquí: hay que confirmarlos. Además, una regla
     escrita da siempre lo mismo y un médico la puede revisar. **No pedirle recomendaciones al lector** sin aclarar eso antes.
   - **Pendiente: que el médico de Quantum revise las reglas** (los límites que no son los de la presión los puso AVBA como punto de partida).

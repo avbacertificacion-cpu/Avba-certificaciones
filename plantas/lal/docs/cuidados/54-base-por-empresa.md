@@ -19,7 +19,7 @@ las credenciales temporales (17) ni las personas del control documental (51). El
 
 **En la plataforma** («Personal por empresa»: Administración AVBA y el administrador de la planta) se agregan empresas —con su correo, obligatorio— y
 personas, se marca a cada quien apta o no apta con un toque (queda quién y cuándo), se corrige, se pasa de empresa o se quita. Vale en la caseta al
-momento. En «Personal y permisos» ya no se agrega gente: manda ahí. La caseta también puede marcar SÍ o NO a quien ya está en la base (cuidado 57).
+momento. En «Personal y permisos» ya no se agrega gente: manda ahí (en LAL el servidor tampoco lo deja: cuidado 61). La caseta también puede marcar SÍ o NO a quien ya está en la base (cuidado 57).
 
 **Todo se corrige en la plataforma** (pedido del usuario, el mismo día: «lo de la corrección de datos de observaciones en nombres también debe aparecer en la
 plataforma. Por si se necesita hacer, no tengo que acceder al Excel. Lo que intentamos es que estemos lo menos posible en el Excel y todo se administre
@@ -30,7 +30,7 @@ correo». Todas las columnas de la hoja se pueden cambiar aquí, también el tip
 
 **La hoja** vive en el Drive de AVBA (nunca en el repositorio: trae nombres reales). Sus columnas se reconocen por el título: TIPO | EMPRESA / NOMBRE |
 CORREO DE LA EMPRESA / ÁREA | ¿APTO? | OBSERVACIONES / MOTIVO. Un renglón con TIPO = EMPRESA abre un bloque y los de abajo, hasta la siguiente, son su
-gente. Se puede ordenar o mover sin que cambie nada.
+gente. Se puede ordenar o mover sin que cambie nada. **En LAL**, el contratista que ya sube sus documentos y viene en la hoja no se agrega: sale en los avisos (cuidado 61).
 
 **Cómo se unen.** Un script que vive EN la hoja (Extensiones → Apps Script; lo da «Conectar la hoja», sólo Administración) la manda completa a la
 plataforma (`BASE_HOJA`, con su clave) y escribe en ella lo que le contesten; después la vuelve a mandar para confirmarlo. Corre al cambiar la hoja, al

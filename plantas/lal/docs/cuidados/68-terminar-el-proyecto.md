@@ -15,12 +15,12 @@ que funcione perfecto».
 |---|---|
 | Las hojas de todos sus documentos y sus miniaturas, también las de los que se reemplazaron (la carpeta completa de la empresa) | De quién era cada documento, su título, su fecha, hasta cuándo valía, quién lo validó y cuándo (`doc_documentos`, estado **E**) |
 | Lo que se leyó de ellas, con lo de salud (`doc_analisis`), los nombres del SUA y de la carta (`doc_lista…`), las notas del médico | El nombre, el puesto y el número de cada persona: un QR nunca pasa a otra |
-| La CURP y el NSS, las notas de la empresa, los motivos, el contacto, el teléfono y los correos | Sus entradas y salidas; quién aceptó el aviso de privacidad |
+| La CURP y el NSS (también en los renglones que se copiaron del SUA), las notas de la empresa, los motivos, el contacto, el teléfono y los correos, también en la bitácora de envíos («Documento rechazado · Antidoping de…») | Sus entradas y salidas; quién aceptó el aviso de privacidad; sus tomas de presión, sólo los números, sin nombre |
 
 - La empresa queda desactivada y su gente, de baja. **Si regresa**, se reactiva y sube todo otra vez: un documento E es sólo historial, no cuenta como aprobado (`Documental::req`).
 - **El orden importa:** primero la base, en una sola transacción; después los archivos. Si un archivo no se pudo borrar, ya nadie lo puede abrir y el mensaje lo dice (`quedan`).
 - En el área de pruebas no se ofrece: ahí está «Empezar de nuevo».
-- **Los respaldos del hosting** guardan copias de días anteriores: lo eliminado desaparece también de ahí cuando esos respaldos se van reemplazando.
+- **Los respaldos** (el semanal del hosting y el diario de la base, [71](71-respaldo-diario.md)) guardan copias de días anteriores: lo eliminado desaparece también de ahí cuando esos respaldos se van reemplazando.
 
 ## El registro en Excel
 

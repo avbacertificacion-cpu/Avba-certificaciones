@@ -167,7 +167,8 @@ fs.writeFileSync('/tmp/ca-doc-ia.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> e
     await a.waitForFunction(() => document.querySelectorAll('#cola .item').length > 0 && !document.querySelector('#cola [data-ia=va]'));
     const antes = await texto(a, '#rev-tit');
     await a.click((await a.isDisabled('#rev-sig')) ? '#rev-ant' : '#rev-sig');
-    ok((await texto(a, '#rev-tit')) !== antes && !(await a.isDisabled('#rv-aprobar')) && await a.isHidden('#rv-err'), 'con las flechas se pasa a otro que sí espera');
+    ok((await texto(a, '#rev-tit')) !== antes && await a.isDisabled('#rv-aprobar') && await a.isHidden('#rv-err'), 'con las flechas se pasa a otro que sí espera; sus botones se encienden un momento después (un doble clic no aprueba el que sigue)');
+    await a.waitForFunction(() => !document.getElementById('rv-aprobar').disabled, null, { timeout: 3000 }); ok(true, 'y ya se puede decidir');
     await a.click('#rev-x');
     ok(await deLado(p) <= 0 && await deLado(a) <= 0, 'nada se sale de lado');
   } catch (e) { for (const [i, c] of b.contexts().entries()) for (const x of c.pages()) await x.screenshot({ path: `/tmp/ca-falla-${process.pid}-${i}.png` }).catch(() => {}); console.log('capturas: /tmp/ca-falla-' + process.pid + '-*.png'); throw e;

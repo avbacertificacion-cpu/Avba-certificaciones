@@ -1,5 +1,7 @@
 # Cuidado 42 · «Sustituir toda la base con un Excel»
 
+> **En La Laguna no existe** (`Personal::sinCarga`, cuidado 61).
+
 **«Sustituir toda la base con un Excel»: empezar de cero, sin revisión; el Excel manda** (pedido del usuario, 15/12/2026, con una
 revisión llena de avisos: «Dame la opción de subir esta base sin que me haga una validación, solo para sustituir todo y empezar de cero
 con la información»; `api/Personal.php` —`sustituir`—, `js/carga-base.js` —`pintarSustituir`—, `personal.html` —`#b-sustituir`—).

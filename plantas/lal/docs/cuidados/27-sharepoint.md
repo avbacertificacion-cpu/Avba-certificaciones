@@ -1,5 +1,7 @@
 # Cuidado 27 · Actualizar la base desde el SharePoint del cliente
 
+> **En La Laguna no existe** (`sharepoint: false`): aquí nadie llega a la base con un Excel (cuidado 61).
+
 **Actualizar la base desde el SharePoint del cliente, con el iPhone** (pedido del usuario: «Tengo el problema de que la base la tengo que
 actualizar de manera manual. ¿Hay alguna otra manera de hacer ese proceso con SharePoint? Yo no tengo acceso ni para dar permisos. Solo me
 compartieron el permiso de edición y de visualización. Me llega el código por correo y la autenticación. ¿Hay alguna manera de tener un

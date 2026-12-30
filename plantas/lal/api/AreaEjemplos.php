@@ -83,7 +83,7 @@ final class AreaEjemplos {
         // Las fechas: la del documento y hasta cuándo vale
         $fecha = self::dias($hoy, -3); $vence = '';
         if ($vig === 'D') { if ($caso === 'vencido') $fecha = self::dias($hoy, -(int)$t['dias'] - 12); }
-        elseif ($vig === 'V') { $vence = $caso === 'vencido' ? self::dias($hoy, -12) : (string)((int)substr($hoy, 0, 4) + 2) . '-12-31'; $fecha = self::dias($hoy, -400); }
+        elseif ($vig === 'V') { $vence = $caso === 'vencido' ? (preg_match('/\bINE\b|IDENTIFICACION|CREDENCIAL/', self::clave((string)$t['nombre'])) ? ((int)substr($hoy, 0, 4) - 1) . '-12-31' : self::dias($hoy, -12)) : (string)((int)substr($hoy, 0, 4) + 2) . '-12-31'; $fecha = self::dias($hoy, -400); }
         else $fecha = self::dias($hoy, -200);
         $hojas = [];
         foreach (self::contenido($t, $e, $p, $fecha, $vence, $gente, $caso === 'valorar') as $i => $h) {

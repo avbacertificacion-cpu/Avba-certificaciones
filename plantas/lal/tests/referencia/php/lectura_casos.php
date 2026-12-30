@@ -1,0 +1,111 @@
+<?php
+/* LO QUE SE HACE CON LO LEÍDO de un documento, sin leer ninguno (no gasta nada): si la persona viene en el SUA o en la carta con su nombre escrito como sea (api/ListaPersonal.php, cuidado 64), qué se le
+   sugiere al servicio médico (api/DocMedicos.php, cuidado 67) y si las fechas y los nombres cuadran (Documental::juzgar). Sale de la revisión del 30/12/2026: a «MA GUADALUPE» se le negaba el paso, una presión
+   de 164/102 escrita de otro modo no se decía y «Diabetes: negado» salía como advertencia. Nombres inventados. Sin base de datos. */
+declare(strict_types=1);
+date_default_timezone_set('America/Mexico_City');
+define('MODO_PRUEBAS', true);
+$A = __DIR__ . '/../../../api/';
+foreach (['helpers', 'Planta', 'ControlAccesos', 'Personal', 'Medico', 'ListaPersonal', 'DocMedicos', 'Subcontratos', 'Gemini', 'Documental'] as $f) require_once $A . $f . '.php';
+$fallas = 0;
+function ok($c, $m) { global $fallas; if (!$c) $fallas++; echo ($c ? "OK    " : "FALLA ") . $m . "\n"; }
+
+// ── 1) ¿Viene en la lista? [registrado, como viene en el documento, lo que debe dar] ──
+$casos = [
+ // [registrado, como viene en el documento, qué debería dar]
+ ['MARIA GUADALUPE LOPEZ PEREZ', 'LOPEZ/PEREZ/MA GUADALUPE', 'si|duda'],
+ ['MARIA GUADALUPE LOPEZ PEREZ', 'LOPEZ PEREZ MA. GUADALUPE', 'si|duda'],
+ ['MA GUADALUPE LOPEZ PEREZ', 'LOPEZ PEREZ MARIA GUADALUPE', 'si|duda'],
+ ['MARIA DEL CARMEN SOTO RUIZ', 'SOTO RUIZ MA DEL CARMEN', 'si|duda'],
+ ['JOSE FRANCISCO MENA LARA', 'MENA LARA JOSE FCO', 'si|duda'],
+ ['JOSE FRANCISCO MENA LARA', 'MENA LARA J FRANCISCO', 'si|duda'],
+ ['JUAN CARLOS HERNANDEZ HERNANDEZ', 'HERNANDEZ HERNANDEZ JUAN CARLOS', 'si'],
+ ['JUAN CARLOS HERNANDEZ HERNANDEZ', 'HDEZ HDEZ JUAN CARLOS', 'si|duda'],
+ ['JUAN CARLOS HERNANDEZ GARCIA', 'HERNANDEZ GARCIA JUAN CARL', 'si|duda'],
+ ['RAMIRO ESTEBAN VILLARREAL DUARTE', 'VILLARREAL DUARTE RAMIRO ESTEB', 'si|duda'],
+ ['RAMIRO ESTEBAN VILLARREAL DUARTE', 'VILLARREAL DUARTE RAMIRO ESTE', 'si|duda'],
+ ['BRENDA YAMILETH OLVERA TREVIÑO', 'OLVERA TREVINO BRENDA YAMILETH', 'si'],
+ ['BRENDA YAMILETH OLVERA TREVIÑO', 'OLVERA TREVI?O BRENDA YAMILETH', 'si|duda'],
+ ['BRENDA YAMILETH OLVERA TREVIÑO', 'OLVERA TREVI¥O BRENDA YAMILETH', 'si|duda'],
+ ['BRENDA YAMILETH OLVERA TREVIÑO', 'OLVERA TREVIÃ‘O BRENDA YAMILETH', 'si|duda'],
+ ['BRENDA YAMILETH OLVERA TREVIÑO', 'OLVERA TREVI@O BRENDA YAMILETH', 'si|duda'],
+ ['BRENDA YAMILETH OLVERA TREVIÑO', 'OLVERA TREVI O BRENDA YAMILETH', 'si|duda'],
+ ['IRMA NUÑEZ PEÑA', 'NU#EZ PE#A IRMA', 'si'],
+ ['IRMA NUÑEZ PEÑA', 'NU EZ PE A IRMA', 'si|duda'],
+ ['IRMA NUÑEZ PEÑA', 'NUEZ PEA IRMA', 'si|duda'],
+ ['ANA LAURA QUIROZ PEÑA', 'QUIROZ PEÑA ANA LAURA', 'si'],
+ ['ANA QUIROZ PEÑA', 'QUIROZ PEÑA ANA LAURA', 'si|duda'],
+ ['LUIS ANGEL DE LA CRUZ SOTO', 'DE LA CRUZ SOTO LUIS ANGEL', 'si'],
+ ['LUIS ANGEL DE LA CRUZ SOTO', 'DELACRUZ SOTO LUIS ANGEL', 'si|duda'],
+ ['LUIS ANGEL DE LA CRUZ SOTO', 'D LA CRUZ SOTO LUIS ANGEL', 'si|duda'],
+ ['LUIS ANGEL DE LA CRUZ SOTO', 'CRUZ SOTO LUIS ANGEL', 'si'],
+ ['OSCAR RUIZ', 'RUIZ LARA OSCAR', 'si|duda'],
+ ['OSCAR RUIZ', 'RUIZ LARA OSCAR EDUARDO', 'si|duda'],
+ ['OSCAR EDUARDO RUIZ LARA', 'RUIZ OSCAR', 'si|duda'],
+ ['LUZ ELENA VEGA CANO', 'VEGA CANO LUZ HELENA', 'si|duda'],
+ ['JESUS IVAN SOTO MATA', 'SOTO MATTA JESUS IVAN', 'si|duda'],
+ ['JESUS IVAN SOTO MATA', 'SOTO MATA JESUS YVAN', 'si|duda'],
+ ['ERIK ALAN RIOS LUNA', 'RIOS LUNA ERICK ALAN', 'si|duda'],
+ ['ERICK ALAN RIOS LUNA', 'RIOS LUNA ERIK ALAN', 'si|duda'],
+ ['CRISTHIAN RIOS LUNA', 'RIOS LUNA CRISTIAN', 'si|duda'],
+ ['CHRISTIAN RIOS LUNA', 'RIOS LUNA CRISTIAN', 'si|duda'],
+ ['JONATHAN RIOS LUNA', 'RIOS LUNA JONATAN', 'si|duda'],
+ ['ROSA RIOS LUNA', 'RIOS LUNA ROSSA', 'si|duda'],
+ ['OMAR SAID RIOS LUNA', 'RIOS LUNA OMAR ZAID', 'si|duda'],
+ ['LUIS RIOS LUNA', 'RIOS LUNA LUIZ', 'si|duda'],
+ // que NO se confunda con otra persona
+ ['MARIO LOPEZ PEREZ', 'LOPEZ PEREZ MARIA', 'no|duda'],
+ ['JOSE LUIS LOPEZ PEREZ', 'LOPEZ PEREZ JOSE JUAN', 'no'],
+ ['PEDRO LOPEZ PEREZ', 'LOPEZ PEREZ PABLO', 'no'],
+ ['ROSA LOPEZ PEREZ', 'LOPEZ PEREZ RAUL', 'no'],
+ ['JUAN LOPEZ PEREZ', 'LOPEZ PEREZ IVAN', 'no'],
+ ['CARLOS LOPEZ PEREZ', 'LOPEZ PEREZ CARLA', 'no'],
+
+ ['María Guadalupe Peña Ruiz', 'PEÑA RUIZ MA GUADALUPE', 'si'], ['María Guadalupe Peña Ruiz', 'PEÑA RUIZ MA. GPE.', 'si'], ['Brenda Lizeth Treviño Salas', 'TREVI¥O SALAS BRENDA LIZETH', 'si'],
+ ['Brenda Lizeth Treviño Salas', 'TREVI/O/SALAS/BRENDA LIZETH', 'si'], ['Brenda Lizeth Treviño Salas', 'TREVI O SALAS BRENDA LIZETH', 'si'], ['Brenda Lizeth Treviño Salas', 'TREVI&O SALAS BRENDA LIZETH', 'si'],
+ ['Brenda Lizeth Treviño Salas', 'TREVI?O SALAS BRENDA LIZETH', 'si'], ['Brenda Lizeth Treviño Salas', "TREVI\u{FFFD}O SALAS BRENDA LIZETH", 'si'], ['Brenda Lizeth Treviño Salas', 'TREVIÃ‘O SALAS BRENDA LIZETH', 'si'],
+ ['Brenda Lizeth Treviño Salas', "TREVIN\u{303}O SALAS BRENDA LIZETH", 'si'], ["Brenda Lizeth Trevin\u{303}o Salas", 'TREVI/O SALAS BRENDA LIZETH', 'si'], ['Brenda Lizeth Treviño Salas', 'TREVI¤O SALAS BRENDA LIZETH', 'si'], ['Brenda Lizeth Treviño Salas', 'TREVI\\O SALAS BRENDA LIZETH', 'si'],
+ ['Francisco Javier Martínez Soto', 'MARTINEZ SOTO FCO JAVIER', 'si'], ['Francisco Javier Martínez Soto', 'MTZ SOTO FCO. JAVIER', 'si'], ['Ramiro Hernández Ortiz', 'C. RAMIRO HDZ ORTIZ', 'si'], ['Ramiro Hernández Ortiz', 'ING. RAMIRO HERNANDEZ ORTIZ', 'si'],
+ ['Carlos Ramiro Hernández Ortiz', 'C RAMIRO HERNANDEZ ORTIZ', 'duda'], ['Ramiro Hernández Ortiz', 'HERNANDEZ ORTIZ RAMON', 'no'], ['Ma. Guadalupe Peña Ruiz', 'PENA RUIZ MARIA GUADALUPE', 'si'], ['María Guadalupe Peña Ruiz', 'PEÑA RUIZ GUADALUPE', 'duda'],
+ ['Juan de la Cruz Peña', 'CRUZ PE/A JUAN DE LA', 'si'], ['Marco Antonio Ruiz', 'RUIZ MARIA ANTONIA', 'no'], ['José Luis García', 'GARCIA JOSE LUIS', 'si'], ['Omar Peña Peña', 'PE/A PE/A OMAR', 'si'], ['Lucía Ochoa Mireles', 'OCHOA MIRELES LUCIO', 'duda'],
+ ['Ana Laura Quiroz Peña', 'QUIROZ PEÑA ANA LAURA', 'si'], ['Ana Laura Quiroz Peña', 'QUIROZ PEÑA ANA PAULA', 'no'], ['Mariana Soto Díaz', 'SOTO DIAZ MA ANA', 'duda'], ['Rodrigo Núñez Edo', 'NUÐEZ EDO RODRIGO', 'si'],
+];
+$mal = [];
+foreach ($casos as [$reg, $doc, $deb]) { $r = ListaPersonal::buscar(['nombre' => $reg, 'nss' => '', 'curp' => ''], ListaPersonal::limpiar([['nombre' => $doc]])); if (!in_array($r[0], explode('|', $deb), true)) $mal[] = "«$reg» en «$doc»: {$r[0]}, debía ser $deb"; }
+ok(count($casos) > 70 && !$mal, count($casos) . ' nombres escritos de otra forma (MA., FCO., HDZ, la Ñ con otro signo, cortados) y parecidos de otra persona' . ($mal ? ': ' . implode('; ', $mal) : ''));
+$lista = ListaPersonal::limpiar([['nombre' => 'SOTO CANO PEDRO', 'nss' => '12345678903', 'curp' => ''], ['nombre' => 'LARA RUIZ ANA', 'nss' => '', 'curp' => '']]);
+$r = ListaPersonal::buscar(['nombre' => 'JULIO CASAS MENA', 'nss' => '12345678903', 'curp' => ''], $lista); ok($r[0] === 'no' && preg_match('/a nombre de/u', $r[1]) === 1, 'con el NSS de un compañero no queda cubierto: «' . $r[1] . '»');
+ok(ListaPersonal::buscar(['nombre' => 'PEDRO SOTO CANO', 'nss' => '12345678903', 'curp' => ''], $lista)[0] === 'si', 'con el suyo, sí');
+
+// ── 2) Las sugerencias al servicio médico: [tipo de medición, valor, ayuno, nivel que debe salir ('' = nada)] ──
+$base = ['resultado' => 'favorable', 'resultado_texto' => 'APTO', 'observaciones' => []];
+$ver = fn(array $x, array $d = [], string $tipo = 'Certificado médico') => DocMedicos::sugerencias(DocMedicos::limpiar($x + ['cedula' => '123'], $d + $base), $tipo, ['puesto' => 'Soldador', 'actividades' => '']);
+$niv = function (array $r): string { $n = array_column($r['puntos'], 0); foreach (['mal', 'duda', 'info'] as $x) if (in_array($x, $n, true)) return $x; return ''; };
+$ta = ['que' => 'presion_arterial', 'nombre' => 'T/A', 'valor' => '118/76']; $mal = [];
+$med = [['presion_arterial', '118/76 mmHg', '', ''], ['presion_arterial', '150 sobre 95', '', 'duda'], ['presion_arterial', '12/8', '', ''], ['presion_arterial', '14.5/9', '', 'duda'], ['presion_arterial', '110/70 y 150/95 (2a toma)', '', 'duda'],
+    ['presion_arterial', '164/102 mmHg', '', 'mal'], ['presion_arterial', '90/55', '', 'duda'], ['presion_arterial', '135/80', '', 'info'], ['presion_arterial', 'normal', '', 'duda'], ['presion_arterial', '310/100', '', 'duda'],
+    ['saturacion_oxigeno', 'SpO2 85%', '', 'mal'], ['saturacion_oxigeno', '97 %', '', ''], ['saturacion_oxigeno', 'O2: 91', '', 'duda'], ['glucosa', '2 h posprandial: 210', 'no', 'mal'], ['glucosa', '138 mg/dL', 'si', 'duda'], ['glucosa', '138 mg/dL', 'no', ''],
+    ['glucosa', '15 mmol/L', 'no_dice', 'mal'], ['glucosa', '5.2 mmol/L', 'si', ''], ['temperatura', '101.3 °F', '', 'duda'], ['temperatura', '98.6 F', '', ''], ['temperatura', '36,5', '', ''], ['vision_derecho', '20/100', '', 'duda'], ['vision_derecho', '6/12', '', ''],
+    ['frecuencia_cardiaca', '72 x min', '', ''], ['frecuencia_cardiaca', '110 lpm', '', 'duda']];
+foreach ($med as [$q, $v, $ay, $n]) { $s = $niv($ver(['mediciones' => array_merge($q === 'presion_arterial' ? [] : [$ta], [['que' => $q, 'nombre' => $q, 'valor' => $v, 'ayuno' => $ay ?: 'no_dice']])])); if ($s !== $n) $mal[] = "$q $v: «{$s}», debía «{$n}»"; }
+ok(!$mal, count($med) . ' valores escritos de muchas formas' . ($mal ? ': ' . implode('; ', $mal) : ''));
+$mal = []; $dice = [['Diabetes: negado', ''], ['Niega diabetes, asma y epilepsia', ''], ['Diabetes, hipertensión y asma: negados', ''], ['Sin restricciones', ''], ['Ninguna', ''], ['N/A', ''], ['No refiere', ''], ['Padre con diabetes', 'info'], ['Diabetes negada, hipertensión en control', 'duda'],
+    ['Niega diabetes pero refiere mareos', 'duda'], ['Epilepsia desde 2019', 'duda'], ['Asma leve', 'duda'], ['Seropositivo', ''], ['Virus de inmunodeficiencia humana', ''], ['Encinta de 3 meses', ''], ['G2P1', ''], ['VPH positivo', '']];
+foreach ($dice as [$v, $n]) { $r = $ver(['mediciones' => [$ta], 'menciones' => [['tipo' => 'padecimiento', 'texto' => $v]]]); if ($niv($r) !== $n) $mal[] = "«$v»: «{$niv($r)}», debía «{$n}»"; if ($n === '' && preg_match('/seroposit|inmunodef|encinta|VPH|G2P1/iu', json_encode($r, JSON_UNESCAPED_UNICODE))) $mal[] = "«$v» no se debe guardar"; }
+ok(!$mal, 'lo que el certificado niega no es advertencia; VIH, embarazo y otras infecciones nunca se guardan' . ($mal ? ': ' . implode('; ', $mal) : ''));
+$x = DocMedicos::sinVedado(['que_es' => 'Resultado de laboratorio de VIH (reactivo)', 'resultado_texto' => 'V.I.H. reactivo']); ok(!preg_match('/v\.?i\.?h|reactivo/iu', json_encode($x)), 'ni en «parece ser…»: «' . $x['que_es'] . '»');
+ok($niv($ver(['mediciones' => [$ta]], ['resultado_texto' => 'NO APTO'])) === 'mal' && $niv($ver(['mediciones' => [$ta]], ['resultado_texto' => 'Apto con restricciones'])) === 'duda' && $niv($ver(['mediciones' => [$ta]], ['resultado_texto' => 'Apto sin restricciones'])) === '', '«No apto», «apto con restricciones» y «apto sin restricciones»');
+
+// ── 3) El dictamen: fechas, nombres y lo que ampara ──
+$hoy = '2026-12-29'; $pe = ['nombre' => 'RAMIRO ESTEBAN VILLARREAL DUARTE', 'curp' => '', 'nss' => '', 'puesto' => 'Soldador']; $em = ['nombre' => 'Montajes del Nazas S.A. de C.V.', 'rfc' => ''];
+$leido = fn(array $x) => $x + ['es_lo_pedido' => 'si', 'que_es' => '', 'legible' => 'si', 'completo' => 'si', 'titular' => '', 'curp' => '', 'nss' => '', 'rfc' => '', 'fecha_documento' => '', 'fecha_vencimiento' => '', 'resultado' => 'no_aplica', 'resultado_texto' => '', 'periodo' => '', 'firmado' => 'no_aplica', 'observaciones' => []];
+$j = fn(array $x, array $t, array $doc = [], bool $p = true) => Documental::juzgar($leido($x), $t + ['nombre' => 'INE', 'ambito' => $p ? 'P' : 'E', 'vigencia' => 'V', 'dias' => 0, 'medico' => 0], $doc, $p ? $pe : null, $em, $hoy);
+$tx = fn(array $r) => implode(' | ', array_column($r['hallazgos'], 1));
+$r = $j(['titular' => 'VILLARREAL DUARTE RAMIRO ESTEBAN', 'fecha_vencimiento' => '2027-12-31'], [], ['vence' => '2027-01-01']); ok($r['veredicto'] === 'bien', 'la INE sólo dice el año: cualquier día de ese año está bien (' . $tx($r) . ')');
+$r = $j(['titular' => 'VILLARREAL DUARTE RAMIRO ESTEBAN', 'fecha_vencimiento' => '2027-12-31'], [], ['vence' => '2028-12-31']); ok($r['veredicto'] === 'duda' && str_contains($tx($r), '31/12/2028'), 'con otro año, se avisa');
+$r = $j(['titular' => 'MONTAJES DEL NAZAS, SOCIEDAD ANONIMA DE CAPITAL VARIABLE', 'fecha_documento' => '2023-01-10'], ['nombre' => 'REPSE'], [], false); ok($r['veredicto'] === 'mal' && preg_match('/3 años/u', $tx($r)) === 1, 'un REPSE de hace más de 3 años ya venció aunque no diga hasta cuándo vale');
+$sua = ['nombre' => 'SUA', 'vigencia' => 'D', 'dias' => 45];
+$r = $j(['titular' => 'MONTAJES DEL NAZAS', 'fecha_documento' => '2026-12-28', 'periodo' => '2026-08'], $sua, [], false); ok($r['veredicto'] === 'duda' && str_contains($tx($r), 'agosto'), 'un SUA de agosto impreso ayer no es el del mes: ' . $tx($r));
+$r = $j(['titular' => 'MONTAJES DEL NAZAS', 'fecha_documento' => '2026-12-28', 'periodo' => '2026-11'], $sua, [], false); ok($r['veredicto'] === 'bien' && !str_contains($tx($r), '..'), 'el del mes pasado sí, sin puntos dobles');
+foreach ([['TITULAR: C. RAMIRO ESTEBAN VILLARREAL DUARTE', false], ['ING. RAMIRO ESTEBAN VILLARREAL DUARTE', true], ['PEDRO SOTO CANO', false]] as [$n, $b]) { $r = $j(['titular' => $n, 'fecha_vencimiento' => '2028-12-31'], []); if ($b) ok($r['veredicto'] === 'bien', "«{$n}» es la misma persona"); elseif ($n[0] === 'P') ok($r['veredicto'] === 'mal', "«{$n}» es otra"); }
+echo $fallas ? "$fallas FALLAS\n" : "Lo que se hace con lo leído: todo pasó\n"; exit($fallas ? 1 : 0);

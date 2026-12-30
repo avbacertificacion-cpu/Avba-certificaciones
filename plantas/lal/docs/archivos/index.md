@@ -6,7 +6,7 @@ Entrada: sin sesión, «Iniciar sesión»; con sesión, el menú del perfil (Tab
 
 **La primera vez** (24/12/2026): quien nunca ha entrado a esta planta en ese navegador y abre su dirección va al menú de las plantas (`nuncaHaEntrado`; [`plantas.php`](../../../atc/docs/archivos/plantas.php.md)); al elegir ésta llega con `?planta=` y se queda. Quien ya entró (`ca_ya_entro`), la app y quien viene de otra página de la plataforma, como siempre. «Elegir otra planta» regresa al menú.
 
-**«Pagos de nómina»** (`#m-pagos`, TMZ, sólo Administración AVBA; cuidado 60): abre `asistencia.html#pagos`.
+**«Pagos de nómina»** (`#m-pagos`, TMZ, sólo Administración AVBA; cuidado 60): abre `asistencia.html#pagos`. En La Laguna el mosaico de Personal y permisos dice cuánta gente hay en la base, sin nombrar un Excel (cuidado 61).
 
 **En LAL** (cuidado 61), primero los documentos: a ADMIN, Control documental, Control de accesos, Tablero e Inteligencia artificial (`menuDocumentos`); a PLANTA, «Contratistas y sus documentos», «Entradas y salidas», «Personal por empresa», el tablero y su contraseña (`menuPlanta`). Con la base vacía, `#aviso-base` manda a invitar a las empresas (`documental.html#invitaciones`).
 

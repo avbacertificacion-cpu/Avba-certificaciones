@@ -1,10 +1,11 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" class="por-empresa">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Personal y permisos · Control de Accesos · AVBA</title>
 <script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<script src="js/llave-descarga.js"></script>
 <script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles (CDU) -->
 <link rel="icon" href="assets/logos/avba.png">
 <meta name="theme-color" content="#0B2545">
@@ -83,8 +84,10 @@
   textarea.codigo{width:100%;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;border:1.5px solid var(--borde);border-radius:10px;
     padding:10px;margin:8px 0 6px;background:#f7f9fc;color:var(--texto);resize:vertical;white-space:pre}
   .dr-ayuda{font-size:13.5px;color:var(--sub);line-height:1.5;margin-bottom:12px}
-  /* (TMZ, cuidado 54) la gente se agrega y se revisa en «Personal por empresa»: aquí, sólo buscarla y sus permisos */
-  .por-empresa #b-nueva,.por-empresa #b-importar,.por-empresa #b-sustituir,.por-empresa #c-drive,.por-empresa [data-carga=sp],.por-empresa #c-cargas{display:none!important}
+  /* (LAL, cuidado 61) la gente llega de Control documental o de «Personal por empresa»: aquí, sólo buscarla y sus permisos (el servidor tampoco deja
+     agregarla ni cargar un Excel: Personal::sinCarga). #c-sp: la tarjeta que js/carga-base.js pone en lugar de [data-carga=sp] */
+  .por-empresa #b-nueva,.por-empresa #b-importar,.por-empresa #b-sustituir,.por-empresa #c-drive,.por-empresa #c-sp,.por-empresa #c-cargas{display:none!important}
+  #f-per input:disabled{background:#f1f4f8;color:var(--sub)}      /* lo que aquí sólo se lee */
 </style>
 </head>
 <body>
@@ -105,7 +108,7 @@
         <button type="button" data-f="permisos" aria-pressed="false">Con permisos</button>
       </div>
       <p class="cifras" id="cifras"></p>
-      <p class="dr-texto" id="en-empresas" hidden>Para agregar a alguien o decir si puede entrar: <a href="base-empresas.html"><b>Personal por empresa</b></a>.</p>
+      <p class="dr-texto" id="en-empresas">A los contratistas los registra su empresa en <a href="documental.html"><b>Control documental</b></a>; el personal de AVBA y de la planta se agrega en <a href="base-empresas.html"><b>Personal por empresa</b></a>.</p>
       <div class="acciones">
         <button class="btn chico" type="button" id="b-nueva">+ Agregar persona</button>
         <button class="btn sec chico" type="button" id="b-importar">Cargar Excel</button>
@@ -150,7 +153,7 @@
 
     <div class="card" id="c-faltan" hidden>
       <h2>Leídos en la caseta y no están en la base</h2>
-      <p style="font-size:13px">IDs que se leyeron en los últimos 30 días y no están en la base: personas nuevas o una lectura equivocada. El nombre que aparece es sólo lo que leyó la cámara (puede traer errores): corrígelo al agregar a la persona. Mientras no esté en la base, sus registros salen sin nombre confirmado.</p>
+      <p style="font-size:13px">IDs que se leyeron en los últimos 30 días y no están en la base: un QR que ya no sirve o un número mal escrito. La caseta no los deja entrar.</p>
       <div id="faltan"></div>
     </div>
   </div>
@@ -171,8 +174,11 @@
       <!-- (CDU) Personal de AVBA con su QR propio: se cambia en Control de asistencia → Colaboradores -->
       <p class="aviso info" id="per-propio" hidden>Es <b>personal de AVBA con su QR propio</b>: su nombre y su puesto se cambian, y se le da de baja, en
         <b>Control de asistencia → Colaboradores</b>. Aquí sí se le dan permisos y se ve su fotografía.</p>
+      <!-- (LAL) De quién es cada persona: ahí se cambia y se quita (el servidor aquí tampoco lo deja) -->
+      <p class="aviso info" id="per-doc" hidden>Es de un <b>contratista</b>: sus datos se cambian, y se da de baja, en <a href="documental.html"><b>Control documental</b></a>. Aquí se le dan permisos.</p>
+      <p class="aviso info" id="per-emp" hidden>Es de <b>«Personal por empresa»</b>: <a href="base-empresas.html"><b>ahí se cambia y ahí se quita</b></a>. Aquí se le dan permisos.</p>
       <div class="fila">
-        <div class="campo" style="flex:0 1 170px"><label for="p-codigo">ID de la credencial</label><input id="p-codigo" maxlength="32" inputmode="numeric" required placeholder="Ej. 00287">
+        <div class="campo" style="flex:0 1 170px"><label for="p-codigo">ID de la credencial</label><input id="p-codigo" maxlength="32" inputmode="numeric" required placeholder="Ej. 20001">
           <small id="p-codigo-ayuda" hidden>Déjalo vacío: el sistema le pone el siguiente.</small></div>
         <div class="campo"><label for="p-nombre">Nombre completo</label><input id="p-nombre" maxlength="150" required placeholder="Como viene en la credencial"></div>
       </div>
@@ -348,7 +354,7 @@
   function postForm(fd) {
     return fetch(API, { method: 'POST', headers: { Authorization: 'Bearer ' + ses.token }, body: fd }).then(json);
   }
-  function urlFoto(id, mini, equipo) { return 'descargar.php?tipo=permiso_foto&id=' + id + (mini ? '&m=1' : '') + (equipo ? '&que=equipo' : '') + '&token=' + encodeURIComponent(ses.token); }
+  function urlFoto(id, mini, equipo) { return 'descargar.php?tipo=permiso_foto&id=' + id + (mini ? '&m=1' : '') + (equipo ? '&que=equipo' : '') + '&token=' + encodeURIComponent(CA_LLAVE(ses.token)); }
   function etiquetas(permisos) {
     var vistos = {};
     return (permisos || []).map(function (p) {
@@ -388,7 +394,7 @@
       '<small>El ID ' + esc(idQ) + ' no está en la base: puedes darle un permiso (un equipo o una herramienta) sin agregarlo. La caseta lo ve al leer su credencial.</small></div>' : '';
     if (!l.length) {
       $('lista').innerHTML = estado.q || estado.filtro ? '<p>Nadie coincide con la búsqueda.</p>' + btnId
-        : '<p>La base está vacía. Toca <b>Cargar Excel</b> para subir el listado del personal, o <b>Agregar persona</b>.</p>';
+        : '<p>Todavía no hay nadie. Los contratistas llegan solos cuando su empresa los registra en <a href="documental.html#invitaciones"><b>Control documental</b></a>; el personal de AVBA y de la planta se agrega en <a href="base-empresas.html"><b>Personal por empresa</b></a>.</p>';
       return;
     }
     $('lista').innerHTML = l.map(function (p, i) {
@@ -449,7 +455,6 @@
         return '<div class="falta"><span class="id">' + esc(x.codigo) + '</span><div class="datos"><b>' + esc(x.nombre || 'Sin nombre leído') + '</b>' +
           (x.nombre ? ' <span class="m">(leído por la cámara)</span>' : '') + parece +
           '<div class="m">' + x.lecturas + (x.lecturas === 1 ? ' lectura' : ' lecturas') + ' · última ' + esc(fechaHora(x.ultima)) + '</div></div>' +
-          (x.es ? '' : '<button class="btn sec chico" type="button" data-falta="' + i + '">Agregar a la base</button>') +
           // ATC: darle un permiso sin agregarlo (la caseta lo ve al leer su credencial)
           (x.es || IDS.automaticos ? '' : '<button class="btn sec chico" type="button" data-falta-perm="' + i + '">Permisos</button>') + '</div>';
       }).join('') + (faltan.length > 60 ? '<p class="cifras">Y ' + (faltan.length - 60) + ' más.</p>' : '');
@@ -457,9 +462,6 @@
   }
   $('faltan').addEventListener('click', function (ev) {
     var bp = ev.target.closest('[data-falta-perm]'); if (bp) { abrirSoloId(faltan[+bp.dataset.faltaPerm].codigo); return; }
-    var b = ev.target.closest('[data-falta]'); if (!b) return;
-    var x = faltan[+b.dataset.falta];
-    abrirPersona(null, { codigo: x.codigo, nombre: x.nombre });
   });
 
   /* ══ Ventanas ══ */
@@ -493,15 +495,16 @@
     // CDU: el ID lo pone el sistema (se puede escribir uno, si ya lo tiene)
     var auto = IDS.automaticos && !p;
     $('p-codigo').required = !auto;
-    $('p-codigo').placeholder = auto ? 'Lo pone el sistema' + (IDS.siguiente ? ' (' + IDS.siguiente + ')' : '') : 'Ej. 00287';
+    $('p-codigo').placeholder = auto ? 'Lo pone el sistema' + (IDS.siguiente ? ' (' + IDS.siguiente + ')' : '') : 'Ej. 20001';
     $('p-codigo-ayuda').hidden = !auto;
     $('p-nombre').value = p ? p.nombre : (sugerido && sugerido.nombre) || '';
     $('p-empresa').value = p ? p.empresa : ''; $('p-cargo').value = p ? p.cargo : '';
-    $('p-eliminar').hidden = !p || !!p.propio;
-    // (CDU) su QR propio es de la asistencia: aquí no se cambia (el servidor tampoco lo deja)
-    $('per-propio').hidden = !(p && p.propio);
-    ['p-codigo', 'p-nombre', 'p-empresa', 'p-cargo'].forEach(function (k) { $(k).disabled = !!(p && p.propio); });
-    $('p-guardar').hidden = !!(p && p.propio);
+    // (CDU) su QR propio es de la asistencia y (LAL) la persona, de Control documental o de «Personal por empresa»: aquí no se cambia (el servidor tampoco lo deja)
+    var deOtro = !!(p && (p.propio || p.documental || p.por_empresa));
+    $('p-eliminar').hidden = !p || deOtro;
+    $('per-propio').hidden = !(p && p.propio); $('per-doc').hidden = !(p && p.documental); $('per-emp').hidden = !(p && p.por_empresa);
+    ['p-codigo', 'p-nombre', 'p-empresa', 'p-cargo'].forEach(function (k) { $(k).disabled = deOtro; });
+    $('p-guardar').hidden = deOtro;
     $('p-meta').textContent = p && p.actualizado ? 'Último cambio: ' + fechaHora(p.actualizado) + (p.actualizado_por ? ' por ' + p.actualizado_por : '') : '';
     $('sec-permisos').hidden = !p;
     // (CDU) su carnet de ingreso para enmicar; el personal de AVBA con su QR propio tiene el suyo (el verde, en la asistencia)
@@ -552,7 +555,7 @@
      iniciar el proceso desde cero para tener una fotografía mejor». «Quitar la fotografía» (PERSONA_FOTO_QUITAR) la deja en el
      historial y todas las tabletas se enteran en su consulta de cada minuto: en la siguiente lectura se le pide otra, como la
      primera vez. En ATC no sale nada. */
-  function urlFotoPersona(id, mini) { return 'descargar.php?tipo=persona_foto&id=' + id + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(ses.token); }
+  function urlFotoPersona(id, mini) { return 'descargar.php?tipo=persona_foto&id=' + id + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(CA_LLAVE(ses.token)); }
   function pintarFotoPersona(r) {
     if (!r.con_ficha || !actual) { $('sec-foto').hidden = true; $('per-foto').innerHTML = ''; return; }
     var f = r.foto_persona;
@@ -937,7 +940,6 @@
     return get('DRIVE_ESTADO').then(function (r) {
       if (!r || r.status !== 'success') return;
       drive = r;
-      document.documentElement.classList.toggle('por-empresa', !!r.por_empresa); $('en-empresas').hidden = !r.por_empresa;
       var u = r.copias.length ? r.copias[0].id : 0;
       if (ultimaCopia >= 0 && u !== ultimaCopia) { cargar(); cargarFaltan(); cargarCargas(); }   // llegó otra copia: la base pudo cambiar
       ultimaCopia = u;
@@ -983,7 +985,7 @@
     var botones = '';
     if (ultima && c.por_empresa) botones += '<a class="btn chico" href="base-empresas.html">Personal por empresa</a>';
     else if (ultima && c.hay_archivo && c.resultado !== 'cargada') botones += '<button class="btn chico" type="button" data-revisar="' + c.id + '">Revisar y cargar</button>';
-    if (c.hay_archivo) botones += '<a class="btn sec chico" href="' + esc('descargar.php?tipo=drive&id=' + c.id + '&token=' + encodeURIComponent(ses.token)) + '" download>Descargar</a>';
+    if (c.hay_archivo) botones += '<a class="btn sec chico" href="' + esc('descargar.php?tipo=drive&id=' + c.id + '&token=' + encodeURIComponent(CA_LLAVE(ses.token))) + '" download>Descargar</a>';
     return h + (botones ? '<div class="acciones" style="margin-top:8px">' + botones + '</div>' : '') + '</div>';
   }
   $('c-drive').addEventListener('click', function (ev) {
@@ -1111,7 +1113,7 @@
     post('PADRON_EXCEL').then(function (r) {
       b.disabled = false;
       if (!r || r.status !== 'success') { toast((r && r.message) || 'No se pudo preparar el Excel.', true); return; }
-      var a = document.createElement('a'); a.href = r.url + '&token=' + encodeURIComponent(ses.token); a.download = r.archivo;
+      var a = document.createElement('a'); a.href = r.url + '&token=' + encodeURIComponent(CA_LLAVE(ses.token)); a.download = r.archivo;
       document.body.appendChild(a); a.click(); a.remove();
       toast('Descargando la base (' + r.personas + ' personas).');
     }).catch(function (e) { b.disabled = false; toast(e.message, true); });
@@ -1127,7 +1129,7 @@
     get('PADRON_FICHA', { codigo: pedidoId }).then(function (f) {
       if (f && f.persona) abrirPersona(f.persona);
       else if (!IDS.automaticos) abrirSoloId(pedidoId);    // ATC: un ID que no está en la base, con sus permisos
-      else abrirPersona(null, { codigo: pedidoId });
+      else toast('El ID ' + pedidoId + ' no está en la base.', true);
     });
   });
   cargarCargas();

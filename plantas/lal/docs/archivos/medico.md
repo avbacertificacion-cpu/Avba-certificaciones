@@ -9,3 +9,5 @@ El servicio médico: la toma de tensión arterial.
 **Con internet, el nombre y la compañía del servidor** (la consulta en línea, cuidado 25; regla `consultaEnLinea`, CDU): al escanear o escribir el ID se le pregunta al servidor (`consultarPersona` → `PERSONA_EN_LINEA`, que al servicio médico sólo le da el nombre y la compañía; a lo más 1.5 s, «Consultando la base de datos…»); vale mientras sea más nuevo que la copia (`T_COPIA`, `enBase`); sin internet o sin respuesta, la copia del equipo, y abajo del nombre dice de dónde salió (`#per-origen`).
 
 **QR más rápido** (CDU): en cuanto la consulta sale, «Leído: AVBA-0287 · consultando la base de datos…» al momento (`conAvisoConsulta(p, r)`, `textoCarnet`) y anota en la medición del lector la consulta y el resultado (`medirLector`).
+
+El ID se puede escribir como viene en el carnet («LAL-0001»: `sinLetras`), también al buscar en las tomas de hoy.

@@ -210,7 +210,7 @@
     }
     function urlFoto(id, equipo, mini) {
       return 'descargar.php?tipo=permiso_foto&id=' + encodeURIComponent(id) + (equipo ? '&que=equipo' : '') + (mini ? '&m=1' : '') +
-             '&token=' + encodeURIComponent(o.token ? o.token() || '' : '');
+             '&token=' + encodeURIComponent(CA_LLAVE(o.token ? o.token() : ''));
     }
     function botonFoto(x, equipo, que) {
       return '<button class="pa-mini" type="button" data-ver-foto="' + x.id + '" data-equipo="' + (equipo ? 1 : 0) + '" data-que="' + esc(que) + '" aria-label="Ver la foto ' +

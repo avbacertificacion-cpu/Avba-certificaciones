@@ -57,7 +57,7 @@
       <p>Cuando en una tableta sale <b>«AVBA Control de Accesos no responde»</b> o la app se cierra sola, la app anota en qué estaba
         (qué parte del programa tenía ocupada la pantalla, cuánta memoria había, qué equipo es) y lo manda aquí en cuanto tiene señal.
         Con eso se encuentra la causa. No trae datos de personas.</p>
-      <p id="txt-med" hidden style="margin-top:8px">La <b>medición del lector de QR</b> (CDU) la manda sola cada equipo, a lo más cada 2 horas:
+      <p id="txt-med" hidden style="margin-top:8px">La <b>medición del lector de QR</b> la manda sola cada equipo, a lo más cada 2 horas:
         cuánto tarda la cámara en abrir, cuántas imágenes revisa por segundo, cuánto tarda cada una y cuánto la consulta a la base de
         datos. Sólo tiempos y qué permite el equipo: ni IDs ni nombres.</p>
       <div class="fila" style="margin-top:10px"><button class="btn sec" type="button" id="b-actualizar">Actualizar</button></div>
@@ -147,7 +147,7 @@
     var med = VISTA === 'medicion';
     $('txt-med').hidden = !med;
     if (!datos.length) {
-      $('resumen').textContent = med ? 'Ningún equipo ha mandado su medición. La manda sola cada equipo de CDU (a lo más cada 2 horas) después de usar la cámara del lector de QR, con su sesión.'
+      $('resumen').textContent = med ? 'Ningún equipo ha mandado su medición. La manda sola cada equipo (a lo más cada 2 horas) después de usar la cámara del lector de QR, con su sesión.'
                                      : 'Ninguna tableta ha reportado nada. Si la app se traba en una, al abrirla de nuevo con señal el reporte llega solo.';
       $('lista').innerHTML = ''; return;
     }

@@ -109,14 +109,25 @@ function validarToken(PDO $pdo, ?string $token): ?array {
     return null;
 }
 
-/** El token que manda la pantalla: Authorization: Bearer, X-Token, cuerpo o URL. */
-function tokenDePeticion(array $cuerpo = []): ?string {
+/**
+ * La sesión que manda la pantalla: «Authorization: Bearer …». En la dirección (?token=) sólo vale en descargar.php, que se abre en otra pestaña o como imagen:
+ * si alguien comparte ese enlace, con él ya no se entra a la API (ver la nómina, las cuentas…).
+ */
+function tokenDePeticion(): ?string {
     $h = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
     if (preg_match('/Bearer\s+(\S+)/i', $h, $m)) return $m[1];
-    if (!empty($_SERVER['HTTP_X_TOKEN'])) return trim($_SERVER['HTTP_X_TOKEN']);
-    if (isset($cuerpo['token']) && is_string($cuerpo['token'])) return $cuerpo['token'];
-    if (isset($_GET['token']) && is_string($_GET['token'])) return $_GET['token'];
-    return null;
+    return basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) === 'descargar.php' && is_string($_GET['token'] ?? null) ? $_GET['token'] : null;
+}
+/**
+ * (LAL, cuidado 72) La sesión de la llave de las descargas, la que va en la dirección de descargar.php (js/llave-descarga.js: «d» y el SHA-256 de la sesión). De la llave no se puede sacar la sesión: quien reciba
+ * ese enlace no entra como esa cuenta. Lo que no es una llave se toma como la sesión: así la manda una página abierta desde antes de publicar esto. null: la sesión ya no está.
+ */
+function sesionDeLlave(PDO $pdo, ?string $llave): ?string {
+    if (!preg_match('/^d[0-9a-f]{64}$/', (string)$llave)) return $llave;
+    $st = $pdo->prepare("SELECT token FROM sesiones_usuario WHERE SHA2(CONCAT('descargas ', token), 256) = ? AND expira > ? LIMIT 1");
+    $st->execute([substr((string)$llave, 1), date('Y-m-d H:i:s')]);
+    $t = $st->fetchColumn();
+    return $t === false ? null : (string)$t;
 }
 
 /**

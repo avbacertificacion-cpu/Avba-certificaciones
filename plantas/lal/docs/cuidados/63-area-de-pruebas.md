@@ -82,3 +82,7 @@ o sin NSS, sus hojas de ejemplo se los inventan (`AreaEjemplos::completar`); vac
 **Lo que no se pudo probar aquí:** la cámara de un equipo leyendo un QR del área en papel, un iPhone de verdad.
 
 Las pruebas: `pantalla/area_pruebas` (que está aparte, el recorrido y que se actualiza sola) y `pantalla/area_mi_empresa` (el acceso por correo, la empresa del cliente y la persona que se agrega después).
+
+**Que no se quede en una versión vieja** (30/12/2026): el área se copia con la `copiar()` que ya tiene adentro; si la planta cambiaba algo que esa copia no esperaba, lanzaba el error y no copiaba nada, tampoco la `copiar()` ya corregida, y así para siempre. Ahora
+`alDia` trae primero sus tres archivos de reglas (`AreaPruebas`, `AreaEjemplos`, `AreaAccesos`), la página se vuelve a abrir y la vuelta siguiente ya copia con las nuevas. Son **cinco** papeles (con «Servicio médico»). «Salir», o la sesión vencida, regresa a la portada: el
+inicio de sesión de la planta no conoce los accesos del área. Se vacía a los 7 días sin usarse **o a los 30 de armada**, y la portada lo dice.

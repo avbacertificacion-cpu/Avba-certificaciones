@@ -62,19 +62,30 @@ final class FinProyecto {
         self::asegurar($pdo); GastoLectura::asegurar($pdo); $w = self::de($personaId); $a = self::con($empresaId, $personaId); $que = self::que($pdo, $empresaId, $personaId);
         $motivo = $personaId ? self::MOTIVO_PERSONA : self::MOTIVO;
         $corre = function (string $sql, array $x) use ($pdo): void { $pdo->prepare($sql)->execute($x); };
+        // Lo que guarda datos suyos en otras partes: la bitácora de los correos («Documento rechazado · Antidoping de…») y las tomas de presión. Sus tablas se preparan antes: crear una dentro cerraría la transacción
+        Correo::asegurar($pdo); Medico::asegurar($pdo);
+        $st = $pdo->prepare("SELECT codigo FROM doc_personas WHERE codigo <> '' AND empresa_id = ?" . ($personaId ? ' AND id = ?' : '')); $st->execute($a);
+        $claves = array_values(array_unique(array_map(fn($c) => ControlAccesos::claveId((string)$c), $st->fetchAll(PDO::FETCH_COLUMN))));
         $pdo->beginTransaction();
         try {
             $pdo->prepare("SELECT id FROM doc_empresas WHERE id = ? FOR UPDATE")->execute([$empresaId]);      // una marca «sí cumple» o un documento que llega en este momento, después
             $st = $pdo->prepare("SELECT h.ruta, h.mini FROM doc_hojas h JOIN doc_documentos d ON d.id = h.documento_id WHERE $w"); $st->execute($a); $rutas = $st->fetchAll(PDO::FETCH_NUM);
             foreach (['doc_hojas', 'doc_analisis', 'doc_huellas', 'doc_lista', 'doc_lista_si', 'doc_lista_no', 'doc_medico_notas'] as $t) $corre("DELETE x FROM $t x JOIN doc_documentos d ON d.id = x.documento_id WHERE $w", $a);
             if ($personaId) foreach (['si', 'no'] as $x) $corre("DELETE FROM doc_lista_$x WHERE persona_id = ?", [$personaId]);
+            $corre("UPDATE correos_envios c JOIN doc_documentos d ON c.tipo = 'documental' AND FIND_IN_SET(d.id, REPLACE(REPLACE(c.items, '[', ''), ']', '')) SET c.para = '', c.asunto = 'Aviso de un documento que ya se eliminó', c.error = '' WHERE $w", $a);
+            // Los renglones con su CURP y su NSS que se copiaron del SUA, del REPSE y de la carta de su empresa
+            if ($personaId) $corre("UPDATE doc_lista l JOIN doc_documentos d ON d.id = l.documento_id JOIN doc_personas p ON p.id = ? AND ((p.curp <> '' AND l.curp = p.curp) OR (p.nss <> '' AND l.nss = p.nss)) SET l.curp = '', l.nss = '' WHERE d.empresa_id = ?", [$personaId, $empresaId]);
+            // Sus tomas de presión se quedan sólo como números, para los reportes: sin nombre, número, puesto ni observaciones
+            foreach (array_chunk($claves, 200) as $k) $corre("UPDATE medico_tomas SET nombre = '', codigo = '', clave = '', cargo = '', observaciones = '' WHERE clave IN (" . implode(',', array_fill(0, count($k), '?')) . ")", $k);
             // Lo validado queda como registro (E); lo demás, quitado. El orden importa: MySQL usa el estado ya cambiado en los renglones que siguen
             $corre("UPDATE doc_documentos d SET d.nota = IF(d.esperados = 0 AND d.estado IN ('A', 'E'), d.nota, ''), d.motivo = IF(d.estado IN ('A', 'E'), '', ?), d.automatica = '', d.estado = IF(d.estado IN ('A', 'E'), 'E', 'X') WHERE $w", array_merge([$motivo], $a));
             $corre("UPDATE doc_personas SET curp = '', nss = '', baja_por = IF(activo = 1, ?, baja_por), baja = IF(activo = 1, ?, baja), activo = 0, cambiado = ?, cambiado_por = ? WHERE empresa_id = ?" . ($personaId ? ' AND id = ?' : ''),
                    array_merge([$por, $ahora, $ahora, $por], $a));
             if (!$personaId) {
                 $corre("UPDATE doc_empresas SET activo = 0, contacto = '', correos = '', telefono = '', nota = '', cambiado = ?, cambiado_por = ? WHERE id = ?", [$ahora, $por, $empresaId]);
-                $corre("UPDATE doc_invitaciones SET correo = '', nota = '' WHERE empresa_id = ?", [$empresaId]);
+                $corre("UPDATE correos_envios c JOIN doc_documentos d ON c.tipo = 'vencimientos' AND FIND_IN_SET(d.id, REPLACE(REPLACE(c.items, '[', ''), ']', '')) SET c.para = '', c.error = '' WHERE d.empresa_id = ?", [$empresaId]);
+                $corre("UPDATE correos_envios c JOIN doc_invitaciones i ON c.tipo = 'invitacion' AND c.items = CONCAT('[', i.id, ']') SET c.para = '', c.asunto = 'Invitación a una empresa que ya terminó', c.error = '' WHERE i.empresa_id = ?", [$empresaId]);
+                $corre("UPDATE doc_invitaciones SET correo = '', nota = '', envio_error = '' WHERE empresa_id = ?", [$empresaId]);
                 $corre("DELETE s FROM sesiones_usuario s JOIN doc_cuentas c ON c.usuario_id = s.usuario_id WHERE c.empresa_id = ?", [$empresaId]);
             }
             $corre("INSERT INTO doc_eliminados (empresa_id, persona_id, cuando, por, usuario, documentos, hojas, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",

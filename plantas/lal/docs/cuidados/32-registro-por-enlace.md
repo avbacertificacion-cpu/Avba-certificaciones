@@ -1,6 +1,6 @@
 # Cuidado 32 · El registro del personal de AVBA por enlace
 
-> **En TMZ** el personal de AVBA de la nómina es el de «Personal por empresa», con su mismo QR: ver el [cuidado 60](60-nomina-un-solo-qr.md). El formulario no pregunta por el QR ni aparta uno.
+> **En TMZ** el personal de AVBA de la nómina es el de «Personal por empresa», con su mismo QR: ver el [cuidado 60](60-nomina-un-solo-qr.md). El formulario no pregunta por el QR ni aparta uno: a quien es nuevo se le da al aprobarlo y lo ve en ese mismo enlace.
 
 **El registro del personal de AVBA por enlace: cada quien manda sus datos y su QR sirve cuando Nómina lo aprueba** (pedido del usuario:
 «genérame un apartado donde yo le pueda compartir este link al personal de AVBA y ellos llenen sus datos. Y ahí mismo al guardar, el

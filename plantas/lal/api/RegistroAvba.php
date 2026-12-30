@@ -240,7 +240,7 @@ final class RegistroAvba {
     /** La respuesta de un registro recibido */
     private function recibido(array $f, bool $duplicado): array {
         $e = $this->estadoDe($f);
-        $msg = Planta::avbaDeLaBase() ? 'Listo, ' . $this->primerNombre((string)$f['nombre']) . ': tus datos se enviaron. Nómina los revisa y con ellos te paga. Tu QR de la caseta es el que ya tienes.'
+        $msg = Planta::avbaDeLaBase() ? 'Listo, ' . $this->primerNombre((string)$f['nombre']) . ': tus datos se enviaron. Nómina los revisa y con ellos te paga. Si ya tienes tu QR de la caseta, es el mismo. Si eres nuevo, tu QR te aparece aquí, en este mismo enlace, cuando Nómina te apruebe.'
              : ($f['qr'] !== '' ? 'Listo, ' . $this->primerNombre((string)$f['nombre']) . ': tus datos se enviaron. Tu QR de AVBA es el ' . Personal::idMostrado((string)$f['qr']) . '. Funcionará en la caseta cuando Nómina revise tus datos y los apruebe.'
                                : 'Listo, ' . $this->primerNombre((string)$f['nombre']) . ': tus datos se enviaron. Nómina los revisa y los liga a tu QR de AVBA.');
         return ['status' => 'success', 'id' => (int)$f['id'], 'duplicado' => $duplicado, 'message' => $msg] + $e;

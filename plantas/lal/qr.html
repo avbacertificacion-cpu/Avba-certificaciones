@@ -78,7 +78,7 @@
         <label class="opcion" id="op-empresa"><input type="radio" name="quien" value="empresa"><div style="flex:1"><b>Una empresa</b>
           <div class="mas"><select id="empresa" aria-label="Empresa"></select></div></div></label>
         <label class="opcion"><input type="radio" name="quien" value="ids"><div style="flex:1;min-width:0"><b>Unos IDs</b><span class="cifras"> · búscalos por su nombre o escribe su ID</span>
-          <div class="mas"><textarea id="ids" placeholder="Ej. 10001, 10002 10015 · o de corrido: 10001-10050" aria-label="IDs"></textarea></div></div></label>
+          <div class="mas"><textarea id="ids" placeholder="Ej. LAL-0001, LAL-0005, 20001 · o de corrido: 20001-20050" aria-label="IDs"></textarea></div></div></label>
         <label class="opcion" id="op-tmp"><input type="radio" name="quien" value="temporales"><div style="flex:1"><b>Credenciales temporales</b><span class="cifras" id="c-tmp"></span>
           <div class="mas fila">
             <div><small>Desde el número</small><input type="number" id="t-desde" min="0" value="1" aria-label="Desde"></div>
@@ -204,7 +204,7 @@
                               : p.quien === 'asistencia' ? 'Nadie del personal de AVBA tiene todavía su credencial ligada.' : 'No hay nadie con eso en la base.';
       $('b-imprimir').hidden = !total;
       var av = [];
-      if (noEstan.length) av.push('No están en la base (no se imprimen): ' + noEstan.join(', ') + '.');
+      if (noEstan.length) av.push('No están en la base o su QR ya no sirve (no se imprimen): ' + noEstan.join(', ') + '.');
       if (noSon.length) av.push('No son credenciales del personal de AVBA (no se imprimen): ' + noSon.join(', ') + '.');
       if (av.length) { $('no-estan').textContent = av.join(' '); $('no-estan').hidden = false; }
     }).catch(function (e) {

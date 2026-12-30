@@ -192,12 +192,12 @@ final class AreaAccesos {
                     . $li('Cambia al papel de AVBA y valida cada documento.')
                     . $li('En la caseta, haz pasar a cada persona: verde si todo está aprobado, rojo si le falta algo o no viene en el SUA.') . '</ol>')
                 . '<p style="margin:12px 0 0;font-size:13px;color:#5a6072">Es una prueba: nada llega a la planta. Usa los documentos de ejemplo y no subas papeles de personas reales, porque los demás que tienen acceso ven lo mismo que tú. Funciona mejor en una computadora.</p>';
-        $texto = 'Hola, ' . $f['nombre'] . ': ' . ($otra ? 'esta es tu contraseña nueva para' : 'este es tu acceso a') . ' el área de pruebas del control de accesos de la planta ' . $planta . '. Entra a ' . $url . ' con tu usuario: ' . $f['usuario'] . ' y tu contraseña: ' . $clave . ' . Es una prueba: nada llega a la planta.';
+        $texto = 'Hola, ' . $f['nombre'] . ': ' . ($otra ? 'esta es tu contraseña nueva para el' : 'este es tu acceso al') . ' área de pruebas del control de accesos de la planta ' . $planta . '. Entra a ' . $url . ' con tu usuario: ' . $f['usuario'] . ' y tu contraseña: ' . $clave . ' . Es una prueba: nada llega a la planta.';
         $titulo = ($otra ? 'Tu contraseña nueva' : 'Tu acceso') . ' · Área de pruebas · ' . $corta;
         $r = (new Correo($pdo))->accesoPrueba($usr, (string)$f['correo'], $titulo, $dentro, $texto, (int)$f['id']);
         $a->prepare("UPDATE area_accesos SET enviado = ?, envio = ?, envio_error = ? WHERE id = ?")->execute([self::hora(), $r['ok'] ? 'enviado' : 'error', $r['ok'] ? '' : mb_substr((string)$r['message'], 0, 300), (int)$f['id']]);
         return ['status' => 'success', 'id' => (int)$f['id'], 'nombre' => (string)$f['nombre'], 'correo' => (string)$f['correo'], 'usuario' => (string)$f['usuario'], 'clave' => $clave, 'url' => $url, 'enviado' => $r['ok'],
-                'message' => $r['ok'] ? 'Se mandó ' . ($otra ? 'la contraseña nueva' : 'el acceso') . ' a ' . $f['correo'] . '.' : 'El acceso quedó listo, pero el correo no salió. ' . $r['message'] . ' Cópialo y mándaselo por otro medio.'];
+                'message' => $r['ok'] ? 'Se mandó ' . ($otra ? 'la contraseña nueva' : 'el acceso') . ' a ' . $f['correo'] . '.' : 'El correo no salió (por qué, se ve en «Cuentas», «Últimos envíos»). Copia el acceso y mándaselo por otro medio.'];
     }
     /** Que el área lea los documentos con la clave de Gemini de la planta: lo enciende Administración, porque se cobra a la misma cuenta */
     private static function ia(PDO $pdo, PDO $a, bool $si): array {

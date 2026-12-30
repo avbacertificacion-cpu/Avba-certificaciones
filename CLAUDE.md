@@ -51,7 +51,7 @@ dice cuáles lo tienen todavía. Se lleva el mismo día a todas (un arreglo no e
 Cada push a la rama publica **sólo la planta que cambió**, en su carpeta del hosting ([detalle](docs/publicar.md)). El candado: si un commit tocó
 una planta sin nombrarla en su título, esa planta no se publica y el flujo lo dice en rojo. `[publicar: tmz]` en el mensaje publica sólo ésa.
 Los cambios delicados (inicio de sesión, la API, lo que une a las plantas) salen de una en una —TMZ, CDU y al final ATC— y nunca en el cambio de
-turno (05:00–06:30 y 17:00–18:30, hora de México).
+turno, hora de México: ATC y CDU, 05:00–06:30 y 17:00–18:30; TMZ y LAL, 06:15–07:30 y 18:15–19:30.
 
 ## Lo único que une a las plantas
 

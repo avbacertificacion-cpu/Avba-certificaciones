@@ -3,7 +3,7 @@
 // apto. Así como al agregar nuevas empresas se coloque el correo electrónico… Yo puedo agregar cosas a la plataforma y se agregan al Excel, o yo
 // puedo agregar cosas al Excel y puedo consultar desde la plataforma y debe funcionar».
 //  1) lo que se hace en la plataforma  2) conectar la hoja  3) de la plataforma a la hoja  4) de la hoja a la plataforma  5) los dos a la vez
-//  6) lo que protege.  El script corre de verdad sobre una hoja simulada (hoja_falsa.mjs). Contra la planta LAL (plantas.sh). Datos inventados.
+//  6) quien ya sube sus documentos (cuidado 61)  7) lo que protege.  El script corre de verdad sobre una hoja simulada (hoja_falsa.mjs). Contra la planta LAL (plantas.sh). Datos inventados.
 import { execSync } from 'node:child_process';
 import { hojaFalsa } from './hoja_falsa.mjs';
 
@@ -141,7 +141,26 @@ const ids = async () => (await lista()).empresas.flatMap(x => x.personas.map(p =
 const era = await ids(), cab = h.filas.shift(), bloques = []; h.filas.forEach(f => { if (f[0] === 'EMPRESA') bloques.push([]); if (bloques.length && f[1]) bloques[bloques.length - 1].push(f); });
 h.filas = [cab, ...bloques.reverse().flatMap(b => [b[0], ...b.slice(1).reverse(), V.slice()])]; h.correr(); ok(await ids() === era && h.envios === 1, 'cambiar de orden las empresas y a su gente no cambia nada');
 
-// ══ 6) Lo que protege ══
+// ══ 6) Quien ya sube sus documentos: la hoja no le da otro QR (cuidado 61) ══
+const OMAR = 'OMAR ALEJANDRO SIFUENTES CARRANZA', IVAN = 'IVAN IBARRA COTA';
+await post('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Andamios Cerro Alto Demo' });
+const contratista = async nombre => (await post('DOC_PERSONA_GUARDAR', 'tok-admin', { empresa_id: +sql('SELECT MAX(id) FROM doc_empresas'), nombre, puesto: 'ANDAMIERO' })).persona.carnet;
+const qrO = await contratista(OMAR);
+h.filas[h.buscar('MONTAJES DEMO') + h.gente('MONTAJES DEMO').length + 1] = ['TEMPORAL', OMAR, 'OBRA', 'SÍ', '']; h.correr();
+l = await lista();
+ok(!(await per(OMAR)) && sql(`SELECT COUNT(*) FROM base_personas WHERE nombre = '${OMAR}'`) === '0' && l.hoja.avisos.some(a => a.includes(OMAR) && a.includes(qrO)) && h.filas[h.buscar(OMAR)][3] === 'SÍ', 'el contratista que alguien escribe en la hoja no se agrega: la página lo avisa y su renglón no se toca');
+v = version(); antes = JSON.stringify(h.filas); h.correr(); ok(h.envios === 1 && JSON.stringify(h.filas) === antes && version() === v, 'y no se queda dando vueltas: una sola consulta, sin escribir nada');
+await post('DOC_PERSONA_BAJA', 'tok-admin', { id: +sql(`SELECT id FROM doc_personas WHERE nombre = '${OMAR}'`), motivo: 'Ya no trabaja aquí' }); h.correr();
+ok(!(await per(OMAR)) && (await lista()).hoja.avisos.some(a => a.includes(OMAR) && /se dio de baja/.test(a)), 'si su empresa la da de baja, la hoja (que se revisa sola) tampoco la vuelve a dejar entrar');
+await contratista(IVAN); const iv = await per(IVAN);
+ok(iv.documental && h.buscar(IVAN) > 0, 'quien ya estaba en los dos lados y ahora sube documentos sale marcada: ' + JSON.stringify(iv.documental));
+await P('BASE_PERSONA_QUITAR', { id: iv.id }); h.correr();
+ok(h.buscar(IVAN) < 0 && !(await per(IVAN)) && /YA NO ESTÁ/.test(await entra(iv.id)), 'al quitarla en la plataforma también se quita de la hoja, y su QR de aquí ya no entra');
+h.filas[h.buscar(OMAR)] = ['TEMPORAL', IVAN, 'OBRA', 'SÍ', '']; h.correr();
+ok(!(await per(IVAN)) && (await lista()).hoja.avisos.some(a => a.includes(IVAN)), 'y si la vuelven a escribir en la hoja, no regresa');
+h.filas.splice(h.buscar(IVAN), 1); h.correr();
+
+// ══ 7) Lo que protege ══
 for (let i = 0; i < 12; i++) await P('BASE_PERSONA_GUARDAR', { empresa: M, nombre: 'PERSONA DE RELLENO ' + 'ABCDEFGHIJKL'[i].repeat(4), apto: 'SI' });
 h.correr(); const guardada = h.filas.map(f => [...f]), n = (await lista()).empresas.reduce((s, x) => s + x.personas.length, 0);
 h.filas = h.filas.slice(0, 6); h.correr();

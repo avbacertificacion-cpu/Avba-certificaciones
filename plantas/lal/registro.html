@@ -172,7 +172,7 @@
   var IDENT = { INE: 'INE', PASAPORTE: 'Pasaporte', LICENCIA: 'Licencia de conducir', OTRA: 'Otra' };
   var CON_REVERSO = { INE: 1, LICENCIA: 1 };
   var BANCOS = {};                         // los manda el servidor (REG_FORM)
-  var UN_QR = false;                       // (TMZ, cuidado 60) su QR es el que ya usa en la caseta: aquí no se pregunta ni se da otro
+  var UN_QR = false;                       // (TMZ, cuidado 60) su QR es el de «Personal por empresa»: aquí no se pregunta; a quien es nuevo se le da al aprobarlo
   var QR_DESDE = 90001;                    // el primer número del QR de AVBA de esta planta (REG_FORM: CDU 90001, TMZ 70001)
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function leer(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
@@ -391,7 +391,7 @@
   });
   function listo(r, este) {
     var nombre = mayus($('nombre').value);
-    if (!ENVIOS.some(function (e) { return e.uid === este.uid; })) ENVIOS.push({ uid: este.uid, token: este.token, nombre: nombre, qr: r.qr || '', fecha: new Date().toISOString().slice(0, 19).replace('T', ' ') });
+    if (!ENVIOS.some(function (e) { return e.uid === este.uid; })) ENVIOS.push({ uid: este.uid, token: este.token, nombre: nombre, qr: r.qr || '', fecha: new Date().toLocaleString('sv-SE') });     // la hora del teléfono («2026-12-29 18:55:00»), no la universal
     guardar(CLAVE_ENVIOS, ENVIOS.slice(-20));
     $('f').hidden = true; $('c-listo').hidden = false; $('c-envios').hidden = true;
     $('listo-tx').textContent = r.message || '';
@@ -444,7 +444,7 @@
     QR_DESDE = r.qr_desde || 90001; $('qr-pedido').placeholder = 'Ej. ' + QR_DESDE;
     if ((UN_QR = !!r.un_solo_qr)) {
       $('cab-tx').textContent = 'Tus datos para tu pago';
-      $('intro-tx').innerHTML = 'Con ellos Nómina de AVBA te paga. Tu QR de la caseta es el que ya tienes: no cambia.';
+      $('intro-tx').innerHTML = 'Con ellos Nómina de AVBA te paga. Si ya tienes tu QR de la caseta, es el mismo. Si eres nuevo, <b>tu QR te aparece aquí, en este mismo enlace</b>, cuando Nómina apruebe tus datos.';
       $('preg-qr').hidden = $('tiene-qr').hidden = $('queda-tx').hidden = true;
       pintarEnvios(ESTADOS);
     }

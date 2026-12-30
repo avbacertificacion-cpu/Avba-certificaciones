@@ -4,23 +4,24 @@
 
    uploads/accesos/ está cerrada al acceso directo (son datos personales):
    lo que guarda se entrega aquí, a una cuenta con sesión vigente.
+   <llave>: la de las descargas, que sale de la sesión y sólo sirve aquí (js/llave-descarga.js, sesionDeLlave).
 
-     descargar.php?tipo=acceso_foto&id=<registro>[&m=1]&token=<sesión>
-     descargar.php?tipo=incidencia_foto&id=<incidencia>[&m=1]&token=<sesión>
-     descargar.php?tipo=accesos_pdf&f=<archivo>&token=<sesión>
-     descargar.php?tipo=reporte&f=<archivo>&token=<sesión>      (Excel y PDF del tablero)
-     descargar.php?tipo=permiso_foto&id=<permiso>[&m=1][&que=equipo]&token=<sesión>   (pase o resguardo; o el equipo)
-     descargar.php?tipo=persona_foto&id=<foto>[&m=1]&token=<sesión> (la fotografía de una persona: api/Personas.php)
-     descargar.php?tipo=personal&f=<archivo>&token=<sesión>     (Excel de la base del personal)
-     descargar.php?tipo=asistencia&f=<archivo>&token=<sesión>   (Excel de la semana de asistencia)
-     descargar.php?tipo=drive&id=<copia>&token=<sesión>         (copia de la base que llegó de Drive: api/Drive.php)
-     descargar.php?tipo=registro_id&id=<registro>&lado=f|r&token=<sesión> (la identificación de un registro por enlace: api/RegistroAvba.php)
-     descargar.php?tipo=pago_comprobante&id=<pago>&token=<sesión>  (el comprobante de un pago de nómina: api/Pagos.php)
-     descargar.php?tipo=carnets&f=<archivo>&token=<sesión>      (CDU: el PDF de los carnets de ingreso, CARNETS_PDF: api/CarnetsPdf.php)
-     descargar.php?tipo=med_reporte&id=<hoja>[&m=1]&token=<sesión>  (una hoja del reporte del turno del servicio médico: api/ReportesMedico.php)
-     descargar.php?tipo=ind_reporte&id=<hoja>[&m=1]&token=<sesión>  (una lista del reporte de las inducciones: api/ReportesInduccion.php)
-     descargar.php?tipo=doc_hoja&id=<hoja>[&m=1]&token=<sesión>     (TMZ: una hoja de un documento del control documental: api/Documental.php)
-     descargar.php?tipo=doc_registro&f=<archivo>&token=<sesión>     (LAL: el Excel del registro de documentos: Documental::registro, cuidado 68)
+     descargar.php?tipo=acceso_foto&id=<registro>[&m=1]&token=<llave>
+     descargar.php?tipo=incidencia_foto&id=<incidencia>[&m=1]&token=<llave>
+     descargar.php?tipo=accesos_pdf&f=<archivo>&token=<llave>
+     descargar.php?tipo=reporte&f=<archivo>&token=<llave>      (Excel y PDF del tablero)
+     descargar.php?tipo=permiso_foto&id=<permiso>[&m=1][&que=equipo]&token=<llave>   (pase o resguardo; o el equipo)
+     descargar.php?tipo=persona_foto&id=<foto>[&m=1]&token=<llave> (la fotografía de una persona: api/Personas.php)
+     descargar.php?tipo=personal&f=<archivo>&token=<llave>     (Excel de la base del personal)
+     descargar.php?tipo=asistencia&f=<archivo>&token=<llave>   (Excel de la semana de asistencia)
+     descargar.php?tipo=drive&id=<copia>&token=<llave>         (copia de la base que llegó de Drive: api/Drive.php)
+     descargar.php?tipo=registro_id&id=<registro>&lado=f|r&token=<llave> (la identificación de un registro por enlace: api/RegistroAvba.php)
+     descargar.php?tipo=pago_comprobante&id=<pago>&token=<llave>  (el comprobante de un pago de nómina: api/Pagos.php)
+     descargar.php?tipo=carnets&f=<archivo>&token=<llave>      (CDU: el PDF de los carnets de ingreso, CARNETS_PDF: api/CarnetsPdf.php)
+     descargar.php?tipo=med_reporte&id=<hoja>[&m=1]&token=<llave>  (una hoja del reporte del turno del servicio médico: api/ReportesMedico.php)
+     descargar.php?tipo=ind_reporte&id=<hoja>[&m=1]&token=<llave>  (una lista del reporte de las inducciones: api/ReportesInduccion.php)
+     descargar.php?tipo=doc_hoja&id=<hoja>[&m=1]&k=<llave>          (una hoja de un documento del control documental: la llave sólo abre esa hoja, Documental::llaveHoja)
+     descargar.php?tipo=doc_registro&f=<archivo>&token=<llave>     (LAL: el Excel del registro de documentos: Documental::registro, cuidado 68)
 
    El guardia de caseta sólo ve las fotos que registró él y no baja PDF.
    El cliente sólo baja los reportes del tablero (ni fotos ni los otros PDF).
@@ -61,7 +62,8 @@ require_once __DIR__ . '/api/Documental.php';
 Planta::exigirCompleta();                              // sin sus reglas no contesta (503): nunca trabaja con las de otra planta
 $tipo = (string)($_GET['tipo'] ?? '');
 $pdo = Database::conexion();
-$usr = validarToken($pdo, tokenDePeticion());
+// La hoja de un documento se abre con su llave, no con la sesión en la dirección (quien reciba el enlace no entra como esa cuenta)
+$usr = validarToken($pdo, $tipo === 'doc_hoja' && isset($_GET['k']) ? Documental::sesionDeHoja($pdo, (int)($_GET['id'] ?? 0), (string)$_GET['k']) : sesionDeLlave($pdo, tokenDePeticion()));
 // La copia de una cuenta de otra planta (cuidado 33): sólo mientras su planta la deje ver ésta
 require_once __DIR__ . '/api/CuentasPlantas.php';
 if ($usr && in_array((string)$usr['rol'], CuentasPlantas::ROLES, true) && !CuentasPlantas::sigueValiendo($pdo, $usr)) $usr = null;
@@ -203,7 +205,7 @@ if ($tipo === 'acceso_foto' || $tipo === 'incidencia_foto') {
     $mimes = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp'];
     header('Content-Type: ' . ($mimes[$ext] ?? 'application/octet-stream'));
     header('Content-Disposition: inline; filename="' . $nombre . '"');
-    header('Cache-Control: private, max-age=86400');      // una hoja no cambia: cada una tiene su id
+    header('Cache-Control: private, no-store');           // identificaciones y documentos médicos: al salir no quedan en esa computadora
 } elseif ($tipo === 'doc_registro') {
     // (LAL, cuidado 68) El registro de los documentos en Excel (DOC_REGISTRO): Administración, el administrador de la planta y la revisión documental
     $archivo = basename((string)($_GET['f'] ?? ''));

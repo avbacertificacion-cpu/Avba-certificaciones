@@ -11,3 +11,5 @@ Fotos de credenciales, PDF y reportes del tablero, sólo con sesión (la cuenta 
 **Las hojas del reporte del turno del servicio médico** (`tipo=med_reporte&id=<hoja>[&m=1]`: la foto o el PDF, o su miniatura; ADMIN y PLANTA, cualquiera; MEDICO —en su lista blanca: `'MEDICO' => ['med_reporte']`, lo único que baja—, las de sus reportes; los demás, 404; `ReportesMedico::rutaArchivo`, se abre en el navegador como `REPORTE_MEDICO_<fecha>_<DIA|NOCHE>_<n>.<ext>`; cuidado 44).
 
 **Las hojas del control documental** (`tipo=doc_hoja&id=N[&m=1]`, TMZ; cuidado 51): ADMIN y REVISOR, cualquiera; PROVEEDOR, las de su empresa (`Documental::rutaHoja`; en su lista blanca sólo `doc_hoja`).
+
+**La llave de cada hoja** (LAL, cuidado 72): `tipo=doc_hoja&id=N&k=…` abre sólo esa hoja y muere al salir de la sesión (`Documental::sesionDeHoja`); con ella no se entra a nada más. Las hojas no se guardan en el navegador (`private, no-store`).

@@ -943,6 +943,18 @@ final class Requisitos {
         if ($bien) $out[] = ['dc', 'bien', $bien === 1 ? 'Documentos: 1 al día' : 'Documentos: ' . $bien . ' al día'];
         return $out;
     }
+    /**
+     * Los cursos que ve el supervisor [[nombre, grupo, fecha, vigencia]]: los de la base de ingreso (cu) y, en LAL (cuidado 21), los del control documental: su
+     * constancia DC-3 APROBADA, vigente o vencida con su fecha (dc: [nombre, 'ok', vence]). Lo que falta, se revisa o se observó no es un curso; lo de la empresa
+     * («… (de la empresa)») no es suyo.
+     */
+    public static function cursosDe(array $q): array {
+        $cu = $q['cu'] ?? [];
+        foreach ((array)($q['dc'] ?? []) as $d)
+            if (($d[1] ?? '') === 'ok' && preg_match('/DC[\s.-]*3|CURSO|CONSTANCIA DE (COMPETENCIAS|HABILIDADES)/iu', (string)$d[0]) && !preg_match('/ \(de [^()]+\)$/u', (string)$d[0]))
+                $cu[] = [(string)$d[0], '', '', (string)($d[2] ?? '')];
+        return $cu;
+    }
     /** «Póliza de seguro (ACE)» */
     private static function nombrePoliza(string $t): string {
         // (sin las palabras de su vencimiento: «ACE VENCE 01-02-27» → «ACE»)

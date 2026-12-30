@@ -35,3 +35,5 @@ Cada empresa es una empresa completa: sus documentos, su personal y su cuenta. S
 - La gente de la subcontratada no se busca en el SUA de la principal para dejarla entrar: sólo para decir dónde está la discrepancia.
 
 Pruebas: `api/subcontratos` y `pantalla/subcontratos`.
+
+**Si no le llegó su acceso** (30/12/2026): mientras no haya entrado nunca, la empresa que la registró se lo manda otra vez desde su portal, con el correo corregido (`DOC_SUB_REENVIAR`). Después de que entró, ya no: es su cuenta.

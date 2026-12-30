@@ -89,7 +89,7 @@
         <b>Control de accesos</b><span>Registros por turno, En planta, movimientos por ID, incidencias y PDF.</span></a>
       <a class="mosaico" href="personal.html" id="m-personal" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2.5"/><path d="M5.5 16.5c.6-1.8 1.9-2.8 3.5-2.8s2.9 1 3.5 2.8M14 9h4M14 13h4"/></svg>
-        <b>Personal y permisos</b><span>Base de IDs y nombres (desde Excel), y permisos de herramienta, celular o computadora.</span></a>
+        <b>Personal y permisos</b><span>Buscar a cada persona de la planta y darle permisos de herramienta, celular o computadora.</span></a>
       <!-- (LAL, cuidado 61) La base de personal por empresa (cuidado 54), aquí sólo para quien no sube documentos: el personal de AVBA y el de la planta. base-empresas.html -->
       <a class="mosaico con-dibujo" href="base-empresas.html" id="m-base-empresas" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V6l8-3v18M11 9h8a2 2 0 012 2v10M3 21h18"/><path d="M6.5 9h1M6.5 13h1M6.5 17h1M15 13h2M15 17h2"/></svg>
@@ -100,7 +100,7 @@
         <b>Carnets de ingreso</b><span>Imprimir los carnets para enmicar: uno, los que entraron unos días, una empresa o todos.</span></a>
       <a class="mosaico" href="cuentas.html" id="m-cuentas" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M17 8h5M19.5 5.5v5"/></svg>
-        <b>Cuentas</b><span>Guardias de caseta, administrador de la planta, cliente y Administración AVBA.</span></a>
+        <b>Cuentas</b><span>La caseta, el administrador de la planta, la revisión documental, el servicio médico de Quantum, el cliente y Administración AVBA.</span></a>
       <a class="mosaico" href="medico.html" id="m-medico" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z"/><path d="M4 12h4l2-3 3 6 2-3h5"/></svg>
         <b>Servicio médico</b><span>Toma de tensión arterial: escanear o escribir el ID, apto o no apto. Las gráficas están en el Tablero.</span></a>
@@ -320,7 +320,7 @@
         var av = $('aviso-base');
         av.style.display = r.base_personal === 0 ? 'block' : 'none';       // sólo cuando el servidor dice que está vacía
         if (r.base_personal > 0) $('m-personal').querySelector('span').textContent = r.base_personal.toLocaleString('es-MX') + (r.base_personal === 1 ? ' persona' : ' personas') +
-          ' en la base (desde Excel). Permisos de herramienta, celular o computadora.';
+          ' en la base. Permisos de herramienta, celular o computadora.';
       }
       else if (r && r.codigo === 'SIN_SESION') fuera();
     }).catch(function () {});

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Carnets de ingreso · Control de Accesos · AVBA</title>
 <script src="js/planta.js"></script>  <!-- primero: de qué planta es (ATC, CDU) y sus datos aparte en el navegador -->
+<script src="js/llave-descarga.js"></script>
 <script src="js/vista-previa.js"></script>  <!-- después de planta.js: la vista previa de los perfiles (CDU) -->
 <link rel="icon" href="assets/logos/avba.png">
 <meta name="theme-color" content="#0B2545">
@@ -43,7 +44,8 @@
   .opcion.sel .mas{display:block}
   .opcion select,.opcion textarea,.opcion input[type=date]{font:inherit;font-size:15px;border:1.5px solid var(--borde);border-radius:10px;padding:9px 10px;width:100%;box-sizing:border-box;background:#fff}
   .opcion textarea{min-height:64px;resize:vertical}
-  .fechas{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .fechas{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}   /* en un teléfono angosto, una debajo de la otra */
+  .fechas input{min-width:0}
   .fechas label{font-size:13px;color:var(--sub);display:grid;gap:3px}
   .atajos{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
   .atajos button{font:inherit;font-size:13px;border:1.5px solid var(--borde);background:#fff;border-radius:999px;padding:5px 11px;cursor:pointer;color:var(--texto)}
@@ -116,10 +118,10 @@
 <body>
 <header class="barra">
   <a class="atras" id="atras" href="personal.html" aria-label="Regresar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
-  <div><h1>Carnets de ingreso <span class="planta-nombre" data-planta hidden></span></h1><div class="sub">Para imprimir, recortar y enmicar</div></div>
+  <div><h1>Carnets de ingreso <span class="planta-nombre" id="t-planta" data-planta hidden></span></h1><div class="sub">Para imprimir, recortar y enmicar</div></div>
 </header>
 <main class="ancho">
-  <div class="card" id="sin-permiso" hidden><p class="aviso mal" id="sin-permiso-tx">Sólo Administración AVBA, el administrador de la planta y el auxiliar imprimen los carnets de ingreso.</p><a class="btn sec" href="index.html">Regresar</a></div>
+  <div class="card" id="sin-permiso" hidden><p class="aviso mal" id="sin-permiso-tx">Sólo Administración AVBA y el administrador de la planta imprimen los carnets de ingreso.</p><a class="btn sec" href="index.html">Regresar</a></div>
 
   <div id="controles" hidden>
     <form class="card" id="f-carnet">
@@ -140,7 +142,7 @@
             <p class="nota">También quien cambió de carnet esos días (por ejemplo, tenía un ID del sistema y ya trae el suyo).</p>
           </div></div></label>
         <label class="opcion"><input type="radio" name="quien" value="ids"><div style="flex:1;min-width:0"><b>Uno o unos carnets</b><span class="cifras"> · búscalos por su nombre o escribe su número</span>
-          <div class="mas"><textarea id="ids" placeholder="Ej. AVBA-0001, AVBA-0005 · o de corrido: 0001-0010" aria-label="Números de carnet"></textarea></div></div></label>
+          <div class="mas"><textarea id="ids" placeholder="Ej. LAL-0001, LAL-0005 · o de corrido: 0001-0010" aria-label="Números de carnet"></textarea></div></div></label>
         <label class="opcion"><input type="radio" name="quien" value="empresa"><div style="flex:1"><b>Una empresa</b>
           <div class="mas"><select id="empresa" aria-label="Empresa"></select></div></div></label>
         <label class="opcion"><input type="radio" name="quien" value="todos"><div><b>Todos</b><span class="cifras" id="c-todos"></span></div></label>
@@ -202,6 +204,7 @@
   if (ses.rol !== 'ADMIN' && ses.rol !== 'PLANTA' && ses.rol !== 'AUXILIAR' && !DOCUMENTAL) { $('sin-permiso').hidden = false; return; }
   if (ses.rol === 'AUXILIAR') $('atras').href = 'cargar-base.html';     // su única página
   if (DOCUMENTAL) $('atras').href = ses.rol === 'PROVEEDOR' ? 'proveedor.html' : 'documental.html';
+  if (ses.rol === 'PROVEEDOR') $('t-planta').removeAttribute('data-planta');    // a una empresa «Planta LAL» no le dice nada: abajo, su nombre (cuidado 50)
   var URL_Q = new URLSearchParams(location.search);
   var PLANTA_TX = 'PLANTA ' + String((window.CA_PLANTA && CA_PLANTA.nombre) || '').toUpperCase();
 
@@ -247,6 +250,7 @@
     $('controles').hidden = false;
     if (r.proveedor) {                       // el proveedor: los de su empresa (uno, unos o todos)
       PROV = true;
+      $('t-planta').textContent = 'Planta ' + r.planta_publica; $('t-planta').hidden = false; document.title = 'Carnets de ingreso · AVBA';
       ['fechas', 'empresa'].forEach(function (v) { var x = document.querySelector('#opciones input[value=' + v + ']'); if (x) x.closest('.opcion').hidden = true; });
       $('caja-orden').hidden = true;
       elegir('todos');
@@ -515,7 +519,7 @@
         if (ULTIMO) delete ULTIMO.p.desde_n;
         $('b-pdf').hidden = !total || DOCUMENTAL; $('b-correo').hidden = !total || DOCUMENTAL;   // (el PDF del servidor y el correo: no el control documental)
         var av = [];
-        if (info.no_estan_total) av.push('No están en la base (no se imprimen): ' + lista(info.no_estan, info.no_estan_total) + '.');
+        if (info.no_estan_total) av.push('No están en la base o su QR ya no sirve (no se imprimen): ' + lista(info.no_estan, info.no_estan_total) + '.');
         if ((info.no_son || []).length) av.push('Son del personal de AVBA con su QR propio (no se imprimen aquí: su carnet es el verde, en Control de asistencia → Colaboradores): ' + info.no_son.join(', ') + '.');
         else if (info.propios && q !== 'ids') av.push((info.propios === 1 ? 'No va 1 persona' : 'No van ' + info.propios + ' personas') + ' del personal de AVBA con su QR propio: su carnet es el verde, en Control de asistencia → Colaboradores.');
         if (chicos.length) av.push('Con el nombre o la empresa muy largos, revisa cómo quedó: ' + chicos.join(', ') + '.');
@@ -533,7 +537,7 @@
         mismo diseño de esta página (api/CarnetsPdf.php) y lo manda desde el correo del Sistema de Gestión a los correos del cliente
         que registró Administración AVBA en Cuentas (js/correo.js) ── */
   var ULTIMO = null, SEL = null;
-  function urlPdf(r) { return r.url + '&token=' + encodeURIComponent(ses.token); }
+  function urlPdf(r) { return r.url + '&token=' + encodeURIComponent(CA_LLAVE(ses.token)); }
   $('b-pdf').addEventListener('click', function () {
     if (!ULTIMO) return;
     var b = this, w = null;

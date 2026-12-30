@@ -173,10 +173,27 @@ class Auth {
         } catch (\Throwable $e) { return ''; }
     }
 
+    /** Una contraseña pegada del correo con un espacio de más, con la primera en mayúscula (el teclado del teléfono) o sin sus guiones: como la generó el sistema (Documental::claveAlAzar). Otra con
+     *  espacios a los lados, sin ellos. '' si no hay otra forma de escribirla */
+    private static function comoSeGenero(string $p): string {
+        $x = trim((string)preg_replace('/[\s\x{00A0}\x{200B}-\x{200D}\x{FEFF}]+/u', ' ', $p));
+        if (preg_match('/^([a-z2-9]{4})[\s\-\x{2010}-\x{2015}]*([a-z2-9]{4})[\s\-\x{2010}-\x{2015}]*([a-z2-9]{4})$/iu', $x, $m)) $x = strtolower($m[1] . '-' . $m[2] . '-' . $m[3]);
+        return $x === $p ? '' : $x;
+    }
+    /** Lo que se le dice a una contraseña que se adivina fácil; '' si está bien. Con la cuenta de una empresa se abren identificaciones y documentos médicos */
+    private static function facil(string $p, string $usuario): string {
+        $k = mb_strtolower($p); $l = (string)preg_replace('/[^a-z0-9]+/', '', strtr($k, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ñ' => 'n', '@' => 'a', '$' => 's'])); $u = (string)preg_replace('/[^a-z0-9]+/', '', strtolower($usuario));
+        $sec = '01234567890123456789 98765432109876543210 abcdefghijklmnopqrstuvwxyz qwertyuiop asdfghjkl zxcvbnm';
+        $mala = preg_match('/^(.)\1*$/u', $k) || str_contains($sec, $l) || preg_match('/^(\d{2,4})\1+$/', $l) || ($u !== '' && strlen($u) >= 3 && preg_match('/^' . preg_quote($u, '/') . '\d{0,4}$/', $l))
+            || preg_match('/^(password|passw0rd|contrasena|clave|qwerty\w{0,4}|admin|administrador|usuario|bienvenido|mexico|avba|quantum|laguna|lalaguna|planta|acceso|accesos|caseta|guardia)\d{0,6}$/', $l);
+        return $mala ? 'Esa contraseña se adivina fácil: usa otra (por ejemplo, tres palabras con un número).' : '';
+    }
+
     /* ── Entrar ─────────────────────────────────────────────────────────── */
     public function login(array $p): array {
         $pass = (string)($p['password'] ?? '');
         if (trim((string)($p['usuario'] ?? '')) === '' || $pass === '') return ['status' => 'error', 'message' => 'Escribe tu usuario y tu contraseña.'];
+        if (str_contains((string)$p['usuario'], '@')) return ['status' => 'error', 'message' => 'Tu usuario no es tu correo: es el que viene en tu invitación, una palabra corta (por ejemplo, «montajes»).'];
         $usuario = self::comoSeGuarda((string)$p['usuario']);
         if ($usuario === '') return ['status' => 'error', 'message' => 'Usuario o contraseña incorrectos.'];
         if (($restan = $this->enEspera($usuario)) > 0) return ['status' => 'error', 'espera' => $restan, 'message' => 'Demasiados intentos fallidos. ' . self::textoEspera($restan) . '.'];
@@ -203,7 +220,11 @@ class Auth {
             // Siempre se verifica (aunque no exista la cuenta) para no delatar cuáles existen por el tiempo: contra una huella de mentira, del
             // mismo costo que las guardadas
             $hash = $row['password_hash'] ?? sprintf('$2y$%02d$', PASSWORD_BCRYPT_DEFAULT_COST) . substr(strtr(base64_encode(random_bytes(40)), '+', '.'), 0, 53);
-            $valido = password_verify($pass, $hash) && $row && (int)$row['activo'] === 1;
+            $bien = password_verify($pass, $hash);
+            if (!$bien && ($otra = self::comoSeGenero($pass)) !== '') $bien = password_verify($pass = $otra, $hash);
+            $valido = $bien && $row && (int)$row['activo'] === 1;
+            // Sólo a quien puso su contraseña bien: si no, se sabría qué cuentas existen
+            if ($bien && $row && !$valido) return ['status' => 'error', 'message' => 'Tu cuenta está desactivada. Si es un error, avísale a AVBA: certificaciones@avba.com.mx.'];
         }
         if (!$valido) {
             // ¿La cuenta es de otra planta? Cada quien entra a la suya sin elegir: login.html entra ahí. No es un intento
@@ -273,13 +294,15 @@ class Auth {
        iniciar sesión el teléfono recibe una llave (sólo la conoce ese teléfono; aquí se guarda su
        huella) y cada registro la lleva consigo: con ella el registro se sube a nombre de la cuenta
        que lo capturó, con su turno, y sólo sirve para subir registros (ver api/index.php). Dura
-       DIAS_LLAVE días y no se borra al cerrar la sesión. */
+       DIAS_LLAVE días y no se borra al cerrar la sesión. (LAL) Los días cuentan desde su último
+       uso, no desde que se dio: la sesión de la caseta se alarga sola mientras se usa (api/index.php,
+       ACCESOS_ALERTAS_16H) y a los 30 días de entrar la tableta seguía en verde sin que nada subiera. */
     public const DIAS_LLAVE = 30;
 
     public static function llaveNueva(PDO $pdo, int $usuarioId): string {
         $llave = 'L' . bin2hex(random_bytes(24));
         $ahora = date('Y-m-d H:i:s');
-        $pdo->prepare("DELETE FROM ca_llaves_envio WHERE creado < ?")->execute([date('Y-m-d H:i:s', time() - self::DIAS_LLAVE * 86400)]);
+        $pdo->prepare("DELETE FROM ca_llaves_envio WHERE COALESCE(ultimo_uso, creado) < ?")->execute([date('Y-m-d H:i:s', time() - self::DIAS_LLAVE * 86400)]);
         $pdo->prepare("INSERT INTO ca_llaves_envio (llave, usuario_id, creado) VALUES (?, ?, ?)")->execute([hash('sha256', $llave), $usuarioId, $ahora]);
         return $llave;
     }
@@ -293,7 +316,7 @@ class Auth {
         foreach (['u.turno, u.modo', 'u.turno, NULL AS modo', 'NULL AS turno, NULL AS modo'] as $col) {
             try {
                 $st = $pdo->prepare("SELECT u.id, u.usuario, u.rol, u.nombre, $col FROM ca_llaves_envio l INNER JOIN usuarios u ON u.id = l.usuario_id
-                                      WHERE l.llave = ? AND l.creado >= ? AND u.activo = 1");
+                                      WHERE l.llave = ? AND COALESCE(l.ultimo_uso, l.creado) >= ? AND u.activo = 1");
                 $st->execute([$h, date('Y-m-d H:i:s', time() - self::DIAS_LLAVE * 86400)]);
                 $u = $st->fetch(PDO::FETCH_ASSOC);
                 if (!$u) return null;
@@ -472,6 +495,7 @@ class Auth {
         if (!in_array($rol, self::ROLES, true)) return ['status' => 'error', 'message' => 'Elige el perfil de la cuenta.'];
         if (!self::perfilDisponible($rol)) return ['status' => 'error', 'message' => self::sinPerfilAqui($rol)];
         if (mb_strlen($pass) < self::MIN_CONTRASENA) return ['status' => 'error', 'message' => 'La contraseña debe tener al menos ' . self::MIN_CONTRASENA . ' caracteres.'];
+        if (($m = self::facil($pass, $usuario)) !== '') return ['status' => 'error', 'message' => $m];
         // Guardia de caseta: su turno (día o noche) decide el turno de todo lo que registra.
         // Equipo fijo (sólo entradas o sólo salidas): sin turno, va por el reloj. En la planta donde cómo registra cada tableta lo
         // decide el guardia en la caseta (CDU, regla modoEquipo; pedido del usuario: «que ya no pida el cómo registra, que sea
@@ -567,6 +591,7 @@ class Auth {
         }
         if (!empty($p['password'])) {
             if (mb_strlen((string)$p['password']) < self::MIN_CONTRASENA) return ['status' => 'error', 'message' => 'La contraseña debe tener al menos ' . self::MIN_CONTRASENA . ' caracteres.'];
+            if (($m = self::facil((string)$p['password'], (string)$c['usuario'])) !== '') return ['status' => 'error', 'message' => $m];
             $sets[] = 'password_hash = ?'; $args[] = password_hash((string)$p['password'], PASSWORD_DEFAULT); $cerrar = true;
         }
         // Modo (equipo fijo de entradas o de salidas) y turno del guardia. En CDU (regla modoEquipo) la cuenta no lo tiene: lo
@@ -658,11 +683,19 @@ class Auth {
             return ['status' => 'error', 'codigo' => 'EN_SU_PLANTA', 'planta' => $esp['origen'], 'planta_nombre' => $n,
                     'message' => "Tu cuenta es de la planta {$n}: tu contraseña se cambia allá (es la misma para todas tus plantas)."];
         }
+        // Equivocarse en la actual también cuenta y hace esperar: en una sesión abierta en otro equipo no se puede adivinar sin límite
+        $usuario = (string)($yo['usuario'] ?? '');
+        if (($restan = $this->enEspera($usuario)) > 0) return ['status' => 'error', 'espera' => $restan, 'message' => 'Demasiados intentos fallidos. ' . self::textoEspera($restan) . '.'];
         $st = $this->pdo->prepare("SELECT password_hash FROM usuarios WHERE id = ?");
-        $st->execute([(int)$yo['id']]);
-        if (!password_verify((string)($p['actual'] ?? ''), (string)$st->fetchColumn())) return ['status' => 'error', 'message' => 'La contraseña actual no es correcta.'];
-        $nueva = (string)($p['nueva'] ?? '');
+        $st->execute([(int)$yo['id']]); $hash = (string)$st->fetchColumn(); $act = (string)($p['actual'] ?? '');
+        if (!password_verify($act, $hash) && (($otra = self::comoSeGenero($act)) === '' || !password_verify($otra, $hash))) {
+            $espera = $this->anotarFallo($usuario);
+            return ['status' => 'error', 'message' => $espera > 0 ? 'Demasiados intentos fallidos. ' . self::textoEspera($espera) . '.' : 'La contraseña actual no es correcta.'] + ($espera > 0 ? ['espera' => $espera] : []);
+        }
+        $this->pdo->prepare("DELETE FROM login_intentos WHERE usuario = ?")->execute([$usuario]);
+        $nueva = trim((string)($p['nueva'] ?? ''));      // pegada con un espacio al final, después no entraría
         if (mb_strlen($nueva) < self::MIN_CONTRASENA) return ['status' => 'error', 'message' => 'La contraseña nueva debe tener al menos ' . self::MIN_CONTRASENA . ' caracteres.'];
+        if (($m = self::facil($nueva, (string)($yo['usuario'] ?? ''))) !== '') return ['status' => 'error', 'message' => $m];
         $this->pdo->prepare("UPDATE usuarios SET password_hash = ? WHERE id = ?")->execute([password_hash($nueva, PASSWORD_DEFAULT), (int)$yo['id']]);
         self::cerrarSesionesDe($this->pdo, (int)$yo['id'], $yo['token'] ?? null);
         $otras = CuentasPlantas::deSesion($this->pdo, $yo);

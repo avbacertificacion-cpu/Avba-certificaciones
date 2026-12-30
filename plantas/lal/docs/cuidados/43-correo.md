@@ -41,3 +41,6 @@ correo (el tablero).
 
 **(TMZ) Los QR por empresa** (cuidado 54): «Personal por empresa» manda a cada empresa los QR de su gente, al correo que está frente a ella en la hoja
 (`enviarQrEmpresa`; tipo `qr_empresa` en la bitácora; tope de 80 por hora y por cuenta).
+
+**En La Laguna** (30/12/2026): también salen las invitaciones, los avisos de documentos regresados (`documental`: a lo más 6 por hora y 20 al día por empresa; el último dice que hay más en su portal) y el de lo que está por vencer (`vencimientos`, [70](70-aviso-de-vencimientos.md)). El
+correo espera a lo más 15 segundos y la base aguanta 15 minutos sin usarse mientras tanto (`wait_timeout`): con el del hosting (20 segundos) un correo lento dejaba error 500 aunque hubiera llegado. Los asuntos dicen «La Laguna», no «LAL».

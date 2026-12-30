@@ -7,7 +7,7 @@ Reglas propias de **LAL** (La Laguna, Gómez Palacio, Durango; cuidado 50), copi
 **«LAL-0001»** (`tarjeta.qr.carnet` y `qr.patron`), los IDs del sistema desde el **20001** (`ids.desde`) y las credenciales temporales **«VLAL-0100»**
 (`tarjeta.temporal.prefijos`).
 
-**`documental`** es aquí lo principal (cuidados 51 y 61): los documentos deciden quién entra. **`basePorEmpresa`** y **`avbaDeLaBase`** quedan para el personal de AVBA
+**`documental`** es aquí lo principal (cuidados 51 y 61): los documentos deciden quién entra; por eso `sharepoint` va en `false` y `perfiles` no trae al auxiliar (nadie carga un Excel de personal). **`basePorEmpresa`** y **`avbaDeLaBase`** quedan para el personal de AVBA
 y el de la planta, que no suben documentos (cuidados 54, 60 y 61).
 
 Como en TMZ: la misma tableta para la entrada y la salida (`tarjeta.entradaSalidaAuto`, `entradaSalidaSeg`: cuidado 52), el resultado sin botones ni fotografías

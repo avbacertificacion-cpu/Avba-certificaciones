@@ -120,7 +120,7 @@
   }
   function descarga(a, mini) {
     var s = sesion() || {};
-    return 'descargar.php?tipo=med_reporte&id=' + a.id + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(s.token || '');
+    return 'descargar.php?tipo=med_reporte&id=' + a.id + (mini ? '&m=1' : '') + '&token=' + encodeURIComponent(CA_LLAVE(s.token));
   }
 
   /* ── El formulario ── */

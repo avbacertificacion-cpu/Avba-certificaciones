@@ -18,8 +18,15 @@ donde se copió. Allá quien decide es «Personal por empresa», un SÍ o NO pue
 
 **«Personal por empresa» es aquí para quien no sube documentos**: el personal de AVBA (la nómina lo toma de ahí, cuidado 60) y el de la planta. Por eso:
 
-- a quien ya está activo en el control documental **no se le agrega ahí** (`BaseEmpresas::enDocumental`, respuesta `YA_ESTA`): con un segundo QR entraría sin
-  documentos. Si de verdad es otra persona que se llama igual, la página pregunta y se agrega (`aunque`);
+- a quien ya está activo en el control documental **no se le agrega ahí**: ni a mano (`BaseEmpresas::enDocumental`, respuesta `YA_ESTA`) ni con el Excel o la hoja de
+  Google (`aplicar`: sale en los avisos, sin QR; tampoco cuando allá se da de baja, porque la hoja se revisa sola). Con un segundo QR entraría sin documentos. Si de verdad es otra persona que se llama igual, la página pregunta y se
+  agrega (`aunque`, `otra`);
+- si fue al revés (ya estaba ahí y después su empresa la registró), `base-empresas.html` lo dice arriba, con «Quitar de aquí» y «Es otra persona»: nadie la quita solo;
+- **«Personal y permisos» no agrega gente**: ni con un Excel (tampoco con la copia de Drive o al sustituir la base) ni a mano (`Personal::sinCarga`). Esas personas entraban
+  en verde sin un solo documento. Ahí sólo se busca y se dan permisos; los datos del contratista se cambian en Control documental y los de los demás, en «Personal por
+  empresa» (`TXT_DOCUMENTAL`, `TXT_POR_EMPRESA`). Por eso en LAL no hay tarjeta de SharePoint (27), «Cargar Excel» (29), auxiliar (30) ni «Sustituir la base» (42);
+- **los carnets y los QR** (todos, por empresa o por número) no incluyen a quien se dio de baja ni a la gente de una empresa desactivada (`Personal::sinQr`), y esa empresa ya
+  no puede pedir los suyos;
 - la caseta **no autoriza a mano** a quien le faltan documentos: el botón «Autorizar su entrada» (cuidado 57) sólo sale para la gente de «Personal por empresa».
   Si alguien tiene que entrar sin un archivo, el administrador de la planta o Administración marcan «✔ Sí cumple» en ese documento (cuidado 51);
 - lo dicen el menú y un aviso arriba de `base-empresas.html` (`#sin-docs`).

@@ -2,6 +2,9 @@
 
 Personal y permisos: la base, los permisos, cargar Excel, copias.
 
+**En La Laguna** (cuidado 61) sólo se busca a la gente y se dan permisos: no se agrega a nadie ni se carga un Excel (`<html class="por-empresa">` esconde esos botones y las tarjetas de Drive y
+SharePoint; el servidor tampoco lo deja). La ventana de un contratista o de alguien de «Personal por empresa» es de sólo lectura y dice dónde se cambia (`#per-doc`, `#per-emp`).
+
 **Personal y permisos** (ADMIN y PLANTA; el auxiliar de CDU va a `cargar-base.html` y el de permisos de dispositivos a `dispositivos.html`, cuidado 47): «Cargar Excel» con su revisión y la tarjeta de SharePoint son de `js/carga-base.js` (cuidado 30);
 
 **«Últimas cargas de la base»** (donde alguien más sube el Excel: el auxiliar en CDU y TMZ, o una cuenta con la casilla en ATC, cuidado 55; sin cargas, la tarjeta no sale; `#c-cargas`, `cargarCargas` → `PADRON_CARGAS`: las 20 más recientes, cuándo, quién —«(auxiliar)»—, de dónde, cuándo se guardó el Excel, cuántas nuevas, con cambios y con requisitos, los IDs nuevos con «Imprimir sus QR», «Es la misma persona» y las ligas aprobadas; la que se sustituyó, «♻ Base sustituida con el Excel» —`[data-sustituida]`— con los carnets que tomaron el nombre del Excel —`details[data-renombres]`— y «Base sustituida:» en quién salió).

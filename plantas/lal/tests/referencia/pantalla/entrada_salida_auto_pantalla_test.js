@@ -107,15 +107,15 @@ async function salirDeLaCamara(p) {
 (async () => {
   const b = await chromium.launch();
   try {
-    // ── La base de LAL: personas inventadas (sus IDs los pone el sistema, del 20001) y una del control documental, sin documentos ──
+    // ── La base de LAL: personas inventadas (directo en la base: a mano sólo se agregan en «Personal por empresa», cuidado 61) y una del control
+    //    documental, sin documentos ──
     const ids = [];
     for (const nombre of ['RAMIRO ESTEBAN VILLARREAL DUARTE', 'LUCIA FERNANDA OCHOA MIRELES', 'PEDRO VEGA CRUZ', 'NORMA ISELA TREVIÑO GARZA', 'JORGE ALBERTO CANTU SALAZAR', 'ANA PAULINA ESCOBEDO RIVAS', 'TOMAS ARRIAGA LEDEZMA', 'ELISA CORONADO PRUNEDA', 'SERGIO ALAN MONTEMAYOR RICO']) {
-      const r = await post(LAL, 'PADRON_GUARDAR', 'tok-admin', { codigo: '', nombre, empresa: 'MONTAJES DEL GOLFO', cargo: 'AYUDANTE' });
-      if (r.status !== 'success') ok(false, 'en la base: ' + JSON.stringify(r));
-      ids.push(sql(`SELECT codigo FROM personal WHERE nombre='${nombre}'`));
+      const id = String(20001 + ids.length); ids.push(id);
+      sql(`INSERT INTO personal (clave, codigo, nombre, empresa, cargo, creado, actualizado, actualizado_por) VALUES ('${id}', '${id}', '${nombre}', 'MONTAJES DEL GOLFO', 'AYUDANTE', NOW(), NOW(), 'PRUEBA')`);
     }
     const [P1, P2, P3, P4, P5, P6, P7, P8, P9] = ids;
-    ok(ids.every((x, i) => x === String(20001 + i)), 'nueve personas en la base de LAL: ' + ids.join(', '));
+    ok(sql('SELECT COUNT(*) FROM personal') === '9', 'nueve personas en la base de LAL: ' + ids.join(', '));
     await listaTipica(LAL);
     const emp = await post(LAL, 'DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Andamios de Prueba', usuario: 'andamios.prueba', password: 'proveedor-123' });
     const prov = (await post(LAL, 'LOGIN', '', { usuario: 'andamios.prueba', password: 'proveedor-123' })).token;

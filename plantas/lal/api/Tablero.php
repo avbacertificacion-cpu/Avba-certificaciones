@@ -676,7 +676,7 @@ class Tablero {
 
     /**
      * El cuadre del periodo, con la regla de «En planta»: una persona está dentro si su última lectura es una
-     * ENTRADA de después del último reinicio (06:30). Así los números siempre cuadran:
+     * ENTRADA de después del último reinicio (06:30; quien llegó desde las 05:00 también: ControlAccesos::dentroDesde). Así los números siempre cuadran:
      *     dentro al inicio + entradas − salidas − sin salida al reinicio de las 06:30 = dentro al corte
      * Las lecturas que no cambian a cuántos hay dentro se cuentan aparte: una ENTRADA de quien ya estaba dentro
      * (repetida), una SALIDA de quien entró antes del reinicio (cuenta en su turno, p. ej. el de noche) y una
@@ -694,9 +694,9 @@ class Tablero {
         // Qué cuenta de cada lectura del periodo (para las cifras y las gráficas): id → 'E' | 'S' | motivo.
         // De varias entradas seguidas sin salida cuenta la última (la marca pasa a la nueva).
         $marca = []; $cuenta = [];
-        $dentroEn = fn(int $e, int $t): bool => $e >= ControlAccesos::reinicioAntes($t);
+        $dentroEn = fn(int $e, int $t): bool => $e >= ControlAccesos::dentroDesde($t);      // (el reinicio no saca a quien llegó desde las 05:00)
         // Quien estaba dentro y lo quitó un reinicio dentro del periodo
-        $quitadoEnPeriodo = fn(int $e): bool => ControlAccesos::reinicioDespues($e) > $tIni;
+        $quitadoEnPeriodo = fn(int $e): bool => ControlAccesos::reinicioDe($e) > $tIni;
         $empezo = false;
         for ($j = $desde, $nf = count($filas); $j < $nf; $j++) {
             $f = $filas[$j];
@@ -798,8 +798,8 @@ class Tablero {
             for ($i = 0; $i < $n; $i++) {
                 if ($regs[$i]['tipo'] !== 'entrada') continue;
                 $ini = strtotime((string)$regs[$i]['capturado']);
-                // Hasta su salida (si fue en las 24 h siguientes); si no, hasta su siguiente entrada o el reinicio de las 06:30
-                $reinicio = ControlAccesos::reinicioDespues($ini);
+                // Hasta su salida (si fue en las 24 h siguientes); si no, hasta su siguiente entrada o el reinicio de las 06:30 que la cierra
+                $reinicio = ControlAccesos::reinicioDe($ini);
                 if ($i + 1 < $n) {
                     $sig = strtotime((string)$regs[$i + 1]['capturado']);
                     if ($regs[$i + 1]['tipo'] === 'entrada' && $sig < $reinicio) continue;   // entró otra vez sin salida: cuenta la última
@@ -867,7 +867,8 @@ class Tablero {
      *     entraron = salieron + siguen dentro + sin salida registrada
      * Aparte: las entradas repetidas (varias seguidas sin salida: cuenta la última), las salidas de quien entró antes del inicio
      * (son del turno anterior: en su reporte sí cuentan), las salidas sin entrada y las lecturas sin ID. «Siguen dentro»: su
-     * entrada es su última lectura y es de después del último reinicio de las 06:30 (la regla de «En planta»), vista ahora.
+     * entrada es su última lectura y es de después del último reinicio de las 06:30 (la regla de «En planta», con quien llegó desde las
+     * 05:00: ControlAccesos::dentroDesde), vista ahora.
      * Lleva también las claves del otro cuadre (inicio 0, fin = siguen, vencidas = sin salida…) para lo que las lea.
      * @return array{0:array,1:array,2:array}  [cuadre, quién sigue dentro, qué cuenta de cada lectura]
      */
@@ -911,10 +912,10 @@ class Tablero {
         }
         // Las que no tienen su salida: siguen dentro o ya no cuentan (sin salida registrada)
         $lista = [];
-        $reinicio = ControlAccesos::reinicioAntes($ahora);
+        $desdeDentro = ControlAccesos::dentroDesde($ahora);
         foreach (array_keys($abiertas) as $j) {
             $f = $filas[$j]; $e = $f['_t'];
-            if ($e >= $reinicio && ($ultimaDe[ControlAccesos::claveId((string)$f['codigo'])] ?? -1) === $j) {
+            if ($e >= $desdeDentro && ($ultimaDe[ControlAccesos::claveId((string)$f['codigo'])] ?? -1) === $j) {
                 $c['siguen']++;
                 $min = max(0, (int)floor(($ahora - $e) / 60));
                 $lista[] = ['id' => (string)$f['codigo'], 'nombre' => (string)$f['nombre'], 'entrada' => date('Y-m-d H:i:s', $e),
@@ -1637,7 +1638,7 @@ class Tablero {
             }
             $html .= '</tbody></table>';
         }
-        $html .= '<p class="nota" style="margin-top:4mm">Cada persona se identifica por el ID de su credencial (el número del recuadro azul); el nombre y la empresa son los de la base del personal para ese ID (si el ID no está en la base, el nombre es el que leyó la cámara). '
+        $html .= '<p class="nota" style="margin-top:4mm">Cada persona se identifica por el número de su QR (LAL-0001); el nombre y la empresa son los de la base del personal para ese número. '
                . 'Una visita es la entrada de una persona junto con su salida. Las visitas de más de 24 h no cuentan en las horas: son salidas que no se registraron.</p>';
         return $html;
     }

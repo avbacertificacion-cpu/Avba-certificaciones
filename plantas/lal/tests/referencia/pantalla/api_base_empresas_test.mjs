@@ -3,7 +3,8 @@
 // la base de datos, obviamente no va a entrar… Al momento de enviar los QRs y yo darle enviar por empresa, que tome el correo que está frente a esa
 // empresa y envíe todos los QRs que corresponden a ese segmento».
 //  1) leer la hoja y lo que se avisa  2) quién entra y quién no  3) cada persona conserva su QR  4) la mitad de la gente que desaparece no se
-//  aplica sola  5) la copia automática de Drive  6) los QR de una empresa a su correo  7) quién puede.
+//  aplica sola  5) la copia automática de Drive  6) los QR de una empresa a su correo  7) quién puede  8) quien ya sube sus documentos no llega por
+//  la hoja y, si ya estaba, se avisa  9) «Personal y permisos» no agrega gente ni carga un Excel, y lo de esta base sólo se cambia aquí (cuidado 61).
 // Contra la planta LAL (plantas.sh) y un servidor de correo de prueba. Personas, empresas y correos inventados.
 import { execSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -42,6 +43,11 @@ async function subir(b, tok = 'tok-planta', extra = {}, h = {}) {
   if (b) fd.append('archivo', new Blob([b]), 'BASE.xlsx');
   return leer(await fetch(LAL + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, ...h }, body: fd }));
 }
+/** El Excel de «Personal y permisos» (PADRON_IMPORTAR), que aquí no carga a nadie */
+async function padron(b, extra, tok = 'tok-admin') {
+  const fd = new FormData(); fd.append('action', 'PADRON_IMPORTAR'); for (const k in extra) fd.append(k, extra[k]); fd.append('archivo', new Blob([b]), 'BASE.xlsx');
+  return leer(await fetch(LAL + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer ' + tok }, body: fd }));
+}
 const qrDe = n => sql(`SELECT codigo FROM base_personas WHERE nombre = '${n}'`);
 const q = c => JSON.parse(sql(`SELECT datos FROM personal_requisitos WHERE clave = '${c}'`) || '{}').q || JSON.parse(sql(`SELECT datos FROM personal_requisitos WHERE clave = '${c}'`) || '{}');
 const entrada = async (codigo, tipo = 'entrada') => post('ACCESO_REGISTRAR', 'tok-punto1', { uid: uid(), tipo, capturado: AHORA, lugar: 'ACCESO', codigo, origen: 'tarjeta', modo_equipo: '' });
@@ -79,8 +85,7 @@ try {
   ok(r.status === 'error' && /ninguna persona/.test(r.message) && sql('SELECT COUNT(*) FROM base_personas WHERE vigente = 1') === '4', 'una hoja sin nadie debajo de una empresa no borra la base');
   r = await subir(excel(base, ['ID', 'NOMBRE', 'EMPRESA', 'CARGO', 'NOTA']));
   ok(r.status === 'error' && /No es la base por empresa/.test(r.message), 'otro Excel no se acepta aquí');
-  const fd = new FormData(); fd.append('action', 'PADRON_IMPORTAR'); fd.append('modo', 'revisar'); fd.append('archivo', new Blob([excel(base)]), 'BASE.xlsx');
-  r = await leer(await fetch(LAL + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer tok-admin' }, body: fd }));
+  r = await padron(excel(base), { modo: 'revisar' });
   ok(r.status === 'error' && /Personal por empresa/.test(r.message), 'y ésta no se carga por «Cargar Excel»: manda a su página («' + r.message + '»)');
 
   // ══ 2) Quién entra ══
@@ -183,5 +188,52 @@ try {
   r = await get('SESION', 'tok-planta'); const s2 = await get('SESION', 'tok-punto1');
   ok(r.base_empresas === true && !s2.base_empresas, 'el menú lo ofrece a la planta y no al guardia');
   r = await leer(await fetch(LAL + 'api/index.php?action=BASE_EMPRESAS')); ok(r.http === 401, 'sin sesión no se ve');
+
+  // ══ 8) Quien ya sube sus documentos no llega por la hoja: con otro QR entraría sin ellos (cuidado 61) ══
+  const [OMAR, HUGO, CIRILO, NOE] = ['OMAR ALEJANDRO SIFUENTES CARRANZA', 'HUGO ABEL IBARRA CANTU', 'CIRILO ABUNDIO MONTES ROBLEDO', 'NOE ISRAEL PALMA TOVAR'];
+  const con = (...gente) => grande.map(([e, c, g]) => [e, c, /^Montajes/.test(e) ? [...g, ...gente.map(n => [n, 'AREAS VERDES', 'SI'])] : g]);
+  await subir(excel(con(CIRILO)));
+  const IDC = qrDe(CIRILO);
+  await post('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Andamios Cerro Alto Demo' });
+  const cerro = +sql("SELECT id FROM doc_empresas WHERE nombre LIKE 'Andamios Cerro%'");
+  const doc = {}; for (const n of [OMAR, NOE]) doc[n] = (await post('DOC_PERSONA_GUARDAR', 'tok-admin', { empresa_id: cerro, nombre: n, puesto: 'ANDAMIERO' })).persona.carnet;
+  r = await subir(excel([...con(CIRILO), ['ANDAMIOS CERRO ALTO DEMO', 'obra@cerroalto-demo.com', [[OMAR, 'OBRA', 'SI'], [HUGO, 'OBRA', 'SI']]]]));
+  ok(r.resultado === 'cargada' && qrDe(OMAR) === '' && /^\d{5}$/.test(qrDe(HUGO)) && r.cifras.con_documentos === 1 && r.avisos.some(a => a.includes(OMAR + ' ya está en Control documental') && a.includes(doc[OMAR])), 'el contratista que viene en el Excel no recibe otro QR, y lo dice: «' + r.avisos.find(a => a.includes(OMAR)) + '»');
+  ok(/no se agregaron: 1 \(de Control documental\)/.test(r.message), 'también en el resumen: «' + r.message + '»');
+  r = await subir(excel(con(CIRILO, NOE)));
+  ok(r.cifras.con_documentos === 1 && sql(`SELECT vigente FROM base_personas WHERE nombre = '${NOE}'`) === '0', 'ni regresa con el QR que tuvo quien ya se registró con su empresa');
+  r = await subir(excel([...con(CIRILO), ['PINTURAS RIO SECO DEMO', 'rh@rioseco-demo.com', [[OMAR, 'OBRA', 'SI']]]]));
+  ok(sql("SELECT COUNT(*) FROM base_empresas WHERE vigente = 1 AND nombre LIKE 'PINTURAS%'") === '0' && qrDe(OMAR) === '', 'y si una empresa sólo traía a esa gente, tampoco se agrega');
+  r = await post('BASE_PERSONA_GUARDAR', 'tok-planta', { nombre: OMAR, empresa: claveM, area: 'OBRA', apto: 'SI' });
+  ok(r.codigo === 'YA_ESTA' && r.message.includes(doc[OMAR]) && qrDe(OMAR) === '', 'a mano tampoco, si no es otra persona: «' + r.message + '»');
+  const uno = async n => (await lista()).flatMap(e => e.personas).find(p => p.nombre === n);
+  ok((await lista()).flatMap(e => e.personas).every(p => !p.documental), 'nadie de la lista tiene dos QR');
+  // Al revés: ya estaba aquí con SÍ y después su empresa la registra en su portal. Su primer QR sigue abriendo sin documentos: se avisa para quitarla
+  const carnet = (await post('DOC_PERSONA_GUARDAR', 'tok-admin', { empresa_id: cerro, nombre: 'Cirilo Abundio Montes Robledo', puesto: 'ANDAMIERO' })).persona.carnet;
+  let p = await uno(CIRILO);
+  ok(p.documental && p.documental.qr === carnet && /Cerro Alto/i.test(p.documental.empresa), 'quien ya estaba aquí y ahora sube documentos sale marcada: ' + JSON.stringify(p.documental));
+  r = await subir(excel(con(CIRILO))); ok(r.cifras.con_documentos === 0 && (await uno(CIRILO)).documental, 'la hoja no la quita sola: lo decide quien la revisa');
+  await post('BASE_PERSONA_GUARDAR', 'tok-planta', { id: IDC, nombre: CIRILO, empresa: claveM, area: 'AREAS VERDES', apto: 'SI', otra: 1 });
+  p = await uno(CIRILO); ok(p.id === IDC && !p.documental, 'si es otra persona que se llama igual, se dice una vez y ya no se avisa');
+  sql("DELETE FROM ca_ajustes WHERE clave LIKE 'base_otra_%'");
+  r = await post('BASE_PERSONA_QUITAR', 'tok-planta', { id: IDC });
+  ok(r.status === 'success' && /YA NO ESTÁ/.test((await entrada(IDC)).denegado) && !(await uno(CIRILO)), 'al quitarla, ese QR ya no entra: queda el de sus documentos');
+
+  // ══ 9) «Personal y permisos» no agrega gente ni carga un Excel; lo de esta base se cambia aquí ══
+  const total = () => sql('SELECT COUNT(*) FROM personal'), T0 = total(), NUEVA = 'TIBURCIO DAMIAN ALCANTARA ROMO';
+  const suelto = excel([['MONTAJES DEMO', '', [[NUEVA, 'MONTAJES DEMO', 'AYUDANTE'], [OMAR, 'ANDAMIOS CERRO ALTO DEMO', 'ANDAMIERO']]]], ['TIPO', 'NOMBRE', 'EMPRESA', 'CARGO', 'NOTA']);
+  for (const [extra, tok, que] of [[{ modo: 'revisar' }, 'tok-planta', 'revisarlo'], [{ modo: 'aplicar' }, 'tok-planta', 'cargarlo'], [{ modo: 'aplicar', sustituir: 1 }, 'tok-admin', 'sustituir la base']]) {
+    r = await padron(suelto, extra, tok);
+    ok(r.status === 'error' && /Control documental/.test(r.message) && /Personal por empresa/.test(r.message) && total() === T0, que + ' con un Excel de personal: no se puede («' + r.message.slice(0, 60) + '…»)');
+  }
+  r = await copia(suelto, '2026-12-23T19:00:00Z');
+  ok(r.resultado === 'error' && /No se cargó nada/.test(r.message) && total() === T0, 'ni con la copia de Drive: «' + r.message.slice(0, 60) + '…»');
+  r = await post('PADRON_GUARDAR', 'tok-admin', { codigo: '', nombre: NUEVA, empresa: 'MONTAJES DEMO', cargo: 'AYUDANTE' });
+  ok(r.status === 'error' && /Personal por empresa/.test(r.message) && total() === T0, 'ni a mano, uno por uno');
+  const idE = +sql(`SELECT id FROM personal WHERE clave = '${ID[RAMIRO]}'`);
+  r = await post('PADRON_GUARDAR', 'tok-planta', { id: idE, codigo: ID[RAMIRO], nombre: RAMIRO, empresa: 'OTRA EMPRESA DEMO', cargo: 'X' }); const q2 = await post('PADRON_ELIMINAR', 'tok-planta', { id: idE });
+  ok([r, q2].every(x => x.status === 'error' && /ahí se cambia y ahí se quita/.test(x.message)) && total() === T0 && !(await entrada(ID[RAMIRO])).denegado, 'a quien es de esta base no se le cambia ni se le quita allá, y sigue entrando: «' + q2.message + '»');
+  r = await get('PADRON_LISTAR', 'tok-planta', { q: 'RAMIRO' });
+  ok(r.personas[0].por_empresa === true && (await get('PADRON_LISTAR', 'tok-planta', { q: 'OMAR' })).personas[0].documental === true, 'y la página sabe de dónde es cada quien (sólo de lectura)');
 } finally { await smtp.cerrar(); try { fs.unlinkSync(CONFIG_GESTION); } catch (e) {} }
 console.log(fallas ? `\n${fallas} FALLAS` : '\nTODO BIEN'); process.exit(fallas ? 1 : 0);

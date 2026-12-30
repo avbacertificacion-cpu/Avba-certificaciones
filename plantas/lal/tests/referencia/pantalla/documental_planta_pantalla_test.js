@@ -100,7 +100,9 @@ fs.writeFileSync('/tmp/ca-doc-planta.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog 
     await a.click('#dmarcar-todo');
     await a.waitForSelector('#dcum:not([hidden])');
     await foto(a, 'pla-3-todo');
-    ok(/cumplen los 7/.test(await texto(a, '#dcum-ok')) && /Los de la empresa/.test(await texto(a, '#dcum-que')), '«Marcar que cumple»: los 7 que le faltan a la empresa');
+    ok(/cumplen los 6/.test(await texto(a, '#dcum-ok')) && /Los de la empresa/.test(await texto(a, '#dcum-que')), '«Marcar que cumple»: los 6 que le faltan a la empresa');
+    ok(/También el que está en revisión/.test(await texto(a, '#dcum-c-rev')) && !(await a.isChecked('#dcum-rev')), 'el que AVBA está revisando, sólo si se pide');
+    await a.check('#dcum-rev'); ok(/cumplen los 7/.test(await texto(a, '#dcum-ok')), 'pidiéndolo, los 7'); await foto(a, 'pla-3b-revision');
     await a.click('#dcum-ok');
     await a.waitForFunction(() => /1 de 1 persona puede entrar|Al día/.test(document.body.textContent) && document.querySelectorAll('[data-dpanel=docs] [data-marca]').length === 8);
     await a.click('[data-dtab=personal]');

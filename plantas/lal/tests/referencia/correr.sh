@@ -176,6 +176,11 @@ correr sigue api/gemini               "con_plantas node $T/pantalla/api_gemini_t
 correr sigue pantalla/gemini          "con_plantas node $T/pantalla/gemini_pantalla_test.js"
 # Cuánto se lleva gastado en leer (cuidado 69): cada petición apuntada en pesos, el límite al mes y que el mismo archivo no se pague dos veces
 correr sigue api/gasto_lectura        "con_plantas node $T/pantalla/api_gasto_lectura_test.mjs"
+# Lo que se hace con lo leído (nombres, valores médicos, fechas), sin leer nada; y los huecos que encontró la revisión del 30/12/2026
+correr sigue php/lectura_casos        "php $T/php/lectura_casos.php"
+correr sigue api/documental_huecos    "con_plantas node $T/pantalla/api_documental_huecos_test.mjs"
+# El correo de lo que está por vencer (cuidado 70): uno al día por empresa, cuándo sale, qué dice y a quién no
+correr sigue api/vencimientos         "con_plantas node $T/pantalla/api_vencimientos_test.mjs"
 # El corte de LAL (cuidado 4): día de 07:00 a 19:00 y noche de 19:00 a 07:00, con quien entra desde media hora antes, y la cuenta única del guardia
 correr nueva php/turnos              "php $T/php/turnos.php"
 correr sigue api/turno_por_hora       "con_plantas node $T/pantalla/api_turno_por_hora_test.mjs"
@@ -188,6 +193,10 @@ correr sigue api/base_hoja            "con_plantas node $T/pantalla/api_base_hoj
 # La nómina (cuidado 60): el personal de AVBA con el mismo QR de «Personal por empresa»; la caseta cuenta sus días y con ellos se le paga
 correr sigue api/nomina_un_qr         "con_plantas node $T/pantalla/api_nomina_un_qr_test.mjs"
 correr sigue pantalla/nomina_un_qr    "con_plantas node $T/pantalla/nomina_un_qr_pantalla_test.js"
+# Las páginas sueltas (lo que salió al revisarlas el 29/12/2026): el supervisor con las constancias DC-3 aprobadas, «LAL-0001» en el servicio médico, la sesión
+# sólo en el encabezado, lo que se omite y la nómina, los carnets y los QR sin quien ya no entra, y cómo se ven sus pantallas
+correr sigue api/otras_paginas        "con_plantas node $T/pantalla/api_otras_paginas_test.mjs"
+correr sigue pantalla/otras_paginas   "con_plantas node $T/pantalla/otras_paginas_pantalla_test.js"
 # LA LAGUNA, de punta a punta (cuidado 61): la invitación, los documentos, la lectura con Gemini, la aprobación y la caseta, con las reglas de verdad
 correr sigue pantalla/documentos_deciden "con_plantas node $T/pantalla/documentos_deciden_pantalla_test.js"
 # El aspecto de noche con el paisaje (cuidado 62): se lee, nada escondido se asoma, al imprimir sale en blanco y el PDF sigue en claro

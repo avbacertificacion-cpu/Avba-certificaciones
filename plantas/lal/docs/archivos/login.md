@@ -13,3 +13,6 @@ Inicio de sesión propio. Con la base vacía ofrece crear la primera cuenta ADMI
 **El inicio de sesión de una empresa** (LAL, cuidado 61): con `?volver=proveedor.html` (la liga de su invitación) dice «Portal de proveedores», «Planta La Laguna (Gómez Palacio, Durango)» —`planta_publica` de `INSTALAR_ESTADO`, `decirPlanta`— y, abajo (`#pie`), qué hacer si perdió su contraseña. Para los demás, el nombre completo de la planta bajo el título.
 
 **Cómo se ve** (LAL, cuidado 62): el paisaje de La Laguna en toda la pantalla y el formulario de cristal, como el inicio de sesión del menú de las plantas. Arriba, «← Elegir otra planta» (`#elegir`) regresa a ese menú; no sale en la app (es de una planta) ni a las empresas (su liga es de esta planta).
+
+**Lo que perdona** (30/12/2026, cuidado 72): una contraseña pegada del correo con un espacio de más, con la primera en mayúscula o sin sus guiones entra igual (`Auth::comoSeGenero`); con un correo en lugar del usuario se explica
+cuál es. `?cuenta=` (la liga de la invitación) escribe el usuario y `?vencio=1` dice que la sesión venció. Sólo a quien puso bien su contraseña se le dice que su cuenta está desactivada: a los demás, «Usuario o contraseña incorrectos».
