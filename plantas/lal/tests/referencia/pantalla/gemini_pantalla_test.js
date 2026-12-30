@@ -70,15 +70,23 @@ const espera = (p, sel, re) => p.waitForFunction(([s, r]) => { const e = documen
     await p.selectOption('#m-lista', 'gemini-3.6-flash'); await p.click('#b-modelo');
     await espera(p, '#e-datos', /gemini-3\.6-flash/); ok(await p.isChecked('input[name=eleccion][value=fijo]'), 'el elegido queda en uso');
     g.modelos.push('gemini-4-flash'); await p.click('#b-lista'); await espera(p, '#toast', /La lista está al día/);
-    ok(await p.$eval('#m-lista', s => s.value) === 'gemini-3.6-flash' && await p.$('#m-lista option[value="gemini-4-flash"]') && /Hoy: gemini-4-flash/.test(await texto(p, '#m-hoy-preciso')), '«Actualizar la lista» trae el que Google acaba de sacar, sin perder lo elegido');
+    ok(await p.$eval('#m-lista', s => s.value) === 'gemini-3.6-flash' && await p.$('#m-lista option[value="gemini-4-flash"]') && /Hoy: gemini-3\.8-flash, unos 9 centavos por hoja/.test(await texto(p, '#m-hoy-preciso')), '«Actualizar la lista» trae el que Google acaba de sacar, sin perder lo elegido; el automático no se va a él: no se sabe cuánto cobra (cuidado 73)');
+    ok(/Cuesta unos 9 centavos por hoja/.test(await texto(p, '#m-desc')) && /unos 2 centavos por hoja/.test(await texto(p, '#m-hoy-basico')), 'cada modelo dice lo que cuesta una hoja');
+    await p.selectOption('#m-lista', 'gemini-4-flash'); ok(/No se sabe cuánto cobra/.test(await texto(p, '#m-desc')), 'y del nuevo, que no se sabe'); await p.selectOption('#m-lista', 'gemini-3.6-flash');
 
     // ── 3) Google retira el elegido: «Probar ahora» lo arregla y avisa ──
     g.modelos = g.modelos.filter(x => x !== 'gemini-3.6-flash'); await p.click('#b-probar');
     await espera(p, '#e-prueba', /Funciona/);
-    ok(/gemini-4-flash/.test(await texto(p, '#e-prueba')) && /retiró el modelo «gemini-3\.6-flash»/.test(await texto(p, '#e-cambio')) && await p.isChecked('input[name=eleccion][value=preciso]'), '«' + await texto(p, '#e-cambio') + '»');
+    ok(/gemini-3\.8-flash/.test(await texto(p, '#e-prueba')) && /retiró el modelo «gemini-3\.6-flash»/.test(await texto(p, '#e-cambio')) && await p.isChecked('input[name=eleccion][value=preciso]'), '«' + await texto(p, '#e-cambio') + '»');
     await p.evaluate(() => window.scrollTo(0, 0)); await foto(p, 'gem-4-cambio');
     await p.click('#b-enterado'); await p.waitForSelector('#e-cambio', { state: 'hidden' }); ok(true, '«Enterado» quita el aviso');
+    ok(await p.isHidden('#m-listas-c'), 'con el preciso para todo, no se pregunta por las listas');
     await p.check('input[name=eleccion][value=basico]'); await p.click('#b-modelo'); await espera(p, '#e-datos', /gemini-3\.5-flash-lite/);
+    // (cuidado 73) El SUA, la carta y lo médico: primero el básico, y el preciso sólo si no bastó
+    ok(await p.isVisible('#m-listas-c') && await p.isChecked('input[name=lista][value=ahorro]') && /Recomendado/.test(await texto(p, '#m-listas')) && /sin costo/.test(await texto(p, '#m-listas-c')), 'el SUA, la carta y lo médico: por omisión, primero el básico');
+    await p.evaluate(() => document.getElementById('m-listas-c').scrollIntoView()); await foto(p, 'gem-3b-listas'); ok(await deLado(p) <= 0, '(sin salirse de lado)');
+    await p.check('input[name=lista][value=mismo]'); await p.click('#b-modelo'); await espera(p, '#toast', /Listo/); await p.reload(); await espera(p, '#e-datos', /gemini-3\.5-flash-lite/); ok(await p.isChecked('input[name=lista][value=mismo]'), 'se puede cambiar, y queda guardado');
+    await p.check('input[name=lista][value=ahorro]'); await p.click('#b-modelo'); await espera(p, '#toast', /Listo/);
 
     // ── 4) Qué hace y el límite ──
     p.decirNo = true; await p.check('input[name=modo][value=aprueba]'); await p.click('#b-modo');

@@ -185,6 +185,10 @@ correr sigue api/gemini               "con_plantas node $T/pantalla/api_gemini_t
 correr sigue pantalla/gemini          "con_plantas node $T/pantalla/gemini_pantalla_test.js"
 # Cuánto se lleva gastado en leer (cuidado 69): cada petición apuntada en pesos, el límite al mes y que el mismo archivo no se pague dos veces
 correr sigue api/gasto_lectura        "con_plantas node $T/pantalla/api_gasto_lectura_test.mjs"
+# Gastar lo menos posible (cuidado 73): el económico primero, el preciso sólo si no bastó, el SUA en PDF con letras sin costo, y cuánto se ahorra
+correr sigue api/gastar_menos         "con_plantas node $T/pantalla/api_gastar_menos_test.mjs"
+# La lista de un SUA en PDF, leída por la plataforma: con programas distintos, trampas y archivos hechos para tumbar el servidor (tests/referencia/pdf)
+correr sigue php/lector_pdf           "php $T/php/lector_pdf.php"
 # Lo que se hace con lo leído (nombres, valores médicos, fechas), sin leer nada; y los huecos que encontró la revisión del 30/12/2026
 correr sigue php/lectura_casos        "php $T/php/lectura_casos.php"
 correr sigue api/documental_huecos    "con_plantas node $T/pantalla/api_documental_huecos_test.mjs"

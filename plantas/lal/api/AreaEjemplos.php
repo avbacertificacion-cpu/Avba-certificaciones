@@ -127,10 +127,13 @@ final class AreaEjemplos {
         }
         require_once dirname(__DIR__) . '/vendor/autoload.php';
         $m = new \Mpdf\Mpdf(['mode' => 'utf-8', 'format' => 'Letter', 'margin_left' => 13, 'margin_right' => 13, 'margin_top' => 26, 'margin_bottom' => 16, 'tempDir' => sys_get_temp_dir(), 'default_font' => 'dejavusans']);
-        $m->SetTitle('SUA de ejemplo'); $m->SetWatermarkText('EJEMPLO · SIN VALIDEZ', 0.07); $m->showWatermarkText = true;
+        // Con lo que trae el de verdad (de quién es, el mes, la fecha y cuántos son): así lo lee la plataforma sola, sin costo (LectorPdf, cuidado 73). La marca, que se vea: un texto casi invisible la haría desconfiar
+        $m->SetTitle('SUA de ejemplo'); $m->SetWatermarkText('EJEMPLO · SIN VALIDEZ', 0.16); $m->showWatermarkText = true;
+        $mes = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']; $am = strtotime(substr($fecha, 0, 7) . '-15 12:00:00 -1 month');
         $m->SetHTMLHeader('<div style="font-size:8pt;color:#5a6072;border-bottom:1px solid #cdd4e0;padding-bottom:4px"><b>' . $h($e['nombre']) . '</b> · RFC ' . $h((string)($e['rfc'] ?? '')) . ' · Documento de ejemplo, inventado para el área de pruebas de AVBA</div>');
         $m->SetHTMLFooter('<div style="font-size:8pt;color:#5a6072">Hoja {PAGENO} de {nbpg} · No sirve para ningún trámite</div>');
-        $m->WriteHTML('<h2 style="color:#1c6e4a;margin:0 0 4px">Cédula de determinación de cuotas (SUA)</h2><p style="font-size:9.5pt;margin:0 0 10px">Trabajadores: <b>' . count($l) . '</b> · Fecha de proceso: <b>' . $h($f) . '</b></p>'
+        $m->WriteHTML('<h2 style="color:#1c6e4a;margin:0 0 4px">Cédula de determinación de cuotas (SUA)</h2><p style="font-size:9.5pt;margin:0 0 10px">Nombre o Razón Social: <b>' . $h($e['nombre']) . '</b>' . (($e['rfc'] ?? '') !== '' ? '<br>RFC: <b>' . $h((string)$e['rfc']) . '</b>' : '')
+            . '<br>Período de Proceso: <b>' . $mes[(int)date('n', $am) - 1] . '-' . date('Y', $am) . '</b><br>Fecha de Proceso: <b>' . $h($f) . '</b><br>Total de Cotizantes: <b>' . count($l) . '</b></p>'
             . '<table width="100%" style="border-collapse:collapse;font-size:8.6pt" cellpadding="3"><thead><tr style="background:#1c6e4a;color:#fff"><th>#</th><th align="left">Número de seguridad social</th><th align="left">Nombre (apellidos primero)</th><th>Días</th><th align="right">SDI</th><th align="right">Cuota</th></tr></thead><tbody>' . $r . '</tbody></table>'
             . '<h3 style="color:#1c6e4a;margin:18px 0 4px">Comprobante de pago del SUA</h3><p style="font-size:10pt;margin:0">Importe pagado: <b>$ ' . number_format($total, 2) . '</b> · Fecha de pago: <b>' . $h($f) . '</b> · Estatus: <b>PAGADO</b></p>');
         $k = count($gente);

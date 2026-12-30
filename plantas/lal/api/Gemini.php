@@ -21,9 +21,10 @@
      automático, una vez al día se ve si Google sacó uno más nuevo y, si el que se usa ya no existe (404), se cambia en ese momento —también
      el fijo—, sin que nadie tenga que entrar: queda el aviso (ia_cambio). Un modelo sólo se empieza a usar si PASA LA PRUEBA: leer la foto de
      un documento de ejemplo (api/lib/gemini_ejemplo.png): la lista trae modelos de voz, de dibujar o que esa cuenta no puede usar.
-   · LAS LISTAS (cuidado 64): el SUA y la carta responsiva, que traen muchos nombres, se leen con el automático PRECISO aunque para lo demás se use el
-     básico (ia_lista: 'preciso', por omisión, o 'mismo'). Medido el 29/12/2026 con un SUA inventado de 300 personas, escaneado y chueco: el básico copió
-     bien 9 de cada 10 nombres y a veces se saltó un renglón; el preciso, los 300. Si el preciso no contesta, se lee con el de siempre.
+   · QUÉ MODELO LEE CADA COSA (cuidado 73). El económico, casi todo. El SUA, la carta responsiva y el antidoping también empiezan con él, y el PRECISO —que cobra 5 veces más por hoja y 3 por lo que
+     contesta— sólo entra si no bastó: no aparece alguien de los registrados, o algo salió mal (lo decide Documental::analizar1). El certificado médico, siempre el preciso. ia_lista: 'ahorro' (así, por omisión), 'preciso' (siempre él) o
+     'mismo' (nunca). Medido el 29/12/2026 con un SUA inventado de 300 personas, escaneado y chueco: el económico copió bien 9 de cada 10 nombres; el preciso, los 300. Un SUA que viene como PDF con
+     letras ni siquiera llega aquí: lo lee la plataforma (LectorPdf).
    · Lo que se manda: las hojas y el nombre del documento que se pide. Nunca el nombre, la CURP ni la empresa registrados.
    · Lo que cuesta: cada petición se apunta (api/GastoLectura.php, cuidado 69) y al llegar al límite del mes se deja de leer.
    ══════════════════════════════════════════════════════════════ */
@@ -34,6 +35,8 @@ class Gemini
     private const URL = 'https://generativelanguage.googleapis.com';
     private const ESPERA = 75;                          // segundos que se espera a que conteste
     private const ESPERA_LISTA = 170;                   // una lista de cientos de nombres tarda en copiarse (300: de 35 a 65 segundos)
+    private const RESPUESTA = 8000;                     // lo más que puede contestar de un documento, en tokens (uno normal, de 200 a 1,500): un modelo a veces se traba repitiendo y cobraría hasta 65,000
+    private const RESPUESTA_LISTA = 40000;              // y de una lista: unas 1,800 personas
     public const MAX_BYTES = 14 * 1048576;              // las hojas de un documento (en base64 crecen un tercio y Google acepta 20 MB)
     public const TOPE = 600;                            // documentos por día si Administración no pone otro (Google cobra cada uno)
     public const TOPE_MAX = 5000;
@@ -43,6 +46,7 @@ class Gemini
     private const FOLIO = '4827';
     public const NO_ABRE = 'El archivo no se pudo abrir: puede estar dañado o pedir contraseña.';
     public const MUY_LARGO = 'La lista es demasiado larga para leerla de una vez: revísala a mano o pide el documento en dos archivos.';
+    public const NO_ACABO = 'La lectura no terminó bien: revísalo a mano o vuelve a leerlo.';
     private PDO $pdo;
     /** Para qué es la petición que sigue, para apuntar su gasto (GastoLectura, cuidado 69) */
     private string $que = 'prueba';
@@ -168,7 +172,7 @@ class Gemini
         $this->pdo->exec("DELETE FROM ca_ajustes WHERE clave = 'ia_cambio'");
     }
     public function desconectar(): void {
-        $this->pdo->exec("DELETE FROM ca_ajustes WHERE clave IN ('ia_clave', 'ia_modelo', 'ia_por', 'ia_fecha', 'ia_eleccion', 'ia_fijo', 'ia_revisado', 'ia_cambio', 'ia_ok', 'ia_falla', 'ia_nota', 'ia_lista', 'ia_modelo_lista', 'ia_lista_rev')");
+        $this->pdo->exec("DELETE FROM ca_ajustes WHERE clave IN ('ia_clave', 'ia_modelo', 'ia_por', 'ia_fecha', 'ia_eleccion', 'ia_fijo', 'ia_revisado', 'ia_cambio', 'ia_ok', 'ia_falla', 'ia_nota', 'ia_lista', 'ia_modelo_lista', 'ia_lista_rev', 'ia_visto', 'ia_sin_opciones')");
     }
 
     /**
@@ -254,11 +258,12 @@ class Gemini
     /**
      * Del mejor al último para una elección. Básico: los «Lite» terminados, después los «Flash»; preciso, al revés. Luego los «-latest» de Google,
      * los de prueba y, si un día Google deja de llamarlos así, cualquier otro menos los caros («pro», «ultra»): peor es dejar de leer.
+     * $precio (cuando hay que escoger uno): de los de la misma clase, antes los que se sabe cuánto cobran (cuidado 73)
      */
-    public static function ordenar(array $l, string $eleccion): array {
+    public static function ordenar(array $l, string $eleccion, bool $precio = false): array {
         $f = $eleccion === 'preciso' ? ['preciso' => 0, 'basico' => 1, 'otro' => 2] : ['basico' => 0, 'preciso' => 1, 'otro' => 2];
         $l = array_values(array_filter($l, fn($m) => !preg_match('/(^|-)(pro|ultra)(-|$)/', $m['id'])));
-        $g = fn($m) => ($m['familia'] === 'otro' ? 100 : 0) + ($m['alias'] ? 10 : ($m['prueba'] ? 20 : 0)) + $f[$m['familia']];
+        $g = fn($m) => ($m['familia'] === 'otro' ? 100 : 0) + ($m['alias'] ? 10 : ($m['prueba'] ? 20 : 0)) + $f[$m['familia']] + ($precio && !GastoLectura::conocido($m['id']) ? 0.5 : 0);
         usort($l, fn($a, $b) => [$g($a), -$a['version'], strlen($a['id']), $a['id']] <=> [$g($b), -$b['version'], strlen($b['id']), $b['id']]);
         return $l;
     }
@@ -267,7 +272,7 @@ class Gemini
         if ($lista === null) {
             $r = $this->modelos($clave);
             if (!$r['ok']) return $r;
-            $lista = self::ordenar($r['modelos'], $eleccion);
+            $lista = self::ordenar($r['modelos'], $eleccion, true);
         }
         if (!$lista) return ['ok' => false, 'http' => 200, 'message' => 'Google no le ofrece a esa clave ningún modelo que lea documentos.'];
         $primera = null;
@@ -317,17 +322,32 @@ class Gemini
         if (!$r['ok']) return;
         $l = self::ordenar($r['modelos'], $de);
         $i = array_search($hoy, array_column($l, 'id'), true);
-        $mejores = $i === false ? $l : array_slice($l, 0, (int)$i);             // sólo los que van antes que el de ahora
+        $mejores = $i === false ? self::ordenar($l, $de, true) : $this->sinGastarMas(array_slice($l, 0, (int)$i), $hoy);      // sólo los que van antes que el de ahora
         if (!$mejores) return;
         $m = $this->elegir($clave, $de, $mejores);
         if (!$m['ok']) return;                                                  // ninguno pasó: se sigue con el de ahora
         $this->poner('ia_modelo', $m['modelo']);
         $this->anotar('ia_cambio', $i === false ? 'Google ya no ofrece «' . $hoy . '»: ahora se usa «' . $m['modelo'] . '».' : 'Google sacó un modelo más nuevo: ahora se usa «' . $m['modelo'] . '» (antes «' . $hoy . '»).');
     }
-    /* ── Las listas de personal: el SUA y la carta responsiva (cuidado 64) ── */
-    /** preciso (por omisión) | mismo (el de todos los documentos) */
-    public function paraListas(): string { return $this->ajuste('ia_lista') === 'mismo' ? 'mismo' : 'preciso'; }
-    /** Con qué modelo se leen. Si para todo se usa ya el preciso o uno fijo, ése. $buscar: elegirlo si falta o si ya pasó un día (si no, el que se tenga) */
+    /**
+     * De los más nuevos que el de hoy, los que no cuestan más (cuidado 73). Cada versión de Google puede cobrar distinto (del Flash-Lite 3.1 al 3.5 subió 67 % lo que contesta) y el cambio era solo: del que
+     * no se sabe el precio, sólo se avisa, una vez. Si Google retira el de hoy sí se cambia al que haya: peor es dejar de leer
+     */
+    private function sinGastarMas(array $nuevos, string $hoy): array {
+        $si = array_values(array_filter($nuevos, fn($m) => GastoLectura::noMasCaro($m['id'], $hoy)));
+        $x = $nuevos[0] ?? null;
+        if ($x && !$x['prueba'] && !$x['alias'] && !in_array($x['id'], array_column($si, 'id'), true) && $this->ajuste('ia_visto') !== $x['id']) {
+            $this->poner('ia_visto', $x['id']);
+            if ($this->ajuste('ia_cambio') === '') $this->anotar('ia_cambio', 'Google sacó «' . $x['id'] . '». Se sigue con «' . $hoy . '», ' . (GastoLectura::conocido($x['id']) ? 'que cuesta menos' : 'porque no se sabe cuánto cobra el nuevo') . '. Si lo quieres, escógelo en «Elegir uno».');
+        }
+        return $si;
+    }
+    /* ── Lo que trae muchos nombres o viene a mano: el SUA, la carta responsiva y lo médico (cuidados 64, 67 y 73) ── */
+    /** ahorro (por omisión: el económico y, sólo si no bastó, el preciso) | preciso (siempre) | mismo (nunca: el de todos los documentos) */
+    public function paraListas(): string { $l = $this->ajuste('ia_lista'); return in_array($l, ['preciso', 'mismo'], true) ? $l : 'ahorro'; }
+    /** ¿Hay uno mejor que el de todos los documentos para volver a leer? (si para todo se usa ya el preciso o uno fijo, no) */
+    public function hayPreciso(): bool { return $this->paraListas() !== 'mismo' && ($m = $this->modeloLista()) !== '' && $m !== $this->ajuste('ia_modelo'); }
+    /** Cuál es el preciso. Si para todo se usa ya el preciso o uno fijo, ése. $buscar: elegirlo si falta o si ya pasó un día (si no, el que se tenga) */
     private function modeloLista(bool $buscar = true): string {
         $todos = $this->ajuste('ia_modelo');
         if ($this->paraListas() === 'mismo' || $this->eleccion() !== 'basico') return $todos;
@@ -337,11 +357,11 @@ class Gemini
         $clave = $this->clave(); $r = $this->modelos($clave);
         if ($r['ok']) {
             $l = self::ordenar($r['modelos'], 'preciso'); $i = array_search($m, array_column($l, 'id'), true);
-            $mejores = $i === false ? $l : array_slice($l, 0, (int)$i);
+            $mejores = $i === false ? self::ordenar($l, 'preciso', true) : $this->sinGastarMas(array_slice($l, 0, (int)$i), $m);
             if ($mejores) {
                 $x = $this->elegir($clave, 'preciso', $mejores);
                 if ($x['ok']) {
-                    if ($m !== '' && $m !== $x['modelo']) $this->anotar('ia_cambio', 'Las listas del personal y los documentos médicos se leen ahora con «' . $x['modelo'] . '» (antes «' . $m . '»).');
+                    if ($m !== '' && $m !== $x['modelo']) $this->anotar('ia_cambio', 'El modelo preciso (listas del personal y documentos médicos, cuando no basta el económico) es ahora «' . $x['modelo'] . '» (antes «' . $m . '»).');
                     $this->poner('ia_modelo_lista', $m = $x['modelo']);
                 } elseif ($i === false) $this->poner('ia_modelo_lista', $m = '');
             }
@@ -370,7 +390,7 @@ class Gemini
         }
         if ($http !== 200) return ['tardo' => $tardo] + self::falla($http, $r);
         GastoLectura::apuntar($this->pdo, $modelo, (array)($r['usageMetadata'] ?? []), $this->que, $this->doc, self::ahora());      // Google ya la cobró, sirva o no lo que contestó
-        if (($r['candidates'][0]['finishReason'] ?? '') === 'MAX_TOKENS') return ['ok' => false, 'http' => 200, 'largo' => true, 'message' => self::MUY_LARGO];      // llegó cortada: pedirla otra vez, o a otro modelo, sólo la cobra de nuevo
+        if (($r['candidates'][0]['finishReason'] ?? '') === 'MAX_TOKENS') return ['ok' => false, 'http' => 200, 'largo' => true, 'message' => ($cuerpo['generationConfig']['maxOutputTokens'] ?? 0) === self::RESPUESTA ? self::NO_ACABO : self::MUY_LARGO];      // llegó cortada: pedirla otra vez, o a otro modelo, sólo la cobra de nuevo
         $t = '';
         foreach ((array)($r['candidates'][0]['content']['parts'] ?? []) as $p) if (isset($p['text']) && empty($p['thought'])) $t .= $p['text'];
         if (trim($t) === '') return ['ok' => false, 'http' => 200, 'message' => 'Gemini no quiso o no pudo leer este documento' . (isset($r['promptFeedback']['blockReason']) || isset($r['candidates'][0]['finishReason']) ? ' (' . mb_substr((string)($r['promptFeedback']['blockReason'] ?? $r['candidates'][0]['finishReason']), 0, 40) . ')' : '') . '.'];
@@ -378,15 +398,21 @@ class Gemini
     }
 
     /**
-     * Lee las hojas de un documento. $hojas: [['tipo' => jpg|png|webp|pdf, 'ruta' => absoluta]…]; $sistema y $pregunta, lo que se le pide;
-     * $esquema, la forma de la respuesta. $lista: trae una lista de personal (se lee con el preciso y se le espera más). ['ok', 'datos' (arreglo), 'modelo', 'tokens', 'enviadas'] o ['ok' => false, 'message']
+     * Lee las hojas de un documento. $hojas: [['tipo' => jpg|png|webp|pdf, 'ruta' => absoluta]…]; $sistema y $pregunta, lo que se le pide; $esquema, la forma de la respuesta. $op:
+     *   con        'economico' (el de todos los documentos; por omisión) | 'preciso'
+     *   lista      trae cientos de nombres: se le espera más
+     *   detalle    cuánto se fija en cada hoja, que es lo que se cobra por ella: '' (lo que Google pone: 1,120 por foto y 560 por hoja de PDF) | 'poco' (280: el texto del PDF le llega aparte, sin cobro) | 'mucho' (1,120)
+     *   solo       si el preciso no puede, no se lee con el económico (es una segunda lectura: con ése ya se leyó)
+     *   que        para apuntar su gasto: documento | lista | medico;   documento   su id
+     * ['ok', 'datos' (arreglo), 'modelo', 'con', 'tokens', 'enviadas'] o ['ok' => false, 'message']
      */
-    public function leer(array $hojas, string $sistema, string $pregunta, array $esquema, bool $lista = false, string $que = 'documento', int $documentoId = 0): array {
-        $this->que = $que; $this->doc = $documentoId;
-        try { return $this->leer1($hojas, $sistema, $pregunta, $esquema, $lista); } finally { $this->que = 'prueba'; $this->doc = 0; }
+    public function leer(array $hojas, string $sistema, string $pregunta, array $esquema, array $op = []): array {
+        $op += ['con' => 'economico', 'lista' => false, 'detalle' => '', 'solo' => false, 'que' => 'documento', 'documento' => 0];
+        $this->que = $op['que']; $this->doc = (int)$op['documento'];
+        try { return $this->leer1($hojas, $sistema, $pregunta, $esquema, $op); } finally { $this->que = 'prueba'; $this->doc = 0; }
     }
-    private function leer1(array $hojas, string $sistema, string $pregunta, array $esquema, bool $lista): array {
-        $espera = $lista ? self::ESPERA_LISTA : self::ESPERA;
+    private function leer1(array $hojas, string $sistema, string $pregunta, array $esquema, array $op): array {
+        $espera = $op['lista'] ? self::ESPERA_LISTA : self::ESPERA;
         $clave = $this->clave();
         if ($clave === '') return ['ok' => false, 'message' => 'Gemini no está conectado.'];
         $partes = []; $peso = 0; $n = 0;
@@ -401,17 +427,16 @@ class Gemini
         if (!$partes) return ['ok' => false, 'message' => 'El documento pesa demasiado para analizarlo.'];
         $partes[] = ['text' => $pregunta];
         $cuerpo = ['systemInstruction' => ['parts' => [['text' => $sistema]]], 'contents' => [['role' => 'user', 'parts' => $partes]],
-                   'generationConfig' => ['responseMimeType' => 'application/json', 'responseSchema' => $esquema]];
+                   'generationConfig' => ['responseMimeType' => 'application/json', 'responseSchema' => $esquema, 'maxOutputTokens' => $op['lista'] ? self::RESPUESTA_LISTA : self::RESPUESTA]
+                                         + (['poco' => ['mediaResolution' => 'MEDIA_RESOLUTION_LOW'], 'mucho' => ['mediaResolution' => 'MEDIA_RESOLUTION_HIGH']][$op['detalle']] ?? [])];
         $this->revisarModelo();
         $modelo = $this->ajuste('ia_modelo'); $r = null; $preciso = '';
-        if ($lista && ($ml = $this->modeloLista()) !== '') {
-            // Copiar una lista no pide razonar: «poco» tarda la mitad y copia igual de bien (300 de 300, el 29/12/2026). A uno que no lo acepta, sin eso
-            $poco = $cuerpo; $poco['generationConfig']['thinkingConfig'] = ['thinkingLevel' => 'low'];
-            $r = $this->preguntar($clave, $ml, $poco, $espera);
-            if (!$r['ok'] && (int)($r['http'] ?? 0) === 400 && !self::retirado($r)) $r = $this->preguntar($clave, $ml, $cuerpo, $espera);
-            if ($r['ok']) { $this->funciono(); return ['ok' => true, 'datos' => $r['datos'], 'modelo' => $ml, 'tokens' => $r['tokens'], 'enviadas' => $n]; }
+        if ($op['con'] === 'preciso' && ($ml = $this->modeloLista()) !== '') {
+            $r = $this->preguntar($clave, $ml, $cuerpo, $espera);
+            if ($r['ok']) { $this->funciono(); return ['ok' => true, 'datos' => $r['datos'], 'modelo' => $ml, 'con' => $ml !== $modelo ? 'preciso' : 'economico', 'tokens' => $r['tokens'], 'enviadas' => $n]; }
             if (!empty($r['largo']) || !empty($r['tardo']) || !empty($r['archivo'])) return $this->noPudo($r);      // con el otro modelo sería igual, y se cobraría otra vez
             if (self::retirado($r)) $this->poner('ia_lista_rev', '');               // la próxima lista busca otro
+            if ($op['solo']) return $this->noPudo($r, $ml !== $modelo ? 'El modelo preciso no contestó: ' : '');
             if ($ml !== $modelo) { $preciso = $r['message']; $r = null; }           // no pudo: con el de todos los documentos, y se dice
         }
         $r = $r ?? ($modelo !== '' ? $this->preguntar($clave, $modelo, $cuerpo, $espera) : ['ok' => false, 'http' => 404]);
@@ -423,23 +448,35 @@ class Gemini
         }
         if (!$r['ok']) return $this->noPudo($r);
         $this->funciono();
-        if ($preciso !== '') $this->anotar('ia_falla', 'El SUA, la carta y lo médico se están leyendo con el modelo básico: el preciso no contestó (' . rtrim($preciso, '.') . ').');
-        return ['ok' => true, 'datos' => $r['datos'], 'modelo' => $modelo, 'tokens' => $r['tokens'], 'enviadas' => $n, 'respaldo' => $preciso !== ''];
+        if ($preciso !== '') $this->anotar('ia_falla', 'El modelo preciso no contestó (' . rtrim($preciso, '.') . '): el SUA, la carta y lo médico se leen sólo con el económico.');
+        return ['ok' => true, 'datos' => $r['datos'], 'modelo' => $modelo, 'con' => 'economico', 'tokens' => $r['tokens'], 'enviadas' => $n, 'respaldo' => $preciso !== ''];
     }
     /**
      * No se leyó. Se avisa a Administración sólo si es de la conexión, no por ESE archivo (dañado, muy largo) ni por lo que contestó de él. 'servicio': el documento no gasta un intento y se vuelve
      * a pedir solo cuando la conexión vuelva; a uno que agotó la espera sí se le cuenta (cada vez se puede cobrar)
      */
-    private function noPudo(array $r): array {
+    private function noPudo(array $r, string $quien = ''): array {
         $http = (int)($r['http'] ?? 0);
         if ($http === 400 && empty($r['archivo']) && stripos((string)($r['detalle'] ?? ''), 'API key') === false && $this->ajuste('ia_ok') > date('Y-m-d H:i:s', ControlAccesos::ahora() - 86400)) $r = ['archivo' => true, 'message' => self::NO_ABRE] + $r;      // a los demás sí los lee: es éste
-        if (empty($r['archivo']) && $http !== 200) $this->anotar('ia_falla', (string)$r['message']);
+        if (empty($r['archivo']) && $http !== 200) $this->anotar('ia_falla', $quien . $r['message']);
         return ['ok' => false, 'servicio' => !empty($r['clave']) || ($http !== 200 && $http !== 400 && empty($r['tardo']))] + $r;
     }
     /** Una petición que contesta un JSON. ['ok', 'datos', 'tokens'] o ['ok' => false, 'http', 'message', 'detalle'] */
     private function preguntar(string $clave, string $modelo, array $cuerpo, int $espera = self::ESPERA): array {
+        // Copiar lo que dice una hoja no pide razonar, y lo que «piensa» se cobra como respuesta, la parte cara: lo menos que acepta cada familia (el Hydrogen, si no se le dice, piensa «mucho»). Copia igual de
+        // bien y tarda la mitad (300 de 300, el 29/12/2026). A uno que no lo acepta, sin eso, y se recuerda para no pedirle dos veces cada hoja
+        $sin = $this->ajuste('ia_sin_opciones') === $modelo;
+        $quita = function () use (&$cuerpo): void { foreach (['thinkingConfig', 'mediaResolution', 'maxOutputTokens'] as $k) unset($cuerpo['generationConfig'][$k]); };      // (sin saber cuánto piensa, sin tope: lo que piensa también cuenta)
+        if ($sin) $quita();
+        else $cuerpo['generationConfig'] += ['thinkingConfig' => ['thinkingLevel' => str_contains($modelo, 'lite') ? 'minimal' : 'low']];
+        $noAcepta = fn(array $r): bool => !$r['ok'] && $r['http'] === 400 && empty($r['archivo']) && !self::retirado($r) && stripos((string)($r['detalle'] ?? ''), 'API key') === false;
         $r = $this->pedir($clave, $modelo, $cuerpo, $espera);
-        if (!$r['ok'] && $r['http'] === 400 && empty($r['archivo']) && !self::retirado($r) && stripos((string)($r['detalle'] ?? ''), 'API key') === false) {
+        if (!$sin && $noAcepta($r)) {
+            $quita();
+            $r = $this->pedir($clave, $modelo, $cuerpo, $espera);
+            if ($r['ok']) $this->poner('ia_sin_opciones', $modelo);
+        }
+        if ($noAcepta($r)) {
             unset($cuerpo['generationConfig']['responseSchema']);              // si no acepta la forma, la pregunta ya la describe
             $r = $this->pedir($clave, $modelo, $cuerpo, $espera);
         }

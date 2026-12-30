@@ -46,6 +46,7 @@ require_once __DIR__ . '/Subcontratos.php';
 require_once __DIR__ . '/Privacidad.php';
 require_once __DIR__ . '/DocMedicos.php';
 require_once __DIR__ . '/FinProyecto.php';
+require_once __DIR__ . '/LectorPdf.php';
 
 final class Documental {
     public const PROVEEDOR = 'PROVEEDOR';
@@ -95,7 +96,7 @@ final class Documental {
      * [ámbito, nombre, vigencia, días, hojas, actividad, ayuda, ¿trae la lista del personal? (S | O: ListaPersonal)]
      */
     public const LA_LISTA = [
-        ['E', 'SUA', 'D', 45, 2, '', 'La cédula de determinación, con el nombre de todos tus trabajadores, y el comprobante de pago del mes más reciente. Si son muchas hojas, súbelo en PDF.', 'S'],
+        ['E', 'SUA', 'D', 45, 2, '', 'La cédula de determinación, con el nombre de todos tus trabajadores, y el comprobante de pago del mes más reciente. Si puedes, sube el PDF que da el programa del IMSS, sin escanearlo: se lee mejor y más rápido.', 'S'],
         ['E', 'REPSE', 'V', 0, 1, '', 'El registro vigente ante la STPS: escribe hasta cuándo vale (dura 3 años).', 'O'],
         ['E', 'Carta responsiva', 'N', 0, 1, '', 'En hoja membretada, firmada y con el nombre completo de cada persona que va a entrar a la planta.', 'S'],
         ['P', 'INE', 'V', 0, 2, '', 'Frente y reverso. Sólo dice el año: vale hasta el 31 de diciembre de ese año.', ''],
@@ -508,13 +509,22 @@ final class Documental {
     private function cruce(int $empresaId, int $tipoId, string $modo, ?array $ia, array $personas, array $l, array $si, string $aprobado = ''): array {
         $c = ListaPersonal::cruce($modo, $ia, $personas, $l, $si, $aprobado);
         $no = array_filter($c['filas'], fn($f) => $f['e'] === 'no' && !$f['m']);
-        if (!$no || !($otras = $this->listasDeLaCadena($empresaId)[$tipoId] ?? [])) return $c;
+        if (!$no) return $c;
         $por = array_column($personas, null, 'id');
-        foreach ($no as $i => $f) foreach ($otras as [$nombre, $ren]) if (ListaPersonal::buscar($por[$f['id']], $ren)[0] === 'si') {
-            $c['filas'][$i]['otra'] = $nombre; $c['filas'][$i]['tx'] = 'No viene en éste, pero sí en el de «' . Subcontratos::corto($nombre) . '»: regístrala con la empresa que la tiene asegurada'; break;
+        foreach ($this->listasDeLaCadena($empresaId)[$tipoId] ?? [] as [$nombre, $ren]) foreach ($no as $i => $f) if (!isset($c['filas'][$i]['otra']) && ListaPersonal::buscar($por[$f['id']], $ren)[0] === 'si') {
+            $c['filas'][$i]['otra'] = $nombre; $c['filas'][$i]['tx'] = 'No viene en éste, pero sí en el de «' . Subcontratos::corto($nombre) . '»: regístrala con la empresa que la tiene asegurada';
         }
+        // (cuidado 73) La lista la copió el económico, que a veces se salta un renglón, y a alguien se le negaría el paso: antes se copia otra vez con el preciso (la página la pide: 'segunda')
+        if ($modo === 'S' && (int)($ia['datos']['lista_fallas'] ?? 0) < 2 && array_filter($c['filas'], fn($f) => $f['e'] === 'no' && !$f['m'] && !isset($f['otra'])) && $this->hayOtra((string)($ia['datos']['lista_de'] ?? ''))) $c['segunda'] = true;
         return $c;
     }
+    /** ¿Vale la pena volver a buscar en esa lista? economico: la copió él y hay uno mejor; parte: la leyó la plataforma, pero quedaron hojas sin buscar */
+    private function hayOtra(string $de): bool {
+        if ($de !== 'economico' && $de !== 'parte') return false;
+        if ($this->forma === null) { $g = new Gemini($this->pdo); $this->forma = $g->activo() ? $g->paraListas() : ''; }
+        return $this->forma !== '' && ($de === 'parte' || $this->forma === 'ahorro');
+    }
+    private ?string $forma = null;
     /** Los correos de la empresa (los avisos le llegan ahí) */
     private static function correosDe(string $t): array {
         $out = [];
@@ -2269,13 +2279,13 @@ final class Documental {
            . "\n- resultado_texto: lo que dice el documento sobre ese resultado (por ejemplo, «Opinión positiva» o «No apto»)."
            . "\n- firmado: si | no | no_aplica. «no» sólo si tiene un espacio para firma o sello y está vacío."
            . "\n- observaciones: lista de hasta 3 frases cortas en español con algo raro que deba ver una persona (tachaduras, datos que no concuerdan entre sí). Vacía si no hay nada."
-           . (($t['lista'] ?? '') !== '' ? ListaPersonal::PREGUNTA : '') . (DocMedicos::esTipo($t) ? DocMedicos::PREGUNTA : '');
+           . (($t['lista'] ?? '') !== '' && empty($t['lista_leida']) ? ListaPersonal::PREGUNTA : '') . (DocMedicos::esTipo($t) ? DocMedicos::PREGUNTA : '');
         $s = fn(array $e) => ['type' => 'STRING', 'enum' => $e]; $x = ['type' => 'STRING'];
         $campos = ['es_lo_pedido' => $s(['si', 'no', 'duda']), 'que_es' => $x, 'legible' => $s(['si', 'parcial', 'no']), 'completo' => $s(['si', 'no', 'duda']), 'titular' => $x, 'curp' => $x, 'nss' => $x, 'rfc' => $x,
                    'fecha_documento' => $x, 'fecha_vencimiento' => $x, 'resultado' => $s(['favorable', 'desfavorable', 'no_aplica']), 'resultado_texto' => $x, 'firmado' => $s(['si', 'no', 'no_aplica']),
                    'observaciones' => ['type' => 'ARRAY', 'items' => $x]];
         if (($t['lista'] ?? '') === 'S' && $t['vigencia'] === 'D') $campos['periodo'] = $x;
-        if (($t['lista'] ?? '') !== '') $campos['personas'] = ListaPersonal::esquema();
+        if (($t['lista'] ?? '') !== '' && empty($t['lista_leida'])) $campos['personas'] = ListaPersonal::esquema();
         if (DocMedicos::esTipo($t)) $campos += DocMedicos::esquema();
         return [$sis, $q, ['type' => 'OBJECT', 'properties' => $campos, 'required' => array_keys($campos)]];
     }
@@ -2312,6 +2322,25 @@ final class Documental {
                 'titular' => $t('titular'), 'curp' => $c('curp'), 'nss' => (string)preg_replace('/\D+/', '', $t('nss', 40)), 'rfc' => $c('rfc'), 'fecha_documento' => $f('fecha_documento'), 'fecha_vencimiento' => $f('fecha_vencimiento'),
                 'resultado' => $u('resultado', ['favorable', 'desfavorable', 'no_aplica'], 'no_aplica'), 'resultado_texto' => $t('resultado_texto', 80), 'periodo' => substr(self::fechaLeida($t('periodo'), true), 0, 7), 'firmado' => $u('firmado', ['si', 'no', 'no_aplica'], 'no_aplica'),
                 'observaciones' => array_slice(array_values(array_filter(array_map(fn($x) => textoLibre(is_scalar($x) ? (string)$x : '', 200), (array)($d['observaciones'] ?? [])), fn($x) => $x !== '' && !self::relleno($x))), 0, 3)];
+    }
+    /**
+     * (cuidado 73) El SUA que llegó como el PDF que da el programa del IMSS, leído COMPLETO por la plataforma: de quién es, de qué mes y cuándo se hizo, de lo que dice arriba de la lista. No se manda a nadie —trae el NSS de
+     * todos los trabajadores de esa empresa, también de los que no vienen a la planta— y no cuesta. Regresa lo mismo que contestaría el lector, o null si algo falta o no es claro: entonces se le pregunta a él
+     */
+    private function cedulaSua(array $t, ?array $texto): ?array {
+        if (!$texto || $texto['resto'] || !preg_match('/\bSUA\b/iu', (string)$t['nombre'])) return null;
+        $v = [];
+        foreach ($texto['arriba'] as $e) {
+            if (!preg_match('/C[EÉ]DULA DE DETERMINACI[OÓ]N DE CUOTAS|SISTEMA [UÚ]NICO DE AUTODETERMINACI[OÓ]N/iu', $e)) return null;
+            $uno = fn(string $r): string => preg_match_all($r, $e, $m) && count(array_unique($m[1])) === 1 ? trim($m[1][0]) : '';      // dos distintos: no se sabe cuál
+            $v[] = [$uno('/Raz[oó]n Social\s*:\s*(\p{L}[^\n:]*?)(?=\s{2,}|\n|$)/iu'), $uno('/\bR\.?F\.?C\.?\s*:\s*([A-ZÑ&]{3,4}[- ]?\d{6}[- ]?[A-Z0-9]{3})(?![A-Z0-9])/iu'),
+                    $uno('/Per[ií]odo(?: de Proceso)?\s*:\s*(\p{L}{3,10}\s*[-\/ ]\s*(?:de )?20\d\d|\d{1,2}\s*[-\/]\s*20\d\d)(?=\s{2,}|\n|$)/iu'), $uno('/Fecha de Proceso\s*:\s*(\d{1,2}(?:\s*[-\/.]\s*| (?:de )?)(?:\d{1,2}|\p{L}{3,10})(?:\s*[-\/.]\s*| (?:del? )?)\d{4})(?!\d)/iu')];
+        }
+        if (count(array_unique($v, SORT_REGULAR)) !== 1) return null;                              // varios archivos, de empresas o meses distintos
+        $r = ['es_lo_pedido' => 'si', 'que_es' => 'Cédula de determinación de cuotas (SUA)', 'legible' => 'si', 'completo' => 'si', 'titular' => $v[0][0], 'rfc' => $v[0][1], 'periodo' => $v[0][2], 'fecha_documento' => $v[0][3],
+              'resultado' => 'no_aplica', 'firmado' => 'no_aplica', 'observaciones' => []];
+        $x = $this->datosIa($r);
+        return mb_strlen($x['titular']) > 3 && $x['rfc'] !== '' && $x['periodo'] !== '' && $x['fecha_documento'] >= $x['periodo'] && $x['fecha_documento'] <= self::hoy() ? $r : null;
     }
     /** ¿La razón social del documento es la de la empresa? igual (las mismas palabras, sin S.A. de C.V.) | parecida (las de la más corta en la otra) | otra */
     private static function mismaEmpresa(string $a, string $b): string {
@@ -2431,7 +2460,7 @@ final class Documental {
     }
 
     /**
-     * DOC_ANALIZAR {uid | id, otra? (la revisión: otra vez)}: analiza un documento que espera revisión. Responde 'ia' (el análisis; null si
+     * DOC_ANALIZAR {uid | id, otra? (la revisión: otra vez, con el modelo preciso), segunda? (busca mejor a quien no aparece en la lista: segunda())}: analiza un documento que espera revisión. Responde 'ia' (el análisis; null si
      * Gemini no está conectado), 'decidio' (O | A: lo que se decidió solo) y 'message'. Uno ya analizado responde lo que ya se tenía.
      * Con 'sigue', sólo dice si ya terminó la lectura que se pidió antes, sin empezar otra: el hosting corta la respuesta a los 60 segundos (504) y
      * una lista de cientos de nombres puede tardar más; el servidor la termina de todos modos y la página vuelve a preguntar.
@@ -2465,6 +2494,7 @@ final class Documental {
             if (!$ya) return ['message' => 'No se terminó de leer: inténtalo otra vez.'] + $nada;
             return $this->iaViva($d, $modo, $ya) + ['decidio' => $ya['auto'], 'message' => $ya['estado'] !== 'ok' ? $ya['error'] : ($d['estado'] === 'A' && $modo !== '' ? 'Se leyó la lista del personal.' : $ya['texto'] . '.')] + $nada;
         }
+        if (!empty($p['segunda'])) return $this->segunda($d, $modo, $g, $candado, $nada);
         $sirve = fn(array $x): bool => $x['estado'] === 'P' || ($x['estado'] === 'A' && $otra && $modo !== '');
         if (!$g->activo() || !$sirve($d) || self::esMarca($d)) return $nada;
         $ya = $lectura();
@@ -2488,11 +2518,33 @@ final class Documental {
             $h = $this->pdo->prepare("SELECT tipo, ruta FROM doc_hojas WHERE documento_id = ? ORDER BY n"); $h->execute([(int)$d['id']]);
             $hojas = array_map(fn($x) => ['tipo' => (string)$x['tipo'], 'ruta' => ControlAccesos::carpeta() . $x['ruta']], $h->fetchAll(PDO::FETCH_ASSOC));
             $t0 = microtime(true);
-            [$sis, $preg, $esq] = self::pregunta($t + ['lista' => $modo], self::hoy());
+            // LO QUE SE GASTA (cuidado 73), de menos a más: 1) el SUA en PDF con letras lo lee la plataforma, exacto y sin costo (cedulaSua; o sólo su lista); 2) lo demás, con el modelo económico; 3) con el preciso, sólo si ése no
+            // bastó. A la lectura barata se le cree el SÍ, nunca el NO: quien no aparece en la lista, o un antidoping que no salió bien, lo confirma el preciso. El certificado va directo a él: casi siempre viene a mano y con
+            // eso decide el médico (empezar por el económico costaba más). «Leer otra vez», también: lo leído no convenció, o no sirvió
+            $forma = $g->paraListas(); $serio = $modo === 'S' || $medico; $noConvence = $otra && $ya && ($ya['estado'] === 'ok' || $ya['intentos'] > 0);
+            if ($noConvence && $ya['error'] === Gemini::MUY_LARGO) return $this->iaViva($d, $modo, $ya) + ['fallo' => true, 'message' => $ya['error']] + $nada;      // volvería a salir cortada, y se cobra completa
+            $noFia = ''; $texto = $modo !== '' && !$noConvence ? ListaPersonal::deTexto($hojas, $noFia) : null; $sua = $this->cedulaSua($t, $texto);
+            [$sis, $preg, $esq] = self::pregunta($t + ['lista' => $modo, 'lista_leida' => $texto !== null], self::hoy());
             // Las mismas hojas, ya leídas para este mismo tipo de documento: no se paga otra vez (cuidado 69)
-            $huella = GastoLectura::huella($hojas, [$sis, str_replace("\nHoy es " . self::hoy() . '.', '', $preg), $esq, $g->eleccion(), $modo !== '' || $medico ? $g->paraListas() : '']);
-            $igual = $otra ? null : GastoLectura::igual($this->pdo, $huella, (int)$d['id']);
-            $r = $igual ? ['ok' => true, 'modelo' => $igual['modelo'], 'tokens' => 0, 'enviadas' => count($hojas)] : $g->leer($hojas, $sis, $preg, $esq, $modo === 'S' || $medico, $medico ? 'medico' : ($modo === 'S' ? 'lista' : 'documento'), (int)$d['id']);      // con lista de personal, o médico (casi siempre a mano): con el modelo preciso y más tiempo. El REPSE casi nunca trae nombres: con el de todos
+            $huella = GastoLectura::huella($hojas, [$sis, str_replace("\nHoy es " . self::hoy() . '.', '', $preg), $esq, $g->eleccion(), $modo !== '' || $medico ? $forma : '']);
+            $igual = $otra || $sua ? null : GastoLectura::igual($this->pdo, $huella, (int)$d['id']);
+            $con = $noConvence || ($serio && $forma === 'preciso') || ($medico && $forma === 'ahorro' && !DocMedicos::esAntidoping((string)$t['nombre'])) ? 'preciso' : 'economico';
+            // De un PDF con letras basta poco detalle por hoja: su texto le llega aparte, sin cobro. Una lista de renglones apretados, escaneada, pide mucho. El REPSE casi nunca trae nombres: como cualquier documento
+            $op = ['con' => $con, 'solo' => $noConvence && $ya['estado'] === 'ok', 'lista' => $modo === 'S' && $texto === null,      // solo: con una buena ya guardada, si el preciso no puede se queda ésa
+                   'detalle' => $texto !== null ? ($texto['resto'] ? '' : 'poco') : ($modo === 'S' ? 'mucho' : ''), 'que' => $medico ? 'medico' : ($modo === 'S' ? 'lista' : 'documento'), 'documento' => (int)$d['id']];
+            $limpio = function (array $x) use ($medico, $t): array {
+                $x = $this->datosIa($x); if ($medico) $x = DocMedicos::sinVedado($x);                                          // embarazo, VIH…: ni en «parece ser…»
+                return defined('AREA_PRUEBAS') && AREA_PRUEBAS ? AreaEjemplos::leido($x, (string)$t['nombre']) : $x;          // sólo en /pruebas (cuidado 63)
+            };
+            $r = $sua ? ['ok' => true, 'datos' => $sua, 'modelo' => '', 'con' => 'texto', 'tokens' => 0, 'enviadas' => count($hojas)]
+               : ($igual ? ['ok' => true, 'modelo' => $igual['modelo'], 'tokens' => 0, 'enviadas' => count($hojas)] : $g->leer($hojas, $sis, $preg, $esq, $op));
+            if ($serio && $forma === 'ahorro' && $con === 'economico' && !$sua && !$igual) {
+                $util = $r['ok'] || !empty($r['servicio']) || !empty($r['archivo']) || !empty($r['tardo']) || (!$medico && !empty($r['largo']));      // no: contestó algo que no se entiende (lo demás le pasaría igual al preciso)
+                if (!$util || ($r['ok'] && $medico && DocMedicos::convieneOtra($r['datos'], $this->dictamen(DocMedicos::sinSalud($limpio($r['datos'])), $t, $d, $pe, $e)['veredicto']))) {
+                    $x = !$g->sinSaldo() && $g->hayPreciso() ? $g->leer($hojas, $sis, $preg, $esq, ['con' => 'preciso', 'solo' => true] + $op) : ['ok' => false];
+                    if ($x['ok']) $r = ['tokens' => (int)($r['tokens'] ?? 0) + $x['tokens']] + $x; elseif ($r['ok']) $r['respaldo'] = true;          // no pudo: se queda lo del económico, y se dice
+                }
+            }
             $ms = (int)round(1000 * (microtime(true) - $t0));
             // En el área el error no dice con quién se lee (cuidado 63): el de verdad queda en el registro del servidor
             if (!$r['ok'] && defined('AREA_PRUEBAS') && AREA_PRUEBAS) { error_log('[area] lectura: ' . $r['message']); $r['message'] = self::NO_LEIDO; }
@@ -2500,14 +2552,24 @@ final class Documental {
             if (!$r['ok'] && $ya && $ya['estado'] === 'ok') return $this->iaViva($d, $modo, $ya) + ['fallo' => true, 'message' => 'No se pudo leer otra vez en este momento: se queda lo que ya se había leído.'] + $nada;
             $datos = null; $j = ['veredicto' => '', 'hallazgos' => []];
             if ($r['ok']) {
-                $datos = $igual ? $igual['datos'] : $this->datosIa($r['datos']); if ($medico) $datos = DocMedicos::sinVedado($datos);      // embarazo, VIH…: ni en «parece ser…»
-                if (defined('AREA_PRUEBAS') && AREA_PRUEBAS) $datos = AreaEjemplos::leido($datos, (string)$t['nombre']);      // sólo en /pruebas (cuidado 63)
-                if ($modo !== '') { $nom = $igual ? $igual['lista'] : ListaPersonal::limpiar($r['datos']['personas'] ?? []); ListaPersonal::guardar($this->pdo, (int)$d['id'], $nom); $datos['lista'] = count($nom); }
+                $datos = $igual ? $igual['datos'] : $limpio($r['datos']);
+                if ($modo !== '') {
+                    $nom = $igual ? $igual['lista'] : ($texto['personas'] ?? ListaPersonal::limpiar($r['datos']['personas'] ?? []));
+                    // Quién la copió: texto (la plataforma, de todas las hojas) | parte (la plataforma, de algunas) | economico | preciso
+                    $datos['lista_de'] = $igual ? (string)($igual['datos']['lista_de'] ?? 'preciso') : ($texto !== null ? ($texto['resto'] ? 'parte' : 'texto') : (string)$r['con']);
+                    if ($texto !== null && !$igual) GastoLectura::gratis($this->pdo, (int)$d['id'], self::ahoraTxt());
+                    if ($noFia !== '') $datos['pdf'] = $noFia;                               // traía letras, pero no se pudo comprobar: por qué
+                    if ($modo === 'S' && in_array($datos['lista_de'], ['economico', 'parte'], true) && $datos['es_lo_pedido'] !== 'no' && $this->faltaAlguien($d, $modo, $nom)) {
+                        if (empty($r['respaldo']) && $this->hayOtra($datos['lista_de']) && ($x = $this->copiarMejor($g, $hojas, (string)$t['nombre'], $d, $nom, $datos['lista_de']))) { [$nom, $r['modelo'], $mas] = $x; $r['tokens'] += $mas; $datos['lista_de'] = 'preciso'; }
+                        else { $r['respaldo'] = true; $datos['lista_fallas'] = 1; }
+                    }
+                    ListaPersonal::guardar($this->pdo, (int)$d['id'], $nom); $datos['lista'] = count($nom);
+                }
                 $salud = $medico ? ($igual ? $igual['salud'] : DocMedicos::limpiar($r['datos'], $datos)) : null; if ($medico) $datos = DocMedicos::sinSalud($datos);      // lo de salud, aparte: nunca junto a lo que ve la empresa
                 GastoLectura::recordar($this->pdo, (int)$d['id'], $huella);
                 foreach (GastoLectura::quitados($this->pdo, $huella) as $id) $this->vaciarDoc($id);      // el que éste sustituyó con las mismas hojas
                 $j = $this->dictamen($datos, $t, $d, $pe, $e);
-                if (!empty($r['respaldo']) && $modo !== '') { array_unshift($j['hallazgos'], ['duda', 'Se leyó con la lectura sencilla, que a veces se salta nombres: si falta alguien, búscalo en la hoja o toca «Leer otra vez».']); if ($j['veredicto'] === 'bien') $j['veredicto'] = 'duda'; }
+                if (!empty($r['respaldo']) && $serio) { array_unshift($j['hallazgos'], ['duda', $medico ? self::SENCILLA_M : self::SENCILLA]); if ($j['veredicto'] === 'bien') $j['veredicto'] = 'duda'; }
                 if ($r['enviadas'] < count($hojas)) { array_unshift($j['hallazgos'], ['duda', 'Sólo se analizaron ' . $r['enviadas'] . ' de ' . count($hojas) . ' hojas (el archivo pesa mucho).']); if ($j['veredicto'] === 'bien') $j['veredicto'] = 'duda'; }
             }
             $json = $r['ok'] ? json_encode(['datos' => $datos, 'hallazgos' => $j['hallazgos']] + ($medico ? ['salud' => $salud] : []), JSON_UNESCAPED_UNICODE) : '';
@@ -2524,7 +2586,7 @@ final class Documental {
             // Lo que Administración dejó que se decida solo (nunca lo que la empresa pidió que revise AVBA)
             $j = ['veredicto' => $ia['veredicto'], 'hallazgos' => $ia['hallazgos']];      // con lo del personal: a quien no viene no se le aprueba solo
             $decide = $g->modo(); $decidio = '';
-            if (!$ia['pedido'] && !$otra && !$medico) {                                  // lo médico nunca se decide solo (cuidado 67)
+            if (!$ia['pedido'] && !$otra && !$medico && empty($r['respaldo'])) {         // lo médico nunca se decide solo (cuidado 67); ni lo que se quedó con la lectura sencilla
                 $auto = ['rol' => self::REVISOR, 'nombre' => self::AUTO, 'usuario' => ''];
                 if ($decide !== 'aviso' && $j['veredicto'] === 'mal') {
                     $mot = implode(' ', array_map(fn($x) => $x[1], array_filter($j['hallazgos'], fn($x) => $x[0] === 'mal')));
@@ -2540,6 +2602,64 @@ final class Documental {
         } finally {
             $this->pdo->prepare("SELECT RELEASE_LOCK(?)")->execute([$candado]);
         }
+    }
+
+    private const SENCILLA_M = 'Se leyó con la lectura sencilla: hay que comparar todo con la hoja.';
+    private const SENCILLA = 'Se leyó con la lectura sencilla, que a veces se salta nombres: si falta alguien, búscalo en la hoja o toca «Leer otra vez».';
+    /** Con esta lista, ¿a alguien de los registrados se le negaría el paso? (o no trae ninguno). Quien viene en la de otra empresa de su cadena no cuenta: con otra lectura seguiría sin estar en ésta */
+    private function faltaAlguien(array $d, string $modo, array $nom): bool {
+        if (!$nom) return true;
+        [, $si] = ListaPersonal::de($this->pdo, [(int)$d['id']]);
+        $act = array_values(array_filter($this->personalDe((int)$d['empresa_id']), fn($p) => (int)$p['activo'] === 1));
+        $c = $this->cruce((int)$d['empresa_id'], (int)$d['tipo_id'], $modo, ['estado' => 'ok', 'datos' => ['lista' => count($nom)]], $act, $nom, $si[(int)$d['id']] ?? []);
+        return (bool)array_filter($c['filas'], fn($f) => $f['e'] === 'no' && !$f['m'] && !isset($f['otra']));
+    }
+    /**
+     * La lista otra vez y sólo ella, con el modelo preciso; si la plataforma ya sacó la de unas hojas ('parte'), sólo se copia la de las demás. [renglones, modelo, tokens] o null si no se pudo
+     */
+    private function copiarMejor(Gemini $g, array $hojas, string $nombre, array $d, array $antes, string $de): ?array {
+        $parte = $de === 'parte'; if ($parte) $hojas = ListaPersonal::deTexto($hojas)['resto'] ?? $hojas;
+        $con = $g->hayPreciso() ? 'preciso' : ($parte ? 'economico' : ''); if (!$hojas || $con === '' || $g->sinSaldo()) return null;
+        [$sis] = self::pregunta(['ambito' => 'E', 'nombre' => $nombre, 'actividad' => '', 'ayuda' => '', 'vigencia' => 'N'], self::hoy()); [$preg, $esq] = ListaPersonal::soloLista($nombre);
+        $r = $g->leer($hojas, $sis, $preg, $esq, ['con' => $con, 'solo' => true, 'lista' => true, 'detalle' => 'mucho', 'que' => 'lista', 'documento' => (int)$d['id']]);
+        if (!$r['ok']) return null;
+        $nueva = ListaPersonal::limpiar($r['datos']['personas'] ?? []);
+        if ($parte) return [ListaPersonal::sumar($antes, $nueva), $r['modelo'], $r['tokens']];
+        $act = array_values(array_filter($this->personalDe((int)$d['empresa_id']), fn($p) => (int)$p['activo'] === 1));
+        return [ListaPersonal::juntar($nueva, $antes, $act), $r['modelo'], $r['tokens']];
+    }
+    /**
+     * DOC_ANALIZAR con 'segunda': alguien que se registró DESPUÉS no aparece en una lista que copió el económico, que a veces se salta un renglón. Antes de dejarlo afuera se copia otra vez con el preciso, una sola
+     * vez por documento (cuidado 73). La pide la página en cuanto lo ve (js/documental.js); sirve también con el documento ya aprobado
+     */
+    private function segunda(array $d, string $modo, Gemini $g, string $candado, array $nada): array {
+        $lee = fn(): ?array => $this->analisisDe([(int)$d['id']])[(int)$d['id']] ?? null;
+        $viva = $this->iaViva($d, $modo, $lee());
+        if (!in_array($d['estado'], ['P', 'A'], true) || !$g->activo() || $g->lleno() || empty($viva['personal']['segunda'])) return $viva + $nada;
+        $l = $this->pdo->prepare("SELECT GET_LOCK(?, 0)"); $l->execute([$candado]);
+        if ((int)$l->fetchColumn() !== 1) return ['en_proceso' => true] + $nada;
+        try {
+            if (empty($this->iaViva($d, $modo, $lee())['personal']['segunda'])) return $this->iaViva($d, $modo, $lee()) + $nada;      // otra petición lo acaba de hacer
+            @set_time_limit(480); @ignore_user_abort(true);
+            $h = $this->pdo->prepare("SELECT tipo, ruta FROM doc_hojas WHERE documento_id = ? ORDER BY n"); $h->execute([(int)$d['id']]);
+            $hojas = array_map(fn($x) => ['tipo' => (string)$x['tipo'], 'ruta' => ControlAccesos::carpeta() . $x['ruta']], $h->fetchAll(PDO::FETCH_ASSOC));
+            [$antes] = ListaPersonal::de($this->pdo, [(int)$d['id']]);
+            $x = $this->copiarMejor($g, $hojas, (string)$this->tipoPorId((int)$d['tipo_id'])['nombre'], $d, $antes[(int)$d['id']] ?? [], (string)($lee()['datos']['lista_de'] ?? ''));
+            // Mientras se leía, ¿sigue ahí? (lo pudieron quitar o cambiar por otro: lo leído no se queda)
+            $st = $this->pdo->prepare("SELECT d.estado, a.datos FROM doc_documentos d JOIN doc_analisis a ON a.documento_id = d.id WHERE d.id = ?"); $st->execute([(int)$d['id']]); $f = $st->fetch(PDO::FETCH_ASSOC);
+            if (!$f || !in_array($f['estado'], ['P', 'A'], true)) return $nada;
+            $j = json_decode((string)$f['datos'], true) ?: [];
+            if ($x) {
+                ListaPersonal::guardar($this->pdo, (int)$d['id'], $x[0]);
+                $j['datos'] = ['lista' => count($x[0]), 'lista_de' => 'preciso'] + $j['datos']; unset($j['datos']['lista_fallas']);
+                $j['hallazgos'] = array_values(array_filter((array)$j['hallazgos'], fn($h) => ($h[1] ?? '') !== self::SENCILLA));
+            } else $j['datos']['lista_fallas'] = (int)($j['datos']['lista_fallas'] ?? 0) + 1;                                       // a la segunda ya no se insiste
+            $n = array_column($j['hallazgos'], 0);
+            $this->pdo->prepare("UPDATE doc_analisis SET datos = ?, veredicto = ?" . ($x ? ", modelo = ?, tokens = tokens + " . (int)$x[2] : '') . " WHERE documento_id = ?")
+                      ->execute(array_merge([json_encode($j, JSON_UNESCAPED_UNICODE), in_array('mal', $n, true) ? 'mal' : (in_array('duda', $n, true) ? 'duda' : 'bien')], $x ? [mb_substr($x[1], 0, 60)] : [], [(int)$d['id']]));
+            if ($x) $this->alDiaDoc($d);
+            return $this->iaViva($d, $modo, $lee()) + ['message' => $x ? 'Se buscó con más cuidado en la lista.' : ''] + $nada;
+        } finally { $this->pdo->prepare("SELECT RELEASE_LOCK(?)")->execute([$candado]); }
     }
 
     /** juzgar con lo que hay en la base: su cadena de subcontratación y si esa CURP ya está activa en otro registro */
@@ -2670,10 +2790,11 @@ final class Documental {
         if (!self::administra($usr)) return self::error(self::SOLO_ADM_IA);
         $r = (new Gemini($this->pdo))->modelos();
         if (!$r['ok']) return self::error($r['message']);
-        $o = Gemini::ordenar($r['modelos'], 'basico'); $q = Gemini::ordenar($r['modelos'], 'preciso');
+        $o = Gemini::ordenar($r['modelos'], 'basico', true); $q = Gemini::ordenar($r['modelos'], 'preciso', true);
         $ids = array_column($o, 'id');
         $resto = array_values(array_filter($r['modelos'], fn($m) => !in_array($m['id'], $ids, true)));      // los caros: se pueden escoger, nunca salen solos
-        return ['status' => 'success', 'modelos' => array_merge($o, $resto), 'auto' => ['basico' => $o[0]['id'] ?? '', 'preciso' => $q[0]['id'] ?? ''], 'cuando' => self::ahoraTxt()];
+        $con = fn(array $m) => $m + ['centavos' => GastoLectura::centavos($m['id'])];                                          // lo que cuesta una hoja con cada uno (cuidado 73)
+        return ['status' => 'success', 'modelos' => array_map($con, array_merge($o, $resto)), 'auto' => ['basico' => $o[0]['id'] ?? '', 'preciso' => $q[0]['id'] ?? ''], 'cuando' => self::ahoraTxt()];
     }
     /** DOC_IA_PROBAR (POST): ve si hay un modelo más nuevo y lee el documento de ejemplo con el que se está usando */
     public function iaProbar(array $usr): array {
@@ -2684,7 +2805,7 @@ final class Documental {
         return ($r['ok'] ? ['status' => 'success', 'prueba' => ['leyo' => $r['leyo'], 'ms' => $r['ms'], 'tokens' => $r['tokens'], 'modelo' => $r['modelo']],
                             'message' => 'Funciona: leyó bien el documento de ejemplo.'] : self::error($r['message'])) + $this->ia($usr);
     }
-    /** DOC_IA_GUARDAR (POST) {clave?, eleccion? basico|preciso|fijo, modelo? (con fijo), modo?, lista? preciso|mismo, activa?, tope?, nota?, enterado?, quitar?} */
+    /** DOC_IA_GUARDAR (POST) {clave?, eleccion? basico|preciso|fijo, modelo? (con fijo), modo?, lista? ahorro|preciso|mismo, activa?, tope?, nota?, enterado?, quitar?} */
     public function iaGuardar(array $p, array $usr): array {
         if (!empty($usr['vista_previa'])) return self::error('Vista previa: aquí sólo se ve.');
         if (!self::administra($usr)) return self::error(self::SOLO_ADM_IA);
@@ -2706,7 +2827,7 @@ final class Documental {
         }
         if (isset($p['modo']) && in_array($p['modo'], ['aviso', 'observa', 'aprueba'], true)) $g->poner('ia_modo', (string)$p['modo']);
         if (isset($p['activa'])) { $g->poner('ia_activa', !empty($p['activa']) ? '1' : '0'); $m = !empty($p['activa']) ? 'Encendida: cada documento se lee solo en cuanto llega.' : 'Apagada: los documentos ya no se leen solos.'; }
-        if (isset($p['lista']) && in_array($p['lista'], ['preciso', 'mismo'], true)) $g->poner('ia_lista', (string)$p['lista']);
+        if (isset($p['lista']) && in_array($p['lista'], ['ahorro', 'preciso', 'mismo'], true)) $g->poner('ia_lista', (string)$p['lista']);
         if (isset($p['tope'])) $g->poner('ia_tope', (string)(int)$p['tope']);
         if (isset($p['tope_mes'])) $g->poner('ia_tope_mes', (string)(int)$p['tope_mes']);
         if (isset($p['nota'])) $g->poner('ia_nota', trim(preg_replace('/\s+/u', ' ', (string)$p['nota']) ?? ''));

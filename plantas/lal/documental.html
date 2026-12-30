@@ -874,7 +874,7 @@
 
   var FICHA = 0;      // la empresa abierta
   var DOC = CA_DOC.iniciar({ api: api, sinSesion: function () { fuera(); }, token: function () { return ses.token; }, toast: toast, revisa: true, marca: INVITA, previa: previa,
-                             empresaId: function () { return FICHA; }, recargar: function () { contarEmpresas(); return cargarFicha(FICHA); },
+                             empresaId: function () { return FICHA; }, recargar: function () { contarEmpresas(); return cargarFicha(FICHA); }, alBuscar: seBusco,
                              revisar: ADMIN && !previa || ses.rol === 'REVISOR' ? revisarUno : null, regresar: previa || PLANTA ? null : abrirRegresar,
                              eliminar: function (p) { abrirFin({ persona_id: p.id }); } });      // (cuidado 68) los datos de quien ya se dio de baja, si lo pide
 
@@ -1074,6 +1074,12 @@
   }
   /** (cuidado 64) El personal de la empresa contra la lista que trae el documento; «Sí está» si la lectura no encontró a alguien */
   function pintarPersonalRev(d) { var h = LEYENDO === d.id ? '' : DOC.htmlPersonal(d, true); $('rev-personal').hidden = !h; $('rev-personal').innerHTML = h; }
+  /** (cuidado 73) Se buscó con más cuidado a quien no aparecía: se ve en el documento abierto y en la ficha */
+  function seBusco(d) {
+    [R && R.d].concat(COLA).forEach(function (x) { if (x && x.id === d.id) { x.personal = d.personal; x.ia = d.ia; } });
+    if (R && R.d.id === d.id) { pintarIaRev(R.d); pintarPersonalRev(R.d); }
+    contarEmpresas(); if (FICHA) return cargarFicha(FICHA); if (TAB === 'cola') pintarCola();
+  }
   $('rev-personal').addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-lista-si]'); if (!b || !R) return;
     var id = R.d.id;

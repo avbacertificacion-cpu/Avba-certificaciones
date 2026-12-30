@@ -45,19 +45,52 @@ final class ListaPersonal {
         else $pdo->prepare("DELETE FROM doc_tipos_lista WHERE tipo_id = ?")->execute([$tipoId]);
     }
 
-    /** Lo que se le pide a Gemini además, y su lugar en la respuesta */
-    public const PREGUNTA = "\n- personas: la lista de TODAS las personas trabajadoras que nombra el documento, en todas sus hojas, sin saltarte ninguna y sin repetir. De cada una: «nombre» completo, copiado tal cual "
-        . "viene (aunque los apellidos vayan primero), «nss» (11 dígitos) y «curp», sólo si vienen en su renglón. No pongas a quien firma, al representante legal ni a la empresa, a menos que también "
-        . "vengan en la lista de trabajadores. Si el documento no trae nombres de trabajadores, una lista vacía.";
-    public static function esquema(): array {
-        $x = ['type' => 'STRING'];
-        return ['type' => 'ARRAY', 'items' => ['type' => 'OBJECT', 'properties' => ['nombre' => $x, 'nss' => $x, 'curp' => $x], 'required' => ['nombre']]];
+    /**
+     * Lo que se le pide a Gemini además, y su lugar en la respuesta. Cada persona en UN solo texto (cuidado 73): con «nombre», «nss» y «curp» por separado, las etiquetas repetidas eran la mitad de
+     * lo que contestaba, y lo que contesta es la parte cara: un SUA de 300 personas salía al doble
+     */
+    public const PREGUNTA = "\n- personas: TODAS las personas trabajadoras que nombra el documento, en todas sus hojas, sin saltarte ninguna y sin repetir. Cada una en un solo texto: primero su NSS (los 11 dígitos, sin guiones) si viene en "
+        . "su renglón o, si no viene, su CURP; después un espacio y su nombre completo, copiado tal cual (aunque los apellidos vayan primero). Si no trae ninguno de los dos números, sólo el nombre. No pongas a quien firma, al "
+        . "representante legal ni a la empresa, a menos que también vengan en la lista de trabajadores. Si el documento no trae nombres de trabajadores, una lista vacía.";
+    public static function esquema(): array { return ['type' => 'ARRAY', 'items' => ['type' => 'STRING']]; }
+    /** Sólo la lista, cuando lo demás ya se leyó: [pregunta, esquema] */
+    public static function soloLista(string $documento): array {
+        return ["Este documento de una empresa es: «{$documento}». Revisa todas las hojas y responde sólo con un objeto JSON con este campo:" . self::PREGUNTA, ['type' => 'OBJECT', 'properties' => ['personas' => self::esquema()], 'required' => ['personas']]];
+    }
+    /** La copia del preciso, sin perder a quien ya se había encontrado en la del económico */
+    public static function juntar(array $nueva, array $antes, array $personas): array {
+        foreach ($personas as $p) if (self::buscar($p, $nueva)[0] !== 'si') { [$e, , $i] = self::buscar($p, $antes); if ($e === 'si') $nueva[] = $antes[$i]; }
+        return $nueva;
+    }
+    /** Lo que copió el lector de las hojas que la plataforma no pudo leer, más lo que ella ya había sacado de las otras (deTexto): todos, sin repetir */
+    public static function sumar(array $a, array $b): array { return self::limpiar(array_map(fn($x) => ['nombre' => $x[0], 'nss' => $x[1], 'curp' => $x[2]], array_merge($a, $b))); }
+    /**
+     * La lista de un PDF con letras (el SUA como lo exporta el programa del IMSS): la lee la plataforma, exacta y sin costo (api/LectorPdf.php, cuidado 73). ['personas', 'arriba' => lo que dice antes de la
+     * lista, de cada archivo, 'resto' => las hojas de las que no salió así: la foto del comprobante de pago, un escaneo…]. null si no salió de ninguna: la copia el lector. $no: por qué no se confió en uno
+     * que sí traía personas (sin datos de nadie), para ajustarlo con los primeros SUA de verdad
+     */
+    public static function deTexto(array $hojas, string &$no = ''): ?array {
+        $l = $resto = $arriba = [];
+        foreach ($hojas as $h) {
+            $r = null;
+            if (($h['tipo'] ?? '') === 'pdf') try { $r = LectorPdf::lista((string)$h['ruta']); } catch (\Throwable $e) { error_log('[LectorPdf] ' . $e->getMessage()); }
+            if ($r && $r['ok']) { $l = array_merge($l, $r['personas']); $arriba[] = (string)$r['encabezado']; } else { $resto[] = $h; if ($r && $r['personas']) $no = mb_substr((string)preg_replace('/\s*\([^)]*\)/u', '', (string)$r['por_que']), 0, 200); }
+        }
+        $l = $arriba ? self::sumar($l, []) : [];
+        return $l ? ['personas' => $l, 'arriba' => $arriba, 'resto' => $resto] : null;
+    }
+    /** Un renglón en un solo texto → sus tres partes, vengan en el orden que vengan y con los guiones que traigan */
+    public static function partir(string $t): array {
+        $nss = $curp = '';
+        if (preg_match('/(?<![0-9A-Za-zÑñ])[A-Z]{4}\d{6}[HMX][A-Z]{5}[A-Z\d]\d(?![0-9A-Za-zÑñ])/iu', $t, $x)) { $curp = $x[0]; $t = str_replace($x[0], ' ', $t); }
+        if (preg_match('/(?<!\d)\d(?:[ .\-]{0,2}\d){10}(?!\d)/', $t, $x)) { $nss = $x[0]; $t = str_replace($x[0], ' ', $t); }
+        return ['nombre' => trim((string)preg_replace('/\b(NSS|CURP|RFC)\b:?|\d+/iu', ' ', $t), " \t|,;:.-–—"), 'nss' => $nss, 'curp' => $curp];
     }
     /** Lo que contestó, limpio. [[nombre, nss, curp]…] sin repetidos */
     public static function limpiar($l): array {
         $out = []; $ya = [];
         foreach (is_array($l) ? $l : [] as $x) {
-            if (!is_array($x)) $x = ['nombre' => $x];
+            if (!is_array($x)) $x = self::partir(is_scalar($x) ? (string)$x : '');
             $t = fn($k) => is_scalar($x[$k] ?? '') ? (string)($x[$k] ?? '') : '';
             $nom = mb_substr(trim((string)preg_replace('/\s+/u', ' ', strtr(textoLibre($t('nombre'), 150), ['$' => ' ', '*' => ' ', '_' => ' ']))), 0, 150);
             $nss = (string)preg_replace('/\D+/', '', $t('nss')); if (strlen($nss) !== 11) $nss = '';
@@ -152,6 +185,8 @@ final class ListaPersonal {
     private static function como(array $nom, string $t): string {
         $r = '';
         foreach (self::lecturas($t) as $x) { if ($nom[0] && in_array($x, $nom, true)) return 'igual'; if (self::parecidos($nom[0], $x)) $r = 'parecido'; }
+        // Un nombre largo pudo quedar cortado a media palabra («…JOSE MARIA D», «…PERLA YA»): se prueba sin ese pedazo
+        if ($r === '' && preg_match('/^(.{15,})\s\S{1,2}$/u', trim($t), $m)) foreach (self::lecturas($m[1]) as $x) if (self::parecidos($nom[0], $x)) $r = 'parecido';
         return $r;
     }
     /** ¿Los dos nombres son de la misma persona? igual | parecido | '' : lo mismo que en la lista, para el nombre de un documento (Documental::mismoNombre) */
@@ -185,7 +220,9 @@ final class ListaPersonal {
             $ajeno = $ajeno ?: 'Su ' . $por . ' viene a nombre de «' . $x[0] . '»';      // es el de alguien más: no dice que venga esta persona
         }
         foreach ($l as $i => $x) if (self::como($nom, $x[0]) === 'igual') {
-            if (($nss !== '' && $x[1] !== '' && $x[1] !== $nss) || ($curp !== '' && $x[2] !== '' && $x[2] !== $curp)) { $otro = $nss !== '' && $x[1] !== '' && $x[1] !== $nss ? 'Su nombre viene con otro NSS (termina en ' . substr($x[1], -4) . ')' : 'Su nombre viene con otra CURP'; continue; }
+            // (un número que no cuadra con su dígito verificador está mal copiado: no dice que sea otra persona)
+            $on = $nss !== '' && $x[1] !== '' && $x[1] !== $nss && Documental::nssValido($x[1]);
+            if ($on || ($curp !== '' && $x[2] !== '' && $x[2] !== $curp && Documental::problemaCurp($x[2]) === '')) { $otro = $on ? 'Su nombre viene con otro NSS (termina en ' . substr($x[1], -4) . ')' : 'Su nombre viene con otra CURP'; continue; }
             if (isset($usados[$i])) { $dos = true; continue; }
             return ['si', 'Con su nombre', $i];
         }

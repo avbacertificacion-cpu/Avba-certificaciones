@@ -164,15 +164,26 @@
     }
     /* ── El personal que debe venir en un documento de la empresa: el SUA, la carta responsiva (cuidado 64) ── */
     var ICO = { si: ['✔', 'si'], marca: ['✔', 'si'], duda: ['⚠', 'duda'], no: ['✖', 'no'], ver: ['?', 'duda'], '': ['○', ''] };
+    /** (cuidado 73) La lista la copió el lector económico, que a veces se salta un renglón, y a alguien no lo encontró: el servidor la copia otra vez con el preciso (una sola vez por documento) antes de dejarlo
+        afuera. Se pide en cuanto se ve, y mientras se dice */
+    var MEJOR = {};
+    function buscarMejor(d) {
+      if (MEJOR[d.id]) return;
+      MEJOR[d.id] = 'va';
+      leerDocumento(api, { id: d.id, segunda: 1 }).then(function (r) { if (r.personal) d.personal = r.personal; if (r.ia) d.ia = r.ia; }, function () {})
+        .then(function () { MEJOR[d.id] = 'ya'; return o.alBuscar ? o.alBuscar(d) : o.recargar(); });
+    }
     /** Quién viene en el documento y quién no. Con 'marcar' (AVBA y la planta), «Sí está» y «No está» en quien no es seguro y «Quitar» en lo marcado */
     function htmlPersonal(d, marcar) {
       var c = d && d.personal; if (!c || !c.total) return '';
+      var busca = c.segunda && !o.previa && MEJOR[d.id] !== 'ya'; if (busca) setTimeout(function () { buscarMejor(d); }, 0);
       var no = c.filas.filter(function (f) { return f.e === 'no'; }), ver = c.filas.filter(function (f) { return f.e !== 'si'; }), S = c.modo === 'S';
       if (c.leida && !c.lista) return S ? '<div class="dlista falta" data-lista="sin"><b>👥 No trae la lista del personal</b><span>' + (o.revisa ? 'No se encontraron nombres en el documento.' : 'Sube el documento donde vienen los nombres de tu personal.') + '</span></div>' : '';
       if (!c.leida && !S) return '';
       var fila = function (f) {
         var cubierta = !c.leida && d.estado === 'A' && f.e === '', i = cubierta ? ICO.si : ICO[f.e] || ICO[''];       // se aprobó comparándolo a mano
         if (cubierta) f = { id: f.id, nombre: f.nombre, e: '', tx: 'Quedó cubierta al aprobarlo' };
+        if (busca && f.e === 'no' && !f.m && !f.otra) return '<li class="duda" data-e="busca"><span class="i" aria-hidden="true">🔎</span><span class="n"><b>' + esc(f.nombre) + '</b><small>Buscando…</small></span></li>';      // todavía no se sabe
         return '<li class="' + i[1] + '" data-e="' + f.e + '"><span class="i" aria-hidden="true">' + i[0] + '</span><span class="n"><b>' + esc(f.nombre) + '</b>' + (f.tx ? '<small>' + esc(f.tx) + '</small>' : '') + '</span>' +
           (marcar && !o.previa && f.e !== 'si' ? '<span class="bs">' + (f.m ? boton(f, 0, 'Quitar') : (cubierta ? '' : boton(f, 1, 'Sí está')) + (f.e === 'no' ? '' : boton(f, -1, 'No está'))) + '</span>' : '') + '</li>';
       };
@@ -193,7 +204,7 @@
       }
       var todos = c.estan === c.total;
       return '<div class="dlista ' + (todos ? 'bien' : 'falta') + '" data-lista="' + (todos ? 'bien' : 'falta') + '"><b>👥 ' + (todos ? (c.total === 1 ? 'Aparece la persona registrada' : 'Aparecen las ' + c.total + ' personas registradas') : 'Aparecen ' + c.estan + ' de ' + c.total + ' personas') + '</b>' +
-        (no.length && S ? '<span>' + (marcar ? 'Quien no aparece no puede entrar. Si la viste en la hoja, o acaba de entrar y trae su alta del IMSS, toca «Sí está».'
+        (busca ? '<span data-lista-busca>🔎 Buscando con más cuidado a quien no aparece… (hasta un par de minutos)</span>' : no.length && S ? '<span>' + (marcar ? 'Quien no aparece no puede entrar. Si la viste en la hoja, o acaba de entrar y trae su alta del IMSS, toca «Sí está».'
                                              : 'Quien no aparece no puede entrar. Sube uno donde venga o, si acaba de entrar a trabajar, avísale a AVBA.') + '</span>' : '') +
         (ver.length ? '<ul>' + ver.map(fila).join('') + '</ul>' : '') +
         (c.lista ? '<span data-lista-total>El documento trae ' + (c.lista === 1 ? '1 persona' : c.lista + ' personas') + '; aquí sólo se busca a quien ' + (marcar ? 'la empresa registró' : 'registraste') + ' para la planta.</span>' : '') + '</div>';

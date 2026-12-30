@@ -106,6 +106,7 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - [70](docs/cuidados/70-aviso-de-vencimientos.md) **El correo de lo que está por vencer**: uno al día por empresa, quién lo dispara y qué no se avisa
 - [71](docs/cuidados/71-respaldo-diario.md) **El respaldo diario de la base** (el hosting sólo guarda una copia por semana) y cómo regresarla a un día
 - [72](docs/cuidados/72-la-revision-de-punta-a-punta.md) **Lo que se cerró en la revisión de punta a punta**: las reglas que salieron de ahí; léelo antes de cambiar quién entra, cómo se decide o qué ve cada quien
+- [73](docs/cuidados/73-gastar-menos-en-leer.md) **Gastar lo menos posible en leer**: la lista de un SUA en PDF con letras, gratis; lo demás el modelo económico, y el preciso sólo si no bastó. Léelo antes de tocar qué modelo lee qué
 
 ### Archivos
 
@@ -168,6 +169,7 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - `api/FinProyecto.php` — Eliminar los documentos de una empresa que terminó o de una persona que lo pide · [detalle](docs/cuidados/68-terminar-el-proyecto.md)
 - `api/Vencimientos.php` — El correo diario a cada empresa con lo que está por vencer · [detalle](docs/cuidados/70-aviso-de-vencimientos.md)
 - `api/Gemini.php` — La conexión con Gemini, que lee los documentos · [detalle](docs/archivos/api-Gemini.md)
+- `api/LectorPdf.php` — Las letras de un PDF y la lista del SUA que exporta el programa del IMSS, sin mandarlo a nadie · [detalle](docs/cuidados/73-gastar-menos-en-leer.md)
 - `api/GastoLectura.php`, `api/precios-lectura.json` — Lo que se gasta en leer, en pesos, y las hojas que ya se leyeron · [detalle](docs/cuidados/69-cuanto-cuesta-leer.md)
 - `gemini.html` — El apartado «Inteligencia artificial»: la clave, el modelo y qué hace · [detalle](docs/archivos/gemini.md)
 - `documental.html` — El control documental de AVBA: por revisar, empresas, lista e invitaciones · [detalle](docs/archivos/documental.md)

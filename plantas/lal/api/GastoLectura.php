@@ -14,7 +14,7 @@
 final class GastoLectura {
     public const TOPE_MES = 500;                 // pesos al mes si Administración no pone otro
     public const TOPE_MAX = 100000;
-    public const QUE = ['documento' => 'Documentos de una hoja', 'lista' => 'SUA y carta responsiva', 'medico' => 'Documentos médicos', 'prueba' => 'Pruebas del modelo'];
+    public const QUE = ['documento' => 'Documentos de una hoja', 'lista' => 'SUA y carta responsiva', 'medico' => 'Documentos médicos', 'prueba' => 'Pruebas del modelo', 'gratis' => 'Listas que leyó la plataforma, sin costo'];
 
     public static function asegurar(PDO $pdo): void {
         static $hecho = [];
@@ -43,6 +43,16 @@ final class GastoLectura {
         $p = self::precios(); [$e, $s] = $p['otro'];
         foreach ($p['modelos'] as $x) if (stripos($modelo, (string)$x[0]) !== false) { [$e, $s] = [$x[1], $x[2]]; break; }
         return ($entrada * (float)$e + $salida * (float)$s) / 1e6 * (float)$p['dolar'];
+    }
+    /** ¿Se sabe lo que cobra ESE modelo? (sus nombres completos, en «conocidos»: el precio de uno que todavía no salía no se puede adivinar por su apellido) */
+    public static function conocido(string $modelo): bool { return in_array($modelo, (array)(self::precios()['conocidos'] ?? []), true); }
+    /** Lo que cuesta un documento de una hoja, en centavos, para escoger el modelo (null: no se sabe cuánto cobra) */
+    public static function centavos(string $modelo): ?float { return self::conocido($modelo) ? round(100 * self::pesos($modelo, 2000, 300), 2) : null; }
+    /** ¿Se puede cambiar solo de $hoy a $nuevo sin gastar más? Sólo si se sabe su precio y una hoja no cuesta más que con el de ahora (cuidado 73) */
+    public static function noMasCaro(string $nuevo, string $hoy): bool { return self::conocido($nuevo) && self::pesos($nuevo, 2000, 600) <= self::pesos($hoy, 2000, 600) * 1.05; }
+    /** Una lista que leyó la plataforma sin mandarla a nadie (LectorPdf, cuidado 73): se apunta en cero, para que se vea; no cuenta para el límite del día */
+    public static function gratis(PDO $pdo, int $documentoId, string $ahora): void {
+        try { self::asegurar($pdo); $pdo->prepare("INSERT INTO ia_lecturas (cuando, modelo, que, documento_id) VALUES (?, '', 'gratis', ?)")->execute([$ahora, $documentoId]); } catch (\Throwable $x) { error_log('[lectura] ' . $x->getMessage()); }
     }
     /** Una petición que Google contestó. $uso: su usageMetadata; lo que «piensa» también se cobra, como salida. Si no se puede apuntar, la lectura sigue */
     public static function apuntar(PDO $pdo, string $modelo, array $uso, string $que, int $documentoId, string $ahora): void {
@@ -84,19 +94,19 @@ final class GastoLectura {
     /** Cuántas lecturas de documentos se han hecho en un día (también las repetidas): para el límite del día. Las pruebas del modelo no cuentan */
     public static function hechas(PDO $pdo, string $dia): int {
         self::asegurar($pdo);
-        $st = $pdo->prepare("SELECT COUNT(*) FROM ia_lecturas WHERE documento_id > 0 AND cuando >= ? AND cuando < ? + INTERVAL 1 DAY"); $st->execute(["$dia 00:00:00", "$dia 00:00:00"]);
+        $st = $pdo->prepare("SELECT COUNT(*) FROM ia_lecturas WHERE documento_id > 0 AND que <> 'gratis' AND cuando >= ? AND cuando < ? + INTERVAL 1 DAY"); $st->execute(["$dia 00:00:00", "$dia 00:00:00"]);
         return (int)$st->fetchColumn();
     }
     /** Las de una empresa ese día: que una sola no se acabe el límite de todas */
     public static function hechasDe(PDO $pdo, int $empresaId, string $dia): int {
         self::asegurar($pdo);
-        $st = $pdo->prepare("SELECT COUNT(*) FROM ia_lecturas l JOIN doc_documentos d ON d.id = l.documento_id WHERE d.empresa_id = ? AND l.cuando >= ? AND l.cuando < ? + INTERVAL 1 DAY"); $st->execute([$empresaId, "$dia 00:00:00", "$dia 00:00:00"]);
+        $st = $pdo->prepare("SELECT COUNT(*) FROM ia_lecturas l JOIN doc_documentos d ON d.id = l.documento_id WHERE d.empresa_id = ? AND l.que <> 'gratis' AND l.cuando >= ? AND l.cuando < ? + INTERVAL 1 DAY"); $st->execute([$empresaId, "$dia 00:00:00", "$dia 00:00:00"]);
         return (int)$st->fetchColumn();
     }
     /** Lo de un mes («2026-12»): ['lecturas', 'pesos'] */
     public static function mes(PDO $pdo, string $mes): array {
         self::asegurar($pdo);
-        $st = $pdo->prepare("SELECT COUNT(*) n, COALESCE(SUM(pesos), 0) p FROM ia_lecturas WHERE cuando >= ? AND cuando < ? + INTERVAL 1 MONTH"); $st->execute(["$mes-01 00:00:00", "$mes-01 00:00:00"]);
+        $st = $pdo->prepare("SELECT COALESCE(SUM(que <> 'gratis'), 0) n, COALESCE(SUM(pesos), 0) p FROM ia_lecturas WHERE cuando >= ? AND cuando < ? + INTERVAL 1 MONTH"); $st->execute(["$mes-01 00:00:00", "$mes-01 00:00:00"]);
         $f = $st->fetch(PDO::FETCH_ASSOC);
         return ['lecturas' => (int)$f['n'], 'pesos' => round((float)$f['p'], 2)];
     }
@@ -105,7 +115,7 @@ final class GastoLectura {
         $m = substr($hoy, 0, 7); $antes = date('Y-m', strtotime("$m-01 12:00:00 -1 month")); $r = ['mes' => self::mes($pdo, $m), 'antes' => self::mes($pdo, $antes)];
         $st = $pdo->prepare("SELECT que, COUNT(*) n, SUM(pesos) p FROM ia_lecturas WHERE cuando >= ? GROUP BY que ORDER BY p DESC"); $st->execute(["$m-01 00:00:00"]);
         $r['en'] = array_map(fn($f) => ['que' => self::QUE[$f['que']] ?? 'Otras', 'lecturas' => (int)$f['n'], 'pesos' => round((float)$f['p'], 2)], $st->fetchAll(PDO::FETCH_ASSOC));
-        $st = $pdo->prepare("SELECT COUNT(*) n, COALESCE(SUM(pesos), 0) p FROM ia_lecturas WHERE cuando >= ?"); $st->execute(["$hoy 00:00:00"]); $f = $st->fetch(PDO::FETCH_ASSOC);
+        $st = $pdo->prepare("SELECT COALESCE(SUM(que <> 'gratis'), 0) n, COALESCE(SUM(pesos), 0) p FROM ia_lecturas WHERE cuando >= ?"); $st->execute(["$hoy 00:00:00"]); $f = $st->fetch(PDO::FETCH_ASSOC);
         return $r + ['hoy' => ['lecturas' => (int)$f['n'], 'pesos' => round((float)$f['p'], 2)], 'desde' => (string)($pdo->query("SELECT MIN(cuando) FROM ia_lecturas")->fetchColumn() ?: '')];
     }
 }

@@ -18,7 +18,7 @@ las pruebas miden si caben.
 
 **El evento `ca-subir`** (29/12/2026, cuidado 63): al abrir la ventana de subir avisa a la página, con `detail: {req, persona}`. Sólo lo escucha el área de pruebas, para ofrecer un documento de ejemplo. Y cuando el servidor no recibe los datos (uno vencido), la barra «Mandando los datos…» se quita: se quedaba junto al aviso rojo.
 
-**El personal que trae un documento** (29/12/2026, cuidado 64): `htmlPersonal(d, marcar)` pinta quién viene y quién no («👥 Aparecen 2 de 3 personas»); con `marcar`, los botones «Sí está» y «Quitar» (`marcarLista`).
+**El personal que trae un documento** (29/12/2026, cuidado 64): `htmlPersonal(d, marcar)` pinta quién viene y quién no («👥 Aparecen 2 de 3 personas»); con `marcar`, los botones «Sí está» y «Quitar» (`marcarLista`). Si el servidor dice `personal.segunda` (la lista la copió el modelo básico y falta alguien), `buscarMejor` pide la segunda búsqueda, una vez, y al terminar llama a `alBuscar(doc)` o a `recargar` (cuidado 73).
 `data-lista` dice cómo salió: `bien`, `falta`, `sin` (no trae nombres) o `leer` (todavía no se lee). La tarjeta de la persona dice «No viene en SUA» (`no_viene`). `data-lista-total` dice cuántas personas trae el documento y que sólo se busca a las registradas.
 
 **`CA_DOC.leerDocumento(api, {id | uid, otra?})`** (cuidado 64) pide la lectura y espera a que termine; también la usa `documental.html`. Si el hosting corta la respuesta (504) o alguien más ya lo está leyendo, pregunta cada 5 segundos con `sigue`.

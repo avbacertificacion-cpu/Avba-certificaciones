@@ -28,7 +28,7 @@ quien la empresa se lo marca al registrarlo («¿Es o hace algo de esto?»).
 2. **El servidor busca** a cada persona registrada: por su NSS o su CURP (**siempre que el nombre sea el suyo**: con el de un compañero no queda cubierta) y por su nombre en cualquier orden («VILLARREAL DUARTE RAMIRO ESTEBAN»). El SUA
    escribe la Ñ como «/», «#», «¥» o un hueco («TREVI/O»), abrevia (MA., GPE., FCO., HDZ, MTZ) y corta los nombres largos: se prueban todas las lecturas (`ListaPersonal::formas`; los casos, en `php/lectura_casos`).
 3. **Lo que no es seguro no niega el paso**: un nombre parecido, con el segundo nombre en una inicial («RAMIRO E») o el mismo nombre con otro NSS (un homónimo) sale como duda, para que lo vea quien aprueba.
-4. **Se busca cada vez que se mira**, no una sola vez: a quien se registra después se le busca en el SUA que ya estaba, sin volver a leerlo (y sin gastar en Gemini).
+4. **Se busca cada vez que se mira**, no una sola vez: a quien se registra después se le busca en el SUA que ya estaba, sin volver a leerlo. Si no aparece y esa lista la copió el modelo básico, se copia otra vez con el preciso, una sola vez (cuidado 73).
 
 **Quién no entra:** sólo quien **no aparece en un documento de modo S que ya está aprobado y vigente**. En la caseta: «FALTA: SU NOMBRE EN SUA»; en el portal, «No viene en SUA» en su tarjeta. Los demás de la
 empresa entran normal.
@@ -58,7 +58,7 @@ Pedido del usuario (29/12/2026): «no es necesario que todos los nombres que ven
 laborando en Quantum». Así funciona: **se busca a quien la empresa registró; los demás del documento no cuentan** ni como falta ni como aviso, no se dan de alta y no tienen QR. En la pantalla sólo se dice cuántos trae
 (`data-lista-total`: «El documento trae 300 personas; aquí sólo se busca a quien registraste para la planta»).
 
-**Las listas se leen con el modelo preciso** aunque para lo demás se use el básico (`Gemini::leer` con `$lista`; se apaga en «Inteligencia artificial» → «Leer las listas de personal con el más preciso»). Medido el
+**Quién copia la lista** (cambió el 30/12/2026, [cuidado 73](73-gastar-menos-en-leer.md)): si el SUA es el PDF que da el programa del IMSS, la plataforma, sin costo y sin mandarlo a nadie; si viene escaneado, el modelo económico, y el preciso sólo si no aparece alguien. Medido el
 29/12/2026 con el Gemini de verdad, desde el servidor, con un SUA **inventado** de 300 personas:
 
 | | PDF con texto | Escaneado, chueco y con ruido | Costo aproximado |
@@ -70,8 +70,8 @@ laborando en Quantum». Así funciona: **se busca a quien la empresa registró; 
 Ya publicado, con el código de producción: el escaneado de 8 hojas, los 300 números de seguridad social en 58 s; y uno más parecido al de verdad (13 hojas, con RFC, CURP y dos renglones por persona), 300 de 300 en
 29 a 81 s, entre 0.15 y 0.30 dólares (unas veces razona más que otras; quitarle la CURP a lo que se pide no lo hizo más rápido).
 
-Un renglón que el básico se salta es una persona a la que la caseta le niega el paso sin razón: por eso el preciso. Los documentos de una hoja (INE, certificado, DC-3…) siguen con el básico: los lee bien y
-cuestan menos de un centavo.
+Un renglón que el básico se salta es una persona a la que la caseta le niega el paso sin razón: por eso su «no está» nunca vale solo, y lo confirma el preciso. Los documentos de una hoja (INE, DC-3…) son del básico: los lee bien y
+cuestan 2 centavos.
 
 **Dos límites del hosting** que una lista larga rebasa (medidos el 29/12/2026 en el servidor); sin esto, la lectura de un SUA grande se perdía:
 
@@ -80,7 +80,7 @@ cuestan menos de un centavo.
 - **La respuesta se corta a los 60 segundos** (504). El servidor sigue y la guarda; la página pregunta cada 5 segundos si ya está (`DOC_ANALIZAR` con `sigue: 1`, que nunca empieza otra lectura; `leerDocumento` en `js/documental.js`),
   hasta 6 minutos.
 
-**No olvidar:** el modelo no está escrito en el código (`ordenar('preciso')`: el Flash o el Hydrogen más nuevo que pase la prueba). Si el preciso no contesta, se lee con el de siempre. Copiar cientos de nombres
+**No olvidar:** el modelo no está escrito en el código (`ordenar('preciso')`: el Flash o el Hydrogen más nuevo que pase la prueba). Si el preciso no contesta, queda la del básico y se avisa. Copiar cientos de nombres
 tarda: se espera hasta 170 s y la lectura sigue aunque cierren la página. Son 10 hojas (fotos o archivos) a lo más por documento: un SUA largo se sube en **un solo PDF** (hasta 14 MB; uno más pesado no se lee solo y se revisa a mano).
 
 ## Dónde se ve
@@ -99,5 +99,5 @@ el SUA y el certificado que era de otra persona, y dijo que las hojas eran «eje
 
 Pruebas: `api/lista_personal` y `pantalla/lista_personal`. Las pruebas anteriores usan la lista de 16 documentos de antes (`pantalla/lista_tipica.js`): revisan lo mismo con otros documentos.
 
-**«PAGADO» no es un resultado por revisar** (29/12/2026): a veces la lectura anota lo que dice el sello de un SUA («PAGADO») o de un REPSE («Registro vigente») como si fuera un resultado, y salía «revisa si es favorable». `Documental::dicePagado` lo deja pasar
+**«PAGADO» no es un resultado por revisar** (29/12/2026): a veces la lectura anota lo que dice el sello de un SUA («PAGADO») o de un REPSE («Registro vigente») como si fuera un resultado, y salía «revisa si es favorable». `Documental::traeResultado` lo deja pasar
 sólo en documentos sin resultado (no en el certificado médico, el antidoping ni una opinión); «No pagado», «No vigente» o cualquier otra cosa se sigue avisando.

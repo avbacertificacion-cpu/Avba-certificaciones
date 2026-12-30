@@ -1,8 +1,9 @@
 {
-  "_nota": "Lo que cobra Google por leer, para calcular cuánto se lleva gastado (api/GastoLectura.php, cuidado 69). En dólares por millón de tokens: [parte del nombre del modelo, lo que se manda, lo que contesta]. Se usa el primer renglón que coincida; un modelo que no esté, con «otro» (el más caro, para no quedarse corto). Precios de diciembre de 2026, de páginas que los comparan: la de Google no se pudo abrir desde donde se programó (https://ai.google.dev/gemini-api/docs/pricing). El 1 de enero de 2027 suben los Flash que estaban de oferta: aquí ya van con el precio completo. «dolar»: pesos por dólar, aproximado.",
-  "revisado": "2026-12-29",
+  "_nota": "Lo que cobra Google por leer, para calcular cuánto se lleva gastado (api/GastoLectura.php, cuidado 69). En dólares por millón de tokens: [parte del nombre del modelo, lo que se manda, lo que contesta]. Se usa el primer renglón que coincida; un modelo que no esté, con «otro» (el más caro, para no quedarse corto). «conocidos»: los modelos de los que sí se sabe el precio, con su nombre completo; el sistema sólo se cambia solo a uno de éstos y si no cuesta más (cuidado 73): al revisar los precios, agrega aquí los nuevos. Precios de diciembre de 2026, de los resultados de búsqueda de la página de Google y de páginas que los comparan (https://ai.google.dev/gemini-api/docs/pricing no se pudo abrir desde donde se programó). El 1 de enero de 2027 suben al doble los Flash que estaban de oferta: aquí ya van con el precio completo. «dolar»: pesos por dólar, aproximado.",
+  "revisado": "2026-12-30",
   "dolar": 18,
   "modelos": [
+    ["3.1-flash-lite", 0.25, 1.50],
     ["flash-lite", 0.30, 2.50],
     ["3.5-flash", 1.50, 9.00],
     ["flash", 1.50, 7.50],
@@ -11,5 +12,6 @@
     ["neon", 3.00, 15.00],
     ["pro", 4.00, 20.00]
   ],
+  "conocidos": ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-4-hydrogen", "gemini-4-helium", "gemini-4-neon"],
   "otro": [4.00, 20.00]
 }

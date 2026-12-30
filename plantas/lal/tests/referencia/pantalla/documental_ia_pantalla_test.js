@@ -178,7 +178,7 @@ fs.writeFileSync('/tmp/ca-doc-ia.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> e
       await fetch(LAL + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer ' + PT }, body: f });
     }
     const leidos = () => sql(`SELECT GROUP_CONCAT(COALESCE(a.estado, '-') ORDER BY d.id) FROM doc_documentos d LEFT JOIN doc_analisis a ON a.documento_id = d.id WHERE d.uid LIKE 'sola-%'`);
-    g.fallar = [400, 400]; await a.reload(); for (let i = 0; i < 80 && leidos() !== 'error,ok,ok'; i++) await a.waitForTimeout(100);
+    g.fallar = [400, 400, 400]; await a.reload(); for (let i = 0; i < 80 && leidos() !== 'error,ok,ok'; i++) await a.waitForTimeout(100);
     ok(leidos() === 'error,ok,ok', 'si uno no se puede leer, la fila sigue con los demás (' + leidos() + ')');
     ok(await deLado(p) <= 0 && await deLado(a) <= 0, 'nada se sale de lado');
   } catch (e) { for (const [i, c] of b.contexts().entries()) for (const x of c.pages()) await x.screenshot({ path: `/tmp/ca-falla-${process.pid}-${i}.png` }).catch(() => {}); console.log('capturas: /tmp/ca-falla-' + process.pid + '-*.png'); throw e;

@@ -113,10 +113,21 @@ try {
   g.modelos.push('gemini-4-flash-lite');
   g.peticiones.length = 0; r = await leer();
   ok(r.ia.modelo === 'gemini-3.5-flash-lite' && g.peticiones.length === 1, 'el mismo día no vuelve a preguntar por la lista');
-  ayer(); g.ciegos = ['gemini-4-flash-lite']; r = await leer();
-  ok(r.ia.modelo === 'gemini-3.5-flash-lite' && (await ia()).cambio === null, 'al otro día hay uno nuevo que no pasa la prueba: se queda el que funciona');
-  g.ciegos = []; ayer(); r = await leer(); c = await ia();
-  ok(r.ia.modelo === 'gemini-4-flash-lite' && /más nuevo: ahora se usa «gemini-4-flash-lite»/.test(c.cambio.texto), 'y cuando ya sirve, se cambia solo: «' + c.cambio.texto + '»');
+  // (cuidado 73) Uno del que no se sabe el precio: sólo se avisa, una vez, y ni se prueba. Cambiarse solo es sólo a uno que no cueste más
+  ayer(); g.peticiones.length = 0; r = await leer(); c = await ia();
+  ok(r.ia.modelo === 'gemini-3.5-flash-lite' && /^Google sacó «gemini-4-flash-lite»\. Se sigue con «gemini-3\.5-flash-lite», porque no se sabe cuánto cobra/.test(c.cambio.texto) && !g.peticiones.some(x => /gemini-4/.test(x.url)), 'al otro día hay uno nuevo que no se sabe cuánto cobra: sólo se avisa («' + c.cambio.texto + '»)');
+  await guardar({ enterado: 1 }); ayer(); await leer(); ok((await ia()).cambio === null, 'una sola vez');
+  r = await pedir('DOC_IA_MODELOS', 'tok-admin', {}, 'GET'); const centavos = id => r.modelos.find(m => m.id === id).centavos;
+  ok(r.auto.basico === 'gemini-3.5-flash-lite' && centavos('gemini-3.5-flash-lite') > 1 && centavos('gemini-3.5-flash-lite') < 4 && centavos('gemini-3.8-flash') > 3 * centavos('gemini-3.5-flash-lite') && centavos('gemini-4-flash-lite') === null, 'la lista dice lo que cuesta una hoja con cada uno (' + centavos('gemini-3.5-flash-lite') + ' y ' + centavos('gemini-3.8-flash') + ' centavos), y del nuevo, que no se sabe');
+  const PRECIOS = CONFIG.replace('config/config.php', 'api/precios-lectura.json'), deAntes = fs.readFileSync(PRECIOS, 'utf8'), precio = async (e, s) => { const x = JSON.parse(deAntes); x.modelos.unshift(['4-flash-lite', e, s]); x.conocidos.push('gemini-4-flash-lite'); fs.writeFileSync(PRECIOS, JSON.stringify(x)); };
+  try {
+    await precio(0.60, 5); sql("DELETE FROM ca_ajustes WHERE clave = 'ia_visto'"); ayer(); r = await leer(); c = await ia();
+    ok(r.ia.modelo === 'gemini-3.5-flash-lite' && /que cuesta menos/.test(c.cambio.texto), 'si cuesta el doble, tampoco: «' + c.cambio.texto + '»');
+    await precio(0.20, 1.2); g.ciegos = ['gemini-4-flash-lite']; await guardar({ enterado: 1 }); ayer(); r = await leer();
+    ok(r.ia.modelo === 'gemini-3.5-flash-lite' && (await ia()).cambio === null, 'uno más barato que no pasa la prueba: se queda el que funciona');
+    g.ciegos = []; ayer(); r = await leer(); c = await ia();
+    ok(r.ia.modelo === 'gemini-4-flash-lite' && /más nuevo: ahora se usa «gemini-4-flash-lite»/.test(c.cambio.texto), 'y cuando ya sirve, se cambia solo: «' + c.cambio.texto + '»');
+  } finally { fs.writeFileSync(PRECIOS, deAntes); }
   // Google les cambia el nombre por completo
   g.modelos = ['gemini-5-neon', 'gemini-5-neon-pro', 'gemini-5-ultra']; g.peticiones.length = 0; r = await leer();
   ok(r.ia.estado === 'ok' && r.ia.modelo === 'gemini-5-neon', 'si un día dejan de llamarse «Flash», sigue leyendo con el que haya (nunca uno «pro» ni «ultra»): ' + r.ia.modelo);

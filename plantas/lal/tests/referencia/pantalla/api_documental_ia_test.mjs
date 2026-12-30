@@ -150,7 +150,7 @@ try {
   r = await leer(u); ok(r.ia.estado === 'ok', 'al arreglarla se lee solo');
   u = await subir(INE, { vence: masDias(hoy, 900) }); g.modelos = ['gemini-4.0-flash', 'gemini-3.6-flash'];
   r = await leer(u);
-  ok(r.ia.estado === 'ok' && (await pedir('DOC_IA', 'tok-admin', {}, 'GET')).ia.modelo === 'gemini-4.0-flash', 'si Google retira el modelo, toma el más nuevo');
+  ok(r.ia.estado === 'ok' && (await pedir('DOC_IA', 'tok-admin', {}, 'GET')).ia.modelo === 'gemini-3.6-flash', 'si Google retira el modelo, toma el más nuevo de los que se sabe cuánto cobran (cuidado 73)');
   u = await subir(INE, { vence: masDias(hoy, 900) }); g.sinEsquema = true;
   r = await leer(u); g.sinEsquema = false;
   ok(r.ia.estado === 'ok', 'si no acepta la forma de la respuesta, la pide sólo con palabras');

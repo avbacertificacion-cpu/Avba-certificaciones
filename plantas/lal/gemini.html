@@ -113,7 +113,7 @@
       <!-- 2 · El modelo -->
       <section class="card">
         <h2 class="paso"><span class="num">2</span>El modelo</h2>
-        <p>Google cambia seguido los nombres de sus modelos. En automático, el sistema usa el más nuevo que funcione y, si Google retira el que se está usando, se cambia solo.</p>
+        <p>Google cambia seguido los nombres de sus modelos. En automático, el sistema usa el más nuevo que funcione y no cueste más; si Google retira el que se está usando, se cambia solo.</p>
         <form id="f-modelo" novalidate>
           <div class="opc" id="m-opc">
             <label><input type="radio" name="eleccion" value="basico"><span><b>Automático básico <em class="etq verde" style="font-style:normal">Recomendado</em></b><small>El más barato y rápido de Google (Flash-Lite). <span id="m-hoy-basico"></span></small></span></label>
@@ -125,8 +125,14 @@
             <p id="m-desc" style="font-size:13px"></p>
             <div class="campo" id="m-otro-c" hidden style="margin:10px 0 0"><label for="m-otro">Nombre del modelo, como lo pone Google</label><input id="m-otro" maxlength="59" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
           </div>
-          <!-- (cuidado 64) El SUA y la carta responsiva traen muchos nombres: con el básico se escapa alguno si están escaneados -->
-          <label class="fila" id="m-listas-c" style="flex-wrap:nowrap;align-items:flex-start;gap:10px;margin:14px 0 4px;cursor:pointer"><input type="checkbox" id="m-listas" style="width:22px;height:22px;flex:none;margin-top:2px"><span><b>Leer con el más preciso las listas del personal y los documentos médicos</b><br><small>El SUA y la carta responsiva pueden traer cientos de nombres, y lo médico casi siempre viene escrito a mano. Cuesta más, pero se equivoca mucho menos. <span id="m-hoy-lista"></span></small></span></label>
+          <!-- (cuidado 73) Lo que cuesta: el SUA, la carta y lo médico. El SUA que viene como PDF con letras lo lee la plataforma y no llega aquí -->
+          <div id="m-listas-c"><p style="margin:16px 0 4px"><b>El SUA, la carta responsiva y los documentos médicos</b></p>
+          <div class="opc" id="m-listas">
+            <label><input type="radio" name="lista" value="ahorro"><span><b>Primero el básico y, si no basta, el preciso <em class="etq verde" style="font-style:normal">Recomendado</em></b><small>El preciso entra si alguien no aparece en la lista o algo sale mal, y siempre en el certificado médico, que casi siempre viene a mano. <span id="m-hoy-lista"></span></small></span></label>
+            <label><input type="radio" name="lista" value="preciso"><span><b>Siempre el preciso</b><small>Cuesta varias veces más.</small></span></label>
+            <label><input type="radio" name="lista" value="mismo"><span><b>Siempre el básico</b><small>En una lista escaneada a veces se salta un nombre: AVBA lo busca a mano.</small></span></label>
+          </div>
+          <p class="ayuda" style="margin:8px 0 14px">Un SUA que viene como PDF con letras (el que exporta el programa del IMSS) lo lee la plataforma, sin costo.</p></div>
           <div class="aviso mal" id="m-err" hidden role="alert"></div>
           <div class="fila" style="align-items:center"><button class="btn" type="submit" id="b-modelo">Usar este modelo</button><button class="enl" type="button" id="b-lista">Actualizar la lista</button></div>
           <span class="ayuda" id="m-cuando"></span>
@@ -248,7 +254,7 @@
     // 2, 3 y 4
     $('conectada').hidden = !c.conectada;
     if (!c.conectada) return;
-    pon('eleccion', c.eleccion); $('m-listas').checked = c.lista !== 'mismo'; $('m-hoy-lista').innerHTML = c.eleccion === 'basico' && c.lista !== 'mismo' && c.modelo_lista && c.modelo_lista !== c.modelo ? 'Hoy: <span class="codigo">' + esc(c.modelo_lista) + '</span>' : ''; pintarFijo();
+    pon('eleccion', c.eleccion); pon('lista', c.lista); $('m-hoy-lista').innerHTML = c.eleccion === 'basico' && c.lista !== 'mismo' && c.modelo_lista && c.modelo_lista !== c.modelo ? 'Hoy: <span class="codigo">' + esc(c.modelo_lista) + '</span>' : ''; pintarFijo();
     pon('modo', c.modo);
     $('tope').value = c.tope; $('tope-mes').value = c.tope_mes;
     pintarGasto(r.gasto, c);
@@ -300,7 +306,7 @@
       ocupado($('b-lista'));
       if (r.status !== 'success') { MODELOS = null; $('m-cuando').textContent = 'No se pudo traer la lista: ' + r.message; return; }
       MODELOS = r.modelos; AUTO = r.auto;
-      ['basico', 'preciso'].forEach(function (k) { $('m-hoy-' + k).innerHTML = AUTO[k] ? 'Hoy: <code>' + esc(AUTO[k]) + '</code>' : ''; });
+      ['basico', 'preciso'].forEach(function (k) { var m = MODELOS.filter(function (x) { return x.id === AUTO[k]; })[0]; $('m-hoy-' + k).innerHTML = AUTO[k] ? 'Hoy: <code>' + esc(AUTO[k]) + '</code>' + (m && m.centavos ? ', ' + costo(m) : '') : ''; });
       var g = { basico: 'Básicos (Flash-Lite)', preciso: 'Más precisos (Flash)', otro: 'Otros' }, antes = $('m-lista').value;
       $('m-lista').innerHTML = Object.keys(g).map(function (f) {
         var l = MODELOS.filter(function (m) { return m.familia === f; });
@@ -311,6 +317,8 @@
       if (aviso) toast('La lista está al día.');
     }).catch(function (e) { ocupado($('b-lista')); MODELOS = null; $('m-cuando').textContent = e.message; });
   }
+  /** (cuidado 73) Lo que cuesta una hoja con ese modelo */
+  function costo(m) { return 'unos ' + Math.round(m.centavos) + ' centavos por hoja'; }
   function elegido(id) {
     var hay = (MODELOS || []).some(function (m) { return m.id === id; });
     $('m-lista').value = hay || !id ? id : '*';
@@ -322,7 +330,8 @@
     $('m-listas-c').hidden = radio('eleccion') !== 'basico';                  // con el preciso o con uno fijo, todo se lee con ése
     var f = radio('eleccion') === 'fijo', v = $('m-lista').value, m = (MODELOS || []).filter(function (x) { return x.id === v; })[0];
     $('m-fijo').hidden = !f; $('m-otro-c').hidden = v !== '*';
-    $('m-desc').innerHTML = m ? '<span class="codigo">' + esc(m.id) + '</span>' + (m.descripcion ? '<br>' + esc(m.descripcion) : '') + (m.prueba ? '<br><b>De prueba:</b> Google lo puede quitar en cualquier momento.' : '') : '';
+    $('m-desc').innerHTML = m ? '<span class="codigo">' + esc(m.id) + '</span>' + (m.descripcion ? '<br>' + esc(m.descripcion) : '') + (m.prueba ? '<br><b>De prueba:</b> Google lo puede quitar en cualquier momento.' : '') +
+      '<br>' + (m.centavos ? 'Cuesta ' + costo(m) + '.' : '<b>No se sabe cuánto cobra:</b> antes de usarlo, velo en la página de precios de Google (abajo).') : '';
   }
   $('m-opc').addEventListener('change', function () { error('m-err'); pintarFijo(); });
   $('m-lista').addEventListener('change', function () { error('m-err'); pintarFijo(); if (this.value === '*') { $('m-otro').value = ''; $('m-otro').focus(); } });
@@ -332,7 +341,7 @@
     var e = radio('eleccion'), m = e !== 'fijo' ? '' : $('m-lista').value === '*' ? $('m-otro').value.trim() : $('m-lista').value, b = $('b-modelo'); error('m-err');
     if (e === 'fijo' && !m) { error('m-err', 'Elige un modelo o escribe su nombre.'); return; }
     ocupado(b, 'Probándolo…');
-    api('DOC_IA_GUARDAR', { eleccion: e, modelo: m, lista: $('m-listas').checked ? 'preciso' : 'mismo' }).then(function (r) {
+    api('DOC_IA_GUARDAR', { eleccion: e, modelo: m, lista: radio('lista') || 'ahorro' }).then(function (r) {
       ocupado(b);
       if (r.status !== 'success') { error('m-err', r.message || 'No se pudo cambiar.'); return; }
       toast(r.message); $('e-prueba').hidden = true; pintar(r);

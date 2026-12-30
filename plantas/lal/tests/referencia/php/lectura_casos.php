@@ -6,7 +6,7 @@ declare(strict_types=1);
 date_default_timezone_set('America/Mexico_City');
 define('MODO_PRUEBAS', true);
 $A = __DIR__ . '/../../../api/';
-foreach (['helpers', 'Planta', 'ControlAccesos', 'Personal', 'Medico', 'ListaPersonal', 'DocMedicos', 'Subcontratos', 'Gemini', 'Documental'] as $f) require_once $A . $f . '.php';
+foreach (['helpers', 'Planta', 'ControlAccesos', 'Personal', 'Medico', 'ListaPersonal', 'DocMedicos', 'Subcontratos', 'Gemini', 'LectorPdf', 'Documental'] as $f) require_once $A . $f . '.php';
 $fallas = 0;
 function ok($c, $m) { global $fallas; if (!$c) $fallas++; echo ($c ? "OK    " : "FALLA ") . $m . "\n"; }
 
@@ -24,6 +24,10 @@ $casos = [
  ['JUAN CARLOS HERNANDEZ GARCIA', 'HERNANDEZ GARCIA JUAN CARL', 'si|duda'],
  ['RAMIRO ESTEBAN VILLARREAL DUARTE', 'VILLARREAL DUARTE RAMIRO ESTEB', 'si|duda'],
  ['RAMIRO ESTEBAN VILLARREAL DUARTE', 'VILLARREAL DUARTE RAMIRO ESTE', 'si|duda'],
+ // cortado a media palabra, con sólo una o dos letras de la que sigue (30/12/2026: salía «no viene»)
+ ['JOSE MARIA DE JESUS ESCOBEDO GONZALEZ', 'ESCOBEDO GONZALEZ JOSE MARIA D', 'si|duda'],
+ ['PERLA YAZMIN IRIGOYEN QUINTANILLA', 'IRIGOYEN QUINTANILLA PERLA YA', 'si|duda'],
+ ['JOSE MARIA ESCOBEDO GONZALEZ', 'ESCOBEDO GONZALEZ ROSA ELENA D', 'no'],
  ['BRENDA YAMILETH OLVERA TREVIÑO', 'OLVERA TREVINO BRENDA YAMILETH', 'si'],
  ['BRENDA YAMILETH OLVERA TREVIÑO', 'OLVERA TREVI?O BRENDA YAMILETH', 'si|duda'],
  ['BRENDA YAMILETH OLVERA TREVIÑO', 'OLVERA TREVI¥O BRENDA YAMILETH', 'si|duda'],
@@ -121,4 +125,19 @@ $sua = ['nombre' => 'SUA', 'vigencia' => 'D', 'dias' => 45];
 $r = $j(['titular' => 'MONTAJES DEL NAZAS', 'fecha_documento' => '2026-12-28', 'periodo' => '2026-08'], $sua, [], false); ok($r['veredicto'] === 'duda' && str_contains($tx($r), 'agosto'), 'un SUA de agosto impreso ayer no es el del mes: ' . $tx($r));
 $r = $j(['titular' => 'MONTAJES DEL NAZAS', 'fecha_documento' => '2026-12-28', 'periodo' => '2026-11'], $sua, [], false); ok($r['veredicto'] === 'bien' && !str_contains($tx($r), '..'), 'el del mes pasado sí, sin puntos dobles');
 foreach ([['TITULAR: C. RAMIRO ESTEBAN VILLARREAL DUARTE', false], ['ING. RAMIRO ESTEBAN VILLARREAL DUARTE', true], ['PEDRO SOTO CANO', false]] as [$n, $b]) { $r = $j(['titular' => $n, 'fecha_vencimiento' => '2028-12-31'], []); if ($b) ok($r['veredicto'] === 'bien', "«{$n}» es la misma persona"); elseif ($n[0] === 'P') ok($r['veredicto'] === 'mal', "«{$n}» es otra"); }
+// ── El SUA en PDF, leído completo por la plataforma (cedulaSua, cuidado 73): de lo que dice arriba de la lista. Si algo no es claro, null: se le pregunta al lector ──
+$ced = new ReflectionMethod('Documental', 'cedulaSua'); $dat = new ReflectionMethod('Documental', 'datosIa'); $yo = (new ReflectionClass('Documental'))->newInstanceWithoutConstructor(); $C = "CÉDULA DE DETERMINACIÓN DE CUOTAS\n"; $a = (int)date('Y') - 1; $R = "RFC: MEN010203AB1\n";
+$lee = function (array $arriba, string $tipo = 'SUA', array $resto = []) use ($ced, $dat, $yo): string { $r = $ced->invoke($yo, ['nombre' => $tipo], ['arriba' => $arriba, 'resto' => $resto]); if (!$r) return ''; $x = $dat->invoke($yo, $r); return implode(' | ', [$x['titular'], $x['rfc'], $x['periodo'], $x['fecha_documento']]); };
+foreach ([
+ ['como lo pone el programa del IMSS', ["INSTITUTO MEXICANO DEL SEGURO SOCIAL\nSISTEMA ÚNICO DE AUTODETERMINACIÓN\n{$C}Período de Proceso:  Noviembre - $a  Fecha de Proceso:  10/12/$a\nRegistro Patronal:  Y12-34567-10-3  RFC:  MAD-010203-AB1  Área Geográfica:  Única\nNombre o Razón Social:  MONTAJES DEMO SA DE CV  Delegación IMSS:  10 DURANGO\nNo. de Seguridad Social  N O M B R E  RFC/CURP"], "MONTAJES DEMO SA DE CV | MAD010203AB1 | $a-11 | $a-12-10"],
+ ['con la fecha en letra', ["{$C}Nombre o Razón Social: MONTAJES DEL NAZAS\n{$R}Período de Proceso: Noviembre-$a\nFecha de Proceso: 27 de diciembre de $a"], "MONTAJES DEL NAZAS | MEN010203AB1 | $a-11 | $a-12-27"],
+ ['de una persona con negocio', ["{$C}Nombre, Denominación o Razón Social:  RAMIRO ESTEBAN VILLARREAL DUARTE  C.P.:  35000\nR.F.C.:  VIDR800101AB1\nPeriodo de Proceso: 11/$a\nFecha de Proceso: 05-DIC-$a"], "RAMIRO ESTEBAN VILLARREAL DUARTE | VIDR800101AB1 | $a-11 | $a-12-05"],
+ ['dos meses juntos', ["{$C}Razón Social: XY DEMO\n{$R}Período de Proceso: Nov-Dic $a\nFecha de Proceso: 27/12/$a"], ''], ['un bimestre', ["{$C}Razón Social: XY DEMO\n{$R}Período de Proceso: Noviembre-$a a Diciembre-$a\nFecha de Proceso: 27/12/$a"], ''],
+ ['sin la fecha', ["{$C}Razón Social: XY DEMO\n{$R}Período de Proceso: Noviembre-$a"], ''], ['con una fecha que no ha llegado', ["{$C}Razón Social: XY DEMO\n{$R}Período de Proceso: Noviembre-$a\nFecha de Proceso: 27/12/" . ($a + 3)], ''],
+ ['con la fecha antes de su mes', ["{$C}Razón Social: XY DEMO\n{$R}Período de Proceso: Noviembre-$a\nFecha de Proceso: 27/10/$a"], ''], ['sin la empresa', ["{$C}Nombre o Razón Social:  RFC:  MEN010203AB1\nPeríodo de Proceso: Noviembre-$a\nFecha de Proceso: 27/12/$a"], ''],
+ ['con dos RFC', ["{$C}Razón Social: XY DEMO\n{$R}RFC: ZZZ010203AB1\nPeríodo de Proceso: Noviembre-$a\nFecha de Proceso: 27/12/$a"], ''], ['una emisión del IMSS, que no es el SUA', ["EMISIÓN MENSUAL ANTICIPADA\nRazón Social: XY DEMO\n{$R}Período: 11/$a\nFecha de Proceso: 27/12/$a"], ''],
+ ['dos archivos de meses distintos', ["{$C}Razón Social: XY DEMO\n{$R}Período de Proceso: Noviembre-$a\nFecha de Proceso: 27/12/$a", "{$C}Razón Social: XY DEMO\n{$R}Período de Proceso: Octubre-$a\nFecha de Proceso: 27/12/$a"], ''],
+] as [$q, $arriba, $debe]) { $x = $lee($arriba); ok($x === $debe, "el encabezado del SUA, $q: " . ($x ?: 'no se fía, lo lee el modelo')); }
+$bien = ["{$C}Razón Social: XY DEMO\n{$R}Período de Proceso: Noviembre-$a\nFecha de Proceso: 27/12/$a"]; ok($lee($bien) !== '' && $lee($bien, 'Carta responsiva') === '' && $lee($bien, 'SUA', [['tipo' => 'jpg']]) === '', 'sólo el SUA, y sólo si llegó completo así: con la foto del pago junto, la ve el modelo');
+
 echo $fallas ? "$fallas FALLAS\n" : "Lo que se hace con lo leído: todo pasó\n"; exit($fallas ? 1 : 0);

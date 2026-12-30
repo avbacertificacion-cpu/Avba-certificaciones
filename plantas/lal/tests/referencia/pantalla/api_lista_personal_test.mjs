@@ -65,9 +65,9 @@ try {
   ok(como(r) === 'BRENDA=no LUCIA=si OMAR=si RAMIRO=si', 'el SUA: encuentra a cada quien por su NSS, su nombre en otro orden o su CURP; Brenda no viene (' + como(r) + ')');
   ok(/^duda: No aparece 1 de 4: BRENDA YAMILETH OLVERA TREVIÑO/.test(mal(r)) && r.personal.otros === 1, 'lo dice con su nombre, y que trae a otra persona que no está registrada: ' + mal(r));
   const conCual = () => /models\/([^:]+):/.exec(g.peticiones[g.peticiones.length - 1].url)[1];
-  ok(conCual() === 'gemini-3.8-flash' && (await pedir('DOC_IA', 'tok-admin', {}, 'GET')).ia.modelo === 'gemini-3.5-flash-lite', 'la lista se lee con el modelo preciso, aunque para lo demás se use el básico');
+  ok(conCual() === 'gemini-3.8-flash' && (await pedir('DOC_IA', 'tok-admin', {}, 'GET')).ia.modelo === 'gemini-3.5-flash-lite', 'como falta alguien, la lista se vuelve a copiar con el modelo preciso, aunque para todo se use el básico (cuidado 73)');
   const q = g.peticiones[g.peticiones.length - 1].cuerpo, txt = JSON.stringify(q.contents[0].parts.filter(x => x.text));
-  ok(/personas: la lista de TODAS/.test(txt) && q.generationConfig.responseSchema.properties.personas.type === 'ARRAY' && !/BRENDA|VILLARREAL|OCHOA/i.test(txt), 'a Google se le pide copiar la lista, sin decirle a quién se busca');
+  ok(/personas: TODAS las personas trabajadoras/.test(txt) && q.generationConfig.responseSchema.properties.personas.type === 'ARRAY' && !/BRENDA|VILLARREAL|OCHOA/i.test(txt), 'a Google se le pide copiar la lista, sin decirle a quién se busca');
   const cola = async uid => (await pedir('DOC_COLA', 'tok-admin', {}, 'GET')).cola.find(d => d.uid === uid);
   ok((await cola(u)).personal.estan === 3 && (await cola(u)).ia.veredicto === 'duda', 'AVBA lo ve en su revisión: 3 de 4');
 
@@ -77,8 +77,8 @@ try {
   r = await pedir('DOC_ANALIZAR', 'tok-admin', { uid: u, otra: 1 });
   ok(como(r) === 'BRENDA=si LUCIA=si OMAR=si RAMIRO=si' && r.personal.lista === 300 && r.personal.estan === 4 && r.ia.veredicto === 'bien', 'un SUA de 300 donde sólo 4 trabajan aquí: todo cuadra, los demás no importan (' + r.ia.veredicto + ')');
   g.sinCuota = ['gemini-3.8-flash']; r = await pedir('DOC_ANALIZAR', 'tok-admin', { uid: u, otra: 1 });
-  ok(r.ia.estado === 'ok' && conCual() === 'gemini-3.5-flash-lite', 'si el preciso no contesta, se lee con el de siempre'); g.sinCuota = [];
-  await pedir('DOC_IA_GUARDAR', 'tok-admin', { lista: 'mismo' }); r = await pedir('DOC_ANALIZAR', 'tok-admin', { uid: u, otra: 1 }); ok(conCual() === 'gemini-3.5-flash-lite', 'Administración puede dejar el mismo para todo');
+  ok(r.fallo && r.ia.estado === 'ok' && r.personal.lista === 300 && conCual() === 'gemini-3.8-flash', '«Leer otra vez» y el preciso no contesta: se queda la buena que ya había, no se cambia por la del económico'); g.sinCuota = [];
+  await pedir('DOC_IA_GUARDAR', 'tok-admin', { lista: 'mismo' }); r = await pedir('DOC_ANALIZAR', 'tok-admin', { uid: u, otra: 1 }); ok(!r.fallo && conCual() === 'gemini-3.5-flash-lite', 'Administración puede dejar el mismo para todo');
   await pedir('DOC_IA_GUARDAR', 'tok-admin', { lista: 'preciso' }); g.respuesta = base({ personas: RENGLONES }); r = await pedir('DOC_ANALIZAR', 'tok-admin', { uid: u, otra: 1 });
   ok(conCual() === 'gemini-3.8-flash' && r.personal.estan === 3, 'y regresar al preciso');
 
@@ -184,7 +184,7 @@ try {
   ok(/antidoping es al revés/.test(JSON.stringify(g.peticiones[g.peticiones.length - 1].cuerpo.contents)), 'a Gemini se le explica que en un antidoping «negativo» es lo bueno');
   g.respuesta = bien({ titular: A1.nombre, fecha_documento: mas(-3), resultado: 'favorable' }); r = await leer(await subir(T['DC-3'], { persona_id: A1.id }));
   ok(r.ia.estado === 'ok' && conCual() === 'gemini-3.5-flash-lite', 'lo de una sola persona se lee con el básico');
-  r = await leer(await subir(T.Antidoping, { persona_id: A1.id })); ok(r.ia.estado === 'ok' && conCual() !== 'gemini-3.5-flash-lite', 'menos lo médico, casi siempre escrito a mano: con el preciso (' + conCual() + ')');
+  r = await leer(await subir(T.Antidoping, { persona_id: A1.id })); ok(r.ia.estado === 'ok' && conCual() !== 'gemini-3.5-flash-lite', 'menos lo médico que no quedó claro (éste no dice si viene a mano ni sus sustancias): también con el preciso (' + conCual() + ')');
   r = await pedir('DOC_TIPO_GUARDAR', 'tok-admin', { ambito: 'E', nombre: 'Relación de personal', vigencia: 'N', lista: 'S' }); ok((await pedir('DOC_TIPOS', 'tok-admin', {}, 'GET')).tipos.find(t => t.id === r.id).lista === 'S', 'Administración puede marcar otro documento que traiga nombres');
 } catch (e) { ok(false, e.stack); } finally { fs.writeFileSync(CONFIG, orig); await g.cerrar(); }
 console.log(fallas ? `\n${fallas} FALLARON` : '\nLA LISTA DEL PERSONAL, BIEN'); process.exit(fallas ? 1 : 0);

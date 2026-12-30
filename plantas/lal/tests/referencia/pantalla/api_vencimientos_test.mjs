@@ -19,7 +19,9 @@ const api = async (accion, tok, payload = {}, h = {}, metodo = 'POST') => {
 };
 const HOY = '2027-03-10', mas = n => { const d = new Date(HOY + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 // Una petición de todos los días (la lista de empresas), con el reloj puesto en ese día y a esa hora; el correo sale al terminar de contestar
-const dia = async (n, hora = '09:15:00') => { const antes = smtp.mensajes.length; await api('DOC_EMPRESAS', 'tok-admin', {}, { 'X-Prueba-Ahora': mas(n) + ' ' + hora }, 'GET'); await new Promise(r => setTimeout(r, 350)); return smtp.mensajes.slice(antes); };
+// (llega: se espera uno; con la computadora ocupada puede tardar más que un momento)
+const dia = async (n, hora = '09:15:00', llega = false) => { const antes = smtp.mensajes.length, t0 = Date.now(); await api('DOC_EMPRESAS', 'tok-admin', {}, { 'X-Prueba-Ahora': mas(n) + ' ' + hora }, 'GET');
+  do await new Promise(r => setTimeout(r, 350)); while (llega && smtp.mensajes.length === antes && Date.now() - t0 < 8000); return smtp.mensajes.slice(antes); };
 const smtp = await smtpFalso({ puerto: PUERTO_SMTP });
 const orig = fs.readFileSync(CONFIG, 'utf8');
 try {
@@ -44,30 +46,30 @@ try {
   fs.writeFileSync(CONFIG, orig.replace("define('MODO_PRUEBAS', true);", "define('MODO_PRUEBAS', true);\ndefine('AVISOS_VENCE', true);"));
   ok((await dia(0)).length === 0, 'con 16 y 20 días todavía no se avisa');
   ok((await dia(1, '07:40:00')).length === 0, 'antes de las 8:00 tampoco');
-  let m = await dia(1);
+  let m = await dia(1, '09:15:00', true);
   ok(m.length === 1 && m[0].para.length === 2 && /^1 documento por vencer · Planta La Laguna$/.test(m[0].asunto), 'a los 15 días de que vence, UN correo a los correos de la empresa: «' + (m[0] || {}).asunto + '»');
   ok(/Antidoping/.test(m[0].texto) && /RAMIRO ESTEBAN/.test(m[0].texto) && /en 15 días/.test(m[0].texto) && !/SUA|\bINE\b/.test(m[0].texto) && /proveedor\.html/.test(m[0].texto), 'dice cuál, de quién, cuándo y dónde subirlo; lo que falta mucho, no');
   ok(!/gemini|google|inteligencia/i.test(m[0].crudo || m[0].texto) && !/nadie de tu personal/.test(m[0].texto), 'nada de con qué se lee; y si es de una sola persona no asusta con toda la empresa');
   ok((await dia(1, '18:20:00')).length === 0 && (await dia(2)).length === 0, 'ese día y al siguiente no se repite');
-  m = await dia(5);
+  m = await dia(5, '09:15:00', true);
   ok(m.length === 1 && /^2 documentos por vencer/.test(m[0].asunto) && /SUA es de la empresa: si vence, nadie de tu personal entra/.test(m[0].texto) && /Antidoping/.test(m[0].texto), 'el SUA entra en sus 15 días: el correo dice que ampara a toda su gente y trae también lo demás');
-  m = await dia(11); ok(m.length === 1 && /en 5 días/.test(m[0].texto), 'a 5 días del antidoping, otra vez');
+  m = await dia(11, '09:15:00', true); ok(m.length === 1 && /en 5 días/.test(m[0].texto), 'a 5 días del antidoping, otra vez');
   ok((await dia(12)).length === 0, 'al día siguiente no');
-  m = await dia(15); ok(m.length === 1 && /mañana es el último día/.test(m[0].texto), 'a 1 día');
+  m = await dia(15, '09:15:00', true); ok(m.length === 1 && /mañana es el último día/.test(m[0].texto), 'a 1 día');
   // Lo que ya tiene uno nuevo esperando no se avisa
   const nuevo = doc(A, P1, 'Antidoping', null, 'P'); m = await dia(17);
   ok(m.every(x => !/Antidoping/.test(x.texto)), 'con el nuevo en revisión ya no se avisa ése'); sql(`UPDATE doc_documentos SET estado = 'A', vence = '${mas(300)}' WHERE id = ${nuevo}`);
-  m = await dia(19); ok(m.length === 1 && /mañana es el último día/.test(m[0].texto) && !/Antidoping/.test(m[0].texto), 'el SUA, a 1 día');
+  m = await dia(19, '09:15:00', true); ok(m.length === 1 && /mañana es el último día/.test(m[0].texto) && !/Antidoping/.test(m[0].texto), 'el SUA, a 1 día');
   // Subcontratadas y vencido
   sql(`UPDATE doc_empresas SET padre_id = ${A} WHERE id = ${B}`);
-  m = await dia(21); ok(m.length === 1 && /^Venció 1 documento · Planta La Laguna$/.test(m[0].asunto) && /ya venció y es de la empresa: mientras no se apruebe el nuevo, nadie de tu personal entra, ni el de las empresas que subcontrataste/.test(m[0].texto), 'ya vencido: «' + (m[0] || {}).asunto + '», y que tampoco entra la gente de las que subcontrató');
+  m = await dia(21, '09:15:00', true); ok(m.length === 1 && /^Venció 1 documento · Planta La Laguna$/.test(m[0].asunto) && /ya venció y es de la empresa: mientras no se apruebe el nuevo, nadie de tu personal entra, ni el de las empresas que subcontrataste/.test(m[0].texto), 'ya vencido: «' + (m[0] || {}).asunto + '», y que tampoco entra la gente de las que subcontrató');
   ok((await dia(22)).length === 0 && (await dia(30)).length === 0, 'una sola vez; y lo que venció hace días ya no se avisa');
   // De quien se dio de baja, o ya no se le pide
   doc(A, P3, 'INE', mas(45)); doc(A, P2, 'CV', mas(45)); await api('DOC_PERSONA_BAJA', 'tok-admin', { id: P3, activo: 0 }); sql(`UPDATE doc_personas SET puesto = 'Ayudante general', actividades = '' WHERE id = ${P2}`);
   ok((await dia(40)).length === 0, 'ni lo de quien se dio de baja, ni el CV de quien ya no es paramédica');
   // El que cuenta en la caseta es el ÚLTIMO aprobado, aunque valga menos que el de antes; y uno que se volvió a subir igual se dice una vez
   doc(A, P1, 'Certificado médico', mas(400)); doc(A, P1, 'Certificado médico', mas(55)); doc(A, 0, 'SUA', mas(55)); doc(A, 0, 'SUA', mas(55));
-  m = await dia(50); ok(m.length === 1 && /^2 documentos por vencer/.test(m[0].asunto) && /Certificado médico \(RAMIRO/.test(m[0].texto) && m[0].texto.split('SUA (de la empresa)').length === 2, 'avisa del certificado nuevo que vale menos que el anterior, y el SUA repetido sale una vez');
+  m = await dia(50, '09:15:00', true); ok(m.length === 1 && /^2 documentos por vencer/.test(m[0].asunto) && /Certificado médico \(RAMIRO/.test(m[0].texto) && m[0].texto.split('SUA (de la empresa)').length === 2, 'avisa del certificado nuevo que vale menos que el anterior, y el SUA repetido sale una vez');
   ok(sql(`SELECT COUNT(*) FROM correos_envios WHERE tipo = 'vencimientos' AND resultado = 'enviado'`) === String(smtp.mensajes.length) && smtp.mensajes.every(x => !x.para.some(p => /andamios/.test(p))), 'quedan en la bitácora como «vencimientos»; a la empresa que no tiene nada por vencer no le llega nada');
 
   // ── Muchas empresas: de a pocas por petición, y una falla del correo no detiene a las demás ──

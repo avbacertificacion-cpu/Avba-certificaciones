@@ -91,13 +91,22 @@ final class DocMedicos {
         . "\n- menciones: lo que el documento dice de la persona, con sus palabras. «tipo»: restriccion (algo que no puede hacer o que necesita para trabajar, como lentes) | padecimiento | alergia | medicamento | recomendacion (lo que "
         . "le pidió el médico que lo revisó); «texto»: tal cual. Si dice «negado», «ninguno» o «sin datos», no lo pongas."
         . "\n- cedula: el número de cédula profesional de quien firma, si viene."
+        . "\n- a_mano: si | no. «si» si las mediciones, el resultado o los datos de la persona están escritos a mano (la firma no cuenta)."
         . "\nNo copies nada sobre embarazo, VIH, otras infecciones de transmisión sexual, religión ni preferencias: no se pide para trabajar.";
     public static function esquema(): array {
         $x = ['type' => 'STRING']; $e = fn(array $l) => ['type' => 'STRING', 'enum' => $l];
         $l = fn(array $p, array $r) => ['type' => 'ARRAY', 'items' => ['type' => 'OBJECT', 'properties' => $p, 'required' => $r]];
         return ['mediciones' => $l(['que' => $e(self::DATOS), 'nombre' => $x, 'valor' => $x, 'ayuno' => $e(['si', 'no', 'no_dice'])], ['que', 'nombre', 'valor']),
                 'sustancias' => $l(['nombre' => $x, 'resultado' => $e(['negativo', 'positivo', 'no_concluyente'])], ['nombre', 'resultado']),
-                'menciones' => $l(['tipo' => $e(self::MENCIONES), 'texto' => $x], ['tipo', 'texto']), 'cedula' => $x];
+                'menciones' => $l(['tipo' => $e(self::MENCIONES), 'texto' => $x], ['tipo', 'texto']), 'cedula' => $x, 'a_mano' => $e(['si', 'no'])];
+    }
+    /**
+     * Del antidoping que leyó el modelo económico, ¿hay que leerlo también con el preciso? (cuidado 73) Casi siempre viene impreso y cuesta la cuarta parte, pero se le cree sólo si todo está claro y bien: impreso, de esa
+     * persona, vigente y con sus sustancias negativas. Un «no», una duda o un positivo los confirma el preciso: con eso decide un médico. $x: lo que contestó; $veredicto: el dictamen con eso (Documental::juzgar)
+     */
+    public static function convieneOtra(array $x, string $veredicto): bool {
+        $s = array_map(fn($z) => is_array($z) ? (string)($z['resultado'] ?? '') : '', is_array($x['sustancias'] ?? null) ? $x['sustancias'] : []);
+        return $veredicto !== 'bien' || ($x['a_mano'] ?? 'si') !== 'no' || !$s || (bool)array_diff($s, ['negativo']);
     }
     /** Lo que no se puede pedir para trabajar: aunque el lector lo copie, aquí se quita (embarazo, VIH y otras de transmisión sexual, religión, preferencias) */
     private static function vedado(string $t): bool {

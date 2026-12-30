@@ -50,6 +50,8 @@ La base empieza limpia en cada prueba, con `sql/esquema-inicial.sql` y `sembrar-
 | `pantalla/api_privacidad_test.mjs`, `privacidad_pantalla_test.js` | **El aviso de privacidad** (cuidado 66): sin aceptarlo no se entra; queda quién y cuándo; no nombra a nadie que no deba. |
 | `pantalla/api_fin_proyecto_test.mjs`, `fin_proyecto_pantalla_test.js` | **Terminar el proyecto** (cuidado 68): qué se elimina, qué queda y el registro en Excel. |
 | `pantalla/api_gasto_lectura_test.mjs` | **Cuánto cuesta leer** (cuidado 69): pesos por documento, el límite del mes y las hojas iguales, que no se pagan dos veces. |
+| `php/lector_pdf.php`, `pdf/` | **La lista de un SUA en PDF, sin costo** (`api/LectorPdf.php`, cuidado 73): 50 PDF inventados de programas distintos; los que se deben leer salen exactos y los que no se pueden comprobar (escaneados, con texto escondido, sin total) se rechazan. |
+| `pantalla/api_gastar_menos_test.mjs` | **Gastar lo menos posible** (cuidado 73): el económico primero, el preciso sólo si no bastó y una sola vez, y cuánto se ahorra contra lo de antes. |
 | `pantalla/area_pruebas_pantalla_test.js`, `area_mi_empresa_pantalla_test.js` | **El área de pruebas** (cuidado 63): la visita guiada, crear tu empresa, los accesos y «Empezar de nuevo». |
 | `pantalla/noche_pantalla_test.js` | **El aspecto de noche** (cuidado 62): que nada se salga ni se tape en teléfono, tableta y computadora. |
 | `php/reintento.php` | La conexión a la base espera un momento cuando el hosting la rechaza por muchas a la vez. |

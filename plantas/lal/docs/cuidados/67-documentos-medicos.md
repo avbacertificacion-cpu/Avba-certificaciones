@@ -24,8 +24,8 @@ documento pertenece a la persona que se le asignó y podrá dar recomendaciones 
 ## La lectura y las sugerencias
 
 - **Si es de la persona, se lee y está vigente:** como en los demás documentos (`Documental::juzgar`). Eso lo ve también la empresa, al momento de subirlo.
-- **Lo de salud, el lector sólo lo COPIA** (`DocMedicos::PREGUNTA`: mediciones, sustancias, restricciones, padecimientos, medicamentos): se le pide no interpretar ni aconsejar. Se guarda aparte (`datos.salud`), con el modelo preciso porque
-  casi siempre viene a mano, y sólo sale en las respuestas del servicio médico (`filaIa`).
+- **Lo de salud, el lector sólo lo COPIA** (`DocMedicos::PREGUNTA`: mediciones, sustancias, restricciones, padecimientos, medicamentos): se le pide no interpretar ni aconsejar. Se guarda aparte (`datos.salud`). El certificado
+  lo lee el modelo preciso, porque casi siempre viene a mano; el antidoping, el económico y, si algo no salió bien, también el preciso (cuidado 73). Sólo sale en las respuestas del servicio médico (`filaIa`).
 - **Las sugerencias salen de reglas nuestras** (`DocMedicos::sugerencias`), no del lector: la presión y el pulso con los límites de `api/medico.json` (NOM-030, los mismos de la toma de tensión); glucosa, oxígeno, temperatura, vista,
   peso, sustancias positivas y padecimientos, con los suyos; y los trabajos donde pesa más, por su puesto. Siempre dicen qué ver antes de decidir, nunca un diagnóstico.
   - **Un valor que no se pudo entender se dice** («La presión viene como «…»: compruébala en la hoja»): antes se callaba, y una presión de 164/102 escrita de otra forma no salía. Se entienden «150 sobre 95», «14.5/9», °F, mmol/L y libras; de varias tomas
