@@ -1045,7 +1045,7 @@ final class Documental {
     private static function dc(array $req, string $suf = ''): array {
         $out = [];
         foreach ($req as $r) {
-            $e = in_array($r['estado'], ['vigente', 'por_vencer', 'vencido'], true) || ($r['actual'] && $r['vence'] && in_array($r['estado'], ['revision', 'cargando'], true)) ? 'ok'      // vencido con uno nuevo en camino: «VENCIDO», como ya lo dice la tableta
+            $e = in_array($r['estado'], ['vigente', 'por_vencer', 'vencido'], true) || ($r['actual'] && $r['vence'] && in_array($r['estado'], ['revision', 'cargando', 'observado', 'rechazado'], true)) ? 'ok'      // vencido con uno nuevo en camino o regresado: «VENCIDO», como ya lo dice la tableta
                : ($r['estado'] === 'revision' ? 'rev' : ($r['estado'] === 'observado' ? 'cor' : ($r['estado'] === 'rechazado' ? 'rec' : 'falta')));
             if (!empty($r['medico']) && ($e === 'cor' || $e === 'rec')) $e = 'falta';      // (cuidado 67) la caseta no sabe si un documento médico se rechazó: sólo que falta
             $out[] = [$r['nombre'] . $suf, $e, $e === 'ok' ? (string)($r['vence'] ?? '') : '', (int)($r['aviso_dias'] ?? self::AVISO_DIAS)];
@@ -1586,6 +1586,36 @@ final class Documental {
         }
         if ($cambio) Personal::tocarBase($this->pdo);
     }
+    /* ── Al publicar una versión ── */
+    /** Lo que decide quién entra; si cambia, lo guardado para la tableta se decidió con lo de antes */
+    private const REGLAS = ['Documental.php', 'ListaPersonal.php', 'Requisitos.php', 'Subcontratos.php', 'DocMedicos.php'];
+    private const REGLAS_CON = ['ACCESOS_COPIA', 'ACCESOS_EN_PLANTA', 'ACCESOS_ALERTAS_16H', 'PADRON_CAJA', 'DOC_MIO', 'DOC_COLA', 'DOC_EMPRESAS', 'DOC_EMPRESA', 'TABLERO'];
+    private const REGLAS_ESPERA = 90;            // segundos desde que se vio la versión nueva: al subirla, PHP sigue unos momentos con algún archivo de antes
+    /**
+     * Al terminar de contestar (api/index.php): si se publicó otra versión de las reglas, se vuelve a poner al día a todas las empresas, una vez. La tableta recibe a cada quien ya decidido: sin esto, después de publicar el portal
+     * decía que alguien entra y la puerta lo negaba (o al revés) hasta que alguien abriera la ficha de esa empresa (30/12/2026, cuidado 72).
+     */
+    public static function alTerminar(PDO $pdo, string $accion): void {
+        if (!in_array($accion, self::REGLAS_CON, true) || !self::disponible() || !self::conBase()) return;
+        $pon = static fn(array $x) => $pdo->prepare("INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES ('doc_reglas', ?, NOW()) ON DUPLICATE KEY UPDATE valor = VALUES(valor), actualizado = NOW()")->execute([json_encode($x)]);
+        $lee = static fn(): array => json_decode((string)($pdo->query("SELECT valor FROM ca_ajustes WHERE clave = 'doc_reglas'")->fetchColumn() ?: ''), true) ?: [];
+        try {
+            $h = md5(implode(' ', array_map(static fn($f) => @filesize(__DIR__ . '/' . $f) . '-' . @filemtime(__DIR__ . '/' . $f), self::REGLAS))); $x = $lee();
+            if (($x['h'] ?? '') === $h) return;
+            if (($x['v'] ?? '') !== $h) { $pon(['h' => (string)($x['h'] ?? ''), 'v' => $h, 't' => time()]); return; }
+            if (time() - (int)($x['t'] ?? 0) < (defined('MODO_PRUEBAS') && MODO_PRUEBAS && defined('REGLAS_ESPERA') ? (int)REGLAS_ESPERA : self::REGLAS_ESPERA)) return;
+        } catch (\Throwable $e) { return; }                                         // una planta recién instalada todavía no tiene la tabla
+        register_shutdown_function(static function () use ($pdo, $h, $pon, $lee): void {
+            try {
+                if ($pdo->inTransaction() || (int)$pdo->query("SELECT GET_LOCK(CONCAT(DATABASE(), '.doc_reglas'), 0)")->fetchColumn() !== 1) return;      // otra petición lo está haciendo
+                if (($lee()['h'] ?? '') === $h) return;
+                @ignore_user_abort(true); @set_time_limit(300);
+                if (function_exists('litespeed_finish_request')) litespeed_finish_request(); elseif (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+                (new self($pdo))->sincronizarTodo(); $pon(['h' => $h]);
+            } catch (\Throwable $e) { error_log('[documental] al publicar: ' . $e->getMessage()); }
+            finally { try { $pdo->query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), '.doc_reglas'))"); } catch (\Throwable $e) { } }
+        });
+    }
     /** Lo mismo de todas las empresas (cambió la lista de documentos que se piden) */
     public function sincronizarTodo(): void {
         if (!self::conBase()) return;
@@ -1833,7 +1863,10 @@ final class Documental {
     }
     /** Las hojas que se hayan quedado de un documento ya quitado o sustituido (un corte a la mitad, o de antes del 30/12/2026): ninguna pantalla las enseña ni las borra. Una vez al día (Vencimientos::correr) */
     public function limpiarSustituidos(): int {
-        $ids = $this->pdo->query("SELECT DISTINCT d.id FROM doc_documentos d JOIN doc_hojas h ON h.documento_id = d.id WHERE d.estado = 'X' LIMIT 200")->fetchAll(PDO::FETCH_COLUMN);
+        // …y lo que se leyó de él: al reemplazarlo se guarda un día, por si el nuevo es el mismo archivo (no se paga otra lectura); si el nuevo no se llega a leer, se quedaban los nombres, los NSS o lo de su salud
+        $st = $this->pdo->prepare("SELECT d.id FROM doc_documentos d WHERE d.estado = 'X' AND (EXISTS (SELECT 1 FROM doc_hojas h WHERE h.documento_id = d.id)
+                                    OR (d.subido < ? AND (EXISTS (SELECT 1 FROM doc_lista l WHERE l.documento_id = d.id) OR EXISTS (SELECT 1 FROM doc_analisis a WHERE a.documento_id = d.id AND a.datos <> '')))) LIMIT 200");
+        $st->execute([date('Y-m-d H:i:s', ControlAccesos::ahora() - 86400)]); $ids = $st->fetchAll(PDO::FETCH_COLUMN);
         foreach ($ids as $id) $this->vaciarDoc((int)$id);
         return count($ids);
     }
@@ -2071,7 +2104,7 @@ final class Documental {
         $med = in_array((int)$d['tipo_id'], $this->medicosIds(), true);          // (cuidado 67) lo médico sólo lo decide el servicio médico de Quantum, y nada más eso
         if (!self::leToca($usr, $med)) return self::error($med ? 'Los documentos médicos los valida sólo ' . DocMedicos::QUIEN . '.' : 'Tu cuenta valida sólo los documentos médicos: éste lo revisa AVBA.');
         $nota = $med ? textoLibre($p['nota_medica'] ?? '', 1000) : '';
-        $accion = (string)($p['accion'] ?? ''); $quita = $d['estado'] === 'A' && in_array($accion, ['observar', 'rechazar'], true) && !self::esMarca($d);      // una aprobación equivocada: se regresa con su motivo
+        $accion = (string)($p['accion'] ?? ''); $quita = $d['estado'] === 'A' && !empty($p['regresar']) && in_array($accion, ['observar', 'rechazar'], true) && !self::esMarca($d);      // una aprobación equivocada: se regresa con su motivo. Sólo a propósito («Ya no vale»): con la fila de antes a la vista, el «Observar» de otra persona tiraba la aprobación que se acababa de dar
         if ($d['estado'] !== 'P' && !$quita) {
             if ($d['estado'] === 'X') return self::error('Ese documento ya se quitó (la empresa subió otro en su lugar).');
             if ($d['estado'] === 'C') return self::error('Ese documento todavía se está subiendo.');
@@ -2527,6 +2560,10 @@ final class Documental {
         return $st->fetch(PDO::FETCH_ASSOC) ?: null;
     }
     /** Corrigieron el registro (nombre, CURP, NSS o RFC): lo ya leído se compara otra vez, sin volver a leer la hoja (no cuesta). Lo que se había regresado solo y ya no está mal, vuelve a la fila */
+    private function hayOtroDespues(array $d): bool {
+        $q = $this->pdo->prepare("SELECT MAX(id) FROM doc_documentos WHERE empresa_id = ? AND persona_id = ? AND tipo_id = ? AND estado <> 'X'"); $q->execute([(int)$d['empresa_id'], (int)$d['persona_id'], (int)$d['tipo_id']]);
+        return (int)$q->fetchColumn() !== (int)$d['id'];
+    }
     private function compararOtraVez(int $empresaId, int $personaId): void {
         try {
             $st = $this->pdo->prepare("SELECT d.*, a.datos AS leido, a.automatica FROM doc_documentos d JOIN doc_analisis a ON a.documento_id = d.id AND a.estado = 'ok' JOIN doc_tipos t ON t.id = d.tipo_id AND t.activo = 1
@@ -2540,7 +2577,7 @@ final class Documental {
                 if ($antes && $j['veredicto'] === 'bien') $j['veredicto'] = 'duda';
                 $x['hallazgos'] = array_merge($antes, $j['hallazgos']);
                 $this->pdo->prepare("UPDATE doc_analisis SET veredicto = ?, datos = ? WHERE documento_id = ?")->execute([$j['veredicto'], json_encode($x, JSON_UNESCAPED_UNICODE), (int)$d['id']]);
-                if ($d['estado'] === 'O' && (string)$d['automatica'] === 'O' && (string)$d['revisor_usuario'] === '' && $j['veredicto'] !== 'mal') {      // (lo que después observó una persona, por otro motivo, se queda como lo dejó)
+                if ($d['estado'] === 'O' && (string)$d['automatica'] === 'O' && (string)$d['revisor_usuario'] === '' && $j['veredicto'] !== 'mal' && !$this->hayOtroDespues($d)) {      // (lo que después observó una persona, por otro motivo, se queda como lo dejó; y uno que ya se cambió por otro no regresa a la fila)
                     $this->pdo->prepare("UPDATE doc_documentos SET estado = 'P', revisado = NULL, revisor = '', revisor_usuario = '', motivo = '', aviso = '' WHERE id = ? AND estado = 'O'")->execute([(int)$d['id']]);
                     $this->pdo->prepare("UPDATE doc_analisis SET automatica = '' WHERE documento_id = ?")->execute([(int)$d['id']]);
                 }
@@ -2583,9 +2620,7 @@ final class Documental {
         $d = $st->fetch(PDO::FETCH_ASSOC);
         if (!$d || !$this->suyo($d, $usr)) return self::error('Ese documento no existe.');
         if ($d['estado'] !== 'O' || $d['auto'] !== 'O' || (string)$d['revisor_usuario'] !== '') return self::error('Ese documento ya lo revisó una persona: sube el correcto.');
-        $q = $this->pdo->prepare("SELECT MAX(id) FROM doc_documentos WHERE empresa_id = ? AND persona_id = ? AND tipo_id = ? AND estado <> 'X'");
-        $q->execute([(int)$d['empresa_id'], (int)$d['persona_id'], (int)$d['tipo_id']]);
-        if ((int)$q->fetchColumn() !== (int)$d['id']) return self::error('Ya se subió otro en su lugar.');
+        if ($this->hayOtroDespues($d)) return self::error('Ya se subió otro en su lugar.');
         $this->pdo->prepare("UPDATE doc_analisis SET pedido = 1 WHERE documento_id = ?")->execute([(int)$d['id']]);
         $this->pdo->prepare("UPDATE doc_documentos SET estado = 'P', revisado = NULL, revisor = '', motivo = '', aviso = '' WHERE id = ? AND estado = 'O'")->execute([(int)$d['id']]);
         $this->alDiaDoc($d);
@@ -3090,7 +3125,7 @@ final class Documental {
         if (count($correos) > self::MAX_CORREOS) return self::error('A lo más ' . self::MAX_CORREOS . ' correos.');
         $this->pdo->prepare("UPDATE doc_empresas SET rfc = ?, contacto = ?, telefono = ?, correos = ?, cambiado = ?, cambiado_por = ? WHERE id = ?")
                   ->execute([$rfc, textoLibre($p['contacto'] ?? $e['contacto'], 150), textoLibre($p['telefono'] ?? $e['telefono'], 40), implode(', ', $correos), self::ahoraTxt(), self::quien($usr), (int)$e['id']]);
-        if ($rfc !== (string)$e['rfc']) $this->compararOtraVez((int)$e['id'], 0);
+        if ($rfc !== (string)$e['rfc']) { $this->compararOtraVez((int)$e['id'], 0); $this->alDia((int)$e['id']); }
         return ['status' => 'success', 'message' => 'Se guardaron los datos de tu empresa.'];
     }
 

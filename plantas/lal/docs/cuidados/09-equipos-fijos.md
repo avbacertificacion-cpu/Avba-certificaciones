@@ -43,8 +43,8 @@ abrir sola mientras eso esté a la vista (`sesionVencida`, `sinSesion`); a mano,
 **Los avisos se ven encima de la cámara** (`.toast`; los de error, 10 segundos, y si llegan dos casi juntos se ven los dos). El «Entrada guardada · Deshacer» de cada lectura no sale ahí: es de quien pasa, no del guardia.
 
 **La hora de la tableta** (`revisarReloj`, `LECTOR.aviso`). De ella salen los vencimientos, el turno y si es entrada o salida. Con la fecha atrasada entraban personas con documentos vencidos. Si difiere más de 5 minutos de la del
-servidor, un letrero arriba de la cámara y de la página hasta que se corrija. El servidor no guarda una hora a más de 10 minutos en el futuro: pone la suya (`ControlAccesos::horaCapturada`). Una atrasada sí la acepta: así llega lo que
-se registró sin internet.
+servidor, un letrero arriba de la cámara y de la página hasta que se corrija. El servidor no guarda una hora a más de 10 minutos en el futuro: pone la suya (`ControlAccesos::horaCapturada`). Una atrasada sí la acepta, hasta 30 días: así llega lo
+que se registró sin internet. Más vieja es la fecha de fábrica de una tableta que se quedó sin batería (2015): también pone la suya, porque ese registro no aparecía en ningún día.
 
 **Si el equipo no puede guardar** (memoria llena o dañada; `guardarRegistro`, `mandarDirecto`, `noSeGuardo`), el registro se manda directo al servidor. Si tampoco se puede, pantalla roja «NO SE GUARDÓ: AVISA AL GUARDIA» y esa lectura no
 cuenta: su siguiente QR vuelve a ser lo mismo. Antes salía verde y se perdía.
@@ -56,5 +56,8 @@ cuenta: su siguiente QR vuelve a ser lo mismo. Antes salía verde y se perdía.
 la haya tocado ni pasado un QR en 2 minutos. La cámara vuelve sola (hay que darle el permiso de la cámara «siempre», no «sólo esta vez»; si el navegador la fuera a preguntar otra vez, no se recarga hasta que alguien la cierre) y el tono
 sigue sonando. A media publicación («en camino») no hace nada. Por cada versión se recarga a lo más 3 veces, con media hora entre una y otra, y 12 al día en total (`ca_accesos_recarga`), para que nunca se quede dando vueltas.
 
-Pruebas: `api_caseta_firme_test.mjs`, `caseta_avisos_pantalla_test.js`, `caseta_quien_pantalla_test.js`, `caseta_sin_internet_pantalla_test.js`. **No se pudo probar aquí:** la tableta de verdad (su cámara, cuánto guarda Android de la página
+**Si se abrió a medias, lo vuelve a intentar sola** (`otraVez`, arriba de `accesos.html`). Al recargarse sola no hay nadie enfrente: si la señal fallaba justo entonces (un programa que no llegó, la página cortada) se quedaba en «no terminó de abrir»
+sin leer ningún QR. Lo intenta a los 20 segundos, al minuto y luego cada 5 minutos, si nadie la toca y si el sitio contesta o tiene su copia; nunca con el sitio caído y sin copia, que dejaría la pantalla de error del navegador.
+
+Pruebas: `api_caseta_firme_test.mjs`, `caseta_a_medias_pantalla_test.js`, `caseta_avisos_pantalla_test.js`, `caseta_quien_pantalla_test.js`, `caseta_sin_internet_pantalla_test.js`. **No se pudo probar aquí:** la tableta de verdad (su cámara, cuánto guarda Android de la página
 si se queda sin espacio) ni un iPhone.

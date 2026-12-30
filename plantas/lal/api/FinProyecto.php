@@ -80,7 +80,7 @@ final class FinProyecto {
             // Lo validado queda como registro (E); lo demás, quitado. El orden importa: MySQL usa el estado ya cambiado en los renglones que siguen
             $corre("UPDATE doc_documentos d SET d.nota = IF(d.esperados = 0 AND d.estado IN ('A', 'E'), d.nota, ''), d.motivo = IF(d.estado IN ('A', 'E'), '', ?), d.automatica = '', d.estado = IF(d.estado IN ('A', 'E'), 'E', 'X') WHERE $w", array_merge([$motivo], $a));
             $corre("UPDATE doc_personas SET curp = '', nss = '', baja_por = IF(activo = 1, ?, baja_por), baja = IF(activo = 1, ?, baja), activo = 0, cambiado = ?, cambiado_por = ? WHERE empresa_id = ?" . ($personaId ? ' AND id = ?' : ''),
-                   array_merge([$por, $ahora, $ahora, $por], $a));
+                   array_merge([$personaId ? 'AVBA: ' . $por : $por, $ahora, $ahora, $por], $a));      // la persona que pidió que se borraran sus datos: su empresa no la regresa sola (Documental::bajaDe)
             if (!$personaId) {
                 $corre("UPDATE doc_empresas SET activo = 0, contacto = '', correos = '', telefono = '', nota = '', cambiado = ?, cambiado_por = ? WHERE id = ?", [$ahora, $por, $empresaId]);
                 $corre("UPDATE correos_envios c JOIN doc_documentos d ON c.tipo = 'vencimientos' AND FIND_IN_SET(d.id, REPLACE(REPLACE(c.items, '[', ''), ']', '')) SET c.para = '', c.error = '' WHERE d.empresa_id = ?", [$empresaId]);

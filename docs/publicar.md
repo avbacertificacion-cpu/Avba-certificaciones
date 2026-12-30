@@ -4,7 +4,8 @@
 
 1. **Qué plantas** (`herramientas/que-publicar.mjs`): la que cambió en ese push y la que en el sitio no está como aquí. Cada publicación deja
    `<carpeta>/publicado.json` con su huella: así una planta cuya publicación falló sale sola en el siguiente push, aunque sea de otra. Lo que ya está
-   igual no se toca. Un cambio sólo en pruebas o documentos no publica nada.
+   igual no se toca. Un cambio sólo en pruebas o documentos no publica nada. La caseta de La Laguna también lee ese archivo cada 10 minutos para
+   recargarse sola con la versión nueva: no cambiar su forma (`huella`, «en camino»).
 2. **El candado**: el título de cada commit que cambia una planta la nombra («CDU: …», «TODAS: …»). Si no, esa planta queda DETENIDA, en rojo.
    Si era a propósito: `[publicar: cdu]` en el mensaje del siguiente commit.
 3. **La revisión** (`herramientas/revisar.mjs`): choques sin resolver, PHP, JavaScript y JSON que no se entienden, la identidad de la planta y que la

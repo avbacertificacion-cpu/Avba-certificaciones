@@ -61,7 +61,7 @@ try {
   ok((await pedir('DOC_PERSONA_BAJA', 'tok-planta', { id: P.id, activo: 1 })).status === 'success', 'la planta sí'); await pedir('DOC_LISTA_MARCA', 'tok-admin', { id: sua, persona_id: P.id, si: 1 });
 
   // ── 5) Una aprobación equivocada se puede quitar, con su motivo ──
-  r = await pedir('DOC_REVISAR', 'tok-admin', { id: ine[P.id], accion: 'observar', motivo: 'Es de otra persona' });
+  r = await pedir('DOC_REVISAR', 'tok-admin', { id: ine[P.id], accion: 'observar', motivo: 'Es de otra persona', regresar: 1 });
   ok(r.status === 'success' && /Ya no vale/.test(r.message) && (await enCaseta(P.codigo)).join() === 'POR CORREGIR: INE' && per(await mio(A), P).req[0].estado === 'observado', 'se regresa un documento ya aprobado: «' + r.message.slice(0, 60) + '…»');
   ok((await pedir('DOC_REVISAR', 'tok-planta', { id: ine[J.id], accion: 'observar', motivo: 'No sé' })).status === 'error', 'la planta no');
   const nueva = await sube(A, 'INE', P); await aprueba(nueva); ok((await enCaseta(P.codigo)).length === 0, 'con el correcto vuelve a entrar');

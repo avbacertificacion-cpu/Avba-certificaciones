@@ -1008,7 +1008,7 @@
     var m = $('reg-motivo').value.trim(), mal = function (t) { $('reg-ok').disabled = false; $('reg-err').textContent = t; $('reg-err').hidden = false; };
     if (m.length < 4) { mal('Escribe el motivo (o toca uno de la lista): es lo que verá la empresa.'); return; }
     $('reg-ok').disabled = true;
-    api('DOC_REVISAR', { id: REG, accion: 'observar', motivo: m }).then(function (r) {
+    api('DOC_REVISAR', { id: REG, accion: 'observar', motivo: m, regresar: 1 }).then(function (r) {
       if (r.status !== 'success') { mal(r.message || 'No se pudo guardar.'); return; }
       toast(r.message, r.aviso === 'error'); cerrarReg(); if (MEDICO) cargarMed(); else if (FICHA) cargarFicha(FICHA); else contarEmpresas();
     }).catch(function (e) { mal(e.message); });

@@ -184,6 +184,7 @@ try {
     if (!$usr) respuesta(['status' => 'error', 'codigo' => 'SIN_SESION', 'message' => 'Tu sesión venció. Vuelve a iniciar sesión.'], 401);
     $usr['token'] = $token;
     Vencimientos::alTerminar($pdo, $accion);                              // (cuidado 70) una vez al día, el correo de lo que está por vencer
+    Documental::alTerminar($pdo, $accion);                                // (cuidado 72) después de publicar, lo que la tableta sabe de cada quien se decide otra vez
     if (CuentasCaseta::es($pdo, $usr)) $usr['caseta'] = true;             // (TMZ, cuidado 58) el administrador de la planta que también es la caseta
     // Crear o cambiar cuentas, invitar, dar un enlace o una clave (sirven sin cuenta) o agregar un correo: si la cuenta es de otra planta,
     // se confirma con ella en ese momento

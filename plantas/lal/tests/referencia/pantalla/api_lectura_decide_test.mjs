@@ -63,6 +63,40 @@ try {
   await pedir('DOC_PERSONA_GUARDAR', tok, { id: L.id, nombre: 'Lucía Prado Neri', puesto: 'Paramédico', nss: '47038812740', actividades: (await ver('DOC_MIO', tok)).personas.find(x => x.id === L.id).actividades }); await pedir('DOC_PERSONA_GUARDAR', tok, { id: L.id, nombre: 'Lucía Prado Neri', puesto: 'Ayudante general', nss: '47038812740', actividades: [] });
   ok(uno === 'CV,INE' && await pide(L) === 'INE', 'de paramédica se le pide el CV (' + uno + '); de ayudante ya no (' + await pide(L) + ')');
 
+  // ── 5 b) Lo que salió de la última revisión: dos personas con la misma fila, uno ya reemplazado, el RFC corregido, lo vencido y lo que se quedó guardado ──
+  const linea = async p => (await ver('PERSONA_EN_LINEA', 'tok-punto1', { id: p.codigo })).persona[3], dcDe = async (p, n) => ((await linea(p)).dc || []).find(x => x[0].startsWith(n)) || [];
+  g.respuesta = bien({ titular: 'Montajes Demo', fecha_documento: mas(-3), personas: [{ nombre: 'SOTO CANO PEDRO', nss: '', curp: '' }, { nombre: 'CASAS MENA JULIO', nss: '', curp: '' }] });
+  const sua3 = await sube('SUA'); await pedir('DOC_ANALIZAR', tok, { id: sua3 }); await revisar(sua3, 'aprobar', { aunque: 1, sin_esperar: 1 }); r = await revisar(sua3, 'observar', { motivo: 'Se ve borroso' });
+  ok(r.status === 'error' && /ya lo revisó/.test(r.message) && estado(sua3) === 'A' && (await falta(J)).length === 0, 'otra persona, con la fila de antes, observa uno que se acaba de aprobar: «' + r.message + '»');
+  r = await revisar(sua3, 'observar', { motivo: 'Es el del mes pasado', regresar: 1 }); ok(r.status === 'success' && estado(sua3) === 'O', 'con «Ya no vale» sí se regresa');
+  // Uno que se regresó solo y ya se cambió por otro no vuelve a la fila al corregir el nombre
+  await pedir('DOC_IA_GUARDAR', 'tok-admin', { modo: 'observa', enterado: 1 }); const E1 = await alta('Efrain Lozano Rubi'); g.respuesta = bien({ titular: 'EFREN LOZANO RUBIO', fecha_vencimiento: mas(500), curp: 'LORE900101HDGZBF09' });
+  await pedir('DOC_PERSONA_GUARDAR', 'tok-admin', { id: E1.id, nombre: 'Efrain Lozano Rubi', puesto: 'Soldador', misma_persona: 1 }); const viejo = await sube('INE', E1); g.respuesta = bien({ titular: 'NORBERTO MACIAS LARA', fecha_vencimiento: mas(500) }); await pedir('DOC_ANALIZAR', tok, { id: viejo }); const a0 = estado(viejo);
+  g.respuesta = bien({ titular: 'NORBERTO MACIAS LARA', fecha_vencimiento: mas(500) }); const otro = await sube('INE', E1); await revisar(otro, 'aprobar', { aunque: 1, sin_esperar: 1 }); await pedir('DOC_PERSONA_GUARDAR', 'tok-admin', { id: E1.id, nombre: 'Norberto Macías Lara', puesto: 'Soldador', misma_persona: 1 });
+  ok(a0 === 'O' && estado(viejo) === 'O' && estado(otro) === 'A', 'uno ya reemplazado no regresa a la fila al corregir el nombre (' + a0 + ' → ' + estado(viejo) + ', el nuevo ' + estado(otro) + ')');
+  // El RFC que corrige la empresa: la caseta y el portal dicen lo mismo
+  sql("UPDATE doc_tipos SET activo = 1 WHERE nombre = 'REPSE'"); await pedir('DOC_MI_EMPRESA', tok, { rfc: 'MDE010203AB1', contacto: '', telefono: '', correos: 'obra@demo.com' }); g.respuesta = bien({ titular: 'Montajes Demo', rfc: 'MDE010203AB4', fecha_vencimiento: mas(300), personas: [] });
+  const rep = await sube('REPSE', null, { vence: mas(300) }); await pedir('DOC_ANALIZAR', tok, { id: rep }); const b0 = estado(rep), c0 = (await dcDe(P, 'REPSE'))[1]; r = await pedir('DOC_MI_EMPRESA', tok, { rfc: 'MDE010203AB4', contacto: '', telefono: '', correos: 'obra@demo.com' });
+  ok(b0 === 'O' && c0 === 'cor' && estado(rep) === 'P' && (await dcDe(P, 'REPSE'))[1] === 'rev', 'corrige su RFC en «Mi empresa»: la caseta también dice «EN REVISIÓN» (' + c0 + ' → ' + (await dcDe(P, 'REPSE'))[1] + ')'); await pedir('DOC_IA_GUARDAR', 'tok-admin', { modo: 'aviso' });
+  // Vencido con uno nuevo observado: el mismo motivo en los dos lados
+  await revisar(rep, 'aprobar', { aunque: 1, sin_esperar: 1, vence: mas(300) }); const rep2 = await sube('REPSE', null, { vence: mas(400) }); await revisar(rep2, 'observar', { motivo: 'No se lee la hoja 2' }); sql(`UPDATE doc_documentos SET vence = '${mas(-2)}' WHERE id = ${rep}`); await ver('DOC_EMPRESA', 'tok-admin', { id });
+  const mot = (await ver('DOC_MIO', tok)).personas.find(x => x.id === P.id).acceso.motivos.join(); ok(/^VENCIDO: REPSE/.test(mot.split(',').find(x => /REPSE/.test(x)) || '') && (await falta(P)).some(x => /^VENCIDO: REPSE/.test(x)), 'vencido, con el nuevo observado: el portal y la caseta dicen «VENCIDO» (' + mot + ')'); sql("UPDATE doc_tipos SET activo = 0 WHERE nombre = 'REPSE'");
+  // Lo que se leyó de uno reemplazado que nadie volvió a leer: se borra al día siguiente
+  g.respuesta = bien({ titular: 'Montajes Demo', fecha_documento: mas(-3), personas: [{ nombre: 'SOTO CANO PEDRO', nss: '12345678903', curp: '' }] }); const s1 = await sube('SUA'); await pedir('DOC_ANALIZAR', tok, { id: s1 }); sql(`UPDATE doc_documentos SET estado = 'X' WHERE id = ${s1}; DELETE FROM doc_hojas WHERE documento_id = ${s1}`);
+  const API = '/tmp/ca-plantas/controlaccesos-lal/api', GUION = '/tmp/ca-plantas-limpia.php'; fs.writeFileSync(GUION, `<?php foreach (file('${API}/index.php') as $l) if (preg_match("~^require_once __DIR__ \\. '(/[^']+)'~", $l, $m)) require_once '${API}' . $m[1]; echo (new Documental(Database::conexion()))->limpiarSustituidos();`);
+  const limpia = () => execSync('php ' + GUION).toString();
+  limpia(); const quedan = () => sql(`SELECT CONCAT((SELECT COUNT(*) FROM doc_lista WHERE documento_id = ${s1}), '-', (SELECT datos <> '' FROM doc_analisis WHERE documento_id = ${s1}))`), q0 = quedan(); sql(`UPDATE doc_documentos SET subido = '${mas(-2)} 10:00:00' WHERE id = ${s1}`); limpia();
+  ok(q0 === '1-1' && quedan() === '0-0', 'los nombres y los NSS de uno reemplazado se guardan un día (por si es el mismo archivo) y luego se borran (' + q0 + ' → ' + quedan() + ')');
+  // Quien pidió que borraran sus datos: su empresa no lo regresa
+  r = await pedir('DOC_FIN', 'tok-admin', { persona_id: O.id, palabra: 'ELIMINAR', password: 'prueba-local' }); const f1 = r.status; r = await pedir('DOC_PERSONA_BAJA', tok, { id: O.id, activo: 1 }); ok(f1 === 'success' && r.status === 'error' && /AVBA/.test(r.message), 'a quien pidió que borraran sus datos no lo regresa su empresa: «' + r.message + '»');
+
+  // ── 5 c) Al publicar otra versión de las reglas, lo que sabe la tableta se decide otra vez, una sola vez ──
+  const conf = fs.readFileSync(CONFIG, 'utf8'), DOC = '/tmp/ca-plantas/controlaccesos-lal/api/ListaPersonal.php', q0J = sql(`SELECT datos FROM personal_requisitos WHERE clave = '${+J.codigo}'`); fs.writeFileSync(CONFIG, conf + "\ndefine('REGLAS_ESPERA', 0);\n");
+  const vuelta = async () => { await ver('DOC_EMPRESAS', 'tok-admin'); await espera(700); }, deAntes = () => sql(`UPDATE personal_requisitos SET datos = '{"k":["dc"],"dc":[]}', huella = 'de-antes' WHERE clave = '${+J.codigo}'`), dice = () => sql(`SELECT datos FROM personal_requisitos WHERE clave = '${+J.codigo}'`);
+  await espera(2600); await vuelta(); await vuelta(); deAntes();      // (PHP tarda 2 s en ver que cambió su configuración) 
+  await vuelta(); ok(q0J.length > 30 && !/INE/.test(dice()), 'sin publicar nada, no se vuelve a calcular en cada petición');
+  fs.utimesSync(DOC, new Date(), new Date(Date.now() + 5000)); await vuelta(); await vuelta(); ok(dice() === q0J, 'se publica otra versión: lo de Julio vuelve a ser lo que dice su ficha'); fs.writeFileSync(CONFIG, conf);
+
   // ── 6) Una descarga: su llave no es la sesión, no sirve para nada más y se acaba al salir ──
   const llave = t => 'd' + createHash('sha256').update('descargas ' + t).digest('hex'); r = await pedir('DOC_REGISTRO', 'tok-admin', { empresa_id: id });
   const baja = async t => (await fetch(LAL + r.url + '&token=' + t)).status; ok(r.status === 'success' && await baja(llave('tok-admin')) === 200, 'el Excel se baja con la llave');

@@ -539,14 +539,16 @@ class ControlAccesos {
 
     /** (LAL) Cuánto puede ir adelantado el reloj de una tableta (minutos). Más que eso, está mal puesto. */
     public const RELOJ_ADELANTADO = 10;
+    /** Y cuánto puede tardar en llegar lo que se guardó sin internet (días). Más que eso es la fecha de fábrica de una tableta que se quedó sin batería (2015, 1970…): ese registro no aparecía en ningún día */
+    public const RELOJ_ATRASADO = 30;
     /**
      * La hora de lo que manda una tableta. Sin hora, o con una que todavía no llega (el reloj o la zona horaria mal puestos), la del servidor: con la de la tableta, esa entrada quedaba
-     * «después» de todo lo que registran las demás y la persona seguía en planta aunque ya hubiera salido. Una hora atrasada sí se acepta: así llega lo que se guardó sin internet.
+     * «después» de todo lo que registran las demás y la persona seguía en planta aunque ya hubiera salido. Una hora atrasada sí se acepta (hasta RELOJ_ATRASADO días): así llega lo que se guardó sin internet.
      */
     public static function horaCapturada($v): string {
         $cap = is_string($v) ? $v : '';
         $t = preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $cap) ? strtotime($cap) : false;
-        return $t === false || $t > self::ahora() + self::RELOJ_ADELANTADO * 60 ? date('Y-m-d H:i:s', self::ahora()) : $cap;
+        return $t === false || $t > self::ahora() + self::RELOJ_ADELANTADO * 60 || $t < self::ahora() - self::RELOJ_ATRASADO * 86400 ? date('Y-m-d H:i:s', self::ahora()) : $cap;
     }
 
     /** (LAL) Con esto empieza el detalle de la incidencia de quien sí entró cuando ya no podía: no es un intento negado (accesos.html: esIntento) */

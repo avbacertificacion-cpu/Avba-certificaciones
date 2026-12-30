@@ -192,6 +192,7 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - `js/planta.js` — ¿De qué planta es esta página? Va primero en cada página · [detalle](docs/archivos/js-planta.md)
 - `api/Planta.php` — La planta del lado del servidor: sus reglas · [detalle](docs/archivos/api-Planta.md)
 - `api/plantas/lal.json` — Las reglas de esta planta · [detalle](docs/archivos/api-plantas-lal.json.md)
+- `sw-caseta.js` — La caseta abre sin internet: la copia de su página, cuándo se usa y cómo quitarla · [detalle](docs/archivos/sw-caseta.md)
 - `js/lector-qr.js`, `js/qr/` — El lector de QR con la cámara del equipo · [detalle](docs/archivos/js-lector-qr.md)
 - `js/documento/` — El lector de la INE, la licencia y el pasaporte · [detalle](docs/archivos/js-documento.md)
 - `api/DocumentoOficial.php` — Entrar con un documento oficial (servidor) · [detalle](docs/archivos/api-DocumentoOficial.md)

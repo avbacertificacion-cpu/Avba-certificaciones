@@ -159,6 +159,7 @@ correr sigue pantalla/caseta_avisos "con_plantas node $T/pantalla/caseta_avisos_
 correr sigue pantalla/caseta_quien "con_plantas node $T/pantalla/caseta_quien_pantalla_test.js"
 # …y la página: abre sin internet (sw-caseta.js) y se recarga sola cuando se publica otra versión
 correr sigue pantalla/caseta_sin_internet "con_plantas node $T/pantalla/caseta_sin_internet_pantalla_test.js"
+correr sigue pantalla/caseta_a_medias "con_plantas node $T/pantalla/caseta_a_medias_pantalla_test.js"
 correr sigue api/documental           "con_plantas node $T/pantalla/api_documental_test.mjs"
 correr sigue pantalla/documental      "con_plantas node $T/pantalla/documental_pantalla_test.js"
 # La fase 2: cada persona registrada recibe su carnet «LAL-0001» y entra a la base del personal con sus documentos; la caseta le niega

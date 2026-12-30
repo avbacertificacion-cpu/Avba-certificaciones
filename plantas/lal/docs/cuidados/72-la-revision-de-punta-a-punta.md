@@ -18,11 +18,14 @@ nadie las deshaga sin saberlo. Pruebas: `api/documental_huecos`, `api/lectura_de
 - **A quien da de baja la planta o AVBA no lo reactiva su empresa** (`baja_ajena`). En la caseta se dice quién lo dio de baja.
 - **Quien también está en «Personal por empresa» con SÍ** entra con ese QR sin documentos: su ficha lo avisa (`otro_qr`).
 - **La misma CURP activa en dos empresas:** se avisa al leerla y al aprobar. A la empresa no se le dice en cuál.
+- **Después de publicar, lo que la tableta sabe de cada quien se decide otra vez** (`Documental::alTerminar`), una vez, a los 90 segundos y al terminar de contestar una petición. Viaja ya decidido: sin eso, si una versión cambia cómo se decide, el
+  portal decía una cosa y la puerta otra hasta que alguien abriera la ficha de esa empresa. Si agregas un archivo que decide quién entra, ponlo en `REGLAS`.
 - **Si AVBA aprueba mientras se lee,** al terminar la lectura la caseta se vuelve a poner al día. Y dos cambios a la vez se hacen uno por uno (`alDia`, con su turno); abrir la ficha compone lo que hubiera quedado atrás.
 
 ## Decidir
 
-- **Una aprobación equivocada se regresa** («Ya no vale: regresarlo», en la ficha y en «Revisados» del médico), con su motivo y su correo.
+- **Una aprobación equivocada se regresa** («Ya no vale: regresarlo», en la ficha y en «Revisados» del médico), con su motivo y su correo. Sólo así (`regresar`): con la fila de antes a la vista, el «Observar» de otra persona
+  tiraba la aprobación que se acababa de dar; ahora se le dice que ya se revisó.
 - **«✔ Sí cumple» en bloque no pasa por encima de AVBA:** lo que regresó, nunca; lo que está revisando, sólo marcando la casilla.
 - **Agregar un documento a la lista, o volver a pedirlo, deja afuera a quien hoy entra:** antes pregunta diciendo a cuántos (también al pedírselo a más gente o al cambiar qué hace la lista). Cambiar una vigencia pregunta si también a los ya aprobados.
 - **Aprobar uno que se está leyendo se pregunta** (`LEYENDO`; con «sin_esperar» se aprueba): en unos segundos puede decir que no es de esa persona. **Regresar uno** dice si sigue contando el que tenía aprobado antes.

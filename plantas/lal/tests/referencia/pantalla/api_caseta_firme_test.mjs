@@ -56,6 +56,10 @@ for (const [que, min, suya] of [['3 horas adelante', 180, false], ['un año adel
   const u = uid('h'), cap = dentroDe(min); r = await reg({ uid: u, codigo: id.elisa, capturado: cap });
   ok(r.status === 'success' && (suya ? capDe(u) === cap : seg(capDe(u), dentroDe(0)) < 30), `${que}: se guarda ${suya ? 'la de la tableta' : 'la del servidor'}`);
 }
+{ // La fecha de fábrica de una tableta que se quedó sin batería: ese registro quedaba en 2015 y no aparecía en ningún día
+  const u = uid('h'); await reg({ uid: u, codigo: id.elisa, capturado: '2015-01-01 00:07:12' }); ok(seg(capDe(u), dentroDe(0)) < 30, 'con la fecha de fábrica (2015) se guarda con la hora en que llegó: ' + capDe(u));
+  const v = uid('h'), hace = dentroDe(-3 * 1440); await reg({ uid: v, codigo: id.elisa, capturado: hace }); ok(capDe(v) === hace, 'lo que se guardó sin internet hace 3 días llega con su hora');
+}
 let u = uid('i'); await pedir('ACCESO_INCIDENCIA', 'tok-punto1', { uid: u, incidencia: 'OTRO', detalle: 'Prueba', capturado: dentroDe(300), lugar: 'ACCESO', codigo: id.elisa });
 ok(seg(sql(`SELECT capturado FROM accesos_incidencias WHERE uid = '${u}'`), dentroDe(0)) < 30, 'una incidencia, igual');
 
