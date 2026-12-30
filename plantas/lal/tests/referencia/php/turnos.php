@@ -9,6 +9,7 @@ declare(strict_types=1);
 date_default_timezone_set('America/Mexico_City');
 define('UPLOAD_DIR', __DIR__ . '/uploads/');
 @mkdir(UPLOAD_DIR, 0755, true);
+define('MODO_PRUEBAS', true); $_SERVER['HTTP_X_PRUEBA_AHORA'] = '2026-12-01 12:00:00';      // el reloj, junto a las fechas de esta prueba: una lectura de hace más de 30 días es de un reloj mal puesto (ControlAccesos::RELOJ_ATRASADO)
 require __DIR__ . '/../../../api/helpers.php';
 require __DIR__ . '/../../../api/ControlAccesos.php';
 
@@ -107,6 +108,8 @@ $l = fn($id, $tipo, $cap) => ['id' => $id, 'uid' => "u$id", 'tipo' => $tipo, 'ca
 $c = ControlAccesos::clasificar([$l(1, 'entrada', '2026-11-26 05:50:00'), $l(2, 'entrada', '2026-11-26 06:40:00')]);
 $d = ControlAccesos::clasificar([$l(1, 'entrada', '2026-11-26 04:50:00'), $l(2, 'entrada', '2026-11-26 06:40:00')]);
 ok($c[1] === 'repetida' && $c[2] === '' && $d[1] === '' && $d[2] === '', 'pasó su QR a las 05:50 y otra vez a las 06:40: cuenta una; la de las 04:50 era de la noche y cuentan las dos');
+$m = ControlAccesos::clasificar([$l(1, 'entrada', '2026-11-26 05:50:00'), $l(2, 'entrada', '2026-11-27 05:55:00')]);
+ok($m[1] === '' && $m[2] === '', 'llegó a las 05:50, se le olvidó su salida y al otro día llega a las 05:55: cuentan los dos días');
 
 echo $fallas ? "$fallas FALLAS\n" : "TODO BIEN\n";
 exit($fallas ? 1 : 0);

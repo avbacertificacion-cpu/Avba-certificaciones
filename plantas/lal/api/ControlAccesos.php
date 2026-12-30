@@ -585,7 +585,10 @@ class ControlAccesos {
         $st = $this->pdo->prepare("SELECT DISTINCT t.nombre FROM doc_documentos d INNER JOIN doc_tipos t ON t.id = d.tipo_id
                                     WHERE d.empresa_id = ? AND d.persona_id IN (0, ?) AND d.estado IN ('O', 'R') AND d.revisado > ?");
         $st->execute([(int)$x['empresa_id'], (int)$x['id'], $cap]);
-        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $n) $q['dc'] = array_values(array_filter((array)($q['dc'] ?? []), fn($d) => !str_starts_with((string)($d[0] ?? ''), (string)$n)));
+        $despues = $st->fetchAll(PDO::FETCH_COLUMN);
+        // …y un documento que se empezó a pedir (o cambió cómo se pide) después de que entró: ese día no se le pedía
+        $st = $this->pdo->prepare("SELECT nombre FROM doc_tipos WHERE activo = 1 AND (creado > ? OR cambiado > ?)"); $st->execute([$cap, $cap]); $despues = array_merge($despues, $st->fetchAll(PDO::FETCH_COLUMN));
+        foreach ($despues as $n) $q['dc'] = array_values(array_filter((array)($q['dc'] ?? []), fn($d) => !str_starts_with((string)($d[0] ?? ''), (string)$n) && !str_starts_with((string)($d[0] ?? ''), Documental::SU_NOMBRE . $n)));
         return array_values(array_intersect($ruta, Requisitos::criticos($q, substr($cap, 0, 10))));
     }
 
@@ -1182,7 +1185,7 @@ class ControlAccesos {
     /** El nombre de un tipo de incidencia: los de la caseta y los del supervisor («S_EPP» → «Mal uso del EPP»: su regla) */
     public static function nombreIncidencia(string $tipo): string {
         // (TMZ) con el control documental, el intento también es por sus documentos (lo que faltaba viene en el detalle)
-        if ($tipo === self::INC_RUTA) return Planta::documental() ? 'Intentó entrar sin sus documentos al día (o sin IMSS o SUA)' : self::NOMBRE_INC_RUTA;
+        if ($tipo === self::INC_RUTA) return Planta::documental() ? 'Intentó entrar sin sus documentos al día' : self::NOMBRE_INC_RUTA;
         if ($tipo === self::INC_DENEGADO) return self::NOMBRE_INC_DENEGADO;
         if ($tipo === Descansos::INC) return Descansos::NOMBRE_INC;          // (ATC) el intento de entrar en su día de descanso
         return self::INCIDENCIAS[$tipo] ?? (IncidenciasSupervisor::nombre($tipo) ?: $tipo);
@@ -1596,7 +1599,8 @@ class ControlAccesos {
                 $t = strtotime((string)$regs[$i]['capturado']);
                 if ($regs[$i]['tipo'] === 'entrada') {
                     $sig = $regs[$i + 1] ?? null;
-                    if ($sig && $sig['tipo'] === 'entrada' && strtotime((string)$sig['capturado']) < self::reinicioDe($t)) $out[(int)$regs[$i]['id']] = 'repetida';
+                    if ($sig && $sig['tipo'] === 'entrada' && strtotime((string)$sig['capturado']) < self::reinicioDe($t)
+                        && strtotime((string)$sig['capturado']) - $t <= self::HORAS_JORNADA_MAX * 3600) $out[(int)$regs[$i]['id']] = 'repetida';      // (más de una jornada después es otro día: llegó a las 05:50 y se le olvidó su salida)
                 } else {
                     $ant = $regs[$i - 1] ?? null;
                     if (!$ant || $ant['tipo'] !== 'entrada' || $t - strtotime((string)$ant['capturado']) > self::HORAS_JORNADA_MAX * 3600) $out[(int)$regs[$i]['id']] = 'sin_entrada';

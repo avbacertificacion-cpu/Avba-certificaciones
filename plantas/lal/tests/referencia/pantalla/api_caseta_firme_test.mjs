@@ -85,9 +85,11 @@ ok(incs(c.codigo) === 'RUTA_CRITICA|Entró sin internet cuando ya no podía: FAL
 c = await C.contratista('Ramiro Esteban Villarreal Duarte', 'VIDR850312HNLLRM0'); await reg({ codigo: c.codigo }); ok(/^\d{5}$/.test(c.codigo) && incs(c.codigo) === '', 'con todo aprobado, nada');
 await pedir('DOC_PERSONA_BAJA', c.T, { id: c.id }); await reg({ codigo: c.codigo, capturado: antes }); ok(incs(c.codigo) === '', 'lo dan de baja y después sube su entrada de hace un rato: entró cuando podía');
 await reg({ codigo: c.codigo, capturado: dentroDe(1) }); ok(/^RUTA_CRITICA\|Entró sin internet cuando ya no podía: .*BAJA/.test(incs(c.codigo)), 'la de después de su baja, sí: «' + incs(c.codigo) + '»');
-c = await C.contratista('Pedro Gómez Mora', 'GOMP900101HDFMRD0'); r = await pedir('DOC_REVISAR', 'tok-admin', { id: c.doc, accion: 'observar', motivo: 'No se lee el reverso' }); await reg({ codigo: c.codigo, capturado: antes });
+c = await C.contratista('Pedro Gómez Mora', 'GOMP900101HDFMRD0'); r = await pedir('DOC_REVISAR', 'tok-admin', { id: c.doc, accion: 'observar', motivo: 'No se lee el reverso', regresar: 1 }); await reg({ codigo: c.codigo, capturado: antes });
 ok(r.status === 'success' && incs(c.codigo) === '', 'le regresan un documento: su entrada de antes no se anota'); await reg({ codigo: c.codigo, capturado: dentroDe(1) });
 ok(/POR CORREGIR: IDENTIFICACIÓN OFICIAL/.test(incs(c.codigo)), 'la de después, sí: «' + incs(c.codigo) + '»');
+c = await C.contratista('Norberto Macías Lara', 'MALN900101HDGCRR0'); await pedir('DOC_TIPO_GUARDAR', 'tok-admin', { ambito: 'P', nombre: 'Constancia de inducción', vigencia: 'N', aunque: 1 }); await reg({ codigo: c.codigo, capturado: antes });
+ok(incs(c.codigo) === '', 'AVBA agrega un documento a la lista: a quien entró antes no se le acusa'); await reg({ codigo: c.codigo, capturado: dentroDe(1) }); ok(/CONSTANCIA DE INDUCCI/.test(incs(c.codigo)), 'a quien entra después, sí: «' + incs(c.codigo) + '»');
 
 // ══ 5) La última lectura, con segundos ══
 const cap = dentroDe(-3); await reg({ codigo: id.tomas, tipo: 'salida', capturado: cap }); r = await pedir('PERSONA_EN_LINEA', 'tok-punto1', { id: id.tomas });

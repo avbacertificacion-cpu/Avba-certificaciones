@@ -120,8 +120,9 @@ define('DB_PASS', 'prueba');
   r = await get(LAL, 'DOC_INVITACIONES', 'tok-planta');
   i1 = r.invitaciones.find(x => x.id === A.id);
   ok(i1.estado === 'aceptada' && i1.entro !== '' && i1.registrada.documentos.total === 8, 'la lista ya dice que entró y cómo va');
-  r = await post(LAL, 'CAMBIAR_MI_CONTRASENA', L.token, { actual: A.clave, nueva: 'MontajesNorte26' });
-  L = await entrar('montajes', 'MontajesNorte26');
+  r = await post(LAL, 'CAMBIAR_MI_CONTRASENA', L.token, { actual: A.clave, nueva: 'MontajesNorte26' }); ok(r.status === 'error' && /adivina/.test(r.message), 'una con el nombre de su empresa y un número no pasa');
+  r = await post(LAL, 'CAMBIAR_MI_CONTRASENA', L.token, { actual: A.clave, nueva: 'Andamio-Azul-26' });
+  L = await entrar('montajes', 'Andamio-Azul-26');
   r = await get(LAL, 'DOC_MIO', L.token);
   ok(r.clave_inicial === false, 'al cambiarla, ya no se la pide');
 
@@ -137,13 +138,13 @@ define('DB_PASS', 'prueba');
 
   // ── Mandarlo otra vez ──
   r = await post(LAL, 'DOC_INVITAR', 'tok-planta', { empresa_id: A.empresa_id, correo: 'rh@montajes-demo.com' });
-  ok(r.codigo === 'YA_ENTRO' && (await entrar('montajes', 'MontajesNorte26')).status === 'success', 'a la que ya entró, pregunta antes de cambiarle la contraseña («' + r.message.slice(0, 90) + '…»)');
+  ok(r.codigo === 'YA_ENTRO' && (await entrar('montajes', 'Andamio-Azul-26')).status === 'success', 'a la que ya entró, pregunta antes de cambiarle la contraseña («' + r.message.slice(0, 90) + '…»)');
   smtp.vaciar();
   r = await post(LAL, 'DOC_INVITAR', 'tok-planta', { empresa_id: A.empresa_id, correo: 'rh@montajes-demo.com', aunque: 1 });
   await esperar(200);
   m = correoA('rh@montajes-demo.com'); if (!m.length) console.log(JSON.stringify(r), smtp.mensajes.map(x => x.para));
   ok(r.status === 'success' && r.usuario === 'montajes' && r.clave !== A.clave && /contraseña nueva/i.test(m[0].asunto) && !/Lo que se pide/.test(m[0].html), 'con «aunque», le llega una contraseña nueva («' + m[0].asunto + '»)');
-  ok((await entrar('montajes', 'MontajesNorte26')).status === 'error' && (await get(LAL, 'DOC_MIO', L.token)).http === 401 && (await entrar('montajes', r.clave)).status === 'success', 'la que usaba deja de servir, se cierran sus sesiones y entra con la nueva');
+  ok((await entrar('montajes', 'Andamio-Azul-26')).status === 'error' && (await get(LAL, 'DOC_MIO', L.token)).http === 401 && (await entrar('montajes', r.clave)).status === 'success', 'la que usaba deja de servir, se cierran sus sesiones y entra con la nueva');
   r = await post(LAL, 'DOC_INVITAR', 'tok-planta', { correo: 'compras@golfo-demo.com', empresa: 'Pailería del Golfo' });
   const G = r;
   r = await post(LAL, 'DOC_INVITACION_REENVIAR', 'tok-planta', { id: G.id });

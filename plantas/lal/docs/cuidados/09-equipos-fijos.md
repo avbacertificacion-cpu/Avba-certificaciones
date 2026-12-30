@@ -38,7 +38,8 @@ cualquier aviso que salga sólo en la página de atrás no lo ve nadie.
 **La sesión se alarga sola mientras se usa** (`api/index.php`, `ACCESOS_ALERTAS_16H`; `sesionViva` en `accesos.html`). Duraba 12 horas desde que se entró: quien inició a las 06:30 la tenía vencida justo cuando llegaba la noche. La
 cámara seguía abierta y decidiendo con la copia que tenía: dejaba pasar a quien se acababa de negar y negaba a quien se acababa de aprobar, y las entradas seguían subiendo (con la llave de subida), así que todo parecía normal. Con la
 consulta de cada minuto, si le quedan menos de 11 horas se alarga a 12: sólo las cuentas de la caseta. Si de verdad se cierra (le cambian la contraseña), se cierra la cámara, se ve «Tu sesión venció · Iniciar sesión» y no se vuelve a
-abrir sola mientras eso esté a la vista (`sesionVencida`, `sinSesion`); a mano, sólo sin internet, donde no hay cómo iniciar sesión.
+abrir sola mientras eso esté a la vista (`sesionVencida`, `sinSesion`); a mano, sólo sin internet, donde no hay cómo iniciar sesión. Con el wifi conectado pero sin internet el navegador dice que hay línea: se le pregunta al sitio (`haySitio`).
+La lectura que va en camino cuando el servidor cierra la sesión no se registra: nadie vería el resultado.
 
 **Los avisos se ven encima de la cámara** (`.toast`; los de error, 10 segundos, y si llegan dos casi juntos se ven los dos). El «Entrada guardada · Deshacer» de cada lectura no sale ahí: es de quien pasa, no del guardia.
 
@@ -46,8 +47,12 @@ abrir sola mientras eso esté a la vista (`sesionVencida`, `sinSesion`); a mano,
 servidor, un letrero arriba de la cámara y de la página hasta que se corrija. El servidor no guarda una hora a más de 10 minutos en el futuro: pone la suya (`ControlAccesos::horaCapturada`). Una atrasada sí la acepta, hasta 30 días: así llega lo
 que se registró sin internet. Más vieja es la fecha de fábrica de una tableta que se quedó sin batería (2015): también pone la suya, porque ese registro no aparecía en ningún día.
 
+**Sin internet no hay quién diga la hora**, pero si marca una anterior a la última vez que se puso al día la base, está mal (`relojAtras`): así regresa una tableta que se quedó sin batería en un corte de luz. Se ve el mismo letrero. Los
+vencimientos, los vetos y los descansos se revisan con `hoyReq()`: la fecha de la planta o, por lo menos, el día en que se puso al día la base. Y lo que se registra se manda con la hora de la planta (`DESFASE`) o, si no se sabe, sin hora: el
+servidor pone la de cuando llega (`horaDe`). También el intento de quien no pudo entrar y las observaciones; la incidencia que alguien anota con otra hora («¿Cuándo pasó?») se queda como la escribió.
+
 **Si el equipo no puede guardar** (memoria llena o dañada; `guardarRegistro`, `mandarDirecto`, `noSeGuardo`), el registro se manda directo al servidor. Si tampoco se puede, pantalla roja «NO SE GUARDÓ: AVISA AL GUARDIA» y esa lectura no
-cuenta: su siguiente QR vuelve a ser lo mismo. Antes salía verde y se perdía.
+cuenta: su siguiente QR vuelve a ser lo mismo. Antes salía verde y se perdía. Si lo que no cabe es la base, se avisa y no se anota como «al día» (`guardarPadron`).
 
 **Abre sin internet** ([`sw-caseta.js`](../archivos/sw-caseta.md)). La base y la cola ya vivían en el equipo, pero la página no: reiniciada en un corte de luz, la tableta enseñaba el error del navegador. La dirección que hay que dejar abierta
 (o en la pantalla de inicio) es **…/controlaccesos-lal/accesos.html**: el menú y el inicio de sesión no abren sin internet. Con la sesión de siempre no se pide entrar otra vez.
@@ -57,7 +62,9 @@ la haya tocado ni pasado un QR en 2 minutos. La cámara vuelve sola (hay que dar
 sigue sonando. A media publicación («en camino») no hace nada. Por cada versión se recarga a lo más 3 veces, con media hora entre una y otra, y 12 al día en total (`ca_accesos_recarga`), para que nunca se quede dando vueltas.
 
 **Si se abrió a medias, lo vuelve a intentar sola** (`otraVez`, arriba de `accesos.html`). Al recargarse sola no hay nadie enfrente: si la señal fallaba justo entonces (un programa que no llegó, la página cortada) se quedaba en «no terminó de abrir»
-sin leer ningún QR. Lo intenta a los 20 segundos, al minuto y luego cada 5 minutos, si nadie la toca y si el sitio contesta o tiene su copia; nunca con el sitio caído y sin copia, que dejaría la pantalla de error del navegador.
+sin leer ningún QR. Con su copia guardada casi nunca pasa: `sw-caseta.js` espera la página COMPLETA y, si no llega, abre con la copia; un programa que falte sale de la copia sólo si es de esa misma
+versión. Si aun así queda a medias, lo intenta a los 20 segundos, al minuto y luego cada 5 minutos, si nadie la toca (a la segunda, con la copia); nunca con el sitio caído y sin copia, que dejaría la pantalla de error del navegador.
+Si la señal es lenta y la página sólo tardó, al terminar se quita el aviso y ya no se vuelve a abrir (`CA_ARRANCO`): se recargaba con la cámara leyendo.
 
-Pruebas: `api_caseta_firme_test.mjs`, `caseta_a_medias_pantalla_test.js`, `caseta_avisos_pantalla_test.js`, `caseta_quien_pantalla_test.js`, `caseta_sin_internet_pantalla_test.js`. **No se pudo probar aquí:** la tableta de verdad (su cámara, cuánto guarda Android de la página
+Pruebas: `api_caseta_firme_test.mjs`, `caseta_a_medias_pantalla_test.js`, `caseta_corta_pantalla_test.js`, `caseta_avisos_pantalla_test.js`, `caseta_quien_pantalla_test.js`, `caseta_sin_internet_pantalla_test.js`. **No se pudo probar aquí:** la tableta de verdad (su cámara, cuánto guarda Android de la página
 si se queda sin espacio) ni un iPhone.

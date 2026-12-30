@@ -7,9 +7,9 @@ const { ok, espera, hasta, regs, LAL } = C;
   const b = await chromium.launch();
   try {
     const id = await C.personas({ ana: 'Ana Sofía Lara Gil', omar: 'Omar Rivas Neri', saul: 'Saúl Ibarra Cano' });
-    const abrir = async (falla, otra = 1500) => {
+    const abrir = async (falla, otra = 1500, completa = 0) => {
       const ctx = await b.newContext({ viewport: { width: 800, height: 1280 }, isMobile: true, hasTouch: true, timezoneId: 'America/Mexico_City', permissions: ['camera'], serviceWorkers: 'block' });
-      await ctx.addInitScript(([s, otra]) => { if (!localStorage.getItem('ca_lal_sesion')) { localStorage.setItem('ca_lal_sesion', JSON.stringify(s)); localStorage.setItem('ca_lal_accesos_modo_equipo', '"A"'); } window.CA_FIJO_VUELVE_MS = 2500; window.CA_OTRA_MS = otra; }, [C.sesion('punto1'), otra]);
+      await ctx.addInitScript(([s, otra, completa]) => { if (completa) window.CA_COMPLETA_MS = completa; if (!localStorage.getItem('ca_lal_sesion')) { localStorage.setItem('ca_lal_sesion', JSON.stringify(s)); localStorage.setItem('ca_lal_accesos_modo_equipo', '"A"'); } window.CA_FIJO_VUELVE_MS = 2500; window.CA_OTRA_MS = otra; }, [C.sesion('punto1'), otra, completa]);
       await ctx.addInitScript(C.camara); ctx.setDefaultTimeout(12000);
       const p = await ctx.newPage(); p.veces = 0; p.errores = []; p.on('pageerror', e => p.errores.push(e.message)); p.on('dialog', d => d.accept());
       p.on('request', r => { if (r.isNavigationRequest() && /accesos\.html/.test(r.url())) p.veces++; });
@@ -42,6 +42,11 @@ const { ok, espera, hasta, regs, LAL } = C;
     // ── 5) La que abre bien, ni avisa ni se recarga; y sin sesión se va al inicio de sesión sin avisar nada ──
     p = await abrir(async () => {}); await C.conCamara(p); await espera(5000); ok(p.veces === 1 && !await aviso(p) && !p.errores.length, 'la que abre bien se queda quieta' + (p.errores.length ? ': ' + p.errores[0] : ''));
     await p.evaluate(() => localStorage.setItem('ca_lal_sesion', '{}')); await p.reload(); await p.waitForURL('**/login.html*'); ok(true, 'sin sesión, al inicio de sesión'); await p.context().close();
+
+    // ── 6) La que sólo tardó (señal lenta) y sí llegó: el aviso se quita y no se vuelve a abrir con la cámara leyendo ──
+    p = await abrir(p => una(p, '**/js/lector-qr.js*', async r => { await espera(5500); p.tardo = await aviso(p); return r.continue(); }), 5000, 2500);
+    ok(p.tardo, 'tarda: se dice'); ok(await hasta(async () => !await aviso(p) && await p.evaluate(() => window.CA_ARRANQUE_OK === true), 9000), 'llegó: el aviso se quita solo');
+    await C.conCamara(p); await espera(7000); ok(p.veces === 1 && !await aviso(p), 'y no se vuelve a abrir (' + p.veces + ' vez)'); await C.pasar(p, id.saul); ok(await hasta(() => regs(id.saul) === 'entrada', 8000), 'lee: entra Saúl'); await p.context().close();
   } catch (e) { C.fallas++; console.log('FALLA la prueba se detuvo: ' + (e.stack || e.message)); }
   await b.close(); console.log(C.fallas ? `\n${C.fallas} FALLAS` : '\nLa caseta que se abrió a medias: todo pasó'); process.exit(C.fallas ? 1 : 0);
 })();

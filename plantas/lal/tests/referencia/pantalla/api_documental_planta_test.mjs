@@ -179,8 +179,8 @@ try {
   ok(r.status === 'success', 'Administración AVBA también marca');
   r = await post('DOC_CUMPLE', { empresa_id: E2, tipo_id: csf.tipo_id }, (await pedir(LAL, 'LOGIN', '', { usuario: 'andamios.demo', password: 'Muro-Alto-35' })).token);
   ok(r.http === 403, 'la empresa no se marca a sí misma (403)');
-  await pedir(LAL, 'CUENTA_CREAR', 'tok-admin', { usuario: 'rev.demo', nombre: 'Revisora Demo', rol: 'REVISOR', password: 'Revisora2026' });
-  const REV = (await pedir(LAL, 'LOGIN', '', { usuario: 'rev.demo', password: 'Revisora2026' })).token;
+  await pedir(LAL, 'CUENTA_CREAR', 'tok-admin', { usuario: 'rev.demo', nombre: 'Revisora Demo', rol: 'REVISOR', password: 'Casa-Verde-26' });
+  const REV = (await pedir(LAL, 'LOGIN', '', { usuario: 'rev.demo', password: 'Casa-Verde-26' })).token;
   r = await post('DOC_CUMPLE', { empresa_id: E, tipo_id: csf.tipo_id }, REV);
   ok(r.http === 403, 'la revisión no marca sin archivo: revisa documentos (403)');
   r = await get('DOC_CUMPLE', { empresa_id: E, todo: 'todos' });

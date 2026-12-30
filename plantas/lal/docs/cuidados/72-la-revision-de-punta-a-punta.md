@@ -43,7 +43,7 @@ nadie las deshaga sin saberlo. Pruebas: `api/documental_huecos`, `api/lectura_de
   salir. `descargar.php` todavía acepta la sesión sola por las páginas que quedaron abiertas desde antes. La prueba busca que nadie la vuelva a poner.
 - Las hojas no se quedan guardadas en el navegador (`no-store`).
 - **El motivo de un documento médico** rechazado lo ven la empresa y el servicio médico; AVBA y la planta, sólo que se regresó (también en la vista previa).
-- Contraseñas fáciles, no; pegadas con un espacio, en mayúsculas o sin sus guiones, sí entran (sólo si así se verifica: la de otra planta se busca allá tal como se escribió). Equivocarse en la actual al cambiarla también hace esperar.
+- Contraseñas fáciles, no (tampoco la que sólo junta palabras de su usuario o de su nombre con un número: «nazas2026»); pegadas con un espacio, en mayúsculas o sin sus guiones, sí entran (sólo si así se verifica: la de otra planta se busca allá tal como se escribió). Equivocarse en la actual al cambiarla también hace esperar.
 
 ## Correo
 

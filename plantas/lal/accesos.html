@@ -17,24 +17,26 @@
    (LAL, cuidado 9) La caseta se recarga sola al publicarse una versión, sin nadie enfrente: si la señal fallaba justo a media carga se quedaba en este aviso, sin leer ningún QR, hasta que alguien lo tocara. Si nadie
    la toca, se vuelve a abrir sola a los 20 segundos, al minuto y después cada 5 minutos, siempre que el sitio conteste o que este equipo tenga su copia (sw-caseta.js). */
 (function () {
-  var dicho = false, enviado = false, tOtra = 0, vaOtra = 0, saliendo = false;
+  var dicho = false, enviado = false, tOtra = 0, vaOtra = 0, saliendo = false, veces = 0, NO_LLEGO = 'La página no llegó completa (¿sin señal?)', tardo = false;
   function otraVez() {
     var n = 0; try { n = +sessionStorage.getItem('ca_accesos_otra') || 0; sessionStorage.setItem('ca_accesos_otra', n + 1); } catch (e) { n = 2; }
+    veces = n + 1;
     vaOtra = +window.CA_OTRA_MS || (n === 0 ? 20000 : n === 1 ? 60000 : 300000);
     esperar();
   }
   function esperar() { clearTimeout(tOtra); if (vaOtra) tOtra = setTimeout(abrirOtra, vaOtra); }
   function abrirOtra() {
-    var si = function () { if (vaOtra) { window.__saliendo = true; location.reload(); } };
     var copia = function () { return window.caches && navigator.serviceWorker && navigator.serviceWorker.controller ? caches.keys().then(function (l) { return l.some(function (n) { return /^ca_\w+_caseta-/.test(n); }); }) : false; };
-    fetch('accesos.html', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) { return t.indexOf('CA_ARRANQUE_OK') > 0 && /<\/html>\s*$/i.test(t); }).catch(function () { return false; })
-      .then(function (bien) { return bien || copia(); }).then(function (x) { if (x) si(); else esperar(); }, esperar);
+    // Por la red; si así ya quedó a medias dos veces, o no contesta, con la copia de este equipo
+    var irse = function (deCopia) { if (!vaOtra) return; window.__saliendo = true; if (deCopia) try { navigator.serviceWorker.controller.postMessage({ que: 'abrir-copia' }); } catch (e) {} location.reload(); };
+    Promise.race([fetch('accesos.html', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }), new Promise(function (ok) { setTimeout(function () { ok(''); }, 15000); })]).then(function (t) { return t.indexOf('CA_ARRANQUE_OK') > 0 && /<\/html>\s*$/i.test(t); }).catch(function () { return false; })
+      .then(function (bien) { return Promise.resolve(bien && veces < 2 ? false : copia()).then(function (hay) { if (bien || hay) irse(hay); else esperar(); }); }).catch(esperar);
   }
   document.addEventListener('pointerdown', function () { if (tOtra) esperar(); }, true);      // alguien la está usando a como quedó: se espera a que la deje
   function ahora() { var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
     return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()); }
   function mostrar(det) {
-    if (dicho || !document.body) return;
+    if (dicho || !document.body || (tardo && window.CA_ARRANQUE_OK)) return;
     dicho = true;
     var b = document.createElement('div');
     b.id = 'falla-arranque'; b.setAttribute('role', 'alert');
@@ -63,6 +65,7 @@
   /** donde: qué paso del arranque; e: el error (o su mensaje); archivo, linea, col: de dónde (el evento «error» del navegador) */
   window.CA_FALLA_ARRANQUE = function (donde, e, archivo, linea, col) {
     if (window.CA_ARRANQUE_OK && donde === 'error') return;
+    if (e !== NO_LLEGO) tardo = false;             // (además falló otra cosa: el aviso se queda)
     var msg = String((e && e.message) || e || 'error desconocido').slice(0, 300);
     var lugar = archivo ? String(archivo).split('/').pop().split('?')[0] + ':' + (linea || '?') + (col ? ':' + col : '') : '';
     var det = (donde && donde !== 'error' ? donde + ': ' : '') + msg + (lugar ? ' (' + lugar + ')' : '');
@@ -85,11 +88,18 @@
   // La página que llegó cortada no da ningún error: sólo no termina. (La que se va a otra —sin sesión, o de otro perfil— no cuenta)
   window.addEventListener('beforeunload', function () { saliendo = true; });
   function completa() {
-    if (!window.CA_ARRANQUE_OK) { if (!saliendo) window.CA_FALLA_ARRANQUE('archivo', 'La página no llegó completa (¿sin señal?)'); }
+    if (!window.CA_ARRANQUE_OK) { if (!saliendo) { tardo = !dicho; window.CA_FALLA_ARRANQUE('archivo', NO_LLEGO); } }
     else if (!dicho) try { sessionStorage.removeItem('ca_accesos_otra'); } catch (e) {}
   }
   window.addEventListener('load', function () { setTimeout(completa, 3000); });
-  setTimeout(completa, 45000);                     // (si algo se quedó esperando y la página nunca dice que cargó)
+  setTimeout(completa, +window.CA_COMPLETA_MS || 45000);      // (si algo se quedó esperando y la página nunca dice que cargó)
+  /** Terminó de abrir. Si sólo había tardado (señal lenta), el aviso se quita y ya no se vuelve a abrir: se recargaba con la cámara leyendo */
+  window.CA_ARRANCO = function () {
+    window.CA_ARRANQUE_OK = true;
+    if (!tardo) return;
+    vaOtra = 0; clearTimeout(tOtra); dicho = false;
+    var b = document.getElementById('falla-arranque'); if (b) b.remove();
+  };
 })();
 </script>
 <meta name="theme-color" content="#0B2545">
@@ -1638,6 +1648,13 @@
   function dos(n) { return (n < 10 ? '0' : '') + n; }
   function hoyLocal() { var d = new Date(); return d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate()); }
   function ahoraLocal() { var d = new Date(); return hoyLocal() + ' ' + dos(d.getHours()) + ':' + dos(d.getMinutes()) + ':' + dos(d.getSeconds()); }
+  function selloDe(ms) { var d = new Date(ms); return d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate()) + ' ' + dos(d.getHours()) + ':' + dos(d.getMinutes()) + ':' + dos(d.getSeconds()); }
+  /* (LAL, cuidado 9) El reloj de la tableta mal puesto. DESFASE: lo que le falta (ms) para la hora de la planta, cuando el servidor ya lo dijo (revisarReloj); 0: está bien o no se sabe. Sin internet no hay quién lo
+     diga, pero si marca una hora ANTERIOR a la última vez que se puso al día la base, está mal: así regresa una tableta que se quedó sin batería en un corte de luz (fecha de fábrica) */
+  var DESFASE = 0, RELOJ_MAL_MIN = 5;
+  function relojAtras() { return !DESFASE && !!BASE_AL_DIA && Date.now() < horaMs(BASE_AL_DIA) - RELOJ_MAL_MIN * 60000; }
+  /** El día con el que se revisan vencimientos, vetos y descansos: nunca antes del día en que se puso al día la base (con la fecha atrasada entraba en verde quien ya tenía documentos vencidos) */
+  function hoyReq() { var h = selloDe(Date.now() + DESFASE).slice(0, 10), b = (BASE_AL_DIA || '').slice(0, 10); return b > h ? b : h; }
   function nuevoUid() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
     return 'a' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 8);
@@ -2246,7 +2263,7 @@
   }
   function sinSesion() { return !$('banda-sesion').hidden; }
   var TIPOS_INC = { ALCOHOLIMETRO: 'Alcoholímetro positivo', CONDUCTA: 'Mala conducta', PERSONA: 'Problema con la persona', TELEFONO: 'Ingreso de teléfono sin permiso', OTRO: 'Otro', VETADO: 'Intentó entrar estando vetado',
-                   RUTA_CRITICA: 'Intentó entrar sin sus documentos al día (o sin IMSS o SUA)', DESCANSO: 'Intentó entrar con descanso programado',
+                   RUTA_CRITICA: 'Intentó entrar sin sus documentos al día', DESCANSO: 'Intentó entrar con descanso programado',
                    DENEGADO: 'Intentó entrar con acceso denegado en la base' };
   /** El nombre del tipo de una incidencia: el que dice el servidor, los de la caseta o los del supervisor (TIPOS_SUP) */
   function nombreTipoInc(x) {
@@ -2396,9 +2413,11 @@
   /* Lo enviado en esta pantalla se sigue mostrando («Enviado») hasta que la
      lista del servidor lo traiga: nunca debe parecer que se borró. */
   var recienEnviados = [];
+  /** La hora con la que se manda: con el reloj mal puesto, la que era en la planta; si no se sabe cuál (abrió sin internet con la fecha de otro día), ninguna y el servidor pone la de cuando llega (horaCapturada) */
+  function horaDe(it) { return it.sin_hora ? '' : it.desfase ? selloDe(msDe(it.capturado) + it.desfase) : it.capturado; }
   function formulario(it) {
     var fd = new FormData();
-    ['uid', 'tipo', 'capturado', 'lugar', 'nota'].forEach(function (k) { fd.append(k, it[k] || ''); });
+    ['uid', 'tipo', 'capturado', 'lugar', 'nota'].forEach(function (k) { fd.append(k, (k === 'capturado' ? horaDe(it) : it[k]) || ''); });
     if (it.codigo) { fd.append('codigo', it.codigo); fd.append('persona', it.persona || ''); fd.append('origen', it.origen || 'tarjeta'); }
     // Lectura validada: lo que leyó la cámara va aparte, como evidencia (un registro en cola de antes no lo trae)
     // nombre_fiable: el nombre es de esa credencial (sólo así puede cambiar un ID); 0 = se leyó, pero no junto con el ID
@@ -2578,6 +2597,8 @@
             : esTmp(it) ? (it.tipo === 'entrada' ? 'Ingreso temporal ' + it.capturado.slice(11, 16) + ' guardado: ' : 'Salida temporal ' + it.capturado.slice(11, 16) + ' guardada: ')
                           + it.credencial + (it.persona ? ' · ' + it.persona : '')
             : (it.tipo === 'entrada' ? 'Entrada' : 'Salida') + ' ' + it.capturado.slice(11, 16) + ' guardada' + (it.persona ? ': ' + it.persona : '');
+    // (también la incidencia de un intento negado y la observación; la que se anota con otra hora —«¿Cuándo pasó?»— se queda como la escribieron)
+    if (esRegistro(it) || esTmp(it) || ((esInc(it) || esObs(it)) && Math.abs(msDe(it.capturado) - Date.now()) < 120000)) { if (DESFASE) it.desfase = DESFASE; else if (relojAtras()) it.sin_hora = 1; }
     it.cuenta = cuentaActual();
     it.llave = quienRegistra().llave_envio || '';  // llave de subida: se sube aunque cierre su sesión o entre otra cuenta
     if (it.datos && !subeFoto(it)) {               // la foto de la credencial se queda en este equipo; al servidor sólo los datos
@@ -3839,7 +3860,7 @@
   /** Su descanso de HOY (el día del equipo, de las 00:00 a las 23:59), o null */
   function descansoDe(codigo) {
     if (!conDescansos() || !codigo) return null;
-    var k = claveId(codigo), hoy = hoyLocal();
+    var k = claveId(codigo), hoy = hoyReq();
     var x = DESC.l.filter(function (d) { return d && String(d[0]) === k && d[1] === hoy; })[0];
     return x ? { fecha: x[1], motivo: x[2] || '', por: x[3] || '' } : null;
   }
@@ -3970,7 +3991,7 @@
   }
   /** Su veto vigente (sin fecha «hasta» o con ella por llegar), o null */
   function vetoDe(codigo) {
-    var k = claveId(codigo), hoy = hoyLocal();
+    var k = claveId(codigo), hoy = hoyReq();
     if (!k || !conFicha()) return null;
     var s = deServidor(codigo, 'avisos');                    // con internet (CDU): el del servidor, aunque la copia no lo tenga todavía
     if (s && s.ficha) return s.veto && (!s.veto.hasta || s.veto.hasta >= hoy) ? s.veto : null;
@@ -4603,6 +4624,15 @@
     }).join('') + '</div>';
   }
   var pidiendoPadron = null;                       // la petición en curso (quien la pide otra vez, la espera)
+  /** La base, en el equipo. (LAL) Si no cupo (la memoria del navegador llena), se dice y no se anota como al día: al reiniciar sin internet dejaba pasar a quien ya se había negado, «al día» de hace un momento */
+  var PADRON_GUARDADO = true, SIN_LUGAR_BASE = 0;
+  function guardarPadron() {
+    try { localStorage.setItem(CLAVE_PADRON, JSON.stringify(PADRON)); PADRON_GUARDADO = true; }
+    catch (e) {
+      PADRON_GUARDADO = false;
+      if (Date.now() - SIN_LUGAR_BASE > 3600000) { SIN_LUGAR_BASE = Date.now(); toast('La memoria de este equipo está llena: si se reinicia sin internet, decidiría con una base de antes. Avisa a AVBA.', true); }
+    }
+  }
   function actualizarPadron() {
     if (pidiendoPadron) return pidiendoPadron;
     if (!enLinea()) return Promise.resolve();
@@ -4615,7 +4645,7 @@
       PADRON = r.solo_permisos ? { version: String(r.version || ''), total: PADRON.total, personas: PADRON.personas, permisos: r.permisos || {} }
                                : { version: String(r.version || ''), total: r.total || 0, personas: r.personas || {}, permisos: r.permisos || {} };
       if (r.sustituidos) PADRON.sustituidos = r.sustituidos;      // (CDU) los carnets del cliente apagados: carnet → su QR de AVBA
-      try { localStorage.setItem(CLAVE_PADRON, JSON.stringify(PADRON)); } catch (e) {}
+      guardarPadron();
       if (!r.solo_permisos) baseAlLector();
       pintarUltima(); pintarBandaBase(); fotosAlDia(); pintarBaseLocal();
       if (!r.solo_permisos && !vista && !modoPlanta) pintarDesdeCopia();     // las empresas del filtro salen de la base
@@ -4631,7 +4661,7 @@
   /* (LAL, cuidado 22) Cuándo se puso al día la copia: con su FECHA y guardada en el equipo. Decía sólo la hora: con un día sin internet, «al día a las 09:10» parecía de hace un rato */
   var BASE_AL_DIA = leer(CLAVE_AL_DIA, ''), COPIA_VIEJA_H = 3;
   if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(BASE_AL_DIA)) BASE_AL_DIA = '';
-  function baseAlDia() { BASE_AL_DIA = ahoraLocal().slice(0, 16); guardar(CLAVE_AL_DIA, BASE_AL_DIA); }
+  function baseAlDia() { BASE_AL_DIA = selloDe(Date.now() + DESFASE).slice(0, 16); if (PADRON_GUARDADO) guardar(CLAVE_AL_DIA, BASE_AL_DIA); }
   /** «al día a las 09:10», «al día ayer a las 09:10» o «al día el mar 05/01 a las 09:10» */
   function textoAlDia() {
     var f = BASE_AL_DIA.slice(0, 10), h = BASE_AL_DIA.slice(11, 16);
@@ -4884,7 +4914,7 @@
     if ((!REGLAS_INGRESO.rutaCritica && !docs) || !q) return [];
     var ex = exentoDe(codigo);
     if (ex && !docs) return [];
-    var l = estadoRequisitos(q, hoyLocal()).filter(function (x) { return x[1] === 'critico' && x[0] !== 'dn' && (!ex || x[0] === 'dc'); });
+    var l = estadoRequisitos(q, hoyReq()).filter(function (x) { return x[1] === 'critico' && x[0] !== 'dn' && (!ex || x[0] === 'dc'); });
     var t = l.map(function (x) { return x[2]; });
     t.docs = l.some(function (x) { return x[0] === 'dc'; });       // (TMZ) por sus documentos: htmlRuta lo dice así
     t.ruta = l.some(function (x) { return x[0] !== 'dc'; });
@@ -4927,14 +4957,14 @@
   /** Lo que le falta o tiene vencido (✖): con algo así, la ENTRADA va en amarillo (con la ruta crítica, ni se registra: rutaCriticaDe) */
   function requisitosMal(codigo) {
     var q = exentoDe(codigo) ? null : requisitosDe(codigo);      // (el personal de AVBA: en verde aunque le falte algo)
-    return q ? estadoRequisitos(q, hoyLocal()).filter(function (x) { return x[1] === 'mal' || x[1] === 'critico'; }) : [];
+    return q ? estadoRequisitos(q, hoyReq()).filter(function (x) { return x[1] === 'mal' || x[1] === 'critico'; }) : [];
   }
   /** La caja «REQUISITOS DE INGRESO» (confirmación de la ENTRADA y «Última credencial leída»); l: el estado (del servidor o de aquí).
       Al personal de una empresa exenta (AVBA) no le sale en el ingreso; en «Buscar persona» (exenta: «AVBA») sale sin rojo ni amarillo. */
   function htmlRequisitos(codigo, l, exenta) {
     if (!l) {
       var q = requisitosDe(codigo);
-      l = q ? estadoRequisitos(q, hoyLocal()) : [];
+      l = q ? estadoRequisitos(q, hoyReq()) : [];
       if (exentoDe(codigo)) l = l.filter(function (x) { return x[0] === 'dn'; });     // (al personal de AVBA, sólo su «ACCESO DENEGADO»)
     }
     // (CDU) «ACCESO DENEGADO» en la base: su propio recuadro rojo, antes que los requisitos (también al personal de AVBA)
@@ -4991,7 +5021,7 @@
      verde «TIENE TODO». srv: la respuesta de ACCESOS_PERSONA (sus requisitos, su veto y sus descansos según el servidor); sin ella,
      lo del equipo (con internet en CDU, lo de la consulta en línea). Sólo consulta: no registra nada. */
   function veredictoDe(codigo, srv) {
-    var hoy = hoyLocal(), pb = enPadron(codigo), rq = srv && srv.requisitos ? srv.requisitos : null, q = requisitosDe(codigo);
+    var hoy = hoyReq(), pb = enPadron(codigo), rq = srv && srv.requisitos ? srv.requisitos : null, q = requisitosDe(codigo);
     var estado = rq ? rq.estado || [] : q ? estadoRequisitos(q, hoy) : null;
     var exenta = (rq && rq.exenta) || exentoDe(codigo);
     var veto = !conFicha() ? null : srv && srv.ficha ? srv.ficha.veto || null : vetoDe(codigo);
@@ -5051,7 +5081,7 @@
     el.hidden = false;
   }
   function pintarRequisitosPersona(codigo, srv) {
-    var el = $('per-req'), q = requisitosDe(codigo), hoy = hoyLocal();
+    var el = $('per-req'), q = requisitosDe(codigo), hoy = hoyReq();
     var estado = srv ? srv.estado : q ? estadoRequisitos(q, hoy) : null;
     var cursos = srv ? srv.cursos : q ? (q.cu || []).map(function (c) { return estadoCurso(c, hoy); }) : null;
     var hse = srv ? srv.examen_hse : q ? q.hs : '';
@@ -5185,7 +5215,7 @@
     var f = function (l) { return (l || []).map(function (x) { return +x.id === +id ? (nuevo ? Object.assign({}, x, nuevo) : null) : x; }).filter(Boolean); };
     Object.keys(PADRON.permisos || {}).forEach(function (k) { PADRON.permisos[k] = f(PADRON.permisos[k]); if (!PADRON.permisos[k].length) delete PADRON.permisos[k]; });
     if (EN_LINEA) Object.keys(EN_LINEA).forEach(function (k) { EN_LINEA[k].permisos = f(EN_LINEA[k].permisos); });
-    try { localStorage.setItem(CLAVE_PADRON, JSON.stringify(PADRON)); } catch (e) {}
+    guardarPadron();
     pintarUltima();
     if (personaAbierta && !$('v-persona').hidden) pintarPermisosPersona(personaAbierta);
     setTimeout(actualizarPadron, 300);              // y la copia completa, del servidor (la versión de los permisos cambió)
@@ -6059,7 +6089,7 @@
         var t = msDe(l[i].capturado);
         if (l[i].tipo === 'entrada') {
           var sig = l[i + 1];
-          if (sig && sig.tipo === 'entrada' && msDe(sig.capturado) < reinicioDe(t)) out[l[i].id] = 'repetida';
+          if (sig && sig.tipo === 'entrada' && msDe(sig.capturado) < reinicioDe(t) && msDe(sig.capturado) - t <= 16 * 3600e3) out[l[i].id] = 'repetida';      // (más de una jornada después es otro día: quien llega a las 05:50 y se le olvida su salida)
         } else {
           var ant = l[i - 1];
           if (!ant || ant.tipo !== 'entrada' || t - msDe(ant.capturado) > 16 * 3600e3) out[l[i].id] = 'sin_entrada';
@@ -6598,6 +6628,7 @@
      versión de la base y de los permisos. La copia del teléfono se baja sólo si cambió, y si sólo cambiaron
      los permisos, sólo los permisos: así un permiso que agrega otro guardia llega en un minuto. */
   function revisar16() {
+    revisarRelojSolo();
     if (!enLinea()) { pintarBaseLocal(); return; }   // (sin internet: que siga diciendo de cuándo es la copia, también al pasar la medianoche)
     var viejo = !MOVS.sinc || Date.now() - MOVS.sinc > 6 * 3600000;     // cada 6 h, la foto completa
     var n0 = OBS.n;                                  // lo subido hasta aquí ya va en la respuesta
@@ -6633,15 +6664,20 @@
   /* (LAL, cuidado 52) La hora de la tableta decide los vencimientos, el turno y si es entrada o salida. Con la fecha atrasada entraba en verde quien ya tenía documentos vencidos; con la zona de otro
      lugar, la entrada quedaba «después» de las salidas y la persona seguía en planta. El servidor manda su hora cada minuto: si difiere más de RELOJ_MAL_MIN minutos se dice arriba de la página y en
      la cámara (LECTOR.aviso) hasta que se corrija. Lo que se guarda con una hora que no ha llegado, el servidor lo anota con la suya (ControlAccesos::horaCapturada) */
-  var RELOJ_MAL_MIN = 5;
   function revisarReloj(suya, pedidaEn) {
     if (!/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(suya || '')) return;
-    var s = msDe(suya), tol = RELOJ_MAL_MIN * 60000, mia = ahoraLocal(), b = $('banda-reloj');
+    var s = msDe(suya), tol = RELOJ_MAL_MIN * 60000, mia = ahoraLocal();
     var mal = s < pedidaEn - tol || s > Date.now() + tol;         // (entre que se preguntó y contestó pudo pasar un rato: eso no cuenta)
-    var otroDia = suya.slice(0, 10) !== mia.slice(0, 10), dice = function (c) { return (otroDia ? diaCorto(c.slice(0, 10)) + ' ' + c.slice(0, 4) + ', ' : '') + c.slice(11, 16); };
+    DESFASE = mal ? s - Math.round((pedidaEn + Date.now()) / 2) : 0;
+    avisoReloj(mal, mia, 'en la planta', suya);
+  }
+  /** Sin internet: ¿marca una hora anterior a la última vez que se puso al día? (al abrir y cada minuto; con internet lo dice el servidor) */
+  function revisarRelojSolo() { if (!enLinea() || relojAtras()) avisoReloj(relojAtras() || !!DESFASE, ahoraLocal(), DESFASE ? 'en la planta' : 'la última vez que se puso al día, el servidor dijo', DESFASE ? selloDe(Date.now() + DESFASE) : BASE_AL_DIA); }
+  function avisoReloj(mal, mia, donde, suya) {
+    var b = $('banda-reloj'), otroDia = suya.slice(0, 10) !== mia.slice(0, 10), dice = function (c) { return (otroDia ? diaCorto(c.slice(0, 10)) + ' ' + c.slice(0, 4) + ', ' : '') + c.slice(11, 16); };
     var tx = 'La hora de ' + (DE_CASETA ? 'esta tableta' : 'este equipo') + ' está mal: ponla en automática';
     b.hidden = !mal;
-    if (mal) b.innerHTML = '<b>' + esc(tx) + '.</b> Aquí: ' + esc(dice(mia)) + ' · en la planta: ' + esc(dice(suya)) + '. Con la hora mal pueden entrar personas con documentos vencidos y las entradas y salidas no cuadran. ' +
+    if (mal) b.innerHTML = '<b>' + esc(tx) + '.</b> Aquí: ' + esc(dice(mia)) + ' · ' + esc(donde) + ': ' + esc(dice(suya)) + '. Con la hora mal pueden entrar personas con documentos vencidos y las entradas y salidas no cuadran. ' +
       'En los ajustes del equipo: Fecha y hora → automática (y la zona horaria de la planta).';
     if (LECTOR && LECTOR.aviso) LECTOR.aviso(mal ? '⚠ ' + tx : '');
   }
@@ -7542,14 +7578,19 @@
     VUELTA.rel = setInterval(pintarFijo, 1000);
   }
   function cancelarVuelta() { clearTimeout(VUELTA.t); clearInterval(VUELTA.rel); VUELTA.t = VUELTA.rel = null; VUELTA.en = 0; }
+  var SITIO_CAIDO = 0;                             // hasta cuándo se sabe que el sitio no contesta (se tocó el botón con la sesión vencida)
+  function haySitio() {
+    return Promise.race([fetch('publicado.json?t=' + Date.now(), { cache: 'no-store' }).then(function () { return true; }, function () { return false; }), new Promise(function (ok) { setTimeout(function () { ok(false); }, 3000); })]);
+  }
   function iniciarContinuo(aMano) {                 // aMano: true, alguien tocó el botón
     cancelarVuelta();
     if (!carril() || !LECTOR || CONTINUO.activo) return;
     var noAbrio = function () { if (!DE_CASETA) { MODO_ADMIN = ''; fijarModo(); } };      // (Administración: sin cámara abierta no queda nada en marcha)
     // (LAL) Con la sesión vencida no se abre: decidiría con la copia de antes. Sólo a mano y sin internet, donde no se puede iniciar sesión y la copia es lo único que hay
     var vencida = function () {
-      if (!sinSesion() || (aMano === true && !enLinea())) return false;
-      if (aMano === true) toast('Tu sesión venció: inicia sesión para seguir leyendo.', true);
+      if (!sinSesion() || (aMano === true && (!enLinea() || Date.now() < SITIO_CAIDO))) return false;
+      // Con el wifi conectado pero sin internet el navegador dice que hay línea: se le pregunta al sitio. Si no contesta tampoco se puede iniciar sesión, y se quedaba sin leer a nadie
+      if (aMano === true) haySitio().then(function (si) { if (si) toast('Tu sesión venció: inicia sesión para seguir leyendo.', true); else { SITIO_CAIDO = Date.now() + 15000; iniciarContinuo(true); } });
       noAbrio(); pintarFijo();
       return true;
     };
@@ -7582,7 +7623,7 @@
       o.titulo = c === 'auto' ? 'ENTRADA Y SALIDA' : c === 'entrada' ? 'ENTRADA' : 'SALIDA';
       o.subtitulo = o.documento ? 'Enseña tu INE por atrás (los renglones de abajo), tu licencia o tu pasaporte. También sirve tu QR'
         : LECTOR.qr ? 'Acerca el QR de tu credencial al recuadro' : 'Acerca tu credencial al recuadro';
-      return Promise.resolve(LECTOR.continuo(o)).then(function () { CONTINUO.activo = true; pintarFijo(); if (sinSesion() && enLinea()) sesionVencida(); });      // (venció mientras abría)
+      return Promise.resolve(LECTOR.continuo(o)).then(function () { CONTINUO.activo = true; pintarFijo(); if (sinSesion() && enLinea() && Date.now() > SITIO_CAIDO) sesionVencida(); });      // (venció mientras abría)
     }).catch(function (e) { toast((e && e.message) || 'No se pudo abrir la cámara.', true); noAbrio(); pintarFijo(); });
   }
   $('btn-fijo').onclick = function () { iniciarContinuo(true); };
@@ -7707,11 +7748,11 @@
     // ESPERA_EN_LINEA_MS); sin internet, la copia. Se pregunta YA, antes de cualquier trabajo con la imagen (el lector avisa la
     // lectura en cuanto la lee y dibuja la foto después), y se enseña en orden: la siguiente credencial no se adelanta. La cara de
     // esta lectura (su foto, la primera vez) ya viene apartada por el lector (o.quiereCara → r.caraLista) y llega en unos ms
-    var p = consultarEnLinea(codigo, 0, true);
+    var p = consultarEnLinea(codigo, 0, true), habia = !sinSesion();
     acusarRecibo(leida);                            // (el lector ya no pone el «LEÍDA» provisional: la página ya la tiene)
     COLA_CONTINUO = COLA_CONTINUO.then(function () { return p; })
       .then(function () { return necesitaCara(tipo === 'auto' ? tipoAuto(codigo) : tipo, codigo) ? esperarCara(r) : null; })   // (TMZ: ya con lo del servidor)
-      .then(function () { procesarContinuo(r, tipo, codigo); })
+      .then(function () { if (habia && sinSesion()) return; procesarContinuo(r, tipo, codigo); })      // (LAL) el servidor cerró la sesión con esta lectura en camino: se decidía con la copia de antes y quedaba registrada sin que nadie viera el resultado. Vuelve a pasar su QR
       .catch(function (e) { setTimeout(function () { throw e; }); });
   }
   /** (TMZ) La cámara abierta y un documento que no se conoce: si otra tableta lo ligó hace un momento, sigue; si no, en amarillo, con el
@@ -7895,7 +7936,7 @@
     if (incC.length) aviso = true;
     // Sus requisitos de ingreso: lo vencido o lo que falta (✖) y lo que vence pronto (⚠), arriba de todo
     // (al personal de una empresa exenta —CDU: AVBA— no se le revisan: entra en verde aunque le falte algo)
-    var reqC = tipo === 'entrada' && requisitosDe(codigo) && !exentoDe(codigo) ? estadoRequisitos(requisitosDe(codigo), hoyLocal()).filter(function (x) { return x[1] !== 'bien'; }) : [];
+    var reqC = tipo === 'entrada' && requisitosDe(codigo) && !exentoDe(codigo) ? estadoRequisitos(requisitosDe(codigo), hoyReq()).filter(function (x) { return x[1] !== 'bien'; }) : [];
     var reqMalC = reqC.filter(function (x) { return x[1] === 'mal' || x[1] === 'critico'; });
     if (reqC.length) lineas = reqC.slice(0, 4).map(function (x) { return (x[1] === 'critico' ? '⛔ ' : x[1] === 'mal' ? '✖ ' : '⚠ ') + x[2]; }).concat(lineas);
     if (reqMalC.length) aviso = true;
@@ -8059,7 +8100,7 @@
      alguien la cierre). Por cada versión se recarga a lo más 3 veces y con media hora entre una y otra, y 12 al día en total (y si el equipo no lo puede recordar, ninguna): si algo dejara a la página
      con la de antes, nunca se queda dando vueltas. */
   var CLAVE_RECARGA = 'ca_accesos_recarga', VERSION_CADA_MS = +window.CA_VERSION_MS || 600000, SIN_USO_MS = +window.CA_SIN_USO_MS || 120000;      // (las pruebas cambian los tiempos)
-  var EN_CAMINO = 'en camino', ABIERTA = Date.now(), ULT_LECTURA = 0, tRecarga = null, VISTA_PREVIA = !!(window.CA_VISTA_PREVIA && CA_VISTA_PREVIA.activa);
+  var EN_CAMINO = 'en camino', ABIERTA = Date.now(), ULT_LECTURA = 0, tVersion = null, VISTA_PREVIA = !!(window.CA_VISTA_PREVIA && CA_VISTA_PREVIA.activa);
   // aqui: la huella con la que abrió esta página ('' no se sabe: con la que haya, se recarga una vez); la que abrió sin internet trae la de su copia (sw-caseta.js)
   var VERSION = { aqui: window.CA_COPIA ? String(window.CA_COPIA.huella || '') : null, nueva: '' };
   /** La huella de lo publicado; '' si el sitio no la dice y null si no contestó */
@@ -8087,8 +8128,8 @@
     return !document.hidden && !equipoEnUso() && !document.querySelector('#lqr:not([hidden]) .lqr-panel:not([hidden])') && hace(ABIERTA) && hace(ULT_TOQUE) && hace(ULT_LECTURA);
   }
   function intentarRecarga() {
-    clearTimeout(tRecarga);
-    var v = VERSION.nueva, m = leer(CLAVE_RECARGA, null) || {}, hoy = hoyLocal(), van = m.d === hoy ? +m.k || 0 : 0, luego = function () { tRecarga = setTimeout(intentarRecarga, Math.min(20000, SIN_USO_MS)); };
+    clearTimeout(tVersion);                        // (suyo: con el mismo que programarRecarga, cada registro que subía cancelaba la recarga pendiente)
+    var v = VERSION.nueva, m = leer(CLAVE_RECARGA, null) || {}, hoy = hoyLocal(), van = m.d === hoy ? +m.k || 0 : 0, luego = function () { tVersion = setTimeout(intentarRecarga, Math.min(20000, SIN_USO_MS)); };
     if (!v || van >= 12 || (m.v === v && (m.n >= 3 || Math.abs(Date.now() - m.t) < 30 * 60000))) return;
     if (!enLinea() || enviando || colaTodo.some(function (x) { return !x.error && sePuedeSubir(x); }) || !sinUso() || (!DE_CASETA && (CONTINUO.activo || vista || modoPlanta))) { luego(); return; }
     var camara = CONTINUO.activo && navigator.permissions && navigator.permissions.query ? navigator.permissions.query({ name: 'camera' }).then(function (x) { return x.state === 'granted'; }, function () { return true; }) : Promise.resolve(true);
@@ -8122,7 +8163,7 @@
     setInterval(mirar, VERSION_CADA_MS);
     window.addEventListener('online', function () { setTimeout(mirar, 3000); });
   });
-  window.CA_ARRANQUE_OK = true;                    // abrió completa: de aquí en adelante ya no se avisa «no terminó de abrir»
+  CA_ARRANCO();                                    // abrió completa (CA_ARRANQUE_OK): de aquí en adelante ya no se avisa «no terminó de abrir»
 })();
 </script>
 <script src="js/movil.js"></script>

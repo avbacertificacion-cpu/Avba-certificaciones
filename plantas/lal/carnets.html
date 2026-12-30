@@ -460,7 +460,7 @@
     var v = $('vista'), hj = v.querySelector('.hoja');
     if (!hj) return;
     v.style.zoom = '';
-    var ancho = v.parentElement.clientWidth, real = hj.offsetWidth;
+    var ancho = v.clientWidth, real = hj.offsetWidth;      // (el de adentro: con el del recuadro, que trae sus márgenes, salían cortados en el teléfono)
     v.style.zoom = real > ancho ? String(Math.max(0.2, (ancho - 2) / real)) : '';
   }
   window.addEventListener('resize', escalar);

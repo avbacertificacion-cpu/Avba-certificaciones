@@ -874,7 +874,7 @@
 
   var FICHA = 0;      // la empresa abierta
   var DOC = CA_DOC.iniciar({ api: api, sinSesion: function () { fuera(); }, token: function () { return ses.token; }, toast: toast, revisa: true, marca: INVITA, previa: previa,
-                             empresaId: function () { return FICHA; }, recargar: function () { return cargarFicha(FICHA); },
+                             empresaId: function () { return FICHA; }, recargar: function () { contarEmpresas(); return cargarFicha(FICHA); },
                              revisar: ADMIN && !previa || ses.rol === 'REVISOR' ? revisarUno : null, regresar: previa || PLANTA ? null : abrirRegresar,
                              eliminar: function (p) { abrirFin({ persona_id: p.id }); } });      // (cuidado 68) los datos de quien ya se dio de baja, si lo pide
 
@@ -1010,7 +1010,7 @@
     $('reg-ok').disabled = true;
     api('DOC_REVISAR', { id: REG, accion: 'observar', motivo: m, regresar: 1 }).then(function (r) {
       if (r.status !== 'success') { mal(r.message || 'No se pudo guardar.'); return; }
-      toast(r.message, r.aviso === 'error'); cerrarReg(); if (MEDICO) cargarMed(); else if (FICHA) cargarFicha(FICHA); else contarEmpresas();
+      toast(r.message, r.aviso === 'error'); cerrarReg(); if (MEDICO) cargarMed(); else { contarEmpresas(); if (FICHA) cargarFicha(FICHA); }
     }).catch(function (e) { mal(e.message); });
   });
   function irRev(i) { if (!R || !COLA[i]) return; R.i = i; R.d = COLA[i]; pintarRev(); }
@@ -1152,6 +1152,7 @@
       if (r.status !== 'success') { revErr(r.message || 'No se pudo guardar.'); if (/ya lo revisó|ya se quitó|alguien más/.test(r.message || '')) cargarCola(); return; }
       toast(r.message, r.aviso === 'error');
       if (R) REVISO = true; else contarEmpresas();
+      if (MEDICO && /^\d+$/.test($('n-med').textContent)) $('n-med').textContent = +$('n-med').textContent + 1;      // «Revisados»: parecía que no se había guardado
       COLA = COLA.filter(function (x) { return x.id !== d.id; });
       $('n-cola').textContent = Math.max(0, (+$('n-cola').textContent || 1) - 1);
       if (!COLA.length) { cerrarRev(); cargarCola(); return; }
@@ -1762,8 +1763,8 @@
     if (TAB !== 'tipos') api('DOC_TIPOS', null, 'GET').then(function (r) { if (r.status === 'success') $('n-tipos').textContent = r.tipos.filter(function (t) { return t.activo; }).length; }).catch(function () {});
     if (INVITA && TAB !== 'inv') api('DOC_INVITACIONES', null, 'GET').then(function (r) { if (r.status === 'success') $('n-inv').textContent = r.totales.pendientes; }).catch(function () {});
   }
-  // Lo que llega a revisión se ve solo (cada minuto, si no hay una ventana abierta)
-  setInterval(function () { if (TAB === 'cola' && !document.hidden && $('rev').hidden) cargarCola(); }, 60000);
+  // Lo que llega a revisión se ve solo (cada minuto). También con un documento abierto: si otra persona lo acaba de decidir se dice antes de escribir el motivo; el abierto se queda donde está (seguirRev)
+  setInterval(function () { if (TAB === 'cola' && !document.hidden) cargarCola(); }, 60000);
   // …y cómo van las invitaciones (quién ya entró)
   setInterval(function () { if (TAB === 'inv' && !document.hidden) cargarInv(); }, 60000);
 

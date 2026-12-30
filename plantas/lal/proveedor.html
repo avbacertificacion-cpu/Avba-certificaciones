@@ -606,7 +606,11 @@
     function cual(x) { return x[0] + (x[1] ? ' de ' + x[1] : ''); }
     function dia(f) { var h = r.hoy, n = Math.round((new Date(f + 'T12:00:00') - new Date(h + 'T12:00:00')) / 86400000); return n <= 0 ? 'hoy' : n === 1 ? 'mañana' : 'el ' + DOC.dmy(f) + ' (en ' + n + ' días)'; }
     $('emp-estado').className = 'estado-g ' + (ok && !pro.length ? 'ok' : 'no');
-    $('emp-estado').textContent = ven.length ? '⛔ ' + (s.vencidos === 1 ? 'Venció ' + cual(ven[0]) + ' el ' + DOC.dmy(ven[0][2]) + '. Súbelo de nuevo para que tu gente vuelva a entrar.' : 'Vencieron ' + s.vencidos + ' documentos: ' + ven.slice(0, 3).map(cual).join(', ') + (s.vencidos > 3 ? ' y ' + (s.vencidos - 3) + ' más' : '') + '. Súbelos de nuevo.')
+    // Lo de la empresa deja afuera a TODOS: va antes que lo de una persona (con el SUA regresado decía «sube el certificado de Fulano para que tu gente vuelva a entrar»)
+    var pe = (s.pendientes || {}).E || {}, deE = ven.some(function (x) { return !x[1]; }), reg = s.personas ? pe.regresados || 0 : 0, uno = s.vencidos === 1;
+    var ademas = s.corregir ? ' Además tienes ' + s.corregir + (s.corregir === 1 ? ' documento' : ' documentos') + ' por corregir.' : !deE && pe.revision && !s.entran ? ' Lo de tu empresa está en revisión: mientras, nadie de tu personal entra.' : '';
+    $('emp-estado').textContent = ven.length && (deE || !reg) ? '⛔ ' + (uno ? 'Venció ' + cual(ven[0]) + ' el ' + DOC.dmy(ven[0][2]) + '. Súbelo de nuevo para que ' + (ven[0][1] ? 'esa persona' : 'tu gente') + ' vuelva a entrar.' : 'Vencieron ' + s.vencidos + ' documentos: ' + ven.slice(0, 3).map(cual).join(', ') + (s.vencidos > 3 ? ' y ' + (s.vencidos - 3) + ' más' : '') + '. Súbelos de nuevo.') + ademas
+      : reg ? '⚠ ' + (reg === 1 ? 'Se regresó un documento de tu empresa: mientras no se apruebe el correcto' : 'Se regresaron ' + reg + ' documentos de tu empresa: mientras no se aprueben los correctos') + ', nadie de tu personal entra.' + (ven.length ? ' Además ' + (uno ? 'venció ' + cual(ven[0]) : 'vencieron ' + s.vencidos + ' de tu personal') + '.' : '')
       : ok && pro.length ? '⏳ ' + (s.por_vencer === 1 ? cual(pro[0]) + ' vence ' + dia(pro[0][2]) + '. Renuévalo antes para que tu gente siga entrando.' : s.por_vencer + ' documentos están por vencer. El primero: ' + cual(pro[0]) + ', ' + dia(pro[0][2]) + '. Renuévalos antes para que tu gente siga entrando.')
       : ok ? '✔ Todo al día: los documentos de la empresa y de todo tu personal están vigentes.'
       : s.papeles && s.fuera && s.fuera.length ? '⛔ Tus documentos están bien, pero ' + (s.personas - s.entran === 1 ? '1 persona no entra: ' : (s.personas - s.entran) + ' personas no entran: ') + s.fuera.slice(0, 3).map(function (x) { return x[0] + ' (' + x[1].slice(0, 2).join(', ').toLowerCase() + ')'; }).join('; ') + (s.personas - s.entran > 3 ? '…' : '') + '.'
@@ -619,7 +623,7 @@
       '<div class="cifra dato' + (s.corregir ? ' rojo' : '') + '"><b>' + s.corregir + '</b><span>Por corregir</span></div>' +
       '<div class="cifra dato' + (s.por_revisar + s.en_medico ? ' azul' : '') + '"><b>' + (s.por_revisar + s.en_medico) + '</b><span>En revisión</span></div>';
     // Con el dedo se llega a lo que hay que renovar
-    var urge = ven[0] || (ok && pro[0]); $('emp-estado').onclick = urge ? function () { irALoQueFalta(); } : null; $('emp-estado').style.cursor = urge ? 'pointer' : '';
+    var urge = ven[0] || reg || (ok && pro[0]); $('emp-estado').onclick = urge ? function () { irALoQueFalta(); } : null; $('emp-estado').style.cursor = urge ? 'pointer' : '';
     // Los avisos: lo que se revisó en los últimos días (lo observado o rechazado, con su motivo y «Corregir»)
     var av = (r.avisos || []).slice(0, 12);
     $('c-avisos').hidden = !av.length;

@@ -834,7 +834,7 @@
     // Los nombres de la izquierda tienen a lo más la mitad del ancho; lo que no cabe, la gráfica lo cortaría por delante: se perdería el ID
     if (acostada) cfg.options.scales.y.ticks.callback = function (v) {
       var t = this.getLabelForValue(v), hay = (this.chart.width - 80) / 2;
-      return g === 'inc' ? enRenglones(t, Math.floor(hay / 5.8)) : queQuepa(this.chart.ctx, t, hay, this.options.ticks.font.size);
+      return g === 'inc' ? enRenglones(t, Math.floor(hay / 6.3)) : queQuepa(this.chart.ctx, t, hay, this.options.ticks.font.size);
     };
     if (g === 'mclase') cfg.options.scales.y.grace = '20%';     // lugar para el número entre la barra más alta y la leyenda
     var dias = cfg.options.scales.x.ticks;
@@ -887,10 +887,12 @@
         etq.push(x.t); val.push(x.n); antes = x.v === undefined ? null : x.v;
       });
       var varios = porHora && (d.tramos || 1) > 1;
-      var corto = function (t, i) { return !t ? '' : varios ? (primeros[i] ? diaCorto(t.slice(0, 10)) : '') : porHora ? (t.slice(11, 13) === '00' ? diaCorto(t.slice(0, 10)) : t.slice(11, 16)) : diaCorto(t); };
+      // Varios días por hora: la marca, sólo donde empieza cada día (cada tantas horas salían «21:00 · 18:00 · 15:00…», sin decir de cuál)
+      var medias = porHora && !varios ? etq.filter(function (t) { return t && t.slice(11, 13) === '00'; }) : [], porDia = medias.length > 2, cada = Math.ceil(medias.length / (window.innerWidth < 700 ? 7 : 10));
+      var corto = function (t, i) { return !t ? '' : porDia ? (t.slice(11, 13) === '00' && medias.indexOf(t) % cada === 0 ? diaCorto(t.slice(0, 10)) : '') : varios ? (primeros[i] ? diaCorto(t.slice(0, 10)) : '') : porHora ? (t.slice(11, 13) === '00' ? diaCorto(t.slice(0, 10)) : t.slice(11, 16)) : diaCorto(t); };
       var largo = function (t) { return !t ? '' : porHora ? fechaLarga(t.slice(0, 10)) + ', ' + t.slice(11, 13) + ':00 a ' + t.slice(11, 13) + ':59' : fechaLarga(t); };
-      var marcas = { color: C.tinta, maxRotation: 0, autoSkip: !varios, callback: function (v) { return corto(this.getLabelForValue(v), v); } };
-      if (!varios) marcas.maxTicksLimit = porHora ? 8 : 10;
+      var marcas = { color: C.tinta, maxRotation: 0, autoSkip: !varios && !porDia, callback: function (v) { return corto(this.getLabelForValue(v), v); } };
+      if (!varios && !porDia) marcas.maxTicksLimit = porHora ? 8 : 10;
       return {
         sub: (porHora ? 'Máximo en cada hora' : (d.horario ? 'Máximo de cada turno' : 'Máximo de cada día')) + (porEntrada(d) ? ' · sólo quienes entraron' : ''),
         cfg: { type: 'line', data: { labels: etq, datasets: [{ label: 'Personas dentro', data: val, spanGaps: false,
@@ -1060,6 +1062,7 @@
       canvas.style.visibility = def.vacio ? 'hidden' : '';
       ver.hidden = !!def.vacio;
       if (def.vacio) { tabla.hidden = true; return; }
+      if (g === 'inc' && C.noche) canvas.parentNode.style.minHeight = Math.max(280, def.cfg.data.labels.length * (window.innerWidth < 700 ? 48 : 34) + 50) + 'px';      // un renglón o tres, que ninguno se encime
       GRAF[g] = new Chart(canvas, paraPantalla(g, def.cfg));
       tabla.innerHTML = tablaHtml(def.tabla);
       ver.textContent = tabla.hidden ? 'Ver datos' : 'Ocultar datos'; recorrer(tabla);
@@ -1126,7 +1129,8 @@
           : caja('Entradas', num(k.entradas), 'Turno de día ' + num(k.entradas_dia) + ' · noche ' + num(k.entradas_noche), false, '', 'ent', function (x) { return x.entradas; }) +
             caja('Salidas', num(k.salidas), (d.cuadre && (d.cuadre.salidas_sin_entrada + d.cuadre.salidas_turno_anterior))
               ? num(d.cuadre.salidas_sin_entrada + d.cuadre.salidas_turno_anterior) + ' sin entrada en el periodo: van aparte (ver el cuadre)'
-              : k.sin_salida ? num(k.sin_salida) + (k.sin_salida === 1 ? ' entrada sin salida registrada' : ' entradas sin salida registrada') : 'Todas las entradas con su salida', false, '', 'sal', function (x) { return x.salidas; })) +
+              : k.sin_salida ? num(k.sin_salida) + (k.sin_salida === 1 ? ' entrada sin salida registrada' : ' entradas sin salida registrada')
+              : d.cuadre && d.cuadre.fin ? num(d.cuadre.fin) + (d.cuadre.fin === 1 ? ' sigue dentro' : ' siguen dentro') : 'Todas las entradas con su salida', false, '', 'sal', function (x) { return x.salidas; })) +
       caja('Personas distintas', num(k.personas), pe ? esc(subPersonas(k)) : 'Con entrada o salida en el periodo, por su ID', false, '', 'per', function (x) { return x.personas; }) +
       caja('Horas en planta', horasTexto(k.horas_hombre_min), textoHorasHombre(d), false, ayudaHorasHombre(d), 'hor', function (x) { return x.horas_hombre_min; }) +
       caja('Incidencias', num(k.incidencias), 'Reportadas en la caseta', false, '', 'inc', function (x) { return x.incidencias; });
@@ -1509,6 +1513,8 @@
       raiz.querySelectorAll('.graf[data-g]').forEach(function (card) {
         var g = card.dataset.g, def = datos && DEF[g](datos, PDF_ANCHO);
         if (!def || def.vacio) return;
+        // El nombre completo, en renglones: lo que no cabe la gráfica lo corta por DELANTE («…sus documentos al día» decía lo contrario)
+        if (g === 'inc') Object.assign(def.cfg.options.scales.y.ticks, { autoSkip: false, callback: function (v) { return enRenglones(this.getLabelForValue(v), 40); } });
         var cv = document.createElement('canvas'); cv.width = PDF_ANCHO; cv.height = PDF_ALTO; caja.appendChild(cv);
         var cfg = { type: def.cfg.type, data: def.cfg.data, options: Object.assign({}, def.cfg.options, { responsive: false, devicePixelRatio: 2, animation: false }), plugins: [FONDO] };
         var ch = new Chart(cv, cfg);

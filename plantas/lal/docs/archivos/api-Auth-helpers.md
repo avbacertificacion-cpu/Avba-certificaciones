@@ -24,4 +24,4 @@ probar sin límite. La llave de subida de la caseta cuenta sus 30 días desde su
 
 **La llave de las descargas** (30/12/2026, cuidado 72): `sesionDeLlave` (helpers.php) reconoce «d» + SHA-256 de «descargas » y la sesión, que arma `js/llave-descarga.js` (`CA_LLAVE`): sirve sólo en `descargar.php` y muere al salir.
 `Auth::comoSeGenero`: la contraseña que genera el sistema, pegada con espacios, en mayúsculas o sin sus guiones, también entra; sólo cambia lo que se escribió si así se verifica (una de 12 letras puede ser de otra planta y se busca allá tal cual).
-`facil` tampoco acepta un pedazo del usuario con números.
+`facil` tampoco acepta la que se arma sólo con palabras de su usuario o de su nombre, con o sin un número («nazas2026», «montajesdelnazas»): se las quita todas y mira qué queda. Con otra palabra suya, sí («montajes-azules-26»).

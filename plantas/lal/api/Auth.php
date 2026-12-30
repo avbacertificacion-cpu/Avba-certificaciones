@@ -181,11 +181,15 @@ class Auth {
         return $x === $p ? '' : $x;
     }
     /** Lo que se le dice a una contraseña que se adivina fácil; '' si está bien. Con la cuenta de una empresa se abren identificaciones y documentos médicos */
-    private static function facil(string $p, string $usuario): string {
-        $k = mb_strtolower($p); $l = (string)preg_replace('/[^a-z0-9]+/', '', strtr($k, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ñ' => 'n', '@' => 'a', '$' => 's'])); $u = (string)preg_replace('/[^a-z0-9]+/', '', strtolower($usuario));
+    private static function facil(string $p, string $usuario, string $nombre = ''): string {
+        $llano = fn(string $t): string => strtr(mb_strtolower($t), ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n']);
+        $k = mb_strtolower($p); $l = (string)preg_replace('/[^a-z0-9]+/', '', strtr($llano($p), ['@' => 'a', '$' => 's'])); $u = (string)preg_replace('/[^a-z0-9]+/', '', strtolower($usuario));
         $sec = '01234567890123456789 98765432109876543210 abcdefghijklmnopqrstuvwxyz qwertyuiop asdfghjkl zxcvbnm';
+        $suyas = array_filter(preg_split('/[^a-z0-9]+/', $llano($usuario . ' ' . $nombre . ' ' . str_replace('.', '', $nombre))), fn($x) => strlen($x) >= 2 && !ctype_digit($x));      // (también «S.A.» como «sa»)
+        usort($suyas, fn($x, $y) => strlen($y) <=> strlen($x));      // de la más larga a la más corta: que «mar» no parta «martinez»
+        $queda = str_replace($suyas, '', $l);
         $mala = preg_match('/^(.)\1*$/u', $k) || str_contains($sec, $l) || preg_match('/^(\d{2,4})\1+$/', $l) || ($u !== '' && strlen($u) >= 3 && preg_match('/^' . preg_quote($u, '/') . '\d{0,4}$/', $l))
-            || array_filter(preg_split('/[^a-z0-9]+/', strtolower($usuario)), fn($x) => strlen($x) >= 5 && preg_match('/^' . $x . '\d{0,4}$/', $l))      // un pedazo de su usuario con un número: «cerroalto1»
+            || ($queda !== $l && preg_match('/^\d{0,6}$/', $queda))      // sólo palabras de su usuario o de su nombre, con o sin un número: «cerroalto1», «montajesdelnazas2026»
             || preg_match('/^(password|passw0rd|contrasena|clave|qwerty\w{0,4}|admin|administrador|usuario|bienvenido|mexico|avba|quantum|laguna|lalaguna|planta|acceso|accesos|caseta|guardia)\d{0,6}$/', $l);
         return $mala ? 'Esa contraseña se adivina fácil: usa otra (por ejemplo, tres palabras con un número).' : '';
     }
@@ -496,7 +500,7 @@ class Auth {
         if (!in_array($rol, self::ROLES, true)) return ['status' => 'error', 'message' => 'Elige el perfil de la cuenta.'];
         if (!self::perfilDisponible($rol)) return ['status' => 'error', 'message' => self::sinPerfilAqui($rol)];
         if (mb_strlen($pass) < self::MIN_CONTRASENA) return ['status' => 'error', 'message' => 'La contraseña debe tener al menos ' . self::MIN_CONTRASENA . ' caracteres.'];
-        if (($m = self::facil($pass, $usuario)) !== '') return ['status' => 'error', 'message' => $m];
+        if (($m = self::facil($pass, $usuario, $nombre)) !== '') return ['status' => 'error', 'message' => $m];
         // Guardia de caseta: su turno (día o noche) decide el turno de todo lo que registra.
         // Equipo fijo (sólo entradas o sólo salidas): sin turno, va por el reloj. En la planta donde cómo registra cada tableta lo
         // decide el guardia en la caseta (CDU, regla modoEquipo; pedido del usuario: «que ya no pida el cómo registra, que sea
@@ -592,7 +596,7 @@ class Auth {
         }
         if (!empty($p['password'])) {
             if (mb_strlen((string)$p['password']) < self::MIN_CONTRASENA) return ['status' => 'error', 'message' => 'La contraseña debe tener al menos ' . self::MIN_CONTRASENA . ' caracteres.'];
-            if (($m = self::facil((string)$p['password'], (string)$c['usuario'])) !== '') return ['status' => 'error', 'message' => $m];
+            if (($m = self::facil((string)$p['password'], (string)$c['usuario'], (string)($p['nombre'] ?? $c['nombre'] ?? ''))) !== '') return ['status' => 'error', 'message' => $m];
             $sets[] = 'password_hash = ?'; $args[] = password_hash((string)$p['password'], PASSWORD_DEFAULT); $cerrar = true;
         }
         // Modo (equipo fijo de entradas o de salidas) y turno del guardia. En CDU (regla modoEquipo) la cuenta no lo tiene: lo
@@ -696,7 +700,7 @@ class Auth {
         $this->pdo->prepare("DELETE FROM login_intentos WHERE usuario = ?")->execute([$usuario]);
         $nueva = trim((string)($p['nueva'] ?? ''));      // pegada con un espacio al final, después no entraría
         if (mb_strlen($nueva) < self::MIN_CONTRASENA) return ['status' => 'error', 'message' => 'La contraseña nueva debe tener al menos ' . self::MIN_CONTRASENA . ' caracteres.'];
-        if (($m = self::facil($nueva, (string)($yo['usuario'] ?? ''))) !== '') return ['status' => 'error', 'message' => $m];
+        if (($m = self::facil($nueva, (string)($yo['usuario'] ?? ''), (string)($yo['nombre'] ?? ''))) !== '') return ['status' => 'error', 'message' => $m];
         $this->pdo->prepare("UPDATE usuarios SET password_hash = ? WHERE id = ?")->execute([password_hash($nueva, PASSWORD_DEFAULT), (int)$yo['id']]);
         self::cerrarSesionesDe($this->pdo, (int)$yo['id'], $yo['token'] ?? null);
         $otras = CuentasPlantas::deSesion($this->pdo, $yo);

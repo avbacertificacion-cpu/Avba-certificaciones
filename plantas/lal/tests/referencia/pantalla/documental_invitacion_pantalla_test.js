@@ -109,6 +109,8 @@ const leerQr = async (p, src) => {
     ok(await deLado(p) <= 0, 'nada se sale de lado');
     await p.click('#b-clave');
     await p.fill('#p-actual', K); await p.fill('#p-nueva', 'MontajesDemo26'); await p.fill('#p-nueva2', 'MontajesDemo26');
+    await p.click('#b-pass-ok'); await p.waitForSelector('text=se adivina fácil'); ok(await p.isVisible('#c-clave'), 'con el nombre de su empresa y un número no la deja, y dice por qué');
+    await p.fill('#p-actual', K); await p.fill('#p-nueva', 'Andamio-Azul-26'); await p.fill('#p-nueva2', 'Andamio-Azul-26');
     await p.click('#b-pass-ok');
     await p.waitForSelector('#c-clave', { state: 'hidden' });
     ok(true, 'la cambia y el aviso se quita');

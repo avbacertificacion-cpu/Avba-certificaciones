@@ -72,6 +72,13 @@ const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_C
     await q.click('#dper-nueva'); await q.waitForSelector('#dper-v:not([hidden])'); await q.fill('#dper-nombre', 'Otra Persona'); await q.goBack(); await nap(200); ok(await vis(q, 'dper-v') && await q.inputValue('#dper-nombre') === 'Otra Persona', 'con un nombre escrito, la ventana se queda');
     await q.keyboard.press('Escape'); ok(await vis(q, 'dper-v'), 'ni con Esc'); await q.click('#dper-no'); await nap(200); ok(!await vis(q, 'dper-v') && q.url() === suUrl, '«Cancelar» sí');
     await q.click('#b-datos'); await q.fill('#d-contacto', 'Marta Ruiz'); await q.goBack(); await nap(200); ok(await vis(q, 'dat-v') && await q.inputValue('#d-contacto') === 'Marta Ruiz', 'lo mismo con los datos de la empresa'); await q.click('#d-no');
+
+    // ── 7) El letrero de arriba: lo de la empresa deja afuera a todos y va primero ──
+    const S = +sql(`SELECT id FROM doc_documentos WHERE uid = 'op-vent-000002'`), I = +sql(`SELECT id FROM doc_documentos WHERE uid = 'op-vent-000000'`), ayer = new Date(Date.now() - 864e5).toLocaleDateString('sv-SE', { timeZone: 'America/Mexico_City' }), letrero = async () => { await q.reload(); await q.waitForSelector('.dper, .dreq'); return (await q.textContent('#emp-estado')).trim(); };
+    await post('DOC_REVISAR', 'tok-admin', { id: S, accion: 'aprobar', fecha: hoy, sin_esperar: 1 }); sql(`UPDATE doc_documentos SET vence = '${ayer}' WHERE id = ${I}`); let t = await letrero();
+    ok(/^⛔ Venció INE de RAMIRO ESTEBAN VILLARREAL DUARTE el .* Súbelo de nuevo para que esa persona vuelva a entrar\./.test(t), 'venció lo de una persona: «' + t + '»');
+    await post('DOC_REVISAR', 'tok-admin', { id: S, accion: 'observar', motivo: 'Es el del mes pasado', regresar: 1 }); t = await letrero(); ok(/^⚠ Se regresó un documento de tu empresa: mientras no se apruebe el correcto, nadie de tu personal entra\. Además venció INE de RAMIRO/.test(t), 'y si además se regresa el SUA, eso va primero: «' + t + '»');
+    await q.click('#emp-estado'); await nap(700); ok(await q.evaluate(() => { const r = document.querySelector('.dreq[data-estado=observado]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 200; }), 'al tocarlo lleva al SUA');
   } catch (e) { fallas++; console.log('FALLA la prueba se detuvo: ' + (e.stack || e.message)); }
   await b.close(); try { fs.unlinkSync('/tmp/ca-hoja-v.png'); } catch (e) {}
   console.log(fallas ? `\n${fallas} FALLAS` : '\nLas ventanas: todo pasó'); process.exit(fallas ? 1 : 0);

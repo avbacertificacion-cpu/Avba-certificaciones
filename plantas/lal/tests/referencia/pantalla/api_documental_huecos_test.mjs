@@ -43,6 +43,9 @@ try {
   // ── 2) Contraseñas fáciles, y equivocarse en la actual ──
   const A = await empresa('Montajes Demo', 'montajes.demo'), B = await empresa('Pinturas Demo', 'pinturas.demo');
   for (const c of ['12345678', 'montajes.demo', 'password']) ok((await pedir('CAMBIAR_MI_CONTRASENA', A.tok, { actual: 'Empresa2026', nueva: c })).status === 'error', 'no se acepta una contraseña fácil («' + c + '»)');
+  r = await pedir('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes del Nazas Peñalta', usuario: 'mnp.obra', password: 'Nazas2026', correos: 'x@demo.com' }); const r9 = await pedir('CAMBIAR_MI_CONTRASENA', A.tok, { actual: 'Empresa2026', nueva: 'Montajes26' }); ok(r.status === 'error' && /adivina/.test(r.message) && r9.status === 'error', 'ni la que lleva el nombre de la empresa y el año: «' + r.message + '»');
+  for (const c of ['montajesdelnazas', 'Nazas-Peñalta-2026', 'delNazas12345']) ok((await pedir('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Montajes del Nazas Peñalta', usuario: 'mnp.obra', password: c, correos: 'x@demo.com' })).status === 'error', 'ni la que junta varias palabras de su nombre («' + c + '»)');
+  ok((await pedir('CAMBIAR_MI_CONTRASENA', A.tok, { actual: 'Empresa2026', nueva: 'montajes-azules-26' })).status === 'success' && (await pedir('CAMBIAR_MI_CONTRASENA', A.tok, { actual: 'montajes-azules-26', nueva: 'Empresa2026' })).status === 'success', 'una que además lleva otra palabra, sí');
   for (let i = 0; i < 5; i++) r = await pedir('CAMBIAR_MI_CONTRASENA', B.tok, { actual: 'nada', nueva: 'Obra-Norte-27' }); ok(r.espera > 0, 'equivocarse varias veces en la contraseña actual hace esperar'); sql("DELETE FROM login_intentos");
 
   // ── 3) Quien no viene en el SUA no entra con el NSS de un compañero ──

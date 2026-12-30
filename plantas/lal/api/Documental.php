@@ -1588,7 +1588,7 @@ final class Documental {
     }
     /* ── Al publicar una versión ── */
     /** Lo que decide quién entra; si cambia, lo guardado para la tableta se decidió con lo de antes */
-    private const REGLAS = ['Documental.php', 'ListaPersonal.php', 'Requisitos.php', 'Subcontratos.php', 'DocMedicos.php'];
+    private const REGLAS = ['Documental.php', 'ListaPersonal.php', 'Requisitos.php', 'Subcontratos.php', 'DocMedicos.php', 'Planta.php'];      // y las reglas de la planta (plantas/<clave>.json)
     private const REGLAS_CON = ['ACCESOS_COPIA', 'ACCESOS_EN_PLANTA', 'ACCESOS_ALERTAS_16H', 'PADRON_CAJA', 'DOC_MIO', 'DOC_COLA', 'DOC_EMPRESAS', 'DOC_EMPRESA', 'TABLERO'];
     private const REGLAS_ESPERA = 90;            // segundos desde que se vio la versión nueva: al subirla, PHP sigue unos momentos con algún archivo de antes
     /**
@@ -1600,7 +1600,7 @@ final class Documental {
         $pon = static fn(array $x) => $pdo->prepare("INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES ('doc_reglas', ?, NOW()) ON DUPLICATE KEY UPDATE valor = VALUES(valor), actualizado = NOW()")->execute([json_encode($x)]);
         $lee = static fn(): array => json_decode((string)($pdo->query("SELECT valor FROM ca_ajustes WHERE clave = 'doc_reglas'")->fetchColumn() ?: ''), true) ?: [];
         try {
-            $h = md5(implode(' ', array_map(static fn($f) => @filesize(__DIR__ . '/' . $f) . '-' . @filemtime(__DIR__ . '/' . $f), self::REGLAS))); $x = $lee();
+            $h = md5(implode(' ', array_map(static fn($f) => @filesize(__DIR__ . '/' . $f) . '-' . @filemtime(__DIR__ . '/' . $f), array_merge(self::REGLAS, ['plantas/' . Planta::clave() . '.json'])))); $x = $lee();
             if (($x['h'] ?? '') === $h) return;
             if (($x['v'] ?? '') !== $h) { $pon(['h' => (string)($x['h'] ?? ''), 'v' => $h, 't' => time()]); return; }
             if (time() - (int)($x['t'] ?? 0) < (defined('MODO_PRUEBAS') && MODO_PRUEBAS && defined('REGLAS_ESPERA') ? (int)REGLAS_ESPERA : self::REGLAS_ESPERA)) return;
