@@ -8,7 +8,7 @@
 
      · Cada documento se avisa a lo más cuatro veces: cuando entra en «por vencer» (los días de aviso de su tipo), a 5 días, a 1 día y ya vencido.
        Lo que ya se avisó queda en doc_avisos_vence (documento, etapa).
-     · Lo que ya tiene uno nuevo en revisión o aprobado, lo que ya no se pide y lo de quien se dio de baja no se avisa.
+     · Lo que ya tiene uno nuevo en revisión o aprobado, lo que ya no se pide y lo de quien se dio de baja no se avisa. Ni el SUA de una empresa con puro personal extranjero: no le hace falta (cuidado 74).
      · De un documento médico sólo se dice cuál es y hasta cuándo vale (es lo que la empresa ya ve en su portal).
      · Unos cuantos correos por petición y sin hacer esperar a quien la hizo; si el correo falla, sigue con las demás y ésa se avisa al otro día.
      · En el área de pruebas no sale ninguno: sus empresas son inventadas.
@@ -95,20 +95,21 @@ final class Vencimientos {
     public function de(int $empresaId): array {
         $hoy = self::hoy();
         // El que cuenta es el ÚLTIMO aprobado, aunque valga menos que el de antes (como en Documental::req)
-        $st = $this->pdo->prepare("SELECT d.id, d.vence, d.persona_id, t.ambito, t.nombre AS tipo, t.actividad, t.aviso_dias, p.nombre AS persona, p.puesto, p.actividades
-              FROM doc_documentos d JOIN doc_tipos t ON t.id = d.tipo_id AND t.activo = 1 LEFT JOIN doc_personas p ON p.id = d.persona_id
+        $st = $this->pdo->prepare("SELECT d.id, d.vence, d.persona_id, t.ambito, t.nombre AS tipo, t.actividad, t.aviso_dias, q.quien, p.nombre AS persona, p.puesto, p.actividades, " . Extranjeros::COLUMNA . "
+              FROM doc_documentos d JOIN doc_tipos t ON t.id = d.tipo_id AND t.activo = 1 LEFT JOIN doc_tipos_quien q ON q.tipo_id = t.id LEFT JOIN doc_personas p ON p.id = d.persona_id " . Extranjeros::UNE . "
              WHERE d.empresa_id = ? AND d.estado = 'A' AND d.vence IS NOT NULL AND d.vence >= ? AND d.vence <= ? AND (d.persona_id = 0 OR p.activo = 1)
                AND NOT EXISTS (SELECT 1 FROM doc_documentos n WHERE n.empresa_id = d.empresa_id AND n.persona_id = d.persona_id AND n.tipo_id = d.tipo_id AND n.id <> d.id
                                   AND (n.estado = 'P' OR (n.estado = 'A' AND n.id > d.id)))
              ORDER BY d.vence, d.persona_id, t.orden, t.id");
         $st->execute([$empresaId, date('Y-m-d', strtotime($hoy . ' 12:00:00 -' . self::ATRAS . ' days')), date('Y-m-d', strtotime($hoy . ' 12:00:00 +120 days'))]);
-        $out = [];
+        $out = []; [$ext, $dem] = Extranjeros::deEmpresa($this->pdo, $empresaId);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $x) {
-            if ((int)$x['persona_id'] && !Documental::sePide($x, $x)) continue;     // cambió de puesto: ya no se le pide
+            $t = ['nombre' => $x['tipo']] + $x;
+            if ((int)$x['persona_id'] ? !Documental::sePide($t, $x) : !Extranjeros::haceFalta($t, $ext, $dem)) continue;     // cambió de puesto, o es extranjero: ya no se le pide
             $dias = (int)round((strtotime($x['vence'] . ' 12:00:00') - strtotime($hoy . ' 12:00:00')) / 86400); $aviso = max(1, (int)$x['aviso_dias']);
             if ($dias > $aviso) continue;
             $out[] = ['id' => (int)$x['id'], 'tipo' => (string)$x['tipo'], 'persona' => (int)$x['persona_id'] ? (string)$x['persona'] : '', 'vence' => (string)$x['vence'], 'dias' => $dias,
-                      'etapa' => $dias < 0 ? 0 : ($dias <= 1 ? 1 : ($dias <= 5 ? 2 : 3))];
+                      'etapa' => $dias < 0 ? 0 : ($dias <= 1 ? 1 : ($dias <= 5 ? 2 : 3)), 'menos_ext' => $ext > 0 && !(int)$x['persona_id'] && Extranjeros::quien($t) === Extranjeros::NO];      // menos_ext: a su personal extranjero no lo detiene
         }
         return $out;
     }
@@ -148,7 +149,8 @@ final class Vencimientos {
         $asunto = ($ven ? ($ven === 1 ? 'Venció 1 documento' : 'Vencieron ' . $ven . ' documentos') . ($por ? ' y ' . ($por === 1 ? '1 está' : $por . ' están') . ' por vencer' : '') : $docs($por) . ' por vencer') . ' · Planta ' . Planta::nombrePublico(false);
         $url = defined('SITE_URL') ? rtrim((string)SITE_URL, '/') . '/proveedor.html' : '';
         $regla = 'El día después de que un documento vence, la caseta ya no deja pasar a quien ampara. Sube el nuevo antes: AVBA' . (class_exists('DocMedicos') ? ' (o el servicio médico, si es médico)' : '') . ' tiene que alcanzar a revisarlo.';
-        $otras = $subs ? ', ni el de las empresas que subcontrataste' : '';
+        $otras = $subs ? ', ni el de las empresas que subcontrataste' : ''; $deE1 = array_filter($l, fn($x) => $x['persona'] === '' && ($deEv ? $x['dias'] < 0 : true));
+        if ($deE1 && !array_filter($deE1, fn($x) => empty($x['menos_ext']))) $otras .= ' (a tu personal extranjero eso no lo detiene)';      // el SUA (cuidado 74)
         $toda = $deEv ? implode(' y ', $deEv) . ($deEv && count($deEv) > 1 ? ' ya vencieron' : ' ya venció') . ' y es de la empresa: mientras no se apruebe el nuevo, nadie de tu personal entra' . $otras . '.'
               : ($deE ? implode(' y ', $deE) . (count($deE) > 1 ? ' son' : ' es') . ' de la empresa: si ' . (count($deE) > 1 ? 'vencen' : 'vence') . ', nadie de tu personal entra' . $otras . '.' : '');
         $filas = array_slice($l, 0, self::LISTA); $mas = $n - count($filas);

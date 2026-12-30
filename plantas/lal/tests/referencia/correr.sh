@@ -219,7 +219,10 @@ correr sigue pantalla/documentos_deciden "con_plantas node $T/pantalla/documento
 correr sigue pantalla/noche          "con_plantas node $T/pantalla/noche_pantalla_test.js"
 # La lista de La Laguna y que cada persona venga en el SUA y en la carta responsiva (cuidado 64), con un Gemini de prueba
 correr sigue api/lista_personal      "con_plantas node $T/pantalla/api_lista_personal_test.mjs"
+# El personal extranjero (LAL, cuidado 74): con la casilla no se le pide la INE ni venir en el SUA, sino su pasaporte o visa y su póliza de seguro vigente; y lo que la haría abrir la puerta por error
+correr sigue api/extranjeros         "con_plantas node $T/pantalla/api_extranjeros_test.mjs"
 correr sigue pantalla/lista_personal "con_plantas node $T/pantalla/lista_personal_pantalla_test.js"
+correr sigue pantalla/extranjeros    "con_plantas node $T/pantalla/extranjeros_pantalla_test.js"
 # Las empresas subcontratadas (cuidado 65): cada una con sus documentos y su gente; la de la subcontratada necesita lo de las dos
 correr sigue api/subcontratos        "con_plantas node $T/pantalla/api_subcontratos_test.mjs"
 correr sigue pantalla/subcontratos   "con_plantas node $T/pantalla/subcontratos_pantalla_test.js"

@@ -106,6 +106,7 @@
 .dvisor .flecha:disabled{opacity:.25}
 body.dv-abierto{overflow:hidden}
 /* (fase 2) su carnet y si la caseta lo deja entrar */
+.dext{font-weight:700;color:var(--azul-dark)}      /* personal extranjero (cuidado 74) */
 .dcarnet{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:800;color:var(--texto)}
 .dacceso{display:grid;gap:6px;border-radius:12px;padding:10px 12px;margin:8px 0 10px;border:1.5px solid}
 .dacceso b{font-size:15px}
@@ -165,6 +166,9 @@ form.pregunta>:not(.dotra){display:none}
 .dlista li .n{flex:1;min-width:0}.dlista li b{display:block;font-weight:700;overflow-wrap:anywhere}.dlista li small{color:var(--sub);font-size:12px}
 .dlista li .btn{flex:none}.dlista li .bs{flex:none;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:520px){.dlista li{flex-wrap:wrap}.dlista li .bs{width:100%;justify-content:flex-start;padding-left:27px}}
+
+/* un nombre largo sin espacios («VENKATANARASIMHARAJUVARIPETA») no se sale de su recuadro */
+.dventana .aviso,.dventana h3{overflow-wrap:anywhere}
 
 /* Sólo a quien le falta algo, y lo que se pide de cada persona cuando todavía no hay nadie */
 .dper-barra .dfaltan{display:flex;align-items:center;gap:9px;flex:0 1 auto;min-height:44px;font-size:14.5px;font-weight:600;cursor:pointer}

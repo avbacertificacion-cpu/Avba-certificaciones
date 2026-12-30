@@ -24,6 +24,7 @@ sólo lo suyo y un documento aprobado ya no se cambia ni se quita (`Documental::
   No quitarlo mientras haya un hosting contratado o lectura automática. El firewall lo incluye el hosting de hoy.
 - El certificado médico y el antidoping son datos sensibles: por eso el aviso los nombra y la empresa confirma que su personal lo autorizó. Desde el 29/12/2026 dice también que sólo los valida y los abre el servicio médico de Quantum
   Energía ([67](67-documentos-medicos.md)); es lo único que cambió del texto final del usuario por ese pedido (versión `26-12-29.2`).
+- **Del personal extranjero** se guardan su pasaporte, visa u otra identificación y su póliza de seguro, en lugar del número de seguridad social: un renglón, porque sin él el aviso ya no decía todo lo que se guarda (versión `26-12-30`; cuidado [74](74-personal-extranjero.md)).
 
 **El texto final del usuario** (29/12/2026, un PDF: «Este es el aviso final») está puesto tal cual, menos dónde se guardan los documentos: «se procesa y almacena exclusivamente en un servidor… propiedad de AVBA. No utilizamos servicios
 de terceros». No es así: el servidor es de un hosting contratado y la lectura automática manda las hojas a un servicio externo (se comprobó ese día). Pensaba pasar todo a un servidor local y ese mismo día lo dejó: «Nos mantendremos con lo que

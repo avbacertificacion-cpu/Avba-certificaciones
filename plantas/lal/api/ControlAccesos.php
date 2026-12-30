@@ -587,7 +587,12 @@ class ControlAccesos {
         $st->execute([(int)$x['empresa_id'], (int)$x['id'], $cap]);
         $despues = $st->fetchAll(PDO::FETCH_COLUMN);
         // …y un documento que se empezó a pedir (o cambió cómo se pide) después de que entró: ese día no se le pedía
-        $st = $this->pdo->prepare("SELECT nombre FROM doc_tipos WHERE activo = 1 AND (creado > ? OR cambiado > ?)"); $st->execute([$cap, $cap]); $despues = array_merge($despues, $st->fetchAll(PDO::FETCH_COLUMN));
+        $st = $this->pdo->prepare("SELECT nombre, activo FROM doc_tipos WHERE creado > ? OR cambiado > ?"); $st->execute([$cap, $cap]); $quito = false;
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $t) if ((int)$t['activo']) $despues[] = $t['nombre']; else $quito = true;
+        if ($quito) $q['dc'] = array_values(array_filter((array)($q['dc'] ?? []), fn($d) => !str_ends_with((string)($d[0] ?? ''), Documental::SIN_PEDIR)));      // ese día sí se pedía la póliza que Administración quitó después (cuidado 74)
+        // …y si después de que entró se le puso o se le quitó la marca de extranjero, lo que eso cambió (cuidado 74)
+        Extranjeros::asegurar($this->pdo); $st = $this->pdo->prepare("SELECT 1 FROM doc_extranjeros WHERE persona_id = ? AND cuando > ?"); $st->execute([(int)$x['id'], $cap]);
+        if ($st->fetchColumn()) foreach ($this->pdo->query("SELECT t.nombre, t.ambito, q.quien FROM doc_tipos t LEFT JOIN doc_tipos_quien q ON q.tipo_id = t.id WHERE t.activo = 1")->fetchAll(PDO::FETCH_ASSOC) as $t) if (Extranjeros::quien($t) !== '') $despues[] = $t['nombre'];
         foreach ($despues as $n) $q['dc'] = array_values(array_filter((array)($q['dc'] ?? []), fn($d) => !str_starts_with((string)($d[0] ?? ''), (string)$n) && !str_starts_with((string)($d[0] ?? ''), Documental::SU_NOMBRE . $n)));
         return array_values(array_intersect($ruta, Requisitos::criticos($q, substr($cap, 0, 10))));
     }

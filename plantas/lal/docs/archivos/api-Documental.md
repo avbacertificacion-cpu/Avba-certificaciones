@@ -43,3 +43,8 @@ antes; nunca regresa la contraseña). `dcArriba` agrega a la gente de la subcont
 - `llaveHoja`/`sesionDeHoja`: la llave de una sola hoja, para su dirección (`k` en cada hoja; `descargar.php`).
 - `compararOtraVez`: al corregir un nombre, una CURP, un NSS o un RFC, `juzgar` otra vez con lo que ya se leyó (no cuesta). `curpEnOtra`: la CURP activa en otra empresa.
 - Los topes: `Correo` 6 avisos por hora y 20 al día por empresa; de las lecturas del día, una sola empresa usa a lo más tres cuartas partes.
+
+**El personal extranjero** (30/12/2026, cuidado 74; las reglas, en `api/Extranjeros.php`): cada persona lleva `extranjero`, `nacio_aqui` (su CURP dice que nació en México) y `sin_pedir` (lo que falta que AVBA pida); cada documento de la lista y cada requisito,
+`quien` (`''` a todos, `N` a los extranjeros no, `X` sólo a ellos), y la póliza, `desde` (se pide desde cuándo) y `con_fecha`. La empresa, `no_hace_falta` (el SUA, con puros extranjeros), `resumen.extranjeros` y `extranjeros` (los nombres de lo que cambia, para la
+casilla). En la fila, `marcado` (quién lo marcó, cuándo y si antes no venía en el SUA) y `de_ext` (`poliza` o `identidad`). `DOC_PERSONA_GUARDAR` recibe `extranjero` y puede contestar `UN_NOMBRE` o `CAMBIA_LO_QUE_SE_PIDE` (se confirma con `un_nombre` o `cambia`).
+Lo que se le exige a la gente de una empresa se arma dos veces, para un extranjero y para los demás (`dcEmpresa`, `dcArriba`, `dcDeContratante`).

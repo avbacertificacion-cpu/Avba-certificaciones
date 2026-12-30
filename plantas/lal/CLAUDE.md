@@ -107,6 +107,7 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - [71](docs/cuidados/71-respaldo-diario.md) **El respaldo diario de la base** (el hosting sólo guarda una copia por semana) y cómo regresarla a un día
 - [72](docs/cuidados/72-la-revision-de-punta-a-punta.md) **Lo que se cerró en la revisión de punta a punta**: las reglas que salieron de ahí; léelo antes de cambiar quién entra, cómo se decide o qué ve cada quien
 - [73](docs/cuidados/73-gastar-menos-en-leer.md) **Gastar lo menos posible en leer**: la lista de un SUA en PDF con letras, gratis; lo demás el modelo económico, y el preciso sólo si no bastó. Léelo antes de tocar qué modelo lee qué
+- [74](docs/cuidados/74-personal-extranjero.md) **El personal extranjero**: con una casilla se le pide pasaporte o visa y póliza de seguro en lugar de la INE y del SUA. Léelo antes de cambiar qué se le pide a cada persona o cómo se comparan los nombres
 
 ### Archivos
 
@@ -163,6 +164,7 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - `reportes-induccion.html` — Los reportes de inducción que ve la planta · [detalle](docs/archivos/reportes-induccion.md)
 - `api/Documental.php` — El control documental de contratistas (servidor) · [detalle](docs/archivos/api-Documental.md)
 - `api/ListaPersonal.php` — El personal que trae un documento de la empresa: quién viene y quién no · [detalle](docs/cuidados/64-la-lista-y-el-personal.md)
+- `api/Extranjeros.php` — Quién es personal extranjero, a quién se le pide cada documento y lo que se lee de su pasaporte y su póliza · [detalle](docs/cuidados/74-personal-extranjero.md)
 - `api/Subcontratos.php` — Qué empresa contrató a cuál (`doc_empresas.padre_id`) · [detalle](docs/cuidados/65-subcontratadas.md)
 - `privacidad.html`, `js/aviso-privacidad.js`, `api/Privacidad.php` — El aviso de privacidad: su texto, su página y quién lo aceptó · [detalle](docs/cuidados/66-aviso-de-privacidad.md)
 - `api/DocMedicos.php` — Qué documento es médico, lo que se copia de él y las sugerencias para el servicio médico de Quantum · [detalle](docs/cuidados/67-documentos-medicos.md)

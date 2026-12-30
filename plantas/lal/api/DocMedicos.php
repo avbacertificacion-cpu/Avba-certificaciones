@@ -46,7 +46,7 @@ final class DocMedicos {
     }
     private static function porNombre(string $n): bool {
         return (bool)preg_match('/\b(MEDIC[OA]S?|ANTIDOPING|ANTI DOPING|DOPING|TOXICOLOGIC[OA]|AUDIOMETRIA|ESPIROMETRIA|ELECTROCARDIOGRAMA|LABORATORIO|QUIMICA SANGUINEA|VACUNA(CION|S)?|OPTOMETRIA|AGUDEZA VISUAL)\b/', self::clave($n))
-            && !preg_match('/\b(CEDULA|CURSO|DC 3|CV|CURRICULUM|SEGURO|POLIZA)\b/', self::clave($n));
+            && !preg_match('/\b(CEDULA|CURSO|DC 3|CV|CURRICULUM|SEGURO|POLIZA|GASTOS MEDICOS)\b/', self::clave($n));
     }
     /** ¿Este tipo de documento lo valida el servicio médico? Sólo los de cada persona. $t trae 'medico' (doc_tipos_medico; null: sin marca) */
     public static function esTipo(array $t): bool {
@@ -66,7 +66,7 @@ final class DocMedicos {
     /** Cuántos documentos lo esperan y cuántas cuentas activas hay para validarlos: sin ninguna, nadie los puede validar */
     public static function comoVa(PDO $pdo): array {
         $ids = self::tipos($pdo); $n = 0;
-        if ($ids) $n = (int)$pdo->query("SELECT COUNT(*) FROM doc_documentos d JOIN doc_empresas e ON e.id = d.empresa_id JOIN doc_tipos t ON t.id = d.tipo_id AND t.activo = 1 LEFT JOIN doc_personas p ON p.id = d.persona_id WHERE d.estado = 'P' AND e.activo = 1 AND (d.persona_id = 0 OR p.activo = 1) AND d.tipo_id IN (" . implode(',', $ids) . ")")->fetchColumn();
+        if ($ids) $n = (int)$pdo->query("SELECT COUNT(*) FROM doc_documentos d JOIN doc_empresas e ON e.id = d.empresa_id JOIN doc_tipos t ON t.id = d.tipo_id AND t.activo = 1 LEFT JOIN doc_personas p ON p.id = d.persona_id " . Extranjeros::UNE . " WHERE d.estado = 'P' AND e.activo = 1 AND (d.persona_id = 0 OR p.activo = 1)" . Extranjeros::sqlLoQueLeToca($pdo) . " AND d.tipo_id IN (" . implode(',', $ids) . ")")->fetchColumn();
         $st = $pdo->prepare("SELECT COUNT(*) FROM usuarios WHERE rol = ? AND activo = 1"); $st->execute([self::ROL]);
         return ['tipos' => count($ids), 'esperan' => $n, 'cuentas' => (int)$st->fetchColumn()];
     }

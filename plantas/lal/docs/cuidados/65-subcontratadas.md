@@ -30,7 +30,7 @@ Cada empresa es una empresa completa: sus documentos, su personal y su cuenta. S
 - **Una empresa tiene una sola que la contrató.** Si trabaja para dos principales en la planta, hoy se elige una. Hasta 4 empresas en una cadena (`NIVELES`), 30 subcontratadas por cada una (`MAX`) y sin círculos (`problema`).
 - **Lo de la principal viaja a la caseta copiado en cada persona de la subcontratada** (`personal_requisitos`). Al cambiar un documento o los datos de una empresa, `Documental::alDia` rehace también a las de abajo. Quien escriba en `doc_documentos`
   por fuera de la plataforma tiene que llamarlo.
-- Las fechas de vencimiento también viajan: el día que se vence el SUA de la principal, la caseta detiene a las dos aunque esté sin internet.
+- Las fechas de vencimiento también viajan: el día que se vence el SUA de la principal, la caseta detiene a las dos aunque esté sin internet. Al personal extranjero de la subcontratada no lo detiene (`menos_ext`; cuidado [74](74-personal-extranjero.md)).
 - Guardar los datos de una empresa **sin mandar** `padre_id` no la desliga; mandar 0 sí.
 - La gente de la subcontratada no se busca en el SUA de la principal para dejarla entrar: sólo para decir dónde está la discrepancia.
 

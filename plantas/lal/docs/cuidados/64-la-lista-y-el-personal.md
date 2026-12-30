@@ -11,7 +11,8 @@ estén dentro de esos documentos. Ya pagué el servicio de Gemini». **Sólo en 
 | La empresa | SUA (la cédula con el personal y el pago) | 45 días desde su fecha | **S**: cada persona debe venir |
 | La empresa | REPSE | la que trae (dura 3 años) | **O**: si trae nombres, avisa; no detiene a nadie |
 | La empresa | Carta responsiva | no vence | **S**: cada persona debe venir |
-| Cada persona | INE | la que trae | |
+| Cada persona | INE (al personal extranjero no) | la que trae | |
+| El personal extranjero | Pasaporte o visa; Póliza de seguro ([74](74-personal-extranjero.md)) | la que trae | |
 | Cada persona | Certificado médico | 1 año | |
 | Cada persona | Antidoping (negativo es lo que se busca) | 6 meses | |
 | Cada persona | DC-3 (uno solo; si son varias constancias, juntas) | 1 año | |
@@ -29,6 +30,8 @@ quien la empresa se lo marca al registrarlo («¿Es o hace algo de esto?»).
    escribe la Ñ como «/», «#», «¥» o un hueco («TREVI/O»), abrevia (MA., GPE., FCO., HDZ, MTZ) y corta los nombres largos: se prueban todas las lecturas (`ListaPersonal::formas`; los casos, en `php/lectura_casos`).
 3. **Lo que no es seguro no niega el paso**: un nombre parecido, con el segundo nombre en una inicial («RAMIRO E») o el mismo nombre con otro NSS (un homónimo) sale como duda, para que lo vea quien aprueba.
 4. **Se busca cada vez que se mira**, no una sola vez: a quien se registra después se le busca en el SUA que ya estaba, sin volver a leerlo. Si no aparece y esa lista la copió el modelo básico, se copia otra vez con el preciso, una sola vez (cuidado 73).
+
+**El personal extranjero** no viene en el SUA: ahí no se le busca ni lo detiene (cuidado [74](74-personal-extranjero.md)). En la carta sí.
 
 **Quién no entra:** sólo quien **no aparece en un documento de modo S que ya está aprobado y vigente**. En la caseta: «FALTA: SU NOMBRE EN SUA»; en el portal, «No viene en SUA» en su tarjeta. Los demás de la
 empresa entran normal.

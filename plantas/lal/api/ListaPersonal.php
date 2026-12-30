@@ -158,16 +158,17 @@ final class ListaPersonal {
         $t = (string)preg_replace_callback('/\S*\d\S*/u', fn($m) => preg_match('/^(?:\d{1,3}[.)\-]*)?(\p{L}[\p{L}.\'’´-]{2,}?)[.,(]*\d{0,2}[).]*$/u', $m[0], $y) ? $y[1] : ' ', $t);
         return ['nombre' => trim((string)preg_replace(['/\b(NSS|CURP|RFC)\b:?/iu', '/\s+/u'], ' ', $t), " \t|,;:.-–—"), 'nss' => $nss, 'curp' => $curp];
     }
-    /** Lo que contestó, limpio. [[nombre, nss, curp]…] sin repetidos */
-    public static function limpiar($l): array {
-        $out = []; $ya = [];
+    /** Lo que contestó, limpio. [[nombre, nss, curp]…] sin repetidos. $solos: los que se registraron con un solo nombre, porque así dice su pasaporte (cuidado 74) */
+    public static function limpiar($l, array $solos = []): array {
+        $out = []; $ya = []; $solos = array_map([self::class, 'clave'], $solos);
         foreach (is_array($l) ? $l : [] as $x) {
             if (!is_array($x)) $x = self::partir(is_scalar($x) ? (string)$x : '');
             $t = fn($k) => is_scalar($x[$k] ?? '') ? (string)($x[$k] ?? '') : '';
             $nom = mb_substr(trim((string)preg_replace('/\s+/u', ' ', strtr(textoLibre($t('nombre'), 150), ['$' => ' ', '*' => ' ', '_' => ' ']))), 0, 150);
             $nss = (string)preg_replace('/\D+/', '', $t('nss')); if (strlen($nss) !== 11) $nss = '';
             $curp = strtoupper((string)preg_replace('/[^A-Za-z0-9]+/', '', $t('curp'))); if (strlen($curp) !== 18) $curp = '';
-            if (count(self::palabras($nom)) < 2 && $nss === '' && $curp === '') continue;
+            // Un renglón de una sola palabra es un encabezado o un puesto («SOLDADOR»), salvo que alguien se haya registrado así. Un «no aplica» tampoco es nadie
+            if ($nss === '' && $curp === '' && (Documental::relleno($nom) || (count(self::palabras($nom)) < 2 && !in_array(self::clave($nom), $solos, true)))) continue;
             $k = $nss . '|' . $curp . '|' . implode(' ', self::palabras($nom)); if (isset($ya[$k])) continue; $ya[$k] = true;
             $out[] = [$nom, $nss, $curp];
             if (count($out) >= self::MAX) break;
@@ -212,9 +213,10 @@ final class ListaPersonal {
         'LPZ' => 'LOPEZ', 'PRZ' => 'PEREZ', 'SCHZ' => 'SANCHEZ', 'SNCHZ' => 'SANCHEZ', 'SANCHZ' => 'SANCHEZ', 'DGZ' => 'DOMINGUEZ', 'DGUEZ' => 'DOMINGUEZ', 'DMGZ' => 'DOMINGUEZ', 'VZQ' => 'VAZQUEZ', 'VZQZ' => 'VAZQUEZ',
         'VAZQ' => 'VAZQUEZ', 'JMZ' => 'JIMENEZ', 'JMNZ' => 'JIMENEZ', 'MDZ' => 'MENDEZ', 'MNDZ' => 'MENDEZ', 'FDZ' => 'FERNANDEZ', 'FDEZ' => 'FERNANDEZ', 'FNDZ' => 'FERNANDEZ', 'ALVZ' => 'ALVAREZ'];
     /** En mayúsculas y sin acentos. La Ñ es una N, también como la escriben los programas viejos (¥, ¤, Ð), mal convertida (Ã‘) o en dos piezas (N + ~) */
-    private static function sinAcentos(string $t): string {
-        $t = strtr($t, ['Ã‘' => 'N', 'Ã±' => 'n', '¥' => 'N', '¤' => 'N', 'Ð' => 'N', 'ð' => 'N']);
-        return (string)preg_replace('/\p{M}+/u', '', strtr(mb_strtoupper($t, 'UTF-8'), ['Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ü' => 'U', 'À' => 'A', 'È' => 'E', 'Ì' => 'I', 'Ò' => 'O', 'Ù' => 'U', 'Ñ' => 'N']));
+    private static function sinAcentos(string $t, bool $deFuera = false): string {
+        $t = strtr($t, ($deFuera ? [] : ['Ã' => ' ', 'ã' => ' ']) + ['Ã‘' => 'N', 'Ã±' => 'n', '¥' => 'N', '¤' => 'N', 'Ð' => 'N', 'ð' => 'N']);
+        // También las letras de otros países (cuidado 74): «GONÇALVES», «WÓJCIK». Una «Ã» sola es casi siempre una Ñ mal convertida («MUÃ OZ»): un hueco, salvo al comparar a un extranjero («JOÃO»)
+        return letrasLatinas(strtr(mb_strtoupper($t, 'UTF-8'), ['Ñ' => 'N']));
     }
     /** Las palabras de un nombre, sin acentos ni signos y en orden alfabético: «OCHOA MIRELES LUCIA» y «Lucía Ochoa Mireles» son lo mismo. Sin el «C.» o el «ING.» de adelante */
     private static function palabras(string $t): array {
@@ -262,7 +264,30 @@ final class ListaPersonal {
         return $r;
     }
     /** ¿Los dos nombres son de la misma persona? igual | parecido | '' : lo mismo que en la lista, para el nombre de un documento (Documental::mismoNombre) */
-    public static function comparar(string $registrado, string $leido): string { return self::como(self::nombres($registrado), $leido); }
+    public static function comparar(string $registrado, string $leido, bool $extranjero = false): string {
+        $r = self::como(self::nombres($registrado), $leido); if (!$extranjero || $r === 'igual') return $r;
+        // De otros países, el mismo nombre viene junto o separado («Al-Fayed», «ALFAYED»; «Xiao Ming», «XIAOMING») y con dos letras por una («Müller», «MUELLER»; «Åkesson», «AAKESSON»). Sólo para los extranjeros (cuidado 74)
+        $a = self::escrituras($registrado); $b = self::escrituras($leido); if (!$a || !$b) return $r;
+        foreach ($a as $x) if ($x && in_array($x, $b, true)) return 'igual';
+        // Un solo nombre: «SUHARTO SUHARTO» y «FNU SUHARTO» son él; de «BUDI SUHARTO» no se sabe
+        $u = fn(array $x): array => array_values(array_unique($x)); if ($r === '' && min(count($u($a[0])), count($u($b[0]))) < 2) return $a[0] && $u($a[0]) === $u($b[0]) ? 'igual' : '';
+        // Juntar dos palabras sólo sirve para decir que es IGUAL: con el principio de una pegada, «JAN VAN DER BERG» se parecía a «PIET VAN DER BERG» y entraba con la carta del otro. Un pasaporte con más nombres de los que
+        // se registraron sí se parece
+        [$c, $l] = count($a[0]) <= count($b[0]) ? [$a[0], $b[0]] : [$b[0], $a[0]];
+        return $r === '' && (self::parecidos($c, $l) || !array_diff($c, $l)) ? 'parecido' : $r;
+    }
+    /** Lo que en una visa o en una lista de asegurados acompaña al nombre («Mr.», «Herr», «Titular», «DOB»; FNU y LNU quieren decir «sin nombre» y «sin apellido») */
+    private const NO_ES_NOMBRE = ['MR', 'MRS', 'MS', 'MISS', 'HERR', 'FRAU', 'SR', 'SRA', 'DR', 'ING', 'DIPL', 'TITULAR', 'ASEGURADO', 'ASEGURADA', 'INSURED', 'EMPLOYEE', 'NAME', 'DOB', 'PASSPORT', 'PASAPORTE', 'FNU', 'LNU'];
+    /** Las otras maneras de escribir un nombre de otro país: con cada par de palabras seguidas junto, y sin las letras dobles */
+    private static function escrituras(string $t): array {
+        $t = (string)preg_replace('/^\s*[PVIAC][A-Z<][A-Z<]{3}(?=[A-Z<]+<<)/', '', $t);      // el renglón de abajo de un pasaporte tal cual: «P<USASMITH<<JOHN<MICHAEL<<<<»
+        $w = array_values(array_filter(explode(' ', (string)preg_replace('/[^A-Z]+/', ' ', self::sinAcentos($t, true))), 'strlen')); $w = array_slice(array_values(array_diff($w, self::NO_ES_NOMBRE)) ?: $w, 0, 8); $r = [];
+        for ($i = -1; $i < count($w) - 1; $i++) {
+            $x = $w; if ($i >= 0) array_splice($x, $i, 2, [$w[$i] . $w[$i + 1]]);
+            $r[] = self::palabras(strtr(implode(' ', $x), ['AE' => 'A', 'OE' => 'O', 'UE' => 'U', 'AA' => 'A']));
+        }
+        return $r;
+    }
     /** ¿Se parecen? Cada palabra del nombre más corto (dos o más) está en el otro, igual o casi (casi: «OCHOA» y «OCHOAS», «LUIS» y «LUIZ»); una inicial vale por la palabra que empieza así («RAMIRO E») */
     private static function parecidos(array $a, array $b): bool {
         [$c, $l] = count($a) <= count($b) ? [$a, $b] : [$b, $a];
@@ -281,17 +306,18 @@ final class ListaPersonal {
     /** El nombre en una sola forma, para comparar muchos: dos que se escriben igual (sin acentos, en otro orden) dan lo mismo */
     public static function clave(string $nombre): string { return implode(' ', self::palabras($nombre)); }
     /**
-     * [e, texto, renglón]: si (está) | duda (se parece, o el nombre es igual y el NSS no) | no. $p: nombre, nss, curp. $l: los renglones leídos. $usados: los que ya son de alguien más.
+     * [e, texto, renglón]: si (está) | duda (se parece, o el nombre es igual y el NSS no) | no. $p: nombre, nss, curp y si es extranjero. $l: los renglones leídos. $usados: los que ya son de alguien más.
      * Con su NSS o su CURP también se pide que el nombre sea el suyo («VILLARREAL DUARTE RAMIRO E.» sí): dos hermanos comparten los apellidos, y la empresa puede escribirle a uno el NSS del otro.
      */
     public static function buscar(array $p, array $l, array $usados = []): array {
         $nss = (string)($p['nss'] ?? ''); $curp = (string)($p['curp'] ?? ''); $nom = self::nombres((string)$p['nombre']); $ajeno = $otro = ''; $dos = false;
+        $como = !empty($p['extranjero']) ? fn(string $t): string => self::comparar((string)$p['nombre'], $t, true) : fn(string $t): string => self::como($nom, $t);
         foreach ($l as $i => $x) {
             $por = $nss !== '' && $x[1] === $nss ? 'NSS' : ($curp !== '' && $x[2] === $curp ? 'CURP' : ''); if ($por === '') continue;
-            if ($x[0] === '' || self::como($nom, $x[0]) !== '') { if (isset($usados[$i])) { $dos = true; continue; } return ['si', 'Con su ' . $por, $i]; }
+            if ($x[0] === '' || $como($x[0]) !== '') { if (isset($usados[$i])) { $dos = true; continue; } return ['si', 'Con su ' . $por, $i]; }
             $ajeno = $ajeno ?: 'Su ' . $por . ' viene a nombre de «' . $x[0] . '»';      // es el de alguien más: no dice que venga esta persona
         }
-        foreach ($l as $i => $x) if (self::como($nom, $x[0]) === 'igual') {
+        foreach ($l as $i => $x) if ($como($x[0]) === 'igual') {
             // (un número que no cuadra con su dígito verificador está mal copiado: no dice que sea otra persona)
             $on = $nss !== '' && $x[1] !== '' && $x[1] !== $nss && Documental::nssValido($x[1]);
             if ($on || ($curp !== '' && $x[2] !== '' && $x[2] !== $curp && Documental::problemaCurp($x[2]) === '')) { $otro = $on ? 'Su nombre viene con otro NSS (termina en ' . substr($x[1], -4) . ')' : 'Su nombre viene con otra CURP'; continue; }
@@ -300,7 +326,7 @@ final class ListaPersonal {
         }
         if ($dos) return ['duda', 'Hay otra persona registrada con su nombre y aquí sólo viene una', -1];
         if ($otro !== '') return ['duda', $otro, -1];
-        foreach ($l as $i => $x) if (self::como($nom, $x[0]) === 'parecido') return ['duda', 'Viene como «' . $x[0] . '»', $i];
+        foreach ($l as $i => $x) if ($como($x[0]) === 'parecido') return ['duda', 'Viene como «' . $x[0] . '»', $i];
         return ['no', $ajeno !== '' ? $ajeno : 'No aparece', -1];
     }
     /**
@@ -339,6 +365,7 @@ final class ListaPersonal {
     /** Lo que dice el cruce, como un hallazgo más de la lectura. [[nivel, texto]…] */
     public static function hallazgos(array $c): array {
         if (!$c['leida'] || !empty($c['callar'])) return [];      // (está mal por otra cosa, o ya se regresó: no se busca mejor, y lo que no vio la lectura barata no se afirma)
+        if (!$c['total'] && !empty($c['extranjeros'])) return [['bien', 'Todo el personal registrado es extranjero: no se le busca aquí.']];      // (cuidado 74)
         $busca = self::pendiente($c);
         if (!$c['lista'] && $busca) return [['duda', 'Falta volver a buscar la lista del personal, con más cuidado.']];
         if (!$c['lista'] && !empty($c['sencilla'])) return [['duda', 'No se vio la lista del personal: hay que buscarla en la hoja. Si no la trae, sube el documento donde vienen los nombres.']];

@@ -21,6 +21,7 @@ final class AreaEjemplos {
     private const AL = 1414;
     /** De quién es el documento «de otra persona» y el «de otra empresa» */
     private const OTRA_PERSONA = ['nombre' => 'JULIO CÉSAR ZAMARRIPA ESCAMILLA', 'curp' => 'ZAEJ880314HCLMSL0', 'nss' => '4703881274', 'puesto' => 'TUBERO'];
+    private const OTRA_DE_FUERA = ['nombre' => 'KAREN ELISE WHITFIELD', 'curp' => '', 'nss' => '', 'puesto' => 'TUBERO', 'extranjero' => 1];
     private const OTRA_EMPRESA = ['nombre' => 'PAILERÍA EJEMPLO DEL DESIERTO, S.A. DE C.V.', 'rfc' => 'PED180912QX4'];
 
     /** Dónde están las letras (las de mPDF; en una máquina de pruebas, las del sistema) */
@@ -42,6 +43,7 @@ final class AreaEjemplos {
     }
     /** A quien se registró sin CURP o sin NSS, su documento de ejemplo se los inventa: siempre los mismos, con buena forma y de nadie. Sin ellos la lectura avisa que faltan (29/12/2026) */
     public static function completar(array $p): array {
+        if (!empty($p['extranjero'])) return $p;                                 // un extranjero no trae NSS, y su CURP sólo si la escribieron (cuidado 74)
         $k = crc32(self::clave((string)($p['nombre'] ?? '')));
         if (trim((string)($p['nss'] ?? '')) === '') $p['nss'] = self::nss(sprintf('%02d%02d%02d%04d', 3 + $k % 46, 75 + $k % 24, 60 + $k % 39, 1000 + $k % 8999));
         if (trim((string)($p['curp'] ?? '')) === '') {
@@ -62,6 +64,7 @@ final class AreaEjemplos {
         $ej = fn(string $t): bool => (bool)preg_match('/\b(EJEMPLOS?|SIN VALIDEZ|INVENTAD[AO]S?|FICTICI[AO]S?|AREA DE PRUEBAS)\b/', self::clave($t));
         $d['observaciones'] = array_values(array_filter((array)($d['observaciones'] ?? []), fn($o) => !$ej((string)$o)));
         if (($d['es_lo_pedido'] ?? '') !== 'si' && $ej((string)($d['que_es'] ?? '')) && preg_match('/IDENTIFICACION|CREDENCIAL|TARJETA/', self::clave((string)$d['que_es'])) && preg_match('/\bINE\b|IDENTIFICACION/', self::clave($nombre))) $d['es_lo_pedido'] = 'si';
+        if (($d['es_lo_pedido'] ?? '') !== 'si' && $ej((string)($d['que_es'] ?? '')) && preg_match('/PASAPORTE/', self::clave((string)$d['que_es'])) && preg_match('/PASAPORTE|VISA/', self::clave($nombre))) $d['es_lo_pedido'] = 'si';
         return $d;
     }
     private static function dias(string $f, int $n): string { return date('Y-m-d', strtotime($f . ' 12:00:00 ' . ($n >= 0 ? '+' : '') . $n . ' days')); }
@@ -79,12 +82,13 @@ final class AreaEjemplos {
         if ($caso === 'valorar' && !(($t['ambito'] ?? '') === 'P' && DocMedicos::esTipo($t))) $caso = 'bien';
         $vig = (string)$t['vigencia']; $quien = DocMedicos::esTipo($t) ? 'el servicio médico' : 'AVBA';
         if ($caso === 'vencido' && $vig === 'N') $caso = 'bien';
-        if ($caso === 'otra') { if ($p) { $x = self::OTRA_PERSONA; $p = ['nombre' => $x['nombre'], 'curp' => self::curp($x['curp']), 'nss' => self::nss($x['nss']), 'puesto' => $x['puesto']]; } else $e = self::OTRA_EMPRESA + $e; }
+        if ($caso === 'otra') { if (!empty($p['extranjero'])) $p = self::OTRA_DE_FUERA; elseif ($p) { $x = self::OTRA_PERSONA; $p = ['nombre' => $x['nombre'], 'curp' => self::curp($x['curp']), 'nss' => self::nss($x['nss']), 'puesto' => $x['puesto']]; } else $e = self::OTRA_EMPRESA + $e; }
         // Las fechas: la del documento y hasta cuándo vale
         $fecha = self::dias($hoy, -3); $vence = '';
         if ($vig === 'D') { if ($caso === 'vencido') $fecha = self::dias($hoy, -(int)$t['dias'] - 12); }
         elseif ($vig === 'V') { $vence = $caso === 'vencido' ? (preg_match('/\bINE\b|IDENTIFICACION|CREDENCIAL/', self::clave((string)$t['nombre'])) ? ((int)substr($hoy, 0, 4) - 1) . '-12-31' : self::dias($hoy, -12)) : (string)((int)substr($hoy, 0, 4) + 2) . '-12-31'; $fecha = self::dias($hoy, -400); }
         else $fecha = self::dias($hoy, -200);
+        if ($pol = $p && Extranjeros::esPoliza($t)) { $fecha = self::dias($hoy, $caso === 'vencido' ? -377 : -30); $vence = self::dias($fecha, 365); }      // desde cuándo y hasta cuándo cubre (cuidado 74)
         $hojas = [];
         foreach (self::contenido($t, $e, $p, $fecha, $vence, $gente, $caso === 'valorar') as $i => $h) {
             $im = $h['forma'] === 'tarjeta' ? self::tarjeta($h) : self::hoja($h);
@@ -99,7 +103,7 @@ final class AreaEjemplos {
                   'falta' => 'Este documento está bien, pero no trae a ' . $sin . '. Envíalo: con la lectura automática encendida se ve quién falta; sin ella, búscalo como AVBA.',
                   'borroso' => 'Esta foto no se lee. Envíala: después, como ' . $quien . ', obsérvala para que la empresa la repita.',
                   'valorar' => 'Es de la persona y está vigente, pero trae algo que ver con calma. Envíalo y ábrelo como el servicio médico: con la lectura automática encendida salen las sugerencias.'][$caso];
-        return ['hojas' => $hojas, 'fecha' => $vig === 'V' ? '' : $fecha, 'vence' => $vence, 'texto' => $texto, 'caso' => $caso];
+        return ['hojas' => $hojas, 'fecha' => $vig === 'V' && !$pol ? '' : $fecha, 'vence' => $vence, 'texto' => $texto, 'caso' => $caso];
     }
 
     /** Un SUA de una empresa grande: 300 personas en un PDF, y entre ellas las que registró ($gente). Los demás nombres se arman al azar con los más comunes, siempre los mismos */
@@ -168,6 +172,9 @@ final class AreaEjemplos {
                 'parrafo' => 'Comparecen los socios para constituir la sociedad que se denominará como arriba se indica, con duración indefinida y domicilio en Gómez Palacio, Durango.'])];
             return [$h(['datos' => array_merge($emp, [['Folio', $folio], [$v !== '' ? 'Vigente hasta' : 'Fecha', $v !== '' ? $v : $f]])])];
         }
+        // (cuidado 74) Lo del personal extranjero
+        if (Extranjeros::esPoliza($t)) return [$h(['color' => [150, 84, 20], 'sello' => 'PÓLIZA VIGENTE', 'datos' => [['Asegurado', $p['nombre']], ['Contratante', $e['nombre']], ['Número de póliza', $folio], ['Cobertura', 'Accidentes personales y gastos médicos en México'], ['Suma asegurada', '$ 1,000,000.00'], ['Vigente desde', $f], ['Vigente hasta', $v]]])];
+        if (Extranjeros::esIdentidad($t)) return [['forma' => 'tarjeta', 'lado' => 'frente', 'pasaporte' => $folio, 'nombre' => $p['nombre'], 'curp' => '', 'vence' => $vence !== '' ? $v : $f]];
         if ($tiene('IDENTIFICACION') || $tiene('INE')) return [
             ['forma' => 'tarjeta', 'lado' => 'frente', 'nombre' => $p['nombre'], 'curp' => $p['curp'], 'vence' => $vence !== '' ? $v : $f],
             ['forma' => 'tarjeta', 'lado' => 'reverso', 'nombre' => $p['nombre'], 'curp' => $p['curp'], 'vence' => $vence !== '' ? $v : $f]];
@@ -249,14 +256,16 @@ final class AreaEjemplos {
         imagefilledrectangle($im, 0, 0, $an, $al, self::color($im, [216, 220, 228]));
         imagefilledrectangle($im, 40, 40, $an - 40, $al - 40, self::color($im, [250, 251, 254]));
         imagefilledrectangle($im, 40, 40, $an - 40, 132, self::color($im, [70, 60, 130]));
-        self::texto($im, 'IDENTIFICACIÓN DE EJEMPLO', 74, 100, 25, [255, 255, 255], true, 900);
+        $pas = (string)($h['pasaporte'] ?? '');                                 // el de un extranjero (cuidado 74)
+        self::texto($im, $pas !== '' ? 'PASAPORTE DE EJEMPLO' : 'IDENTIFICACIÓN DE EJEMPLO', 74, 100, 25, [255, 255, 255], true, 900);
         if ($h['lado'] === 'frente') {
             imagefilledrectangle($im, 74, 172, 320, 480, self::color($im, [222, 226, 240]));
             imagefilledellipse($im, 197, 286, 112, 128, self::color($im, [150, 158, 186])); imagefilledarc($im, 197, 480, 216, 220, 180, 360, self::color($im, [150, 158, 186]), IMG_ARC_PIE);
             self::texto($im, 'Nombre', 360, 196, 13, [110, 118, 136]); $y = self::texto($im, $h['nombre'], 360, 234, 22, [26, 26, 46], true, 660);
-            self::texto($im, 'CURP', 360, $y + 14, 13, [110, 118, 136]); $y = self::texto($im, $h['curp'], 360, $y + 50, 20, [26, 26, 46], true, 660);
+            if ($pas !== '') { self::texto($im, 'Nacionalidad', 360, $y + 14, 13, [110, 118, 136]); self::texto($im, 'Número de pasaporte', 660, $y + 14, 13, [110, 118, 136]); self::texto($im, $pas, 660, $y + 50, 20, [26, 26, 46], true, 380); $y = self::texto($im, 'Canadiense', 360, $y + 50, 20, [26, 26, 46], true, 280); }
+            else { self::texto($im, 'CURP', 360, $y + 14, 13, [110, 118, 136]); $y = self::texto($im, $h['curp'], 360, $y + 50, 20, [26, 26, 46], true, 660); }
             self::texto($im, 'Vigente hasta', 360, $y + 14, 13, [110, 118, 136]); self::texto($im, $h['vence'], 360, $y + 50, 20, [26, 26, 46], true, 660);
-            self::texto($im, 'Frente', 74, 540, 13, [110, 118, 136]);
+            self::texto($im, $pas !== '' ? 'Hoja de datos' : 'Frente', 74, 540, 13, [110, 118, 136]);
         } else {
             mt_srand(crc32((string)$h['curp']));
             for ($x = 80; $x < 1010; $x += $w + mt_rand(3, 8)) { $w = mt_rand(2, 9); imagefilledrectangle($im, $x, 180, $x + $w, 330, self::color($im, [40, 40, 60])); }

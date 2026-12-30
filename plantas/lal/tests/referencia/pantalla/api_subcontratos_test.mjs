@@ -39,7 +39,7 @@ try {
   // La lista, con un solo documento por persona para no alargar la prueba: SUA, REPSE y carta responsiva de la empresa, INE de cada quien
   await pedir('DOC_TIPOS_TIPICOS', 'tok-admin', {}); sql("UPDATE doc_tipos SET activo = 0 WHERE nombre IN ('Certificado médico', 'Antidoping', 'DC-3', 'CV')");
   const T = {}; for (const t of (await pedir('DOC_TIPOS', 'tok-admin', {}, 'GET')).tipos) if (t.activo) T[t.nombre] = t;
-  ok(Object.keys(T).sort().join() === 'Carta responsiva,INE,REPSE,SUA', 'se piden: ' + Object.keys(T).sort().join(', '));
+  ok(Object.keys(T).filter(x => T[x].quien !== 'X').sort().join() === 'Carta responsiva,INE,REPSE,SUA', 'se piden: ' + Object.keys(T).sort().join(', '));
   let r = await pedir('DOC_IA_GUARDAR', 'tok-admin', { clave: g.clave }); ok(r.status === 'success', 'la lectura automática, conectada');
 
   // ── Dar de alta: la principal y la que subcontrató ──

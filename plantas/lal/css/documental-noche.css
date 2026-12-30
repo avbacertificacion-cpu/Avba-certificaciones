@@ -75,6 +75,7 @@
 .noche .dper-cab .dper-n b{font-size:16px;font-weight:800;letter-spacing:-.01em;line-height:1.25;color:#fff}
 .noche .dper-cab .dper-n small{font-size:13.5px;color:var(--sub);margin-top:4px;line-height:1.4}
 .noche .dper-av{white-space:nowrap}
+.noche .dext{color:#bfe3ff}
 .noche .dcarnet{color:#ffe3ac;font-size:.95em;white-space:nowrap}
 .noche .dper-cab .dbarra{display:none}                                       /* el avance ya va alrededor de sus iniciales */
 .noche .dper-est{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:270px}

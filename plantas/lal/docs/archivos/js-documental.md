@@ -30,3 +30,7 @@ de empresa. Las hojas se abren con su llave (`k`), nunca con la sesión.
 **«Atrás» y lo escrito** (30/12/2026, cuidado 72): `CA_DOC.ATRAS.abrir(id, cerrar)` y `.cerrar(id)`: cada ventana es un paso en la historia del navegador (`history.state.ca_n`, cuántos van); `emparejar` agrega o quita los que falten. `cerrar` regresa
 `false` si no se deja. `sinPerder(ventana, formulario, cerrar, decir)`: con algo escrito (distinto a `dataset.antes`) no se cierra con «atrás», Esc ni tocando afuera. En la ventana del QR los botones van pegados a la imagen: en un teléfono chico
 «Descargar» quedaba fuera. `htmlIgualQue(persona)`: a quién se parece de los vetados o dados de baja (sólo AVBA y la planta).
+
+**El personal extranjero** (30/12/2026, cuidado 74): la casilla `#dper-ext` en la ventana de la persona dice ahí mismo qué cambia (`extTx`; los nombres salen de `DATOS.extranjeros`: `no`, `lista`, `en`, `si`, `faltan`), esconde el NSS y
+permite un solo nombre. En su tarjeta, `[data-extranjero]`, y `[data-nacio]` si su CURP dice que nació en México. `htmlNoFalta`: el SUA que no hace falta con puros extranjeros. En la INE que le falta a quien no está marcado, `[data-si-ext]` dice dónde
+marcarlo. El alta del IMSS sólo se menciona en el SUA (`personal.quien === 'N'`), no en la carta. Un documento con `req.desde` (la póliza) pide «Vale desde» y «Vale hasta»; uno con `req.con_fecha`, su fecha también en «✔ Sí cumple».

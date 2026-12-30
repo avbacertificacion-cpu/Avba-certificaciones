@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#120824">
 <link rel="preload" href="css/fuentes/inter-latin-800.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/ca.css">
-<link rel="stylesheet" href="css/documental.css?v=3">
+<link rel="stylesheet" href="css/documental.css?v=4">
 <!--
   EL PORTAL DE PROVEEDORES (perfil PROVEEDOR: la cuenta de una empresa; sólo la planta con el control documental: TMZ; cuidado 51).
   Pedidos del usuario (21/12/2026): «todo lo que ya tenemos inclusive el control documental»; «el cliente deberá poder descargar el QR de su
@@ -65,7 +65,7 @@
 </style>
 <link rel="stylesheet" href="css/noche.css?v=1" media="screen">  <!-- el aspecto de La Laguna (cuidado 62): sobre lo de arriba -->
 <link rel="stylesheet" href="css/aviso-privacidad.css?v=2">  <!-- la primera vez, el aviso de privacidad (cuidado 66) -->
-<link rel="stylesheet" href="css/documental-noche.css?v=2" media="screen">  <!-- los documentos, el personal y las ventanas, de noche -->
+<link rel="stylesheet" href="css/documental-noche.css?v=3" media="screen">  <!-- los documentos, el personal y las ventanas, de noche -->
 <style media="screen">
   /* ── La portada: la empresa y cómo va ── */
   .paisaje{display:block}.barra-n{display:flex}
@@ -534,8 +534,8 @@
     var x = r.subcontratacion || { contrato: [], subs: [] }, l = x.subs, c = x.contrato, mal = c.filter(function (k) { return k.falta.length; });
     $('c-contrato').hidden = !c.length;
     $('c-contrato').className = 'aviso ' + (mal.length ? 'mal' : 'info');
-    $('c-contrato').innerHTML = !c.length ? '' : mal.length ? mal.map(function (k) { return '<b>' + esc(k.nombre) + '</b>, que ' + (k === c[0] ? 'te contrató' : 'contrató a ' + esc(c[0].nombre)) + (k.activo ? ', no tiene en regla: ' + k.falta.map(esc).join(' · ') : ', está desactivada en la planta') + '.'; }).join('<br>') + ' Mientras, tu gente no puede entrar aunque tus documentos estén bien: avísale.'
-      : 'Te contrató <b>' + esc(c[0].nombre) + '</b>, que tiene sus documentos en regla. Sube los de <b>tu</b> empresa: tu gente debe venir en tu propio SUA y en tu carta responsiva.';
+    $('c-contrato').innerHTML = !c.length ? '' : mal.length ? mal.map(function (k) { return '<b>' + esc(k.nombre) + '</b>, que ' + (k === c[0] ? 'te contrató' : 'contrató a ' + esc(c[0].nombre)) + (k.activo ? ', no tiene en regla: ' + k.falta.map(esc).join(' · ') : ', está desactivada en la planta') + '.'; }).join('<br>') + ' Mientras, tu gente no puede entrar aunque tus documentos estén bien' + (mal.every(function (k) { return k.menos_ext; }) ? ' (a tu personal extranjero eso no lo detiene)' : '') + ': avísale.'
+      : 'Te contrató <b>' + esc(c[0].nombre) + '</b>, que tiene sus documentos en regla. Sube los de <b>tu</b> empresa: tu gente debe venir en tu propio SUA y en tu carta responsiva' + (r.resumen.extranjeros ? ' (el personal extranjero, sólo en la carta)' : '') + '.';
     $('c-subs').hidden = !l.length && (previa || !r.subcontrata);
     $('b-sub').hidden = previa || !r.subcontrata;
     $('subs-tx').textContent = l.length ? 'Cada una sube sus documentos y su gente va en su propio SUA. Para que su gente entre, tú y ella deben tener lo suyo en regla; a la tuya no le afecta lo que les falte.'
@@ -608,9 +608,11 @@
     $('emp-estado').className = 'estado-g ' + (ok && !pro.length ? 'ok' : 'no');
     // Lo de la empresa deja afuera a TODOS: va antes que lo de una persona (con el SUA regresado decía «sube el certificado de Fulano para que tu gente vuelva a entrar»)
     var pe = (s.pendientes || {}).E || {}, deE = ven.some(function (x) { return !x[1]; }), reg = s.personas ? pe.regresados || 0 : 0, uno = s.vencidos === 1;
-    var ademas = s.corregir ? ' Además tienes ' + s.corregir + (s.corregir === 1 ? ' documento' : ' documentos') + ' por corregir.' : !deE && pe.revision && !s.entran ? ' Lo de tu empresa está en revisión: mientras, nadie de tu personal entra.' : '';
+    // (cuidado 74) El SUA no detiene al personal extranjero: si es lo único de la empresa que está mal, no es verdad que nadie entre
+    var malE = (r.req || []).filter(function (q) { return !q.cumple; }), nadie = s.extranjeros && malE.length && malE.every(function (q) { return q.quien === 'N'; }) ? 'tu personal no entra (al extranjero eso no lo detiene)' : 'nadie de tu personal entra';
+    var ademas = s.corregir ? ' Además tienes ' + s.corregir + (s.corregir === 1 ? ' documento' : ' documentos') + ' por corregir.' : !deE && pe.revision && !s.entran ? ' Lo de tu empresa está en revisión: mientras, ' + nadie + '.' : '';
     $('emp-estado').textContent = ven.length && (deE || !reg) ? '⛔ ' + (uno ? 'Venció ' + cual(ven[0]) + ' el ' + DOC.dmy(ven[0][2]) + '. Súbelo de nuevo para que ' + (ven[0][1] ? 'esa persona' : 'tu gente') + ' vuelva a entrar.' : 'Vencieron ' + s.vencidos + ' documentos: ' + ven.slice(0, 3).map(cual).join(', ') + (s.vencidos > 3 ? ' y ' + (s.vencidos - 3) + ' más' : '') + '. Súbelos de nuevo.') + ademas
-      : reg ? '⚠ ' + (reg === 1 ? 'Se regresó un documento de tu empresa: mientras no se apruebe el correcto' : 'Se regresaron ' + reg + ' documentos de tu empresa: mientras no se aprueben los correctos') + ', nadie de tu personal entra.' + (ven.length ? ' Además ' + (uno ? 'venció ' + cual(ven[0]) : 'vencieron ' + s.vencidos + ' de tu personal') + '.' : '')
+      : reg ? '⚠ ' + (reg === 1 ? 'Se regresó un documento de tu empresa: mientras no se apruebe el correcto' : 'Se regresaron ' + reg + ' documentos de tu empresa: mientras no se aprueben los correctos') + ', ' + nadie + '.' + (ven.length ? ' Además ' + (uno ? 'venció ' + cual(ven[0]) : 'vencieron ' + s.vencidos + ' de tu personal') + '.' : '')
       : ok && pro.length ? '⏳ ' + (s.por_vencer === 1 ? cual(pro[0]) + ' vence ' + dia(pro[0][2]) + '. Renuévalo antes para que tu gente siga entrando.' : s.por_vencer + ' documentos están por vencer. El primero: ' + cual(pro[0]) + ', ' + dia(pro[0][2]) + '. Renuévalos antes para que tu gente siga entrando.')
       : ok ? '✔ Todo al día: los documentos de la empresa y de todo tu personal están vigentes.'
       : s.papeles && s.fuera && s.fuera.length ? '⛔ Tus documentos están bien, pero ' + (s.personas - s.entran === 1 ? '1 persona no entra: ' : (s.personas - s.entran) + ' personas no entran: ') + s.fuera.slice(0, 3).map(function (x) { return x[0] + ' (' + x[1].slice(0, 2).join(', ').toLowerCase() + ')'; }).join('; ') + (s.personas - s.entran > 3 ? '…' : '') + '.'

@@ -34,3 +34,6 @@ El control documental de AVBA: por revisar, empresas, lista e invitaciones.
 acortarlo. El PDF se ve dentro de la revisión en pantallas de más de 820 px. Al regresar de una ficha, la lista queda donde estaba. Las ventanas se abren y se cierran con `abrirV`/`cerrarV`; `salirV` es la salida con «atrás», Esc o tocando afuera: no cierra
 si hay algo escrito (`conAlgo`), ni la revisión con un motivo a medias (`conMotivo`), ni la del acceso recién creado (`CIERRA['acc-v']`). La fila que se lee sola (`leerPendientes`) deja para dentro de 10 minutos al que no se pudo leer (`FALLO`) y sigue con los
 demás; con dos seguidos espera a la siguiente vuelta. Aprobar uno que se está leyendo se pregunta (`LEYENDO`). La tarjeta de la empresa dice cuántos están con el servicio médico.
+
+**El personal extranjero** (30/12/2026, cuidado 74): en la fila y en la revisión se ve quién lo es, quién lo marcó y cuándo (`[data-marcado]`), si antes se había dicho que no viene en el SUA (`[data-no-estaba]`) o si su CURP dice que nació en México
+(`[data-nacio]`). En su pasaporte y su póliza (`de_ext`), `[data-rev-ext]` dice qué comprobar antes de aprobarlos. En el tipo, `#t-quien`: a quién se le pide. «Agregar lo del personal extranjero» (`#b-extranjeros`) pone los que falten.

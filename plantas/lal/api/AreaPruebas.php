@@ -158,17 +158,18 @@ final class AreaPruebas {
     /* ── El documento de ejemplo para la ventana de subir ── */
     public function ejemplo(int $tipoId, int $personaId, string $caso, int $empresaId = 0): array {
         if (!$this->esMia()) return self::error('Esta base no es del área de pruebas.');
-        $st = $this->pdo->prepare("SELECT * FROM doc_tipos WHERE id = ?"); $st->execute([$tipoId]); $t = $st->fetch(PDO::FETCH_ASSOC);
+        Documental::asegurar($this->pdo);
+        $st = $this->pdo->prepare("SELECT t.*, q.quien FROM doc_tipos t LEFT JOIN doc_tipos_quien q ON q.tipo_id = t.id WHERE t.id = ?"); $st->execute([$tipoId]); $t = $st->fetch(PDO::FETCH_ASSOC);
         if (!$t) return self::error('Ese documento ya no está en la lista.');
         $p = null; $eid = $this->cual($empresaId);
         if ($personaId > 0) {
-            $st = $this->pdo->prepare("SELECT * FROM doc_personas WHERE id = ?"); $st->execute([$personaId]); $p = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+            $st = $this->pdo->prepare("SELECT p.*, " . Extranjeros::COLUMNA . " FROM doc_personas p " . Extranjeros::UNE . " WHERE p.id = ?"); $st->execute([$personaId]); $p = $st->fetch(PDO::FETCH_ASSOC) ?: null;
             if (!$p) return self::error('Esa persona ya no está.');
             $eid = (int)$p['empresa_id'];
         }
         $st = $this->pdo->prepare("SELECT nombre, rfc FROM doc_empresas WHERE id = ?"); $st->execute([$eid]); $e = $st->fetch(PDO::FETCH_ASSOC);
         if (!$e) return self::error('Esa empresa ya no está.');
-        $t['lista'] = ListaPersonal::modos($this->pdo)[$tipoId] ?? ''; $g = $p ? [] : $this->gente($eid);
+        $t['lista'] = ListaPersonal::modos($this->pdo)[$tipoId] ?? ''; $g = $p ? [] : Extranjeros::aQuienBuscar(Extranjeros::quien($t), $this->gente($eid));      // en el SUA no vienen los extranjeros; en la carta, sí (cuidado 74)
         // El SUA y la carta de ejemplo se arman con la gente registrada en ese momento: a quien se agregue después no la traen
         if ($t['lista'] === 'S' && !$g) return self::error('Primero registra a tu personal, en «Personal»: este documento de ejemplo trae los nombres de tu gente.');
         if ($caso === 'falta' && count($g) < 2) return self::error('Para este ejemplo registra al menos a dos personas: el documento trae a todas menos a una.');
@@ -186,7 +187,7 @@ final class AreaPruebas {
 
     /** El personal activo de una empresa, para los documentos que traen su lista */
     private function gente(int $empresaId): array {
-        $st = $this->pdo->prepare("SELECT nombre, nss, curp FROM doc_personas WHERE empresa_id = ? AND activo = 1 ORDER BY id"); $st->execute([$empresaId]);
+        $st = $this->pdo->prepare("SELECT p.nombre, p.nss, p.curp, " . Extranjeros::COLUMNA . " FROM doc_personas p " . Extranjeros::UNE . " WHERE p.empresa_id = ? AND p.activo = 1 ORDER BY p.id"); $st->execute([$empresaId]);
         return $st->fetchAll(PDO::FETCH_ASSOC);
     }
 

@@ -55,6 +55,10 @@ try {
   await pedir('ACCESO_REGISTRAR', 'tok-punto1', { uid: 'fin-ent-0001', tipo: 'entrada', capturado: hoy + ' 00:05:00', lugar: 'ACCESO', codigo: R.codigo, origen: 'tarjeta' });
 
   // ── El registro en Excel ──
+  await pedir('DOC_PERSONA_GUARDAR', 'tok-admin', { id: O.id, extranjero: 1, cambia: 1 }); const xl = async () => { const q = await pedir('DOC_REGISTRO', 'tok-admin'); return excel(Buffer.from(await (await fetch(LAL + q.url + '&token=tok-admin')).arrayBuffer()))[0]; };
+  const ex = (await xl()).split('\n'), celdas = q => ex.find(l => l.includes(q)).split(' | ').map(z => z.trim()); ok(celdas('Lo que le falta').filter(Boolean).pop() === 'Extranjero' && celdas('OMAR ALEJANDRO').filter(Boolean).pop() === 'Sí' && /^\d{5}$/.test(celdas('RAMIRO ESTEBAN').filter(Boolean).pop()), 'el Excel dice quién es personal extranjero, al final, sin recorrer las fechas');
+  await pedir('DOC_PERSONA_GUARDAR', 'tok-admin', { id: O.id, extranjero: 0 });
+  sql(`INSERT INTO doc_extranjeros (persona_id, si, cuando, por) VALUES (${R.id}, 0, NOW(), 'X')`);      // (alguna vez estuvo marcado: al terminar no debe quedar)
   let r; for (const [t, q] of [['tok-admin', 'Administración'], ['tok-planta', 'la planta'], [REV, 'la revisión de AVBA']]) { r = await pedir('DOC_REGISTRO', t); ok(r.status === 'success' && r.personas === 3 && r.documentos === 13, q + ' prepara el registro: ' + r.personas + ' personas y ' + r.documentos + ' documentos validados'); }
   for (const [t, q] of [[A.tok, 'la empresa'], [M, 'el servicio médico'], ['tok-punto1', 'el guardia'], ['tok-cliente', 'el cliente']]) ok((await pedir('DOC_REGISTRO', t)).http === 403, q + ' no (403)');
   ok((await pedir('DOC_REGISTRO', 'tok-admin', {}, 'GET')).http === 405, 'sólo por POST');
@@ -84,6 +88,7 @@ try {
   ok(['doc_hojas', 'doc_analisis', 'doc_lista', 'doc_lista_si', 'doc_lista_no', 'doc_medico_notas'].every(t => sql(`SELECT COUNT(*) FROM ${t} WHERE documento_id IN (${ids})`) === '0'), 'ni lo que se leyó, ni la lista del SUA, ni las notas del médico');
   const base = execSync('mariadb-dump -uprueba -pprueba -h127.0.0.1 --skip-extended-insert ca_prueba_lal doc_empresas doc_personas doc_documentos doc_invitaciones doc_analisis doc_lista doc_medico_notas').toString().split('\n').filter(l => /^INSERT/.test(l) && !/Pinturas Sigue|OMAR|pinturas\.sigue/.test(l)).join('\n');
   ok(!/12345678903|VIDR85|clonazepam|Va la copia|Contacto Demo|8710000000|montajes\.fin@|Nota interna/.test(base.split('\n').filter(l => !new RegExp(`doc_(analisis|lista|medico_notas)`).test(l)).join('\n')), 'en la base ya no están la CURP, el NSS, el contacto ni las notas');
+  ok(sql(`SELECT COUNT(*) FROM doc_extranjeros x JOIN doc_personas p ON p.id = x.persona_id WHERE p.empresa_id = ${A.id}`) === '0', 'ni queda anotado quién era extranjero (cuidado 74)');
   ok(sql(`SELECT estado, COUNT(*) FROM doc_documentos WHERE empresa_id = ${A.id} GROUP BY estado ORDER BY estado`).replace(/\s+/g, ' ') === 'E 7 X 3', 'quedan los 7 validados como registro');
   ok(sql(`SELECT CONCAT(fecha, ' ', vence, ' ', revisor) FROM doc_documentos WHERE empresa_id = ${A.id} AND persona_id = ${R.id} AND tipo_id = ${T.Antidoping.id}`) === mas(-3) + ' ' + mas(177) + ' DRA. ELENA ROBLES DEMO', 'con su fecha, hasta cuándo valía y quién lo validó');
   ok(sql(`SELECT nombre, codigo FROM personal WHERE codigo = '${R.codigo}'`).startsWith('RAMIRO') && sql("SELECT COUNT(*) FROM accesos_registros WHERE uid = 'fin-ent-0001'") === '1', 'y su nombre, su número y sus entradas');

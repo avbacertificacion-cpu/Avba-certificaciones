@@ -7,7 +7,7 @@
    aquí y en api/Privacidad.php (queda anotado cuál aceptó cada cuenta). No nombra al proveedor de la lectura automática (lo decidió el usuario); sí dice que hay proveedores de tecnología. */
 window.CA_PRIVACIDAD = (function () {
   'use strict';
-  var VERSION = '26-12-29.2', FECHA = '29 de diciembre de 2026', CORREO = 'certificaciones@avba.com.mx';
+  var VERSION = '26-12-30', FECHA = '30 de diciembre de 2026', CORREO = 'certificaciones@avba.com.mx';
   function ico(d) { return '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; }
   /* Lo principal, a la vista */
   var PUNTOS = [
@@ -16,12 +16,13 @@ window.CA_PRIVACIDAD = (function () {
     ['<path d="M3 7h18v4H3zM5 11v9h14v-9"/><path d="M10 15h4"/>', 'Archivo muerto y congelado', 'Una vez validados, los documentos quedan congelados y no se modifican.'],
     ['<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', 'Se eliminan al terminar', 'Al término del proyecto sólo se conservan los registros necesarios.']
   ];
-  /* El aviso completo: [título, párrafos (una lista va como arreglo)]. Es el texto final del usuario (su PDF del 29/12/2026); dónde se guardan y con qué servicios, como es hoy (cuidado 66) */
+  /* El aviso completo: [título, párrafos (una lista va como arreglo)]. Es el texto final del usuario (su PDF del 29/12/2026); dónde se guardan y con qué servicios, como es hoy (cuidado 66). El 30/12/2026
+     se agregó lo que se le pide al personal extranjero (cuidado 74): sin eso, lo que decía que se pide ya no era todo */
   var TEXTO = [
     ['Quién es responsable de tus datos', ['AVBA Inspections, Certifications and Maintenance (AVBA) es el responsable del tratamiento de los datos personales. Opera el control documental y de accesos de esta planta para Quantum Energía.']],
     ['Qué datos pedimos', [[
       '<b>De tu empresa:</b> nombre, RFC, contacto, SUA, REPSE y carta responsiva.',
-      '<b>De tu personal:</b> nombre, puesto, CURP, número de seguridad social, identificación oficial, constancias DC-3 y, en algunos puestos, su currículum.',
+      '<b>De tu personal:</b> nombre, puesto, CURP, número de seguridad social, identificación oficial, constancias DC-3 y, en algunos puestos, su currículum. Si es personal extranjero, en lugar del número de seguridad social: su pasaporte, visa u otra identificación, y su póliza de seguro.',
       '<b>Datos sensibles:</b> el certificado médico y el antidoping. Los valida únicamente el servicio médico de Quantum Energía, para determinar si la persona puede ingresar a la planta. Además de tu empresa, sólo él puede abrirlos; los demás sólo ven si están validados y hasta cuándo valen.',
       '<b>Registros de acceso:</b> entradas y salidas de la planta.'], 'La lista completa de documentos requeridos está siempre disponible en tu portal.']],
     ['Para qué los usamos', [[

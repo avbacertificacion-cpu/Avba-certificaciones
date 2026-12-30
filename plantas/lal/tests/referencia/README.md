@@ -46,6 +46,7 @@ La base empieza limpia en cada prueba, con `sql/esquema-inicial.sql` y `sembrar-
 | `pantalla/api_vencimientos_test.mjs` | **El correo de lo que está por vencer** (cuidado 70): a quién, cuándo, una sola vez, y lo que no se avisa. |
 | `pantalla/api_lista_personal_test.mjs`, `lista_personal_pantalla_test.js` | **El personal que trae el SUA y la carta** (cuidado 64): quién viene, quién no, marcarlo a mano y lo que dice la caseta. |
 | `pantalla/api_subcontratos_test.mjs`, `subcontratos_pantalla_test.js` | **Las subcontratadas** (cuidado 65): lo suyo y lo de la que las contrató. |
+| `pantalla/api_extranjeros_test.mjs`, `extranjeros_pantalla_test.js` | **El personal extranjero** (cuidado 74): qué se le pide en lugar de la INE y del SUA, que la casilla sola no abre la puerta, su póliza con sus dos fechas, ponerle y quitarle la marca, y lo que ve quien revisa. |
 | `pantalla/api_medicos_test.mjs`, `medicos_pantalla_test.js` | **Los documentos médicos** (cuidado 67): sólo el servicio médico de Quantum los abre y los decide; lo que se copia y las sugerencias. |
 | `pantalla/api_privacidad_test.mjs`, `privacidad_pantalla_test.js` | **El aviso de privacidad** (cuidado 66): sin aceptarlo no se entra; queda quién y cuándo; no nombra a nadie que no deba. |
 | `pantalla/api_fin_proyecto_test.mjs`, `fin_proyecto_pantalla_test.js` | **Terminar el proyecto** (cuidado 68): qué se elimina, qué queda y el registro en Excel. |

@@ -75,6 +75,7 @@ final class FinProyecto {
             $corre("UPDATE correos_envios c JOIN doc_documentos d ON c.tipo = 'documental' AND FIND_IN_SET(d.id, REPLACE(REPLACE(c.items, '[', ''), ']', '')) SET c.para = '', c.asunto = 'Aviso de un documento que ya se eliminó', c.error = '' WHERE $w", $a);
             // Los renglones con su CURP y su NSS que se copiaron del SUA, del REPSE y de la carta de su empresa
             if ($personaId) $corre("UPDATE doc_lista l JOIN doc_documentos d ON d.id = l.documento_id JOIN doc_personas p ON p.id = ? AND ((p.curp <> '' AND l.curp = p.curp) OR (p.nss <> '' AND l.nss = p.nss)) SET l.curp = '', l.nss = '' WHERE d.empresa_id = ?", [$personaId, $empresaId]);
+            $corre("DELETE x FROM doc_extranjeros x JOIN doc_personas p ON p.id = x.persona_id WHERE p.empresa_id = ?" . ($personaId ? ' AND p.id = ?' : ''), $a);      // si es extranjero tampoco es un registro (cuidado 74): si regresa, se marca otra vez
             // Sus tomas de presión se quedan sólo como números, para los reportes: sin nombre, número, puesto ni observaciones
             foreach (array_chunk($claves, 200) as $k) $corre("UPDATE medico_tomas SET nombre = '', codigo = '', clave = '', cargo = '', observaciones = '' WHERE clave IN (" . implode(',', array_fill(0, count($k), '?')) . ")", $k);
             // Lo validado queda como registro (E); lo demás, quitado. El orden importa: MySQL usa el estado ya cambiado en los renglones que siguen

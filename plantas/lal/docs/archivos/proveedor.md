@@ -19,3 +19,5 @@ El portal del proveedor.
 
 **Lo de la revisión de punta a punta** (30/12/2026, cuidado 72): el encabezado dice cuántas personas no entran hoy y por qué, y lo que vence pronto. La cifra «N/M personas que pueden entrar» cuenta sólo a los activos.
 Sus ventanas (los datos de la empresa y la subcontratada) no pierden lo escrito con «atrás», Esc ni al tocar afuera (`salir`, sobre `CA_DOC.sinPerder`).
+
+**El personal extranjero** (30/12/2026, cuidado 74): si lo único de la empresa que está mal es el SUA (o el de quien la contrató, `menos_ext`), el encabezado y `#c-contrato` dicen «al extranjero eso no lo detiene», no «nadie de tu personal entra».

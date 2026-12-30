@@ -142,6 +142,17 @@ function textoLibre($v, int $max = 255): string {
     return mb_substr(trim((string)$s), 0, $max);
 }
 
+/**
+ * Las letras de otros países con las de aquí, en mayúsculas: «SØREN ŁUKASZ» → «SOREN LUKASZ». Antes las que no estaban en la lista se volvían un espacio («S REN  UKASZ») y así quedaba el nombre de un
+ * extranjero en la base y en su QR (30/12/2026, cuidado 74). La Ñ no se toca.
+ */
+function letrasLatinas(string $s): string {
+    static $m = null;
+    if ($m === null) foreach (['A' => 'ÁÀÂÄÃÅĀĂĄǍẠẢẤẦẨẪẬẮẰẲẴẶ', 'AE' => 'ÆǼ', 'C' => 'ÇĆĈĊČ', 'D' => 'ĎĐÐ', 'E' => 'ÉÈÊËĒĔĖĘĚẸẺẼẾỀỂỄỆ', 'G' => 'ĜĞĠĢǦ', 'H' => 'ĤĦ', 'I' => 'ÍÌÎÏĨĪĬĮİǏỈỊ', 'J' => 'Ĵ', 'K' => 'Ķ', 'L' => 'ĹĻĽĿŁ', 'N' => 'ŃŅŇŊ',
+        'O' => 'ÓÒÔÖÕØŌŎŐƠǑỌỎỐỒỔỖỘỚỜỞỠỢ', 'OE' => 'Œ', 'R' => 'ŔŖŘ', 'S' => 'ŚŜŞŠȘ', 'SS' => 'ẞß', 'T' => 'ŢŤŦȚ', 'TH' => 'Þ', 'U' => 'ÚÙÛÜŨŪŬŮŰŲƯǓỤỦỨỪỬỮỰ', 'W' => 'Ŵ', 'Y' => 'ÝŶŸỲỴỶỸ', 'Z' => 'ŹŻŽ'] as $a => $l) foreach (mb_str_split($l) as $x) $m[$x] = $a;
+    return (string)preg_replace('/\p{M}+/u', '', strtr($s, $m));
+}
+
 function textoEstandar($v): string {
     $s = mb_strtoupper(trim((string)($v ?? '')), 'UTF-8');
     if ($s === '') return '';
@@ -151,14 +162,7 @@ function textoEstandar($v): string {
     $s = preg_replace('/(\d)\s*(?:\'|\x{2019}|\x{2032})/u', '$1 FT', $s);
     $s = str_replace('&', ' Y ', $s);
     $s = str_replace('@', ' A ', $s);
-    $s = strtr($s, [
-        'Á' => 'A', 'À' => 'A', 'Â' => 'A', 'Ä' => 'A', 'Ã' => 'A', 'Å' => 'A',
-        'É' => 'E', 'È' => 'E', 'Ê' => 'E', 'Ë' => 'E',
-        'Í' => 'I', 'Ì' => 'I', 'Î' => 'I', 'Ï' => 'I',
-        'Ó' => 'O', 'Ò' => 'O', 'Ô' => 'O', 'Ö' => 'O', 'Õ' => 'O',
-        'Ú' => 'U', 'Ù' => 'U', 'Û' => 'U', 'Ü' => 'U',
-        'Ç' => 'C', 'Ý' => 'Y',
-    ]);
+    $s = letrasLatinas(str_replace("N\u{0303}", 'Ñ', $s));      // (la Ñ en dos piezas sigue siendo una Ñ)
     $s = preg_replace('/[\'"`´\x{2018}\x{2019}\x{201C}\x{201D}]/u', '', $s);
     $s = preg_replace('/[^A-Z0-9Ñ .,\/\-_\n]/u', ' ', $s);
     $s = preg_replace('/[ \t]+/', ' ', $s);

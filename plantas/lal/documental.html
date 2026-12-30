@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#120824">
 <link rel="preload" href="css/fuentes/inter-latin-800.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/ca.css">
-<link rel="stylesheet" href="css/documental.css?v=3">
+<link rel="stylesheet" href="css/documental.css?v=4">
 <!--
   EL CONTROL DOCUMENTAL (Administración AVBA, la revisión documental —REVISOR— y el administrador de la planta —PLANTA—; sólo la planta
   con la regla documental: TMZ; cuidado 51; api/Documental.php). Pedidos del usuario (21/12/2026): «todo lo que ya tenemos inclusive el
@@ -135,7 +135,7 @@
   .noche.medica .rev-datos .rev-decide{position:static!important;margin:0!important;border-width:1px!important;border-radius:22px!important;box-shadow:none!important}
 </style>
 <link rel="stylesheet" href="css/noche.css?v=1" media="screen">  <!-- el aspecto de La Laguna (cuidado 62): va al final, sobre lo de arriba -->
-<link rel="stylesheet" href="css/documental-noche.css?v=2" media="screen">  <!-- lo mismo para lo que dibuja js/documental.js (también en proveedor.html) -->
+<link rel="stylesheet" href="css/documental-noche.css?v=3" media="screen">  <!-- lo mismo para lo que dibuja js/documental.js (también en proveedor.html) -->
 <style media="screen">
   /* ── La portada: más baja que la del menú, porque aquí se trabaja ── */
   .portada{--alto:clamp(344px,26vw,440px)}
@@ -527,7 +527,7 @@
         <p id="tipos-tx">La lista de lo que cada empresa sube: de la empresa y de cada persona (también sólo para quien hace un trabajo de riesgo).</p>
         <div class="fila" style="margin-top:10px" id="tipos-herr" hidden>
           <button class="btn" type="button" id="b-tipo-nuevo">+ Agregar documento</button>
-          <button class="btn sec" type="button" id="b-tipicos">Agregar la lista de La Laguna</button>
+          <button class="btn sec" type="button" id="b-tipicos">Agregar la lista de La Laguna</button><button class="btn sec" type="button" id="b-extranjeros" hidden></button>
         </div>
       </div>
       <div class="dos-col">
@@ -733,6 +733,8 @@
       <div class="campo"><label for="t-nombre">Nombre del documento</label><input id="t-nombre" maxlength="150" placeholder="Ej. Opinión de cumplimiento del SAT"></div>
       <div class="campo" id="t-c-act"><label for="t-act">Sólo para quien es o hace (opcional)</label><input id="t-act" maxlength="80" list="t-acts" placeholder="Ej. Trabajos en altura (vacío: a todos)">
         <datalist id="t-acts"></datalist><small>La empresa lo marca en cada persona. Al segurista y al paramédico se les reconoce por su puesto.</small></div>
+      <div class="campo" id="t-c-quien"><label for="t-quien" id="t-l-quien">¿A quién se le pide?</label>
+        <select id="t-quien"></select><small id="t-quien-tx"></small></div>
       <div class="campo" id="t-c-med"><label for="t-med-v">¿Quién lo valida?</label>
         <select id="t-med-v"><option value="0">AVBA</option><option value="1">El servicio médico de Quantum (documento médico: sólo él lo abre)</option></select></div>
       <div class="campo" id="t-c-lista"><label for="t-lista">¿Trae los nombres del personal?</label>
@@ -966,7 +968,7 @@
   function pintarCola() {
     $('cola').innerHTML = COLA.map(function (d, i) {
       return '<button class="item doc" type="button" data-rev="' + i + '">' + ico(d.persona ? I_PERSONA : I_EMPRESA) + '<span class="n"><b>' + esc(d.tipo) + '</b>' +
-        '<small class="de-q">' + esc(d.empresa) + (d.persona ? '<i> · </i><span class="per">' + esc(d.persona) + '</span>' : ' · de la empresa') + '</small>' +
+        '<small class="de-q">' + esc(d.empresa) + (d.persona ? '<i> · </i><span class="per">' + esc(d.persona) + '</span>' + (d.extranjero ? ' <span class="etq azul">Extranjero</span>' : '') : ' · de la empresa') + '</small>' +
         (d.nota ? '<small>«' + esc(d.nota) + '»</small>' : '') +
         '<span class="pie"><small>Subido ' + esc(haceCuanto(d.completo || d.subido)) + ' · ' + (d.hojas.length === 1 && d.hojas[0].tipo === 'pdf' ? '1 PDF' : d.hojas.length + (d.hojas.length === 1 ? ' hoja' : ' hojas')) + '</small>' + (d.anterior ? '<span class="dchip azul">' + (d.anterior.sin_archivo ? 'Marcado sin archivo' : 'Renovación') + '</span>' : '') +
         chipIa(d) + '<span class="ir">Revisar ›</span></span></span></button>';
@@ -978,7 +980,7 @@
     $('por-buscar').innerHTML = l.map(function (x) {
       var n = x.personas, uno = n.length === 1;
       return '<button class="item doc" type="button" data-buscar="' + x.empresa_id + '">' + ico(I_PERSONA) + '<span class="n"><b>Busca a ' + (uno ? esc(n[0]) : n.length + ' personas') + ' en: ' + esc(x.tipo) + '</b><small class="de-q">' + esc(x.empresa) + '</small>' +
-        '<small>' + (uno ? '' : esc(n.slice(0, 4).join(', ') + (n.length > 4 ? ' y ' + (n.length - 4) + ' más' : '')) + '. ') + (x.falta ? 'Todavía no ' + (uno ? 'se le encuentra' : 'se les encuentra') + ' en el que se aprobó' + (x.busca ? ': al abrirlo se busca con más cuidado' : '') + '. Si ' + (uno ? 'la viste' : 'los viste') + ' en la hoja, toca «Sí está»' : x.leido ? 'No ' + (uno ? 'viene' : 'vienen') + ' en el que se aprobó: ' + (uno ? 'se registró' : 'se registraron') + ' después. Si la empresa mandó su alta del IMSS, toca «Sí está»' : (uno ? 'Se registró' : 'Se registraron') + ' después de aprobarlo') + '. Mientras, no ' + (uno ? 'puede' : 'pueden') + ' entrar.</small><span class="pie"><span class="dchip ambar">Falta buscar</span><span class="ir">Abrir ›</span></span></span></button>';
+        '<small>' + (uno ? '' : esc(n.slice(0, 4).join(', ') + (n.length > 4 ? ' y ' + (n.length - 4) + ' más' : '')) + '. ') + (x.falta ? 'Todavía no ' + (uno ? 'se le encuentra' : 'se les encuentra') + ' en el que se aprobó' + (x.busca ? ': al abrirlo se busca con más cuidado' : '') + '. Si ' + (uno ? 'la viste' : 'los viste') + ' en la hoja, toca «Sí está»' : x.leido ? 'No ' + (uno ? 'viene' : 'vienen') + ' en el que se aprobó: ' + (uno ? 'se registró' : 'se registraron') + ' después. Si ' + (x.quien === 'N' ? 'la empresa mandó su alta del IMSS' : uno ? 'la viste en la hoja' : 'los viste en la hoja') + ', toca «Sí está»' : (uno ? 'Se registró' : 'Se registraron') + ' después de aprobarlo') + '. Mientras, no ' + (uno ? 'puede' : 'pueden') + ' entrar.</small><span class="pie"><span class="dchip ambar">Falta buscar</span><span class="ir">Abrir ›</span></span></span></button>';
     }).join('');
   }
   $('por-buscar').addEventListener('click', function (ev) { var b = ev.target.closest('[data-buscar]'); if (b) { FICHA = +b.getAttribute('data-buscar'); irTab('emp'); window.scrollTo({ top: 0 }); } });
@@ -1030,7 +1032,7 @@
   }
   function titRev() {
     var d = R.d;
-    $('rev-tit').innerHTML = esc(d.tipo) + '<small>' + esc(d.empresa) + (d.persona ? ' · ' + esc(d.persona) : '') + ' · ' + (R.fuera ? 'ya no está en la fila' : (R.i + 1) + ' de ' + COLA.length) + '</small>';
+    $('rev-tit').innerHTML = esc(d.tipo) + '<small>' + esc(d.empresa) + (d.persona ? ' · ' + esc(d.persona) + (d.extranjero ? ' (extranjero)' : '') : '') + ' · ' + (R.fuera ? 'ya no está en la fila' : (R.i + 1) + ' de ' + COLA.length) + '</small>';
     $('rev-ant').disabled = R.i <= 0; $('rev-sig').disabled = R.fuera ? R.i >= COLA.length : R.i >= COLA.length - 1;
   }
   var BOTONES = ['rv-aprobar', 'rv-observar', 'rv-rechazar', 'rv-confirmar'], TOPE = '';      // TOPE: hasta cuándo vale a lo más, por su fecha
@@ -1049,18 +1051,21 @@
         '<figcaption><span>' + (d.hojas.length === 1 && h.tipo === 'pdf' ? 'PDF' : 'Hoja ' + (k + 1) + ' de ' + d.hojas.length) + '</span><a href="' + url + '" target="_blank" rel="noopener">Abrir aparte</a></figcaption></figure>';
     }).join('') || '<p class="vacio">Sin hojas.</p>';
     var vigTx = d.vigencia === 'V' ? 'Trae su fecha de vencimiento' : d.vigencia_texto;
-    $('rev-quien').innerHTML = '<h2>' + esc(d.tipo) + '</h2>' + DOC.htmlIgualQue(d) + (d.ayuda ? '<p style="margin-bottom:8px">' + esc(d.ayuda) + '</p>' : '') +
+    $('rev-quien').innerHTML = '<h2>' + esc(d.tipo) + '</h2>' + DOC.htmlIgualQue(d) + (d.marcado && d.marcado.no_estaba ? '<p class="aviso mal" data-no-estaba><b>Antes de marcarla como extranjera ya se había dicho que no viene en ' + esc(d.marcado.no_estaba) + '.</b> Revisa que de verdad sea extranjera.</p>' : '') + (d.nacio_aqui && !MEDICO ? '<p class="aviso mal" data-nacio><b>Está marcada como extranjera, pero su CURP dice que nació en México.</b> Si es de México, no va con pasaporte y póliza: se le pide su INE y venir en el SUA.</p>' : '') +
+      // (cuidado 74) lo que se le pide sólo a un extranjero lo libra de la INE y del SUA: qué comprobar antes de aprobarlo
+      (d.de_ext ? '<p class="aviso info" data-rev-ext>' + (d.de_ext === 'poliza' ? 'Con ella entra sin venir en el SUA. Comprueba que <b>' + esc(d.persona) + '</b> sea la persona asegurada (no sólo quien la contrató), que valga en México y desde cuándo y hasta cuándo.'
+        : 'Va en lugar de su INE. Comprueba que sea de <b>' + esc(d.persona) + '</b>, que esté vigente y que no sea de México.') + '</p>' : d.ayuda ? '<p style="margin-bottom:8px">' + esc(d.ayuda) + '</p>' : '') +
       '<dl class="dl"><dt>Empresa</dt><dd>' + esc(d.empresa) + (d.contrato ? '<small style="display:block;font-weight:500;color:var(--sub)">Subcontratada por ' + esc(d.contrato) + ': aquí va el de ' + esc(d.empresa) + '</small>' : '') + '</dd>' +
-      (d.persona ? '<dt>Persona</dt><dd>' + esc(d.persona) + '</dd><dt>CURP</dt><dd>' + (esc(d.curp) || 'todavía no la escriben') + '</dd>' + (d.nss ? '<dt>NSS</dt><dd>' + esc(d.nss) + '</dd>' : '') + (d.puesto ? '<dt>Puesto</dt><dd>' + esc(d.puesto) + '</dd>' : '') : '<dt>De</dt><dd>La empresa</dd>') +
+      (d.persona ? '<dt>Persona</dt><dd>' + esc(d.persona) + (d.extranjero ? ' <span class="etq azul" data-extranjero>Personal extranjero</span>' + (d.marcado ? '<small style="display:block;font-weight:500;color:var(--sub)" data-marcado>Lo marcó ' + esc(d.marcado.por || '—') + ' el ' + esc(DOC.dmy(d.marcado.cuando)) + '</small>' : '') : '') + '</dd>' + (d.curp || !d.extranjero ? '<dt>CURP</dt><dd>' + (esc(d.curp) || 'todavía no la escriben') + '</dd>' : '') + (d.nss && !d.extranjero ? '<dt>NSS</dt><dd>' + esc(d.nss) + '</dd>' : '') + (d.puesto ? '<dt>Puesto</dt><dd>' + esc(d.puesto) + '</dd>' : '') : '<dt>De</dt><dd>La empresa</dd>') +
       '<dt>Vigencia</dt><dd>' + esc(vigTx) + '</dd>' +
-      '<dt>La empresa dice</dt><dd>' + (d.fecha ? 'fecha ' + esc(DOC.dmy(d.fecha)) : '') + (d.fecha && d.vence ? ' · ' : '') + (d.vence ? 'vale hasta ' + esc(DOC.dmy(d.vence)) : '') + (!d.fecha && !d.vence ? '—' : '') + '</dd>' +
+      '<dt>La empresa dice</dt><dd>' + (d.fecha ? (d.desde ? 'vale desde ' : 'fecha ') + esc(DOC.dmy(d.fecha)) : '') + (d.fecha && d.vence ? ' · ' : '') + (d.vence ? 'vale hasta ' + esc(DOC.dmy(d.vence)) : '') + (!d.fecha && !d.vence ? '—' : '') + '</dd>' +
       (d.nota ? '<dt>Nota</dt><dd>«' + esc(d.nota) + '»</dd>' : '') +
       '<dt>Subió</dt><dd>' + esc(d.subio) + ' · ' + esc(DOC.cuando(d.completo || d.subido)) + '</dd>' +
       (d.anterior && d.anterior.sin_archivo ? '<dt>Ya cuenta</dt><dd>marcado que cumple sin archivo' + (d.anterior.vence ? ' hasta el ' + esc(DOC.dmy(d.anterior.vence)) : '') + ' (' + esc(d.anterior.revisor) + '): al aprobar este archivo, la marca se quita sola</dd>'
         : d.anterior ? '<dt>Ya tenía</dt><dd>uno aprobado' + (d.anterior.vence ? ' hasta el ' + esc(DOC.dmy(d.anterior.vence)) : '') + ' (' + esc(d.anterior.revisor) + ')' + (d.anterior.nota_medica ? '<span class="nota-m" style="display:block">' + esc(d.anterior.nota_medica) + '</span>' : '') + '</dd>' : '') + '</dl>';
     pintarIaRev(d); pintarPersonalRev(d); $('rv-nota').value = '';
     $('rv-c-fecha').hidden = false;
-    $('rv-l-fecha').textContent = d.vigencia === 'D' ? 'Fecha del documento (la que dice)' : 'Fecha del documento (opcional)';
+    $('rv-l-fecha').textContent = d.desde ? 'Vale desde' : d.vigencia === 'D' ? 'Fecha del documento (la que dice)' : 'Fecha del documento (opcional)';
     $('rv-c-vence').hidden = d.vigencia === 'N'; TOPE = '';
     $('rv-fecha').value = d.fecha || ''; $('rv-vence').value = d.vigencia === 'V' ? d.vence || '' : ''; fechaIne(d);
     fechaTx();
@@ -1103,9 +1108,9 @@
     c.innerHTML = '<h2>🤖 ' + (MEDICO ? '¿Es de esta persona?' : 'Lectura automática') + ' <span class="dchip ' + { bien: 'verde', duda: 'ambar', mal: 'rojo' }[ia.veredicto] + '">' + esc(ia.texto) + '</span></h2>' +
       (ia.pedido ? '<p class="aviso info" style="margin-top:8px">Se había regresado solo y la empresa pide que lo revise una persona.</p>' : '') +
       '<ul>' + ia.hallazgos.map(function (h) { return '<li class="' + h[0] + '">' + { mal: '✖ ', duda: '⚠ ', bien: '✔ ' }[h[0]] + esc(h[1]) + '</li>'; }).join('') + '</ul>' +
-      '<dl class="dl">' + [['Dice ser', x.que_es], ['A nombre de', x.titular], ['CURP', x.curp], ['NSS', x.nss], ['RFC', x.rfc], ['Fecha', DOC.dmy(x.fecha_documento)], ['Vale hasta', DOC.dmy(x.fecha_vencimiento)], ['Resultado', x.resultado_texto]]
+      '<dl class="dl">' + [['Dice ser', x.que_es], ['A nombre de', x.titular], ['CURP', x.curp], ['NSS', x.nss], ['RFC', x.rfc], [d.desde ? 'Vale desde' : 'Fecha', DOC.dmy(x.fecha_documento)], ['Vale hasta', DOC.dmy(x.fecha_vencimiento)], ['Resultado', x.resultado_texto]]
         .filter(function (z) { return z[1]; }).map(function (z) { return '<dt>' + z[0] + '</dt><dd>' + esc(z[1]) + '</dd>'; }).join('') + '</dl>' +
-      '<div class="fila" style="margin-top:10px">' + (f && f !== mia && d.vigencia !== 'N' && !(R && R.d.id === d.id && $(campo).value === f) ? '<button class="btn sec chico" type="button" data-usar="' + campo + '" data-f="' + esc(f) + '">Usar ' + esc(DOC.dmy(f)) + '</button>' : '') +
+      '<div class="fila" style="margin-top:10px">' + (d.desde && x.fecha_documento && x.fecha_documento !== d.fecha && !(R && R.d.id === d.id && $('rv-fecha').value === x.fecha_documento) ? '<button class="btn sec chico" type="button" data-usar="rv-fecha" data-f="' + esc(x.fecha_documento) + '">Usar desde el ' + esc(DOC.dmy(x.fecha_documento)) + '</button>' : '') + (f && f !== mia && d.vigencia !== 'N' && !(R && R.d.id === d.id && $(campo).value === f) ? '<button class="btn sec chico" type="button" data-usar="' + campo + '" data-f="' + esc(f) + '">Usar ' + esc(DOC.dmy(f)) + '</button>' : '') +
       (IA_ON ? '<button class="btn sec chico" type="button" data-leer>Leer otra vez</button>' : '') + '</div><p style="font-size:12px;margin-top:8px">Es una ayuda y se puede equivocar: compara con el documento.</p>';
   }
   /** (cuidado 67) Lo que lee el servicio médico: qué conviene ver antes de decidir (de las reglas del servidor, no del lector) y los valores que trae el documento */
@@ -1172,16 +1177,18 @@
   $('rv-aprobar').addEventListener('click', function () {
     var d = R.d; revErr('');
     if (d.vigencia === 'D' && !$('rv-fecha').value) { revErr('Escribe la fecha del documento (la que dice).'); $('rv-fecha').focus(); return; }
+    if (d.desde && !$('rv-fecha').value) { revErr('Escribe desde cuándo cubre la póliza (la fecha que dice).'); $('rv-fecha').focus(); return; }
     if (d.vigencia === 'V' && !$('rv-vence').value) { revErr('Escribe hasta cuándo vale (la fecha que dice el documento).'); $('rv-vence').focus(); return; }
     // Lo que conviene ver antes: que todavía se lee, que la lectura encontró algo mal, o que la fecha escrita no es la de la hoja
     var x = d.ia && d.ia.estado === 'ok' ? d.ia.datos || {} : {}, pre = [], q1 = d.vigencia === 'V' ? $('rv-vence').value : $('rv-fecha').value, q2 = d.vigencia === 'V' ? x.fecha_vencimiento : d.vigencia === 'D' ? x.fecha_documento : '';
     if (LEYENDO === d.id) pre.push('Todavía se está leyendo: la lectura puede avisar que no es de esta persona o que alguien no viene en la lista.');
     if (d.ia && d.ia.estado === 'ok') d.ia.hallazgos.forEach(function (h) { if (h[0] === 'mal') pre.push('✖ ' + h[1]); });
     if (MEDICO && d.ia && d.ia.salud && d.ia.salud.puntos) d.ia.salud.puntos.forEach(function (h) { if (h[0] === 'mal') pre.push('✖ ' + h[1]); });
+    if (d.desde && x.fecha_documento && $('rv-fecha').value !== x.fecha_documento) pre.push('Se va a guardar que cubre desde el ' + DOC.dmy($('rv-fecha').value) + ' y el documento dice ' + DOC.dmy(x.fecha_documento) + '.');
     if (q1 && q2 && q1 !== q2) pre.push('La fecha que se va a guardar es ' + DOC.dmy(q1) + ' y el documento dice ' + DOC.dmy(q2) + '.');
     if (pre.length && !confirm(pre.join('\n') + '\n\n¿' + (MEDICO ? 'Validarlo' : 'Aprobarlo') + ' de todos modos?')) return;
     var li = d.personal || {}; if (li.modo === 'S' && li.leida && !li.lista && li.filas.some(function (f) { return f.e === 'ver'; }) &&
-      !confirm((li.segunda || li.luego ? 'Todavía no' : 'No') + ' se ve ningún nombre en este documento. Si lo apruebas, nadie de esta empresa puede entrar con él hasta que se encuentre su nombre o marques «Sí está» en cada quien. ¿Aprobarlo?')) return;
+      !confirm((li.segunda || li.luego ? 'Todavía no' : 'No') + ' se ve ningún nombre en este documento. Si lo apruebas, nadie de esta empresa' + (li.quien === 'N' && li.extranjeros ? ', salvo su personal extranjero,' : '') + ' puede entrar con él hasta que se encuentre su nombre o marques «Sí está» en cada quien. ¿Aprobarlo?')) return;
     var no = d.personal && d.personal.modo === 'S' ? d.personal.filas.filter(function (f) { return f.e === 'no'; }) : [], busca = li.segunda || li.luego || li.callar;
     if (no.length && !confirm((busca && no.some(function (f) { return !f.m; }) ? 'Todavía falta volver a buscar, con más cuidado, a ' : 'No ' + (no.length === 1 ? 'aparece ' : 'aparecen ')) + no.slice(0, 5).map(function (f) { return f.nombre; }).join(', ') + (no.length > 5 ? ' y ' + (no.length - 5) + ' más' : '') +
       '. Si lo apruebas, los demás quedan cubiertos y ' + (no.length === 1 ? 'esa persona no puede' : 'ellos no pueden') + ' entrar hasta que ' + (busca ? 'aparezca, ' : '') + 'venga en uno nuevo o marques «Sí está». ¿Aprobar?')) return;
@@ -1387,7 +1394,7 @@
     $('f-sub').hidden = !c.length && !l.length && !(GESTIONA && e.activo);
     $('f-sub').innerHTML = '<h2>Subcontratación</h2>' + c.map(function (k, i) {
       return '<p class="aviso ' + (k.falta.length ? 'mal' : 'bien') + '" data-contrato="' + k.id + '">' + (i ? 'A ésa la contrató' : 'La contrató') + ' <button class="liga" type="button" data-emp-ir="' + k.id + '">' + esc(k.nombre) + '</button><br>' +
-        (k.falta.length ? 'Le falta algo y nadie de ' + esc(e.nombre) + ' puede entrar hasta que lo tenga: <b>' + k.falta.map(esc).join(' · ') + '</b>' : '✔ Tiene sus documentos en regla.') + '</p>';
+        (k.falta.length ? 'Le falta algo y nadie de ' + esc(e.nombre) + (k.menos_ext ? ', salvo su personal extranjero,' : '') + ' puede entrar hasta que lo tenga: <b>' + k.falta.map(esc).join(' · ') + '</b>' : '✔ Tiene sus documentos en regla.') + '</p>';
     }).join('') + (l.length ? '<p>Las que subcontrató. Cada una con sus documentos y su gente:</p><ul class="subs">' + l.map(filaSub).join('') + '</ul>'
       : c.length ? '' : '<p>Si subcontrató a otra empresa, regístrala aquí: sube sus propios documentos y su gente va en su propio SUA.</p>') +
       (GESTIONA && e.activo ? '<button class="btn sec chico" type="button" id="b-sub-nueva" style="margin-top:10px">+ Empresa subcontratada</button>' : '');
@@ -1581,13 +1588,14 @@
       $('tipos-herr').hidden = !ADM_T;
       if (!r.administra) $('tipos-tx').textContent = 'La lista de lo que cada empresa sube: de la empresa y de cada persona (también sólo para quien hace un trabajo de riesgo). La cambia Administración AVBA.';
       $('b-tipicos').hidden = act.length > 0;
+      var fx = act.length ? r.faltan_extranjeros || [] : []; $('b-extranjeros').hidden = !fx.length || !ADM_T; $('b-extranjeros').textContent = '+ Lo del personal extranjero (' + fx.join(' y ').toLowerCase() + ')';
       ['E', 'P'].forEach(function (a) {
         var l = TIPOS.filter(function (t) { return t.ambito === a; });
         var activos = l.filter(function (t) { return t.activo; });
         $('tipos-' + a).innerHTML = l.length ? l.map(function (t) {
           var k = activos.indexOf(t);
           return '<div class="tipo' + (t.activo ? '' : ' inactivo') + '" data-tipo="' + t.id + '"><div class="n"><b>' + esc(t.nombre) + '</b>' +
-            (t.activo ? '' : ' <span class="dchip gris">Ya no se pide</span>') + (t.actividad ? ' <span class="etq azul">Sólo: ' + esc(t.actividad) + '</span>' : '') + (t.medico ? ' <span class="etq azul" data-medico>🩺 Lo valida el servicio médico</span>' : '') +
+            (t.activo ? '' : ' <span class="dchip gris">Ya no se pide</span>') + (t.actividad ? ' <span class="etq azul">Sólo: ' + esc(t.actividad) + '</span>' : '') + (t.quien ? ' <span class="etq azul" data-quien="' + t.quien + '">' + (t.quien === 'X' ? 'Sólo personal extranjero' : t.ambito === 'E' ? 'El personal extranjero no viene aquí' : 'Al personal extranjero no') + '</span>' : '') + (t.medico ? ' <span class="etq azul" data-medico>🩺 Lo valida el servicio médico</span>' : '') +
             '<small>' + esc(t.vigencia_texto) + (t.vigencia !== 'N' ? ' · aviso ' + t.aviso_dias + ' días antes' : '') + ' · ' + t.paginas + (t.paginas === 1 ? ' hoja' : ' hojas') +
             (t.lista ? ' · ' + (t.lista === 'S' ? 'cada persona debe venir ahí' : 'si trae nombres, avisa quién falta') : '') + (t.usados ? ' · ' + t.usados + (t.usados === 1 ? ' subido' : ' subidos') : '') + (t.ayuda ? '<br>' + esc(t.ayuda) : '') + '</small></div>' +
             (ADM_T ? '<div class="acc">' + (t.activo ? '<button class="btn sec chico" type="button" data-sube="' + t.id + '"' + (k <= 0 ? ' disabled' : '') + ' aria-label="Subir en la lista">↑</button>' +
@@ -1631,14 +1639,24 @@
     });
   });
   $('b-tipicos').addEventListener('click', function () {
-    if (!confirm('¿Agregar la lista de La Laguna? De la empresa: SUA, REPSE y carta responsiva. De cada persona: INE, certificado médico, antidoping, DC-3 y, a seguristas y paramédicos, su CV.')) return;
+    if (!confirm('¿Agregar la lista de La Laguna? De la empresa: SUA, REPSE y carta responsiva. De cada persona: INE, certificado médico, antidoping, DC-3 y, a seguristas y paramédicos, su CV. Del personal extranjero: pasaporte o visa y póliza de seguro.')) return;
     api('DOC_TIPOS_TIPICOS', {}).then(function (r) { toast(r.message, r.status !== 'success'); cargarTipos(); });
   });
+  $('b-extranjeros').addEventListener('click', function () { api('DOC_TIPOS_TIPICOS', { extranjeros: 1 }).then(function (r) { toast(r.message, r.status !== 'success'); cargarTipos(); }).catch(function (e) { toast(e.message, true); }); });      // (cuidado 74)
   var TT = null;
   function ambito() { var r = document.querySelector('input[name=t-ambito]:checked'); return r ? r.value : ''; }
+  var QUIEN = {};
   function formTipo() {
     $('t-c-act').hidden = ambito() !== 'P'; $('t-c-lista').hidden = ambito() !== 'E'; $('t-c-med').hidden = ambito() !== 'P';
     $('t-c-dias').hidden = $('t-vig').value !== 'D';
+    // (cuidado 74) En uno de la empresa, lo que se decide es si al personal extranjero se le busca ahí
+    var e = ambito() === 'E', s = $('t-quien'), v = s.value, en = e ? 'E' : 'P';
+    // Lo elegido en cada uno se recuerda: al pasar a «De la empresa» y regresar quedaba «A todos», y a la gente de México se le pedía una póliza
+    if (QUIEN.en && QUIEN.en !== en) { QUIEN[QUIEN.en] = v; v = QUIEN[en] !== undefined ? QUIEN[en] : v === 'N' ? 'N' : ''; } QUIEN.en = en;
+     $('t-l-quien').textContent = e ? '¿Y el personal extranjero?' : '¿A quién se le pide?';
+    s.innerHTML = (e ? [['', 'Cuenta igual para todos'], ['N', 'No viene aquí: no lo detiene que falte ni se le busca']]
+                     : [['', 'A todos'], ['N', 'A todos, menos al personal extranjero'], ['X', 'Sólo al personal extranjero']]).map(function (x) { return '<option value="' + x[0] + '">' + x[1] + '</option>'; }).join('');
+    s.value = v || ''; $('t-quien-tx').textContent = { N: e ? 'Como el SUA: al extranjero se le pide su póliza de seguro.' : 'Como la INE.', X: e ? '' : 'Como su pasaporte o su póliza de seguro.' }[s.value] || '';
   }
   function abrirTipo(t) {
     TT = t || null;
@@ -1648,12 +1666,12 @@
     $('t-dias').value = t && t.dias ? t.dias : ''; $('t-pag').value = t ? t.paginas : 1; $('t-aviso').value = t ? t.aviso_dias : 15; $('t-ayuda').value = t ? t.ayuda : ''; $('t-lista').value = t ? t.lista || '' : ''; $('t-med-v').value = t && t.medico ? '1' : '0';
     $('t-acts').innerHTML = ACTS.map(function (a) { return '<option value="' + esc(a) + '">'; }).join('');
     $('t-err').hidden = true;
-    formTipo();
+    QUIEN = {}; formTipo(); $('t-quien').value = t ? t.quien || '' : ''; formTipo();
     abrirV('tipo-v'); $('t-nombre').focus();
   }
   $('b-tipo-nuevo').addEventListener('click', function () { abrirTipo(null); });
   $('t-no').addEventListener('click', function () { cerrarV('tipo-v'); });
-  $('t-vig').addEventListener('change', formTipo);
+  $('t-vig').addEventListener('change', formTipo); $('t-quien').addEventListener('change', formTipo);
   // Las mismas palabras de DocMedicos::porNombre (api/DocMedicos.php): si cambian allá, aquí también
   var MEDICOS_RE = /\b(MEDIC[OA]S?|ANTI ?DOPING|DOPING|TOXICOLOGIC[OA]|AUDIOMETRIA|ESPIROMETRIA|ELECTROCARDIOGRAMA|LABORATORIO|QUIMICA SANGUINEA|VACUNA(CION|S)?|OPTOMETRIA|AGUDEZA VISUAL)\b/;
   // Uno nuevo que por su nombre es médico se propone para el servicio médico (cuidado 67); se puede cambiar
@@ -1663,7 +1681,7 @@
   $('f-tipo').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var p = { ambito: ambito(), nombre: $('t-nombre').value, actividad: $('t-act').value, vigencia: $('t-vig').value, dias: $('t-dias').value,
-              paginas: $('t-pag').value, aviso_dias: $('t-aviso').value, ayuda: $('t-ayuda').value, lista: ambito() === 'E' ? $('t-lista').value : '' };
+              paginas: $('t-pag').value, aviso_dias: $('t-aviso').value, ayuda: $('t-ayuda').value, lista: ambito() === 'E' ? $('t-lista').value : '', quien: $('t-quien').value };
     if (ambito() === 'P') p.medico = +$('t-med-v').value;
     if (TT) p.id = TT.id;
     $('t-ok').disabled = true;

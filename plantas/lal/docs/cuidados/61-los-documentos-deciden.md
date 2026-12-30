@@ -11,7 +11,7 @@ donde se copió. Allá quien decide es «Personal por empresa», un SÍ o NO pue
 2. **La invitación**: el nombre y el correo de la empresa. Le llegan la dirección, su usuario y su contraseña; también se pueden mandar por WhatsApp.
 3. **La empresa** entra con esa liga («Portal de proveedores · Planta La Laguna»), registra a su gente, descarga el QR de cada quien y sube los documentos.
 4. **Gemini los lee** y los compara con lo registrado (`gemini.html`: hace falta la clave). Empieza en «Sólo avisa»: es una ayuda, no decide.
-   En el SUA y en la carta responsiva busca además a cada persona registrada: quien no viene no entra (cuidado 64).
+   En el SUA y en la carta responsiva busca además a cada persona registrada: quien no viene no entra (cuidado 64). Al personal extranjero se le pide otra cosa en lugar de la INE y del SUA (cuidado [74](74-personal-extranjero.md)).
 5. **AVBA aprueba**, observa o rechaza; a la empresa le llega el aviso.
 6. **La caseta** lee el QR: con todo aprobado y vigente, verde y su entrada; la siguiente lectura, azul y su salida; si algo falta, está en revisión, se
    rechazó o venció, toda la pantalla roja con lo que falta (cuidado 59) y no se registra. Aprobar o vencer cambia el color solo, con el mismo QR.

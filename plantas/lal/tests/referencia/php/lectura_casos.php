@@ -170,4 +170,47 @@ foreach ([
  ['la hoja para pagar que habla de el pago del mes anterior', "FORMATO PARA PAGO\n{$R}Periodo de pago: Noviembre-2026\nImporte total a pagar: \$ 123,456.78\nFecha límite de pago: 17/12/2026\nPago realizado del mes anterior: \$ 98,000.00", 'duda'], ['la hoja para pagar que habla de una fecha de operación', "FORMATO PARA PAGO\n{$R}Periodo de pago: Noviembre-2026\nImporte total a pagar: \$ 123,456.78\nFecha límite de pago: 17/12/2026\nSi ya fue pagado haga caso omiso. Fecha de operación: 20/12/2026", 'duda'],
 ] as [$q, $t, $e]) { $x = $dice->invoke(null, $t) ? $pago->invoke(null, $t, $ced11) : 'no'; ok($x === $e, "el pago, $q: $x" . ($x === $e ? '' : " (debía dar $e)")); }
 
+// ── El personal extranjero (cuidado 74): [registrado, como viene en su pasaporte, en la póliza o en la carta, si es la misma persona] ──
+$mal = []; $ext = [
+ ['Kenji Tanaka', 'TANAKA, KENJI', 'igual'], ['Karl-Heinz Weber', 'WEBER KARLHEINZ', 'igual'], ['Youssef El-Sayed', 'ELSAYED YOUSSEF', 'igual'], ['Sean O’Brien', 'O BRIEN SEAN', 'igual'], ['John McDonald', 'MC DONALD JOHN', 'igual'], ['Li Xiaoming', 'LI XIAO MING', 'igual'],
+ ['Klaus Müller', 'MUELLER KLAUS', 'igual'], ['Hans Groß', 'GROSS HANS', 'igual'], ['Lars Ødegård', 'OEDEGAARD LARS', 'igual'], ['Michał Łukasiewicz', 'LUKASIEWICZ MICHAL', 'igual'], ['João da Conceição', 'DA CONCEICAO JOAO', 'igual'], ['Nguyễn Đức Anh', 'NGUYEN DUC ANH', 'igual'],
+ ['Ramesh Kumar', 'FNU RAMESH KUMAR', 'igual'], ['Klaus Müller', 'Mr. Klaus Mueller', 'igual'], ['Hans Schneider', 'P<D<<SCHNEIDER<<HANS<<<<<<<<', 'igual'], ['Suparman', 'SUPARMAN SUPARMAN', 'igual'], ['Suparman', 'FNU SUPARMAN', 'igual'], ['Suparman', 'SUPARMAN', 'igual'],
+ ['Pedro Alves', 'ALVES DE OLIVEIRA SANTOS PEDRO HENRIQUE', 'parecido'], ['John Smith', 'SMITH JOHN MICHAEL ANDREW PATRICK', 'parecido'], ['John Michael Carter', 'JOHN M. CARTER', 'parecido'],
+ // que NO se confunda con otra persona: comparten el apellido (juntar «VAN DER» o «MIN JUN» los hacía parecidos) o un nombre
+ ['Jan van der Berg', 'VAN DER BERG PIET', ''], ['Kim Min Jun', 'KIM MIN SEO', ''], ['Li Wei', 'LI NA', ''], ['Klaus Müller', 'MUELLER HANS', ''], ['Sean O’Brien', 'O’BRIEN PATRICK', ''], ['Suparman', 'BUDI SUPARMAN', ''], ['Budi Suparman', 'SUPARMAN', ''], ['Suparman', 'SUHARTO', '']];
+foreach ($ext as [$q, $doc, $debe]) if (($x = ListaPersonal::comparar(textoEstandar($q), $doc, true)) !== $debe) $mal[] = "«{$q}» y «{$doc}»: «{$x}», debía «{$debe}»";
+ok(!$mal, count($ext) . ' nombres de otros países, juntos o separados, con otras letras, y parecidos de otra persona' . ($mal ? ': ' . implode('; ', $mal) : ''));
+$trae = [['nombre' => 'NOMBRE'], ['nombre' => 'SUPARMAN'], ['nombre' => 'SOLDADOR'], ['nombre' => 'N/A'], ['nombre' => 'NO APLICA'], ['nombre' => 'Ninguno'], ['nombre' => 'VAN DER BERG PIET']]; $l = ListaPersonal::limpiar($trae, ['Suparman']);
+ok(array_column($l, 0) === ['SUPARMAN', 'VAN DER BERG PIET'] && array_column(ListaPersonal::limpiar($trae), 0) === ['VAN DER BERG PIET'], 'de una lista, un renglón de una sola palabra sólo se queda si alguien se registró con ese único nombre; un puesto, un encabezado o un «no aplica», nunca');
+$busca = fn(string $q, bool $e = true) => ListaPersonal::buscar(['nombre' => textoEstandar($q), 'nss' => '', 'curp' => '', 'extranjero' => $e], $l)[0];
+ok($busca('Suparman') === 'si' && $busca('Jan van der Berg') === 'no' && $busca('Suparman Hidayat') === 'no' && $busca('Suparman Hidayat', false) === 'no', 'y sólo es de quien se registró así; la carta de «PIET VAN DER BERG» no cubre a «JAN VAN DER BERG»');
+// Una Ñ mal convertida deja una «Ã»: para los de aquí es un hueco, no una A (con ella dejaban de aparecer en el SUA); en «JOÃO» sí es una A
+foreach ([['JAVIER MUÑOZ PEÑA', 'JAVIER MUÃ OZ PEÃ A'], ['MARIO TREVIÑO IBAÑEZ', 'TREVIÃ O IBAÃ EZ MARIO'], ['LUCÍA NÚÑEZ PEÑA', "NUÃ\u{91}EZ PEÃ\u{91}A LUCIA"]] as [$q, $doc]) ok(ListaPersonal::buscar(['nombre' => $q, 'nss' => '', 'curp' => '', 'extranjero' => 0], ListaPersonal::limpiar([['nombre' => $doc]]))[0] === 'si', "«{$q}» en «{$doc}»");
+// Qué documento es su póliza: no un curso de «manejo seguro»
+$pol = fn(string $n): bool => Extranjeros::esPoliza(['ambito' => 'P', 'nombre' => $n]);
+ok($pol('Póliza de seguro') && $pol('Seguro de accidentes') && $pol('Constancia de seguro') && $pol('Gastos médicos mayores') && !$pol('Manejo seguro de montacargas') && !$pol('Curso de trabajo seguro en alturas') && !$pol('Alta en el Seguro Social'), 'se reconoce su póliza por el nombre del documento, y no un curso de «manejo seguro»');
+$carter = ['nombre' => 'JOHN MICHAEL CARTER', 'extranjero' => 1] + $pe; $tPol = ['nombre' => 'Póliza de seguro', 'ambito' => 'P', 'vigencia' => 'V', 'dias' => 0, 'quien' => 'X']; $tPas = ['nombre' => 'Pasaporte o visa'] + $tPol;
+$jx = fn(array $x, array $t) => Documental::juzgar($leido($x + ['fecha_documento' => $t === $tPol ? '2026-10-01' : '', 'fecha_vencimiento' => '2027-10-01', 'pais' => 'otro', 'titular' => 'CARTER JOHN MICHAEL']), $t, [], $carter, $em, $hoy);
+// Lo que contestó el lector de una póliza: ni la salud ni el nombre de otro asegurado, ni un «no viene» cuando no se pudo ver
+$lee = fn(array $x, array $r) => Extranjeros::leido($leido($x), $r, $tPol, 'JOHN MICHAEL CARTER');
+$x = $lee(['titular' => 'CARTER JOHN MICHAEL', 'observaciones' => ['Peter Invento Falso tiene excluida la diabetes', 'La vigencia está tachada', 'También asegura a PETER INVENTO FALSO']], ['asegurados' => ['CARTER JOHN MICHAEL', 'PETER INVENTO FALSO']]);
+ok($lee(['titular' => 'CARTER JOHN MICHAEL', 'que_es' => 'Póliza de accidentes y enfermedades'], ['asegurados' => ['CARTER JOHN MICHAEL', 'PETER INVENTO FALSO']])['que_es'] === 'Póliza de accidentes y enfermedades', 'una póliza «de accidentes y enfermedades» no pierde su nombre');
+ok($x['observaciones'] === ['La vigencia está tachada'] && $x['titular'] === 'CARTER JOHN MICHAEL', 'de sus observaciones se quita lo de la salud y el nombre de otro asegurado: ' . implode(' | ', $x['observaciones']));
+$dic = fn(array $x) => Documental::juzgar($x + ['fecha_documento' => '2026-10-01', 'fecha_vencimiento' => '2027-10-01'], $tPol, [], $carter, $em, $hoy); $base2 = ['fecha_documento' => '2026-10-01', 'fecha_vencimiento' => '2027-10-01', 'que_es' => 'Póliza'];
+$r = $dic($lee($base2, ['asegurados' => ['PIERRE DUBOIS', 'ANNA SCHULZ']])); ok($r['veredicto'] === 'mal' && str_contains($tx($r), 'no aparece entre los 2 asegurados'), 'completa y sin él: ' . $tx($r));
+$r = $dic($lee(['legible' => 'parcial'] + $base2, ['asegurados' => ['PIERRE DUBOIS', 'ANNA SCHULZ']])); ok($r['veredicto'] === 'duda' && str_contains($tx($r), 'búscalo en la hoja'), 'si sólo se lee en parte, no se dice que no viene: ' . $tx($r));
+$r = $dic($lee($base2, ['asegurados' => ['王伟', '李娜', 'ANNA SCHULZ']])); ok($r['veredicto'] === 'duda', 'con nombres en otro alfabeto, tampoco: ' . $tx($r));
+$r = $jx(['titular' => 'Иван Петров', 'que_es' => 'Pasaporte'], $tPas); ok($r['veredicto'] === 'duda' && str_contains($tx($r), 'otro alfabeto'), 'ni en un pasaporte: ' . $tx($r));
+$mal = []; foreach (['No se indica', 'No visible', 'Desconocida', 'No lo dice', 'N/A', ''] as $q) if (($x = Extranjeros::leido($leido([]), ['nacionalidad' => $q], $tPas, 'JOHN MICHAEL CARTER')['pais']) !== '') $mal[] = "«{$q}»: {$x}";
+ok(!$mal, 'si no se ve de qué país es, no cuenta como «de otro país»' . ($mal ? ': ' . implode('; ', $mal) : ''));
+// Su pasaporte y su póliza
+foreach ([['Póliza de gastos médicos', $tPol, 'bien'], ['Póliza de seguro y recibo de pago', $tPol, 'bien'], ['Seguro de gastos médicos y recibo de pago', $tPol, 'duda'], ['Cotización de póliza de accidentes', $tPol, 'mal'], ['Insurance quote', $tPol, 'duda'], ['Recibo de pago de la póliza', $tPol, 'mal'], ['Póliza de seguro de viaje', $tPol, 'duda'],
+    ['Pasaporte de Estados Unidos', $tPas, 'bien'], ['Forma migratoria múltiple (FMM)', $tPas, 'duda'], ['Pasaporte con visa', $tPas, 'bien'], ['Credencial para votar', $tPas, 'mal']] as [$q, $t, $debe]) { $r = $jx(['que_es' => $q], $t); ok($r['veredicto'] === $debe, "«{$q}» como «{$t['nombre']}»: {$r['veredicto']} ({$tx($r)})"); }
+$r = $jx(['titular' => 'MONTAJES DEL NAZAS SA DE CV', 'que_es' => 'Póliza de accidentes'], $tPol); ok($r['veredicto'] === 'duda' && str_contains($tx($r), 'no dice a quién asegura'), 'a nombre de su empresa: ' . $tx($r));
+$r = $jx(['titular' => 'SMITH JAMES', 'que_es' => 'Pasaporte'], $tPas); ok($r['veredicto'] === 'mal', 'el pasaporte de otra persona: ' . $tx($r)); $r = $jx(['titular' => 'CARTER JAMES', 'que_es' => 'Pasaporte'], $tPas); ok($r['veredicto'] !== 'bien', 'ni el de alguien con su apellido: ' . $tx($r));
+$r = $jx(['firmado' => 'no', 'que_es' => 'Póliza'], $tPol); ok($r['veredicto'] === 'bien', 'a una póliza no se le reclama la firma del asegurado');
+$mal = []; foreach ([['15 MAR/MAR 2031', '2031-03-15'], ['Mar 4, 2029', '2029-03-04'], ['04 AVR 2029', '2029-04-04'], ['12 JUIL 2030', '2030-07-12'], ['12 JUIN 2030', '2030-06-12'], ['01 DEZ 2028', '2028-12-01'], ['7 OKT 2027', '2027-10-07'], ['15 GEN/JAN 2030', '2030-01-15'], ['17 de diciembre de 2026', '2026-12-17'], ['15DIC2026', '2026-12-15'], ['31/12/2027', '2027-12-31']] as [$q, $debe])
+    if (($x = Documental::diaDe($q)) !== $debe) $mal[] = "«{$q}»: {$x}";
+ok(!$mal, 'las fechas de un pasaporte, con el mes en su idioma o en dos' . ($mal ? ': ' . implode('; ', $mal) : ''));
+
 echo $fallas ? "$fallas FALLAS\n" : "Lo que se hace con lo leído: todo pasó\n"; exit($fallas ? 1 : 0);

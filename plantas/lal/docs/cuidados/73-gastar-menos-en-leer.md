@@ -33,6 +33,7 @@ renglón: antes de negarle el paso, el preciso copia la lista otra vez.
 - **El certificado médico**: directo, sin pasar por el económico. Casi siempre viene a mano (con más de 7 de cada 10 así, empezar por el económico cuesta más) y con él decide un médico. Queda anotado en cada uno (`salud.a_mano`): con los primeros 50, ver si de verdad es así.
 - **Un antidoping que no salió bien y claro** (`DocMedicos::convieneOtra`): a mano, sin nombre, fecha o sustancias, de otra persona, vencido, con un positivo o que se contradice. Se supone que suele venir impreso: **no se ha medido**, hay que comparar los
   primeros de verdad con su hoja.
+- **El pasaporte o la póliza de un extranjero que salió «mal»** ([74](74-personal-extranjero.md)): no viene entre los asegurados, es de otra persona. Antes de decirle que no, lo confirma el preciso.
 - El económico **contestó algo que no se entiende**, o se trabó repitiendo, en una lista o en un antidoping.
 - Alguien toca **«Leer otra vez»**: lo leído no le convenció. La lista que sacó la plataforma se queda (es exacta); de la que copió un modelo no se pierde a nadie que ya se había visto. Si en la de la plataforma no viene alguien, la copia también el preciso y se juntan.
 

@@ -25,7 +25,7 @@ const g = await geminiFalso({ puerto: PUERTO_G }); let n = 0;
 try {
   // ── La lista ──
   let r = await pedir('DOC_TIPOS_TIPICOS', 'tok-planta', {}); ok(r.status !== 'success', 'la lista la pone sólo Administración AVBA');
-  r = await pedir('DOC_TIPOS_TIPICOS', 'tok-admin', {}); ok(r.agregados === 8, 'la lista de La Laguna: 8 documentos');
+  r = await pedir('DOC_TIPOS_TIPICOS', 'tok-admin', {}); ok(r.agregados === 10, 'la lista de La Laguna: 8 documentos y los 2 del personal extranjero (cuidado 74)');
   ok((await pedir('DOC_TIPOS_TIPICOS', 'tok-admin', {})).agregados === 0, 'otra vez: no se repiten');
   const T = {}; for (const t of (await pedir('DOC_TIPOS', 'tok-admin', {}, 'GET')).tipos) T[t.nombre] = t;
   ok(['SUA', 'REPSE', 'Carta responsiva'].every(x => T[x].ambito === 'E') && ['INE', 'Certificado médico', 'Antidoping', 'DC-3', 'CV'].every(x => T[x].ambito === 'P'), 'SUA, REPSE y carta responsiva son de la empresa; lo demás, de cada persona');

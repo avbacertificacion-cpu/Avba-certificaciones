@@ -73,6 +73,15 @@ try {
   m = await dia(50, '09:15:00', true); ok(m.length === 1 && /^2 documentos por vencer/.test(m[0].asunto) && /Certificado médico \(RAMIRO/.test(m[0].texto) && m[0].texto.split('SUA (de la empresa)').length === 2, 'avisa del certificado nuevo que vale menos que el anterior, y el SUA repetido sale una vez');
   ok(sql(`SELECT COUNT(*) FROM correos_envios WHERE tipo = 'vencimientos' AND resultado = 'enviado'`) === String(smtp.mensajes.length) && smtp.mensajes.every(x => !x.para.some(p => /andamios/.test(p))), 'quedan en la bitácora como «vencimientos»; a la empresa que no tiene nada por vencer no le llega nada');
 
+  // ── El personal extranjero (cuidado 74): con puros extranjeros el SUA no hace falta; con los dos, a ellos no los detiene; su póliza sí se avisa ──
+  const X = await nueva('Windkraft Demo GmbH', 'windkraft.demo', 'site@windkraft-demo.com'), Y = await nueva('Turbinas Mixtas Demo', 'turbinas.mixtas', 'obra@turbinas-demo.com');
+  const deFuera = async (e, nombre) => (await api('DOC_PERSONA_GUARDAR', 'tok-admin', { empresa_id: e, nombre, puesto: 'Técnico', extranjero: 1 })).persona.id, HANS = await deFuera(X, 'Hans Jürgen Weiß'), JOHN = await deFuera(Y, 'John Michael Carter'), MARIO = await gente(Y, 'Mario Alberto Ruelas Ponce', 'Soldador');
+  doc(X, 0, 'SUA', mas(58)); doc(X, HANS, 'INE', mas(58)); doc(Y, 0, 'SUA', mas(58)); m = await dia(56, '09:15:00', true); const aX = x => x.para.some(p => /windkraft/.test(p)), aY = x => x.para.some(p => /turbinas/.test(p));
+  ok(m.filter(aX).length === 0, 'a la de puros extranjeros no se le avisa ni de su SUA ni de una INE que ya no se le pide');
+  ok(m.filter(aY).length === 1 && /SUA es de la empresa: si vence, nadie de tu personal entra \(a tu personal extranjero eso no lo detiene\)\./.test(m.find(aY).texto), 'a la que trae de los dos se le dice que a su personal extranjero no lo detiene');
+  doc(X, HANS, 'Póliza de seguro', mas(58)); m = await dia(57, '09:15:00', true); ok(m.filter(aX).length === 1 && /Póliza de seguro \(HANS JURGEN WEISS\)/.test(m.find(aX).texto) && !/SUA|INE/.test(m.find(aX).texto), 'y de su póliza, sí');
+  sql(`UPDATE doc_documentos SET vence = '${mas(400)}' WHERE empresa_id IN (${X}, ${Y})`);
+
   // ── Muchas empresas: de a pocas por petición, y una falla del correo no detiene a las demás ──
   const varias = []; for (let i = 1; i <= 6; i++) { const e = await nueva('Contratista ' + i + ' Demo', 'contratista' + i, `c${i}@demo.com`); doc(e, 0, 'SUA', mas(62)); varias.push(e); }
   let todos = []; const partes = []; for (let i = 0; i < 4; i++) { const x = await dia(60, '10:0' + i + ':00'); partes.push(x.length); todos = todos.concat(x); }
