@@ -19,7 +19,7 @@
    ══════════════════════════════════════════════════════════════ */
 final class ListaPersonal {
     public const MODOS = ['S', 'O'];
-    public const MAX = 2000;                     // nombres por documento
+    public const MAX = 5000;                     // nombres por documento (de un PDF con letras se leen, a lo más, unos 4,000: LectorPdf::MAX_LETRAS; cortada, a los demás se les diría «no aparece»)
 
     public static function asegurar(PDO $pdo): void {
         static $hecho = [];
@@ -57,34 +57,106 @@ final class ListaPersonal {
     public static function soloLista(string $documento): array {
         return ["Este documento de una empresa es: «{$documento}». Revisa todas las hojas y responde sólo con un objeto JSON con este campo:" . self::PREGUNTA, ['type' => 'OBJECT', 'properties' => ['personas' => self::esquema()], 'required' => ['personas']]];
     }
-    /** La copia del preciso, sin perder a quien ya se había encontrado en la del económico */
-    public static function juntar(array $nueva, array $antes, array $personas): array {
-        foreach ($personas as $p) if (self::buscar($p, $nueva)[0] !== 'si') { [$e, , $i] = self::buscar($p, $antes); if ($e === 'si') $nueva[] = $antes[$i]; }
-        return $nueva;
+    /**
+     * La copia del preciso, sin perder a quien sólo vio el económico: cada uno se puede saltar un renglón distinto, y quien se registre después se busca aquí. De los que traen un número bueno, los que no estén; de los demás,
+     * los que no se parezcan a ninguno (el mismo renglón mal copiado contaría dos veces). El mismo número con OTRO nombre no es el mismo renglón: al preciso también se le cruzan (30/12/2026: se perdía a quien ya aparecía)
+     */
+    public static function juntar(array $nueva, array $antes): array {
+        $ya = []; foreach ($nueva as $i => $x) foreach ([1, 2] as $k) if ($x[$k] !== '') $ya[$x[$k]][] = $i;
+        $mas = [];
+        foreach ($antes as $x) {
+            $n = self::nombres((string)$x[0]);
+            foreach ([1, 2] as $k) foreach ($x[$k] !== '' ? $ya[$x[$k]] ?? [] : [] as $i) {
+                if (trim((string)$nueva[$i][0]) === '') $nueva[$i][0] = $x[0];                    // vino sólo el número: el nombre, de la otra copia
+                if (self::como($n, (string)$nueva[$i][0]) !== '') continue 3;
+            }
+            if (!Documental::nssValido((string)$x[1]) && ($x[2] === '' || Documental::problemaCurp((string)$x[2]) !== '')) foreach ($nueva as $y) if (self::como($n, (string)$y[0]) !== '') continue 2;
+            $mas[] = $x;
+        }
+        return array_merge($nueva, $mas);
     }
-    /** Lo que copió el lector de las hojas que la plataforma no pudo leer, más lo que ella ya había sacado de las otras (deTexto): todos, sin repetir */
-    public static function sumar(array $a, array $b): array { return self::limpiar(array_map(fn($x) => ['nombre' => $x[0], 'nss' => $x[1], 'curp' => $x[2]], array_merge($a, $b))); }
+    /** Las listas de varios PDF en una, sin renglones iguales */
+    private static function sumar(array $l): array { return self::limpiar(array_map(fn($x) => ['nombre' => $x[0], 'nss' => $x[1], 'curp' => $x[2]], $l)); }
+    /** Con esto empieza $no (deTexto) si el PDF trae letras que en la hoja no se ven, o no se sabe: al modelo también le llegan */
+    public const ESCONDIDOS = 'Trae letras que no se ven bien.';
     /**
      * La lista de un PDF con letras (el SUA como lo exporta el programa del IMSS): la lee la plataforma, exacta y sin costo (api/LectorPdf.php, cuidado 73). ['personas', 'arriba' => lo que dice antes de la
-     * lista, de cada archivo, 'resto' => las hojas de las que no salió así: la foto del comprobante de pago, un escaneo…]. null si no salió de ninguna: la copia el lector. $no: por qué no se confió en uno
-     * que sí traía personas (sin datos de nadie), para ajustarlo con los primeros SUA de verdad
+     * lista, de cada archivo, 'pago' => el comprobante de pago (lo que da pago(); '' si no se ve), 'resto' => las hojas de las que no salió así: la foto del comprobante, un escaneo…]. null si no salió de ninguna: la copia el lector. $no: por qué no se confió en uno
+     * que sí traía personas (sin datos de nadie), para ajustarlo con los primeros SUA de verdad. $rfc: el de la empresa registrada; 'ajenos' => los de otras empresas, cuya gente no cuenta
      */
-    public static function deTexto(array $hojas, string &$no = ''): ?array {
-        $l = $resto = $arriba = [];
+    public static function deTexto(array $hojas, string &$no = '', string $rfc = ''): ?array {
+        $l = $resto = $arriba = $solos = $dentro = $listas = []; $esc = false;
         foreach ($hojas as $h) {
             $r = null;
             if (($h['tipo'] ?? '') === 'pdf') try { $r = LectorPdf::lista((string)$h['ruta']); } catch (\Throwable $e) { error_log('[LectorPdf] ' . $e->getMessage()); }
-            if ($r && $r['ok']) { $l = array_merge($l, $r['personas']); $arriba[] = (string)$r['encabezado']; } else { $resto[] = $h; if ($r && $r['personas']) $no = mb_substr((string)preg_replace('/\s*\([^)]*\)/u', '', (string)$r['por_que']), 0, 200); }
+            if ($r && $r['ok']) foreach ($r['empresas'] as $x => $q) $listas[(string)$x][] = [$h, ['encabezado' => $q['encabezado'], 'personas' => array_values($q['personas'])] + $r];      // un mismo PDF puede traer el SUA de dos empresas
+            elseif ($r && $r['claro'] && !$r['personas'] && self::dicePago($r['texto'])) $solos[] = [$h, $r['texto']];
+            else { $resto[] = $h; if ($r && $r['personas']) $no = mb_substr((string)preg_replace('/\s*\([^)]*\)/u', '', (string)$r['por_que']), 0, 160); $esc = $esc || !empty($r['escondidos']); }
         }
-        $l = $arriba ? self::sumar($l, []) : [];
-        return $l ? ['personas' => $l, 'arriba' => $arriba, 'resto' => $resto] : null;
+        if ($esc) $no = trim(self::ESCONDIDOS . ' ' . $no);
+        // La gente de OTRA empresa no cuenta aquí (el contratista juntó su SUA y el de su subcontratada): vale la de la empresa registrada o, si no se sabe su RFC, la del primer archivo
+        // (de una que no dice su RFC no se sabe que sea de otra: cuenta. Si ninguna es la registrada, y su RFC sí se sabe, es la que no lo dice)
+        $rfc = mb_strtoupper((string)preg_replace('/[^A-Za-z0-9Ññ&]+/u', '', $rfc)); $de = $rfc !== '' && isset($listas[$rfc]) ? $rfc : ($rfc !== '' && isset($listas['']) ? '' : (string)(array_values(array_filter(array_map('strval', array_keys($listas))))[0] ?? ''));
+        foreach (array_merge($listas[$de] ?? [], $de !== '' ? $listas[''] ?? [] : []) as [$h, $r]) {
+            $l = array_merge($l, $r['personas']); $arriba[] = (string)$r['encabezado']; foreach (explode("\f", $r['texto']) as $p) if (self::dicePago($p)) $dentro[] = $p;
+            if ($r['imagen'] >= .05) $resto[] = $h;      // trae algo pegado como imagen (el alta de alguien nuevo, la foto del pago): la lista vale, pero lo pegado lo ve el lector
+        }
+        $ajenos = array_values(array_filter(array_diff(array_map('strval', array_keys($listas)), [$de])));
+        // El comprobante de pago, en el mismo PDF o aparte, también con letras: tiene que ser de esa empresa y de ese mes. Uno aparte del que no se puede saber, lo ve el lector
+        $c = implode("\n", $arriba); $pagos = []; foreach ($dentro as $p) $pagos[] = self::pago($p, $c);
+        foreach ($solos as [$h, $t]) if (($x = self::pago($t, $c)) === 'duda') $resto[] = $h; else $pagos[] = $x;
+        $pago = in_array('si', $pagos, true) ? 'si' : (in_array('duda', $pagos, true) ? 'duda' : ($pagos[0] ?? ''));
+        $l = $arriba ? self::sumar($l) : [];
+        return $l ? ['personas' => $l, 'arriba' => $arriba, 'pago' => $pago, 'resto' => $resto, 'ajenos' => $ajenos] : null;
+    }
+    /** Lo que sólo pasa cuando ya se pagó */
+    private const PAGADO = '/IMPORTE PAGADO|\bPAGAD[AO]S?\b|PAGO (?:REALIZADO|EXITOSO|APLICADO|RECIBIDO)|FECHA Y HORA DEL? PAGO/';
+    /** En mayúsculas, sin acentos y sin lo que sólo MENCIONA un pago: «no es un comprobante de pago», «al pagar, su banco le entregará un comprobante de pago», «una vez pagado…». No lo prueba: lo dice la hoja para ir a pagar */
+    private static function sinPromesas(string $t): string {
+        $t = (string)preg_replace('/\b(UNA?|SU|EL|LA|DEL?|COMO)[ \t]*\n\s*/', '$1 ', self::sinAcentos($t));      // un renglón cortado a media frase
+        return (string)preg_replace(['/\b(?:NO (?:ES|SIRVE|VALE|CONSTITUYE|REPRESENTA|EQUIVALE|SUSTITUYE)|CONSERVE|GUARDE|PRESENTE|SOLICITE|ENTREGUE|IMPRIMA|ADJUNTE|ANEXE|OBTENGA|SUBA|EXIJA|PIDA|RECOJA|DESCARGUE|(?:ENTREGA|RECIBI|EMITI|GENERA|OBTEND|DEBE|POD|TEND)RAN?)\b[^.\n]{0,60}?(?:COMPROBANTE|RECIBO)(?: BANCARIO)? DE PAGO/',
+            '/\b(?:SER|SEA|HAYA|HABER|UNA VEZ|DESPUES DE|CUANDO ESTE)(?: SIDO)? PAGAD[AO]S?\b/'], ' ', $t);
+    }
+    /** ¿El texto es, o trae, el comprobante de que se pagó? («total a pagar», la línea para ir a pagar o una «fecha de pago» sola no lo son: también las puede traer el resumen de la cédula) */
+    private static function dicePago(string $t): bool {
+        $t = self::sinPromesas($t);
+        // Rechazado, programado, pendiente de aplicarse: no se ha pagado
+        if (preg_match('/\b(?:RECHAZAD[AO]|DECLINAD[AO]|CANCELAD[AO]|DEVUELT[AO]|PROGRAMAD[AO]|FONDOS INSUFICIENTES|NO (?:SE )?(?:REALIZ|PROCES|APLIC)\w*|(?:NO|SIN)(?: HAN?(?: SIDO)?)? PAGA(?:R|D[AO]S?)|(?:PENDIENTE|EN ESPERA|POR) (?:DE |POR )?(?:PAG|APLIC|PROCES|AUTORIZ|CONFIRM|LIQUID)\w*)\b/', $t) || preg_match('/IMPORTE PAGADO\s*:?\s*\$?\s*0(?:[.,]0+)?(?![\d.,])/', $t)) return false;
+        return preg_match('/(?:COMPROBANTE|RECIBO)(?: BANCARIO)? DE PAGO/', $t) === 1 || preg_match(self::PAGADO, $t) === 1;
+    }
+    /**
+     * El comprobante de pago que trae ese texto, ¿es el de la cédula? ($c: lo que ella dice arriba de la lista) 'si' | 'duda' (se pagó algo, pero no se puede saber de quién o de qué mes) | 'otra' (de otro registro patronal) |
+     * «AAAA-MM» (es de ese otro mes) | «AAAA-MM-DD» (se pagó ese día, antes de que terminara el mes de la cédula). (30/12/2026: con uno viejo, siempre el mismo, salía «todo cuadra» sin haber pagado). A la duda la ve el lector, por
+     * dos centavos, o AVBA: aquí sólo se dice que sí cuando es claro
+     */
+    private static function pago(string $t, string $c): string {
+        $t = self::sinPromesas($t); $c = self::sinAcentos($c); $mes = Documental::periodoDe($c);
+        $son = fn(string $r, string $x): array => preg_match_all($r, $x, $m) ? array_unique(array_map(fn($y) => str_replace(['-', ' '], '', $y), $m[0])) : [];
+        $reg = '/(?<![A-Z0-9])[A-Z]\d{2}[- ]?\d{5}[- ]?\d{2}[- ]?\d(?![A-Z0-9])/'; $rfc = '/(?<![A-Z0-9])[A-Z&]{3,4}[- ]?\d{6}[- ]?[A-Z0-9]{3}(?![A-Z0-9])/';
+        $otros = array_diff($son($reg, $t), $son($reg, $c)); $mio = array_intersect($son($reg, $t), $son($reg, $c)) || array_intersect($son($rfc, $t), $son($rfc, $c));
+        if ($otros) return $mio ? 'duda' : 'otra';
+        if (!$mio || $mes === '') return 'duda';
+        // De qué mes dice que es («Periodo de pago: Febrero-2026», «2026-02»); el de la propia cédula («Periodo de Proceso») no cuenta. Un «06-2026» puede ser el sexto bimestre: para decir que es de otro mes, sólo el nombre es seguro
+        $per = preg_match_all('/PERIODO(?! DE PROCESO)[^\n:\d]{0,28}:?\s*((?:DE )?[A-Z]{3,10}[-\/ ]+(?:DE )?20\d\d|20\d\d[-\/ ]?\d{2}(?!\d)|\d{1,2}[-\/ ]20\d\d)/', $t, $m) ? array_values(array_unique(array_filter(array_map(fn($x) => Documental::mesDe((string)preg_replace(['/^DE /', '/^(20\d\d)(\d\d)$/'], ['', '$1-$2'], $x)), $m[1])))) : [];
+        $nombre = array_values(array_filter($per, fn($x) => $x !== $mes && preg_match('/PERIODO(?! DE PROCESO)[^\n:\d]{0,28}:?\s*(?:DE )?[A-Z]{3,10}[-\/ ]+(?:DE )?20\d\d/', $t))); if ($nombre && !in_array($mes, $per, true)) return $nombre[0];
+        if ($per && !array_intersect($per, [$mes, sprintf('%s-%02d', substr($mes, 0, 4), (int)ceil((int)substr($mes, 5) / 2))])) return 'duda';
+        // Cuándo se pagó: después de que terminó ese mes, y no en el futuro. Sólo las fechas que dicen ser del pago: una «Fecha:» suelta puede ser la de impresión (uno viejo, vuelto a imprimir hoy)
+        $d = preg_match_all('/FECHA(?: Y HORA)? (?:DEL? |DE LA )?(?:PAGO|OPERACION|APLICACION|TRANSACCION|MOVIMIENTO|COBRO|CARGO)\s*:?\s*(\d{1,2}\s*[-\/. ]\s*(?:DE )?(?:\d{1,2}|[A-Z]{3,10})\s*[-\/. ]\s*(?:DEL? )?20\d\d|20\d\d-\d\d-\d\d)/', $t, $m) ? array_values(array_filter(array_map(fn($x) => Documental::diaDe($x), $m[1]))) : [];
+        // Cuánto se pagó, y que no sea cero. Nombrar el mes no prueba nada: también lo dice la hoja para ir a pagar, aunque hable de un «periodo pagado», de un «saldo pagado» o de «si ya fue pagado»
+        $ya = preg_match('/\b(?:IMPORTE|MONTO|TOTAL|CANTIDAD) PAGAD[OA]\s*:?\s*(?:MXN|M\.?N\.?)?\s*\$?\s*(?=[\d.,]*[1-9])\d/', $t) === 1; if (!$d) return $ya && in_array($mes, $per, true) ? 'si' : 'duda';
+        if (max($d) > date('Y-m-d', ControlAccesos::ahora())) return 'duda';
+        if (substr(max($d), 0, 7) <= $mes) return max($d);
+        return substr(min($d), 0, 7) > $mes && ($ya || !preg_match('/\bLIMITE\b|\bA PAGAR\b|\bPAGUE\b|\bVENCE\b|\bVENCIMIENTO\b|\bVIGEN(?:TE|CIA)\b/', $t)) ? 'si' : 'duda';
     }
     /** Un renglón en un solo texto → sus tres partes, vengan en el orden que vengan y con los guiones que traigan */
     public static function partir(string $t): array {
         $nss = $curp = '';
-        if (preg_match('/(?<![0-9A-Za-zÑñ])[A-Z]{4}\d{6}[HMX][A-Z]{5}[A-Z\d]\d(?![0-9A-Za-zÑñ])/iu', $t, $x)) { $curp = $x[0]; $t = str_replace($x[0], ' ', $t); }
+        if (preg_match('/(?<![0-9A-Za-zÑñ])([A-Z]{4})[ \-]?(\d{6})[ \-]?([HMX][A-Z]{5})[ \-]?([A-Z\d]\d)(?![0-9A-Za-zÑñ])/iu', $t, $x)) { $curp = $x[1] . $x[2] . $x[3] . $x[4]; $t = str_replace($x[0], ' ', $t); }
         if (preg_match('/(?<!\d)\d(?:[ .\-]{0,2}\d){10}(?!\d)/', $t, $x)) { $nss = $x[0]; $t = str_replace($x[0], ' ', $t); }
-        return ['nombre' => trim((string)preg_replace('/\b(NSS|CURP|RFC)\b:?|\d+/iu', ' ', $t), " \t|,;:.-–—"), 'nss' => $nss, 'curp' => $curp];
+        // Lo demás que traiga números no es parte del nombre: una CURP mal escrita («SICO9OO214HDGFRM05»), un RFC, una clave. Se quita la palabra completa, no sólo los números (dejaba sus letras en el nombre y la persona «no aparecía»);
+        // de «1.PEREZ» o «PEREZ2», sólo el número
+        $t = (string)preg_replace_callback('/\S*\d\S*/u', fn($m) => preg_match('/^(?:\d{1,3}[.)\-]*)?(\p{L}[\p{L}.\'’´-]{2,}?)[.,(]*\d{0,2}[).]*$/u', $m[0], $y) ? $y[1] : ' ', $t);
+        return ['nombre' => trim((string)preg_replace(['/\b(NSS|CURP|RFC)\b:?/iu', '/\s+/u'], ' ', $t), " \t|,;:.-–—"), 'nss' => $nss, 'curp' => $curp];
     }
     /** Lo que contestó, limpio. [[nombre, nss, curp]…] sin repetidos */
     public static function limpiar($l): array {
@@ -162,7 +234,7 @@ final class ListaPersonal {
         return $f;
     }
     private static function lecturas(string $t): array {
-        static $ya = []; if (isset($ya[$t])) return $ya[$t]; if (count($ya) > 5000) $ya = [];
+        static $ya = []; if (isset($ya[$t])) return $ya[$t]; if (count($ya) > 12000) $ya = [];
         return $ya[$t] = array_map([self::class, 'palabras'], self::formas($t));
     }
     /** Un nombre registrado, como puede venir en la hoja: sus palabras y, si lleva Ñ, también con un hueco en su lugar («TREVI O») o sin ella («TREVIO») */
@@ -262,27 +334,34 @@ final class ListaPersonal {
         usort($r['filas'], fn($a, $b) => [$o[$a['e']], $a['nombre']] <=> [$o[$b['e']], $b['nombre']]);
         return $r;
     }
+    /** (cuidado 73) Falta volver a buscar a quien no aparece, porque la lista la copió la lectura sencilla: se está haciendo ('segunda') o se hace en cuanto se pueda ('luego'). Mientras, nadie «no viene» */
+    public static function pendiente(array $c): bool { return !empty($c['segunda']) || !empty($c['luego']); }
     /** Lo que dice el cruce, como un hallazgo más de la lectura. [[nivel, texto]…] */
     public static function hallazgos(array $c): array {
-        if (!$c['leida']) return [];
+        if (!$c['leida'] || !empty($c['callar'])) return [];      // (está mal por otra cosa, o ya se regresó: no se busca mejor, y lo que no vio la lectura barata no se afirma)
+        $busca = self::pendiente($c);
+        if (!$c['lista'] && $busca) return [['duda', 'Falta volver a buscar la lista del personal, con más cuidado.']];
+        if (!$c['lista'] && !empty($c['sencilla'])) return [['duda', 'No se vio la lista del personal: hay que buscarla en la hoja. Si no la trae, sube el documento donde vienen los nombres.']];
+        if (!$c['lista'] && $c['total'] && $c['estan'] === $c['total']) return [['bien', $c['total'] === 1 ? 'La persona registrada se buscó en la hoja: sí está.' : 'Las ' . $c['total'] . ' personas registradas se buscaron en la hoja: sí están.']];
         if (!$c['lista']) return $c['modo'] === 'S' ? [['mal', 'No trae la lista del personal: sube el documento donde vienen los nombres.']] : [['bien', 'No trae nombres del personal.']];
         if (!$c['total']) return [['bien', 'Trae ' . $c['lista'] . ($c['lista'] === 1 ? ' persona' : ' personas') . '. Todavía no hay nadie registrado.']];
-        $de = fn($e) => array_values(array_map(fn($f) => $f['nombre'], array_filter($c['filas'], fn($f) => $f['e'] === $e)));
+        $de = fn($e) => array_values(array_map(fn($f) => $f['nombre'], array_filter($c['filas'], fn($f) => $f['e'] === $e && (!$busca || $f['m']))));      // si falta volver a buscar, sólo lo que marcó una persona
         $no = $de('no'); $du = array_values(array_filter($c['filas'], fn($f) => $f['e'] === 'duda')); $h = [];
         $lista = fn(array $x) => implode(', ', array_slice($x, 0, 6)) . (count($x) > 6 ? ' y ' . (count($x) - 6) . ' más' : '');
-        if ($no) $h[] = count($no) === $c['total'] ? [$c['modo'] === 'S' ? 'mal' : 'duda', $c['total'] === 1 ? 'No aparece ' . $no[0] . '.' : 'No aparece ninguna de las ' . $c['total'] . ' personas registradas.']
+        if ($no) $h[] = count($no) === $c['total'] ? [$c['modo'] === 'S' && empty($c['sencilla']) ? 'mal' : 'duda', $c['total'] === 1 ? 'No aparece ' . $no[0] . '.' : 'No aparece ninguna de las ' . $c['total'] . ' personas registradas.']
                                                    : ['duda', 'No ' . (count($no) === 1 ? 'aparece' : 'aparecen') . ' ' . count($no) . ' de ' . $c['total'] . ': ' . $lista($no) . '.'];
         // (cuidado 65) de quien viene en el de otra empresa de su cadena, en cuál
-        foreach (array_slice(array_filter($c['filas'], fn($f) => ($f['otra'] ?? '') !== ''), 0, 4) as $f) $h[] = ['duda', $f['nombre'] . ' viene en el de «' . $f['otra'] . '»: regístrala con esa empresa.'];
+        if (!$busca) foreach (array_slice(array_filter($c['filas'], fn($f) => ($f['otra'] ?? '') !== ''), 0, 4) as $f) $h[] = ['duda', $f['nombre'] . ' viene en el de «' . $f['otra'] . '»: regístrala con esa empresa.'];
         foreach (array_slice($du, 0, 4) as $f) $h[] = ['duda', $f['nombre'] . ': ' . mb_strtolower(mb_substr($f['tx'], 0, 1)) . mb_substr($f['tx'], 1) . '.'];
         $ver = $de('ver'); if ($ver) $h[] = ['duda', 'Falta buscar a ' . $lista($ver) . ': se ' . (count($ver) === 1 ? 'registró' : 'registraron') . ' después de aprobarlo.'];
-        if (!$no && !$du && !$ver) $h[] = ['bien', $c['total'] === 1 ? 'Aparece la persona registrada.' : 'Aparecen las ' . $c['total'] . ' personas registradas.'];
+        if ($busca) $h[] = ['duda', 'Falta volver a buscar, con más cuidado, a ' . $lista(array_values(array_map(fn($f) => $f['nombre'], array_filter($c['filas'], fn($f) => in_array($f['e'], ['no', 'ver'], true) && !$f['m'])))) . '.'];
+        if (!$no && !$du && !$ver && !$busca) $h[] = ['bien', $c['total'] === 1 ? 'Aparece la persona registrada.' : 'Aparecen las ' . $c['total'] . ' personas registradas.'];
         return $h;
     }
     /** El análisis con lo del personal de este momento: sus hallazgos y su dictamen */
     public static function enIa(?array $ia, ?array $c): ?array {
         if (!$ia || !$c || ($ia['estado'] ?? '') !== 'ok') return $ia;
-        $h = array_merge(self::hallazgos($c), $ia['hallazgos']); $o = ['mal' => 0, 'duda' => 1, 'bien' => 2];
+        $h = array_merge(!$c['lista'] && ($ia['datos']['legible'] ?? '') === 'no' ? [] : self::hallazgos($c), $ia['hallazgos']); $o = ['mal' => 0, 'duda' => 1, 'bien' => 2];      // (borroso: que no diga «no trae la lista», sino que no se lee)
         usort($h, fn($a, $b) => $o[$a[0]] <=> $o[$b[0]]);
         $n = array_column($h, 0);
         $ia['hallazgos'] = $h;

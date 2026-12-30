@@ -44,7 +44,8 @@ async function toast(p, re) {
   return texto(p, '#toast');
 }
 const PUERTO_G = 8796 + 5, CONFIG = '/tmp/ca-plantas/controlaccesos-lal/config/config.php';
-fs.writeFileSync('/tmp/ca-doc-ia.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
+const HOJA_T = '/tmp/ca-doc-ia-' + process.pid + '.pdf'; process.on('exit', () => { try { fs.unlinkSync(HOJA_T); } catch (e) {} });      // una por corrida
+fs.writeFileSync(HOJA_T, '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
 (async () => {
   const { geminiFalso, bien } = await import('./gemini_falso.mjs');
   const orig = fs.readFileSync(CONFIG, 'utf8');
@@ -75,7 +76,7 @@ fs.writeFileSync('/tmp/ca-doc-ia.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> e
       await p.locator('[data-dpanel=docs] .dreq', { hasText: nombre }).locator('[data-subir]').first().click();
       await p.waitForSelector('#dsub:not([hidden])');
       if (fecha) await p.fill('#dsub-fecha', fecha);
-      fs.appendFileSync('/tmp/ca-doc-ia.pdf', '% otro\n'); await p.setInputFiles('#dsub-a', '/tmp/ca-doc-ia.pdf');
+      fs.appendFileSync(HOJA_T, '% otro\n'); await p.setInputFiles('#dsub-a', HOJA_T);
       await p.waitForSelector('#dsub-hojas .pdf');
       await p.click('#dsub-enviar');
       await p.waitForSelector('#dsub', { state: 'hidden' });
@@ -108,7 +109,7 @@ fs.writeFileSync('/tmp/ca-doc-ia.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> e
     const PT = (await api('LOGIN', '', { usuario: 'montajes.demo', password: 'Muro-Alto-26' })).token;
     const tipos = (await api('DOC_TIPOS', 'tok-admin')).tipos, acta = tipos.find(t => /Acta/.test(t.nombre)).id;
     await api('DOC_SUBIR', PT, { uid: 'sin-leer-0001', tipo_id: acta, archivos: 1 });
-    const fd = new FormData(); fd.append('action', 'DOC_ARCHIVO'); fd.append('uid', 'sin-leer-0001'); fd.append('n', '1'); fd.append('archivo', new Blob([fs.readFileSync('/tmp/ca-doc-ia.pdf')], { type: 'application/pdf' }), 'a.pdf');
+    const fd = new FormData(); fd.append('action', 'DOC_ARCHIVO'); fd.append('uid', 'sin-leer-0001'); fd.append('n', '1'); fd.append('archivo', new Blob([fs.readFileSync(HOJA_T)], { type: 'application/pdf' }), 'a.pdf');
     await fetch(LAL + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer ' + PT }, body: fd });
     await a.reload();
     await a.waitForFunction(() => document.querySelectorAll('#cola .item').length === 3 && document.querySelectorAll('#cola [data-ia=bien]').length === 2);
@@ -145,7 +146,7 @@ fs.writeFileSync('/tmp/ca-doc-ia.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> e
     ok(true, 'la revisión ve que la empresa lo pidió');
 
     // ── 5) La fila cambia sola mientras se revisa: lo que se ve es lo que se decide ──
-    const PDF0 = fs.readFileSync('/tmp/ca-doc-ia.pdf'), nuevos = ['REPSE', 'IMSS', 'INFONAVIT'].map(x => tipos.find(t => t.ambito === 'E' && t.nombre.includes(x)));
+    const PDF0 = fs.readFileSync(HOJA_T), nuevos = ['REPSE', 'IMSS', 'INFONAVIT'].map(x => tipos.find(t => t.ambito === 'E' && t.nombre.includes(x)));
     for (const [i, x] of nuevos.entries()) {
       await api('DOC_SUBIR', PT, { uid: 'fila-000' + i, tipo_id: x.id, archivos: 1, fecha: dia(hoy, -1), vence: dia(hoy, 300) });
       const f = new FormData(); f.append('action', 'DOC_ARCHIVO'); f.append('uid', 'fila-000' + i); f.append('n', '1'); f.append('archivo', new Blob([PDF0, '% ' + i], { type: 'application/pdf' }), 'a.pdf');

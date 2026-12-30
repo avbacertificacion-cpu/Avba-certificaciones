@@ -872,9 +872,10 @@
     };
   }
 
-  var FICHA = 0;      // la empresa abierta
+  var FICHA = 0, FD = null;      // la empresa que se pidió, y la que se está viendo (lo que contestó el servidor): lo que se toca es de ésta
+  function laQueSeVe() { return FD ? FD.empresa.id : FICHA; }
   var DOC = CA_DOC.iniciar({ api: api, sinSesion: function () { fuera(); }, token: function () { return ses.token; }, toast: toast, revisa: true, marca: INVITA, previa: previa,
-                             empresaId: function () { return FICHA; }, recargar: function () { contarEmpresas(); return cargarFicha(FICHA); }, alBuscar: seBusco,
+                             empresaId: laQueSeVe, recargar: function () { contarEmpresas(); return FICHA ? cargarFicha(FICHA) : Promise.resolve(); }, alBuscar: seBusco,
                              revisar: ADMIN && !previa || ses.rol === 'REVISOR' ? revisarUno : null, regresar: previa || PLANTA ? null : abrirRegresar,
                              eliminar: function (p) { abrirFin({ persona_id: p.id }); } });      // (cuidado 68) los datos de quien ya se dio de baja, si lo pide
 
@@ -896,6 +897,7 @@
   document.querySelector('.tabs').addEventListener('click', function (ev) { var b = ev.target.closest('[data-tab]'); if (b) irTab(b.getAttribute('data-tab')); });
 
   /* ── Por revisar ── */
+  var IA_GRATIS = false;      // encendida, aunque se haya llegado a un límite: el SUA en PDF lo lee la plataforma y no cuesta
   var COLA = [], MOTIVOS = [], IA_ON = false, LEYENDO = 0, PIDE = 0;      // PIDE: el que se pidió leer mientras se leía otro
   function chipIa(d) {
     if (LEYENDO === d.id) return '<span class="dchip" data-ia="va">🤖 Leyendo…</span>';
@@ -908,8 +910,8 @@
   }
   /** Lo que llegó sin leerse (la empresa cerró la página antes): se lee aquí, uno a la vez */
   function leerPendientes() {
-    if (!IA_ON || LEYENDO || document.hidden) return;
-    var d = COLA.filter(function (x) { return (!x.ia || (x.ia.estado !== 'ok' && x.ia.intentos < 3)) && !(FALLO[x.id] > Date.now() - 6e5); })[0];
+    if (!(IA_ON || IA_GRATIS) || LEYENDO || document.hidden) return;
+    var d = COLA.filter(function (x) { return (IA_ON || (x.personal && x.personal.modo === 'S')) && (!x.ia || (x.ia.estado !== 'ok' && x.ia.intentos < 3)) && !(FALLO[x.id] > Date.now() - 6e5); })[0];
     if (d) leerDoc(d, false);
   }
   // Uno que no se puede leer no detiene a los demás: se intenta otra vez a los 10 minutos. Con dos seguidos es el servicio: se espera a la siguiente vuelta (cargarCola, cada minuto)
@@ -946,7 +948,7 @@
     return api('DOC_COLA', q ? { q: q } : null, 'GET').then(function (r) {
       if (q !== $('cola-q').value.trim()) return;                              // ya se escribió otra cosa
       if (r.status !== 'success') { $('cola-tx').textContent = r.message || 'No se pudo leer.'; sinCifras(['cf-rev']); return; }
-      COLA = r.cola || []; MOTIVOS = r.motivos || []; IA_ON = !!r.ia_activa && !previa;
+      COLA = r.cola || []; MOTIVOS = r.motivos || []; IA_ON = !!r.ia_activa && !previa; IA_GRATIS = !!r.ia_gratis && !previa;
       $('n-cola').textContent = r.total;
       $('cf-rev').textContent = r.revisados_hoy || 0; $('cf-rev-tx').textContent = (MEDICO ? (r.revisados_hoy === 1 ? 'validado o regresado' : 'validados o regresados') : r.revisados_hoy === 1 ? 'revisado' : 'revisados') + ' por ti hoy';
       avisoMedico(r.medico);
@@ -976,7 +978,7 @@
     $('por-buscar').innerHTML = l.map(function (x) {
       var n = x.personas, uno = n.length === 1;
       return '<button class="item doc" type="button" data-buscar="' + x.empresa_id + '">' + ico(I_PERSONA) + '<span class="n"><b>Busca a ' + (uno ? esc(n[0]) : n.length + ' personas') + ' en: ' + esc(x.tipo) + '</b><small class="de-q">' + esc(x.empresa) + '</small>' +
-        '<small>' + (uno ? '' : esc(n.slice(0, 4).join(', ') + (n.length > 4 ? ' y ' + (n.length - 4) + ' más' : '')) + '. ') + (x.leido ? 'No ' + (uno ? 'viene' : 'vienen') + ' en el que se aprobó: ' + (uno ? 'se registró' : 'se registraron') + ' después. Si la empresa mandó su alta del IMSS, toca «Sí está»' : (uno ? 'Se registró' : 'Se registraron') + ' después de aprobarlo') + '. Mientras, no ' + (uno ? 'puede' : 'pueden') + ' entrar.</small><span class="pie"><span class="dchip ambar">Falta buscar</span><span class="ir">Abrir ›</span></span></span></button>';
+        '<small>' + (uno ? '' : esc(n.slice(0, 4).join(', ') + (n.length > 4 ? ' y ' + (n.length - 4) + ' más' : '')) + '. ') + (x.falta ? 'Todavía no ' + (uno ? 'se le encuentra' : 'se les encuentra') + ' en el que se aprobó' + (x.busca ? ': al abrirlo se busca con más cuidado' : '') + '. Si ' + (uno ? 'la viste' : 'los viste') + ' en la hoja, toca «Sí está»' : x.leido ? 'No ' + (uno ? 'viene' : 'vienen') + ' en el que se aprobó: ' + (uno ? 'se registró' : 'se registraron') + ' después. Si la empresa mandó su alta del IMSS, toca «Sí está»' : (uno ? 'Se registró' : 'Se registraron') + ' después de aprobarlo') + '. Mientras, no ' + (uno ? 'puede' : 'pueden') + ' entrar.</small><span class="pie"><span class="dchip ambar">Falta buscar</span><span class="ir">Abrir ›</span></span></span></button>';
     }).join('');
   }
   $('por-buscar').addEventListener('click', function (ev) { var b = ev.target.closest('[data-buscar]'); if (b) { FICHA = +b.getAttribute('data-buscar'); irTab('emp'); window.scrollTo({ top: 0 }); } });
@@ -992,7 +994,7 @@
   function revisarUno(id) {
     api('DOC_COLA', { id: id }, 'GET').then(function (r) {
       if (r.status !== 'success' || !(r.cola || []).length) { toast(r.message || 'Ese documento ya no espera revisión.', true); if (FICHA) cargarFicha(FICHA); return; }
-      COLA = r.cola; MOTIVOS = r.motivos || []; IA_ON = !!r.ia_activa && !previa; abrirRev(0);
+      COLA = r.cola; MOTIVOS = r.motivos || []; IA_ON = !!r.ia_activa && !previa; IA_GRATIS = !!r.ia_gratis && !previa; abrirRev(0);
     }).catch(function (e) { toast(e.message, true); });
   }
   var REG = 0;
@@ -1081,7 +1083,8 @@
     contarEmpresas(); if (FICHA) return cargarFicha(FICHA); if (TAB === 'cola') pintarCola();
   }
   $('rev-personal').addEventListener('click', function (ev) {
-    var b = ev.target.closest('[data-lista-si]'); if (!b || !R) return;
+    var b = ev.target.closest('[data-lista-si]'), le = ev.target.closest('[data-lista-leer]'); if (le && R) { le.disabled = true; if (LEYENDO) { PIDE = R.d.id; pintarIaRev(R.d); } else leerDoc(R.d, true); return; }
+    if (!b || !R) return;
     var id = R.d.id;
     DOC.marcarLista(b).then(function (ok) { if (ok) cargarCola().then(function () { var x = COLA.filter(function (z) { return z.id === id; })[0]; if (R && R.d.id === id && x) { R.d = x; pintarIaRev(x); pintarPersonalRev(x); } }); });
   });
@@ -1177,9 +1180,11 @@
     if (MEDICO && d.ia && d.ia.salud && d.ia.salud.puntos) d.ia.salud.puntos.forEach(function (h) { if (h[0] === 'mal') pre.push('✖ ' + h[1]); });
     if (q1 && q2 && q1 !== q2) pre.push('La fecha que se va a guardar es ' + DOC.dmy(q1) + ' y el documento dice ' + DOC.dmy(q2) + '.');
     if (pre.length && !confirm(pre.join('\n') + '\n\n¿' + (MEDICO ? 'Validarlo' : 'Aprobarlo') + ' de todos modos?')) return;
-    var no = d.personal && d.personal.modo === 'S' ? d.personal.filas.filter(function (f) { return f.e === 'no'; }) : [];
-    if (no.length && !confirm('No ' + (no.length === 1 ? 'aparece ' : 'aparecen ') + no.slice(0, 5).map(function (f) { return f.nombre; }).join(', ') + (no.length > 5 ? ' y ' + (no.length - 5) + ' más' : '') +
-      '. Si lo apruebas, los demás quedan cubiertos y ' + (no.length === 1 ? 'esa persona no puede' : 'ellos no pueden') + ' entrar hasta que venga en uno nuevo o marques «Sí está». ¿Aprobar?')) return;
+    var li = d.personal || {}; if (li.modo === 'S' && li.leida && !li.lista && li.filas.some(function (f) { return f.e === 'ver'; }) &&
+      !confirm((li.segunda || li.luego ? 'Todavía no' : 'No') + ' se ve ningún nombre en este documento. Si lo apruebas, nadie de esta empresa puede entrar con él hasta que se encuentre su nombre o marques «Sí está» en cada quien. ¿Aprobarlo?')) return;
+    var no = d.personal && d.personal.modo === 'S' ? d.personal.filas.filter(function (f) { return f.e === 'no'; }) : [], busca = li.segunda || li.luego || li.callar;
+    if (no.length && !confirm((busca && no.some(function (f) { return !f.m; }) ? 'Todavía falta volver a buscar, con más cuidado, a ' : 'No ' + (no.length === 1 ? 'aparece ' : 'aparecen ')) + no.slice(0, 5).map(function (f) { return f.nombre; }).join(', ') + (no.length > 5 ? ' y ' + (no.length - 5) + ' más' : '') +
+      '. Si lo apruebas, los demás quedan cubiertos y ' + (no.length === 1 ? 'esa persona no puede' : 'ellos no pueden') + ' entrar hasta que ' + (busca ? 'aparezca, ' : '') + 'venga en uno nuevo o marques «Sí está». ¿Aprobar?')) return;
     revisar('aprobar', Object.assign(LEYENDO === d.id ? { sin_esperar: 1 } : {}, d.vigencia === 'D' ? { fecha: $('rv-fecha').value, hasta: $('rv-vence').value } : { fecha: $('rv-fecha').value, vence: $('rv-vence').value }));      // (si la lee esta misma página, ya se preguntó)
   });
   function pedirMotivo(accion) {
@@ -1230,7 +1235,7 @@
     $('ia-c').hidden = false; $('b-ia').hidden = previa;
     $('ia-tx').innerHTML = !c.conectada ? '🤖 <b>Lectura automática:</b> sin conectar. Con su clave, cada documento se lee solo en cuanto llega.'
       : '🤖 <b>Lectura automática:</b> ' + (c.activa ? 'encendida, ' + MODOS[c.modo] : 'apagada') + ' · ' + r.analizados + (r.analizados === 1 ? ' documento leído' : ' documentos leídos') +
-        (c.activa && c.falla ? '<br><span style="color:var(--rojo)">No está leyendo (' + esc(dmyH(c.falla.cuando)) + '): ' + esc(c.falla.texto) + '</span>' : '');
+        (c.activa && c.falla ? '<br><span style="color:var(' + (c.falla.parcial ? '--ambar)">Se está leyendo, aunque no del todo bien (' : '--rojo)">No está leyendo (') + esc(dmyH(c.falla.cuando)) + '): ' + esc(c.falla.texto) + '</span>' : '');
     $('b-ia').textContent = c.conectada ? 'Configurar' : 'Conectar la lectura';
   }
 
@@ -1285,11 +1290,12 @@
   function volverALista() { FICHA = 0; $('ficha').hidden = true; $('emp-todas').hidden = false; CA_DOC.ATRAS.cerrar('ficha'); cargarEmpresas().then(function () { if (TAB === 'emp') window.scrollTo({ top: ALTURA }); }); }
   $('b-ficha-volver').addEventListener('click', volverALista);
 
-  var FD = null;
   function cargarFicha(id) {
     FICHA = id;
+    function seQueda() { if (FICHA === id) FICHA = FD && !$('ficha').hidden ? FD.empresa.id : 0; }      // no se pudo abrir: sigue la que se ve
     return api('DOC_EMPRESA', { id: id }, 'GET').then(function (r) {
-      if (r.status !== 'success') { toast(r.message || 'No se pudo abrir.', true); return; }
+      if (FICHA !== id) return;      // ya se abrió otra, o se regresó a la lista: la respuesta que llega tarde no se pinta encima
+      if (r.status !== 'success') { seQueda(); toast(r.message || 'No se pudo abrir.', true); return; }
       FD = r;
       $('emp-todas').hidden = true; $('ficha').hidden = false; CA_DOC.ATRAS.abrir('ficha', volverALista);      // el botón «atrás» cierra la ficha, no saca de la página
       var e = r.empresa, s = r.resumen;
@@ -1323,7 +1329,7 @@
       pintarSub(r);
       pintarFin(r);
       DOC.pintar($('f-doc'), r);
-    }).catch(function (e) { toast(e.message, true); });
+    }).catch(function (e) { seQueda(); toast(e.message, true); });
   }
   /* ── (cuidado 68) El registro en Excel y, al terminar el proyecto, eliminar los documentos ── */
   function bajarRegistro(b, id) {
@@ -1335,7 +1341,7 @@
     }).catch(function (e) { b.disabled = false; toast(e.message, true); });
   }
   $('b-emp-excel').addEventListener('click', function () { bajarRegistro(this, 0); });
-  $('b-emp-registro').addEventListener('click', function () { bajarRegistro(this, FICHA); });
+  $('b-emp-registro').addEventListener('click', function () { bajarRegistro(this, laQueSeVe()); });
   function pintarFin(r) {
     var x = r.eliminado;
     $('fin-tx').textContent = x ? 'Sus documentos se eliminaron el ' + dmyH(x.cuando) + ' (' + x.por + '). Quedan los registros: qué documento era, de quién y hasta cuándo valía.'
@@ -1361,7 +1367,7 @@
       abrirV('fin-v'); $('fin-pal').focus();
     }).catch(function (e) { toast(e.message, true); });
   }
-  $('b-emp-fin').addEventListener('click', function () { abrirFin({ empresa_id: FICHA }); });
+  $('b-emp-fin').addEventListener('click', function () { abrirFin({ empresa_id: laQueSeVe() }); });
   $('fin-no').addEventListener('click', function () { FIN = null; cerrarV('fin-v'); });
   CIERRA['fin-v'] = function () { FIN = null; cerrarV('fin-v'); };
   $('f-fin').addEventListener('input', function () { $('fin-ok').disabled = $('fin-pal').value.trim().toUpperCase() !== 'ELIMINAR' || !$('fin-pass').value; $('fin-err').hidden = true; });
@@ -1450,8 +1456,10 @@
     }
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(hecho, aMano); else aMano();
   });
+  var IC = 0;
   $('b-emp-correo').addEventListener('click', function () {
     if (!FD) return;
+    IC = FD.empresa.id;      // de quién es la ventana, aunque atrás se abra otra
     $('ic-tit').textContent = $('b-emp-correo').textContent.replace('✉ ', '');
     $('ic-de').textContent = FD.empresa.nombre;
     $('ic-tx').textContent = ACCESO === 'nuevo' ? 'Se le crea su usuario (sale de su nombre) y su contraseña, y le llegan por correo. Lo que ya registraste, subiste o marcaste se queda.'
@@ -1472,7 +1480,7 @@
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c)) { mal('Escribe un correo válido (por ejemplo, contacto@empresa.com).'); return; }
     $('ic-ok').disabled = true;
     // La ventana ya dijo qué pasa con la contraseña que usa hoy
-    mandarAcceso(Object.assign({ empresa_id: FICHA, correo: c, nota: $('ic-nota').value.trim(), aunque: 1 }, $('ic-c-cta').hidden ? {} : { usuario_id: +$('ic-cta').value })).then(function (r) {
+    mandarAcceso(Object.assign({ empresa_id: IC, correo: c, nota: $('ic-nota').value.trim(), aunque: 1 }, $('ic-c-cta').hidden ? {} : { usuario_id: +$('ic-cta').value })).then(function (r) {
       $('ic-ok').disabled = false;
       if (r.status === 'no') return;
       if (r.status !== 'success') { mal(r.message || 'No se pudo mandar.'); return; }
@@ -1523,9 +1531,9 @@
   });
 
   /* Las cuentas del portal (Administración AVBA y el administrador de la planta) */
-  var CC = null;
+  var CC = null, CE = 0;
   $('b-cta-nueva').addEventListener('click', function () {
-    CC = null; $('cta-v-tit').textContent = 'Otra cuenta para ' + FD.empresa.nombre; $('cta-v-de').textContent = 'Para entrar al portal de proveedores.';
+    CC = null; CE = FD.empresa.id; $('cta-v-tit').textContent = 'Otra cuenta para ' + FD.empresa.nombre; $('cta-v-de').textContent = 'Para entrar al portal de proveedores.';
     $('c-c-usuario').hidden = false; $('c-c-nombre').hidden = false; $('c-l-pass').textContent = 'Contraseña';
     $('c-usuario').value = ''; $('c-nombre').value = ''; $('c-pass').value = ''; $('c-err').hidden = true;
     abrirV('cta-v'); $('c-usuario').focus();
@@ -1552,7 +1560,7 @@
   $('f-cta').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var acc = CC ? 'DOC_CUENTA_EDITAR' : 'DOC_CUENTA_CREAR';
-    var p = CC ? { id: CC, password: $('c-pass').value } : { empresa_id: FICHA, usuario: $('c-usuario').value.trim(), cuenta_nombre: $('c-nombre').value, password: $('c-pass').value };
+    var p = CC ? { id: CC, password: $('c-pass').value } : { empresa_id: CE, usuario: $('c-usuario').value.trim(), cuenta_nombre: $('c-nombre').value, password: $('c-pass').value };
     if (CC && $('c-pass').value.length < 8) { $('c-err').textContent = 'La contraseña lleva al menos 8 caracteres.'; $('c-err').hidden = false; return; }
     $('c-ok').disabled = true;
     api(acc, p).then(function (r) {

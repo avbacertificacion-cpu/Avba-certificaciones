@@ -19,6 +19,8 @@ uploads/demo-documental/
 # ── Lo que generan las pruebas locales (tests/referencia/correr.sh) ─
 tests/referencia/**/*.png
 tests/referencia/**/*.pdf
+# (el banco del lector de PDF sí se guarda: son inventados y sin ellos php/lector_pdf no corre, cuidado 73)
+!tests/referencia/pdf/*.pdf
 tests/referencia/**/*.jpg
 tests/referencia/**/*.csv
 tests/referencia/**/*.xlsx

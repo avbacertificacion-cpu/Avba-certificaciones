@@ -28,6 +28,7 @@
   .est .luz{flex:none;width:14px;height:14px;border-radius:50%;background:#9AA3B2;margin-top:5px}
   .est.bien .luz{background:#2F8F3A;box-shadow:0 0 0 5px #E8F3E1}
   .est.mal .luz{background:#C0392B;box-shadow:0 0 0 5px #FCEBEB}
+  .est.ojo .luz{background:#C98A00;box-shadow:0 0 0 5px #FFF3D6}
   .est h2{font-size:19px;margin:0 0 4px}
   .est p{margin:0}
   .datos-ia{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 18px;margin:16px 0 0;padding-top:14px;border-top:1px solid var(--borde)}
@@ -129,9 +130,10 @@
           <div id="m-listas-c"><p style="margin:16px 0 4px"><b>El SUA, la carta responsiva y los documentos médicos</b></p>
           <div class="opc" id="m-listas">
             <label><input type="radio" name="lista" value="ahorro"><span><b>Primero el básico y, si no basta, el preciso <em class="etq verde" style="font-style:normal">Recomendado</em></b><small>El preciso entra si alguien no aparece en la lista o algo sale mal, y siempre en el certificado médico, que casi siempre viene a mano. <span id="m-hoy-lista"></span></small></span></label>
-            <label><input type="radio" name="lista" value="preciso"><span><b>Siempre el preciso</b><small>Cuesta varias veces más.</small></span></label>
+            <label><input type="radio" name="lista" value="siempre"><span><b>Siempre el preciso</b><small>Cuesta varias veces más.</small></span></label>
             <label><input type="radio" name="lista" value="mismo"><span><b>Siempre el básico</b><small>En una lista escaneada a veces se salta un nombre: AVBA lo busca a mano.</small></span></label>
           </div>
+          <div class="aviso mal" id="m-sin" hidden>Hoy no contesta ningún modelo preciso de Google: esos documentos se leen sólo con el básico. Se vuelve a intentar solo cada hora.</div>
           <p class="ayuda" style="margin:8px 0 14px">Un SUA que viene como PDF con letras (el que exporta el programa del IMSS) lo lee la plataforma, sin costo.</p></div>
           <div class="aviso mal" id="m-err" hidden role="alert"></div>
           <div class="fila" style="align-items:center"><button class="btn" type="submit" id="b-modelo">Usar este modelo</button><button class="enl" type="button" id="b-lista">Actualizar la lista</button></div>
@@ -222,23 +224,24 @@
     b.hidden = !c.tope_mes; b.className = 'g-barra' + (pct >= 100 ? ' lleno' : pct >= 75 ? ' casi' : ''); b.firstChild.style.width = pct + '%';
     var l = g.en.map(function (x) { return [x.que, x.lecturas, x.pesos]; }); if (p && p.lecturas) l.push(['Área de pruebas', p.lecturas, p.pesos]);
     $('g-en').hidden = !l.length; $('g-en').innerHTML = l.map(function (x) { return '<li><span>' + esc(x[0]) + ' <small>(' + miles(x[1]) + ')</small></span><b>' + pesos(x[2]) + '</b></li>'; }).join('');
-    $('u-tx').textContent = (c.sin_saldo ? 'Se llegó al límite del mes: los documentos ya no se leen solos y AVBA los revisa a mano, hasta que empiece el otro mes o lo subas aquí.' : 'Al llegar a cualquiera de los dos límites se deja de leer y AVBA revisa a mano.') +
+    $('u-tx').textContent = (c.sin_saldo ? 'Se llegó al límite del mes: los documentos ya no se leen solos y AVBA los revisa a mano, hasta que empiece el otro mes o lo subas aquí.' : 'Al llegar a cualquiera de los dos límites se deja de leer y AVBA revisa a mano. El SUA que llega como PDF del programa se sigue leyendo: no cuesta.') +
       (g.desde ? ' Se cuenta desde el ' + g.desde.slice(8, 10) + '/' + g.desde.slice(5, 7) + '/' + g.desde.slice(0, 4) + '.' : '');
   }
   function pintar(r) {
     U = r; IA = r.ia;
-    var c = IA, mal = c.ilegible || (c.conectada && c.activa && (c.falla || c.sin_saldo || c.lleno)), e = $('estado');
-    e.className = 'est' + (mal ? ' mal' : c.conectada && c.activa ? ' bien' : '');
-    $('e-tit').textContent = c.ilegible ? 'Hay que volver a pegar la clave' : !c.conectada ? 'Sin conectar' : !c.activa ? 'Apagada' : c.sin_saldo ? 'Llegó al límite del mes' : c.lleno ? 'Llegó al límite de hoy' : c.falla ? 'Con un problema' : 'Funcionando';
+    var c = IA, ojo = !!(c.falla ? c.falla.parcial : c.sin_preciso), mal = c.ilegible || (c.conectada && c.activa && (c.falla && !ojo || c.sin_saldo || c.lleno)), e = $('estado');      // ojo: lee, y sólo falta el modelo preciso
+    e.className = 'est' + (mal ? ' mal' : c.conectada && c.activa ? (ojo ? ' ojo' : ' bien') : '');
+    $('e-tit').textContent = c.ilegible ? 'Hay que volver a pegar la clave' : !c.conectada ? 'Sin conectar' : !c.activa ? 'Apagada' : c.sin_saldo ? 'Llegó al límite del mes' : c.lleno ? 'Llegó al límite de hoy' : ojo ? 'Funcionando, pero sin el modelo preciso' : c.falla ? 'Con un problema' : 'Funcionando';
     $('e-tx').textContent = c.ilegible ? 'Cambiaron los datos de la base en el servidor y la clave guardada ya no se puede leer. Pégala otra vez abajo.'
       : !c.conectada ? 'Con la clave de Gemini, cada documento que suben las empresas se lee solo y se compara con lo registrado: de quién es, su fecha y si ya venció.'
       : !c.activa ? 'La clave sigue guardada, pero los documentos no se leen solos.'
       : c.sin_saldo ? 'Los documentos ya no se leen solos: AVBA los revisa a mano hasta que empiece el otro mes o subas el límite, abajo.'
       : c.lleno ? 'Hoy ya se hicieron ' + miles(c.tope) + ' lecturas: los demás documentos se leen mañana, o sube el límite, abajo.'
       : c.falla ? c.falla.texto + ' (' + cuando(c.falla.cuando) + ')'
+      : ojo ? 'Los documentos se leen, pero el SUA y lo médico sólo con el básico. Se vuelve a intentar solo cada hora.'
       : 'Cada documento se lee solo en cuanto llega.';
     var d = !c.conectada ? [] : [['Modelo en uso', '<span class="codigo">' + esc(c.modelo || 'por elegir') + '</span>'], ['Última vez que funcionó', esc(c.ok ? cuando(c.ok) : 'todavía no')],
-      ['Lecturas de hoy', miles(r.hoy) + ' de ' + miles(c.tope)]];
+      ['Lecturas de hoy', miles(r.hoy) + ' de ' + miles(c.tope) + (r.gratis_hoy ? ' <small>y ' + miles(r.gratis_hoy) + ' sin costo</small>' : '')]];
     $('e-datos').innerHTML = d.map(function (x) { return '<div><dt>' + x[0] + '</dt><dd>' + x[1] + '</dd></div>'; }).join('');
     $('e-datos').hidden = $('e-bot').hidden = !c.conectada;
     $('b-activa').textContent = c.activa ? 'Apagar' : 'Encender';
@@ -254,7 +257,7 @@
     // 2, 3 y 4
     $('conectada').hidden = !c.conectada;
     if (!c.conectada) return;
-    pon('eleccion', c.eleccion); pon('lista', c.lista); $('m-hoy-lista').innerHTML = c.eleccion === 'basico' && c.lista !== 'mismo' && c.modelo_lista && c.modelo_lista !== c.modelo ? 'Hoy: <span class="codigo">' + esc(c.modelo_lista) + '</span>' : ''; pintarFijo();
+    pon('eleccion', c.eleccion); pon('lista', c.lista); $('m-hoy-lista').innerHTML = c.lista !== 'mismo' && c.modelo_lista && c.modelo_lista !== c.modelo ? 'Hoy: <span class="codigo">' + esc(c.modelo_lista) + '</span>' : ''; $('m-sin').hidden = !c.sin_preciso; pintarHoy(); pintarFijo();
     pon('modo', c.modo);
     $('tope').value = c.tope; $('tope-mes').value = c.tope_mes;
     pintarGasto(r.gasto, c);
@@ -306,7 +309,7 @@
       ocupado($('b-lista'));
       if (r.status !== 'success') { MODELOS = null; $('m-cuando').textContent = 'No se pudo traer la lista: ' + r.message; return; }
       MODELOS = r.modelos; AUTO = r.auto;
-      ['basico', 'preciso'].forEach(function (k) { var m = MODELOS.filter(function (x) { return x.id === AUTO[k]; })[0]; $('m-hoy-' + k).innerHTML = AUTO[k] ? 'Hoy: <code>' + esc(AUTO[k]) + '</code>' + (m && m.centavos ? ', ' + costo(m) : '') : ''; });
+      pintarHoy();
       var g = { basico: 'Básicos (Flash-Lite)', preciso: 'Más precisos (Flash)', otro: 'Otros' }, antes = $('m-lista').value;
       $('m-lista').innerHTML = Object.keys(g).map(function (f) {
         var l = MODELOS.filter(function (m) { return m.familia === f; });
@@ -316,6 +319,13 @@
       $('m-cuando').textContent = 'Lista de Google ' + cuando(r.cuando) + ': ' + MODELOS.length + ' modelos que leen documentos.';
       if (aviso) toast('La lista está al día.');
     }).catch(function (e) { ocupado($('b-lista')); MODELOS = null; $('m-cuando').textContent = e.message; });
+  }
+  /** Con qué se leería con cada opción automática; en la que está puesta, el que de verdad se usa: uno más nuevo que cueste más no entra solo */
+  function pintarHoy() {
+    ['basico', 'preciso'].forEach(function (k) {
+      var id = IA.eleccion === k && IA.modelo ? IA.modelo : AUTO[k], m = (MODELOS || []).filter(function (x) { return x.id === id; })[0];
+      $('m-hoy-' + k).innerHTML = id && MODELOS && MODELOS.length ? 'Hoy: <code>' + esc(id) + '</code>' + (m && m.centavos ? ', ' + costo(m) : '') : '';
+    });
   }
   /** (cuidado 73) Lo que cuesta una hoja con ese modelo */
   function costo(m) { return 'unos ' + Math.round(m.centavos) + ' centavos por hoja'; }
@@ -327,8 +337,8 @@
     pintarFijo();
   }
   function pintarFijo() {
-    $('m-listas-c').hidden = radio('eleccion') !== 'basico';                  // con el preciso o con uno fijo, todo se lee con ése
     var f = radio('eleccion') === 'fijo', v = $('m-lista').value, m = (MODELOS || []).filter(function (x) { return x.id === v; })[0];
+    $('m-listas-c').hidden = !(radio('eleccion') === 'basico' || (f && m && m.familia === 'basico'));      // con uno que no es de los básicos, todo se lee con ése
     $('m-fijo').hidden = !f; $('m-otro-c').hidden = v !== '*';
     $('m-desc').innerHTML = m ? '<span class="codigo">' + esc(m.id) + '</span>' + (m.descripcion ? '<br>' + esc(m.descripcion) : '') + (m.prueba ? '<br><b>De prueba:</b> Google lo puede quitar en cualquier momento.' : '') +
       '<br>' + (m.centavos ? 'Cuesta ' + costo(m) + '.' : '<b>No se sabe cuánto cobra:</b> antes de usarlo, velo en la página de precios de Google (abajo).') : '';

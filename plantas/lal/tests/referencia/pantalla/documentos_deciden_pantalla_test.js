@@ -81,7 +81,8 @@ async function pasar(p, qr, re = 'REGISTRADA|NO AUTORIZADO') {
 }
 
 const PUERTO_SMTP = 2571, PUERTO_G = 8796 + 5, CONFIG_GESTION = '/tmp/ca-plantas/config/config.php', CONFIG = '/tmp/ca-plantas/controlaccesos-lal/config/config.php';
-fs.writeFileSync('/tmp/ca-doc-lal.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
+const HOJA_T = '/tmp/ca-doc-lal-' + process.pid + '.pdf'; process.on('exit', () => { try { fs.unlinkSync(HOJA_T); } catch (e) {} });      // una por corrida
+fs.writeFileSync(HOJA_T, '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
 
 (async () => {
   const { smtpFalso } = await import('./smtp_falso.mjs'), { geminiFalso, bien } = await import('./gemini_falso.mjs');
@@ -165,7 +166,7 @@ fs.writeFileSync('/tmp/ca-doc-lal.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> 
       g.respuesta = resp;
       await p.locator(donde).locator('[data-subir]').first().click(); await p.waitForSelector('#dsub:not([hidden])');
       if (await p.isVisible('#dsub-fecha')) await p.fill('#dsub-fecha', dia(hoy, -3));
-      fs.appendFileSync('/tmp/ca-doc-lal.pdf', '% otro\n'); await p.setInputFiles('#dsub-a', '/tmp/ca-doc-lal.pdf'); await p.waitForSelector('#dsub-hojas .pdf'); await p.click('#dsub-enviar'); await p.waitForSelector('#dsub', { state: 'hidden' });
+      fs.appendFileSync(HOJA_T, '% otro\n'); await p.setInputFiles('#dsub-a', HOJA_T); await p.waitForSelector('#dsub-hojas .pdf'); await p.click('#dsub-enviar'); await p.waitForSelector('#dsub', { state: 'hidden' });
       await p.waitForSelector(donde + ' [data-ia=bien], ' + donde + ' [data-ia=mal], ' + donde + ' [data-ia=duda]', { timeout: 15000 });
     };
     if (!await p.$('.dper.abierta')) { await p.click('[data-dtab=personal]'); await p.click('.dper .dper-cab'); }

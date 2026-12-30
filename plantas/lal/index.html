@@ -222,7 +222,8 @@
     $('m-gemini').hidden = !(s.rol === 'ADMIN' && s.documental);                                   // (TMZ) la lectura automática; en rojo si dejó de leer
     $('m-prueba').hidden = !s.area_pruebas;                                                        // (LAL) con el área de pruebas instalada
     var mg = $('m-gemini-tx'); if (!mg.dataset.s) mg.dataset.s = mg.textContent;
-    mg.textContent = s.gemini_alerta ? '⚠ No está leyendo: ' + s.gemini_alerta : mg.dataset.s; mg.style.color = s.gemini_alerta ? 'var(--rojo)' : '';
+    var ga = s.gemini_alerta || '', lee = /^Se está leyendo/.test(ga);      // sólo falta el modelo preciso: en ámbar, y sin decir que no lee
+    mg.textContent = ga ? (lee ? '⚠ ' : '⚠ No está leyendo: ') + ga : mg.dataset.s; mg.style.color = ga ? 'var(' + (lee ? '--ambar' : '--rojo') + ')' : '';
     // (TMZ) El administrador de la planta: el mismo mosaico, con lo que hace él (la revisión es de AVBA)
     var md = $('m-documental'), mdB = md.querySelector('b'), mdS = md.querySelector('span');
     if (!md.dataset.b) { md.dataset.b = mdB.textContent; md.dataset.s = mdS.textContent; }

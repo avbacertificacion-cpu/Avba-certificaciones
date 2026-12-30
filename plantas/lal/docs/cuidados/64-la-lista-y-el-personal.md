@@ -36,6 +36,8 @@ empresa entran normal.
 **Quien acaba de entrar a trabajar** todavía no viene en el SUA (es del mes pasado). La empresa le enseña a AVBA su alta del IMSS y AVBA o la planta tocan **«Sí está»** en ese renglón (`DOC_LISTA_MARCA`, tabla
 `doc_lista_si`, con quién lo marcó). Vale para **ese** documento: en el siguiente SUA se vuelve a buscar.
 
+**Si se leyó y no se vio NINGÚN nombre** (subió sólo el comprobante, o la hoja del total), nadie está comprobado: aunque se apruebe, no entra nadie hasta que se encuentren o alguien toque «Sí está» en cada quien (cuidado 73).
+
 **Si la lista no se ha leído** (sin Gemini, o la lectura falló) se compara a mano: la revisión enseña los nombres junto a la hoja y se toca **«No está»** en quien no venga (`DOC_LISTA_MARCA` con `si: -1`, tabla `doc_lista_no`). Al
 aprobar, los demás quedan cubiertos. Un documento aprobado antes se puede leer después con
 «Leer la lista ahora» (`DOC_ANALIZAR` con `otra: 1`): sólo saca su lista, no cambia lo que se decidió.

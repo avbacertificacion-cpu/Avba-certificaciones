@@ -43,7 +43,8 @@ async function toast(p, re) {
   await p.waitForFunction(r => { const t = document.getElementById('toast'); return t && !t.hidden && new RegExp(r).test(t.textContent); }, re.source, { timeout: 6000 }).catch(async e => { throw new Error('el aviso no dice ' + re + ': «' + await texto(p, '#toast') + '»'); });
   return texto(p, '#toast');
 }
-fs.writeFileSync('/tmp/ca-doc-planta.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
+const HOJA_T = '/tmp/ca-doc-planta-' + process.pid + '.pdf'; process.on('exit', () => { try { fs.unlinkSync(HOJA_T); } catch (e) {} });      // una por corrida
+fs.writeFileSync(HOJA_T, '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
 (async () => {
   await listaTipica(LAL);
   const b = await chromium.launch();
@@ -91,7 +92,7 @@ fs.writeFileSync('/tmp/ca-doc-planta.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog 
     await a.waitForSelector('.dreq:has-text("Constancia de situación fiscal") [data-marca]');
     ok(/Lo marcó ADMINISTRADOR DE PLANTA/.test(await texto(a, '.dreq:has-text("Constancia de situación fiscal")')), 'dice quién lo marcó');
     await a.locator('.dreq', { hasText: 'Acta constitutiva' }).locator('[data-subir]').click();
-    await a.setInputFiles('#dsub-a', '/tmp/ca-doc-planta.pdf');
+    await a.setInputFiles('#dsub-a', HOJA_T);
     await a.waitForSelector('#dsub-hojas .pdf');
     ok(await a.isHidden('#dsub-ia'), '(sin Gemini conectado no dice nada de la lectura automática)');
     await a.click('#dsub-enviar');

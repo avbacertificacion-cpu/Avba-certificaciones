@@ -115,7 +115,7 @@ try {
   ok(r.ia.modelo === 'gemini-3.5-flash-lite' && g.peticiones.length === 1, 'el mismo día no vuelve a preguntar por la lista');
   // (cuidado 73) Uno del que no se sabe el precio: sólo se avisa, una vez, y ni se prueba. Cambiarse solo es sólo a uno que no cueste más
   ayer(); g.peticiones.length = 0; r = await leer(); c = await ia();
-  ok(r.ia.modelo === 'gemini-3.5-flash-lite' && /^Google sacó «gemini-4-flash-lite»\. Se sigue con «gemini-3\.5-flash-lite», porque no se sabe cuánto cobra/.test(c.cambio.texto) && !g.peticiones.some(x => /gemini-4/.test(x.url)), 'al otro día hay uno nuevo que no se sabe cuánto cobra: sólo se avisa («' + c.cambio.texto + '»)');
+  ok(r.ia.modelo === 'gemini-3.5-flash-lite' && /^Google sacó «gemini-4-flash-lite»\. Se sigue con «gemini-3\.5-flash-lite», porque todavía no se sabe cuánto cobra/.test(c.cambio.texto) && !/Elegir uno/.test(c.cambio.texto) && !g.peticiones.some(x => /gemini-4/.test(x.url)), 'al otro día hay uno nuevo que no se sabe cuánto cobra: sólo se avisa («' + c.cambio.texto + '»)');
   await guardar({ enterado: 1 }); ayer(); await leer(); ok((await ia()).cambio === null, 'una sola vez');
   r = await pedir('DOC_IA_MODELOS', 'tok-admin', {}, 'GET'); const centavos = id => r.modelos.find(m => m.id === id).centavos;
   ok(r.auto.basico === 'gemini-3.5-flash-lite' && centavos('gemini-3.5-flash-lite') > 1 && centavos('gemini-3.5-flash-lite') < 4 && centavos('gemini-3.8-flash') > 3 * centavos('gemini-3.5-flash-lite') && centavos('gemini-4-flash-lite') === null, 'la lista dice lo que cuesta una hoja con cada uno (' + centavos('gemini-3.5-flash-lite') + ' y ' + centavos('gemini-3.8-flash') + ' centavos), y del nuevo, que no se sabe');
@@ -128,12 +128,39 @@ try {
     g.ciegos = []; ayer(); r = await leer(); c = await ia();
     ok(r.ia.modelo === 'gemini-4-flash-lite' && /más nuevo: ahora se usa «gemini-4-flash-lite»/.test(c.cambio.texto), 'y cuando ya sirve, se cambia solo: «' + c.cambio.texto + '»');
   } finally { fs.writeFileSync(PRECIOS, deAntes); }
+  // Se cambia sólo cómo se leen las listas: el modelo que se usa se queda, y también su aviso (revisión del 30/12/2026: la página manda las dos cosas y se iba solo al más nuevo, que cuesta más)
+  g.modelos = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash']; sql("UPDATE ca_ajustes SET valor = 'gemini-3.1-flash-lite' WHERE clave = 'ia_modelo'"); sql("DELETE FROM ca_ajustes WHERE clave = 'ia_visto'"); await guardar({ enterado: 1 }); ayer(); await leer(); c = await ia();
+  ok(c.modelo === 'gemini-3.1-flash-lite' && /Google sacó «gemini-3\.5-flash-lite»\. Se sigue con «gemini-3\.1-flash-lite», que cuesta menos/.test(c.cambio.texto), 'uno más nuevo que cobra más: se sigue con el que cuesta menos');
+  r = await guardar({ eleccion: 'basico', modelo: '', lista: 'siempre' }); ok(r.status === 'success' && r.ia.modelo === 'gemini-3.1-flash-lite' && r.ia.lista === 'siempre' && r.ia.cambio && /se sigue usando gemini-3\.1-flash-lite/.test(r.message), 'al cambiar sólo cómo se leen las listas, el modelo no se mueve: «' + r.message + '»');
+  r = await guardar({ clave: g.clave, nota: 'La misma, pegada otra vez' }); ok(r.status === 'success' && r.ia.modelo === 'gemini-3.1-flash-lite', 'ni al cambiar sólo la clave');
+  g.ciegos = ['gemini-3.1-flash-lite']; r = await guardar({ eleccion: 'basico', modelo: '', lista: 'ahorro' }); ok(r.ia.modelo === 'gemini-3.5-flash-lite', 'pero si ya no lee bien, sí se escoge otro'); g.ciegos = [];
   // Google les cambia el nombre por completo
   g.modelos = ['gemini-5-neon', 'gemini-5-neon-pro', 'gemini-5-ultra']; g.peticiones.length = 0; r = await leer();
   ok(r.ia.estado === 'ok' && r.ia.modelo === 'gemini-5-neon', 'si un día dejan de llamarse «Flash», sigue leyendo con el que haya (nunca uno «pro» ni «ultra»): ' + r.ia.modelo);
   g.modelos = ['gemini-3.8-flash-tts']; r = await leer(); c = await ia();
   ok(r.ia.estado === 'error' && c.falla && /ningún modelo/.test(c.falla.texto) && (await pedir('SESION', 'tok-admin', {}, 'GET')).gemini_alerta === c.falla.texto, 'si no hay ninguno, el menú de Administración lo dice: «' + c.falla.texto + '»');
   ok(!('gemini_alerta' in await pedir('SESION', 'tok-planta', {}, 'GET')), 'al administrador de la planta no');
+
+  // ── El preciso no contestaba el día que se escogió: queda un «Lite» en su lugar, se avisa y se vuelve a buscar a la hora, aunque «cueste más» (revisión del 30/12/2026: antes de publicarse, se quedaba así para siempre) ──
+  const luego = () => sql("UPDATE ca_ajustes SET valor = DATE_SUB(valor, INTERVAL 61 MINUTE) WHERE clave = 'ia_lista_rev'"), hoyPre = async () => (await ia());
+  g.modelos = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash']; g.sinCuota = ['gemini-3.6-flash', 'gemini-3.8-flash']; await guardar({ quitar: 1 }); await guardar({ clave: g.clave });
+  await pedir('DOC_IA_PROBAR', 'tok-admin', {}); c = await hoyPre();
+  ok(c.modelo === 'gemini-3.5-flash-lite' && c.modelo_lista === 'gemini-3.5-flash-lite' && c.sin_preciso === true && /^Se está leyendo, aunque no del todo bien\. Hoy no contesta ningún modelo preciso/.test((await pedir('SESION', 'tok-admin', {}, 'GET')).gemini_alerta), 'si ningún preciso contesta, se dice en el menú: «' + (await pedir('SESION', 'tok-admin', {}, 'GET')).gemini_alerta + '»');
+  g.sinCuota = []; await pedir('DOC_IA_PROBAR', 'tok-admin', {}); c = await hoyPre(); ok(c.modelo === 'gemini-3.5-flash-lite' && c.modelo_lista === 'gemini-3.8-flash' && !c.sin_preciso && (await pedir('SESION', 'tok-admin', {}, 'GET')).gemini_alerta === '', 'en cuanto contesta, «Probar ahora» lo recupera');
+  // Un tropiezo del preciso no es «no está leyendo»: los documentos de una hoja se siguen leyendo
+  sql(`INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES ('ia_falla', '${new Date().toLocaleString('sv-SE', { timeZone: 'America/Mexico_City' })}|El modelo preciso no contestó: está saturado.', NOW()) ON DUPLICATE KEY UPDATE valor = VALUES(valor)`); await leer(); c = await ia();
+  ok(c.falla && c.falla.parcial === true && /^Se está leyendo, aunque no del todo bien\. El modelo preciso no contestó/.test((await pedir('SESION', 'tok-admin', {}, 'GET')).gemini_alerta), 'si falla sólo el preciso, el menú no dice que no está leyendo'); await pedir('DOC_IA_PROBAR', 'tok-admin', {}); ok((await ia()).falla === null, 'y al probarlo se quita');
+  // «Automático más preciso» ese mismo día: lo mismo
+  g.sinCuota = ['gemini-3.6-flash', 'gemini-3.8-flash']; await guardar({ eleccion: 'preciso' }); ok((await ia()).modelo === 'gemini-3.5-flash-lite', 'con «más preciso» para todo y sin que conteste, se lee con el que hay'); g.sinCuota = []; ayer(); r = await leer(); ok(r.ia.modelo === 'gemini-3.8-flash', 'y al otro día regresa al que se escogió');
+  // Dos nuevos a la vez, de los que no se sabe el precio: se avisa una vez de cada uno, no todos los días
+  await guardar({ eleccion: 'basico' }); await pedir('DOC_IA_PROBAR', 'tok-admin', {}); g.modelos.push('gemini-4-flash-lite', 'gemini-4-flash'); const avisos = []; for (let i = 0; i < 4; i++) { ayer(); luego(); await pedir('DOC_IA_PROBAR', 'tok-admin', {}); c = await ia(); if (c.cambio) { avisos.push(c.cambio.texto.slice(0, 34)); await guardar({ enterado: 1 }); } }
+  ok(avisos.length === 2 && new Set(avisos).size === 2, 'dos modelos nuevos: un aviso de cada uno (' + avisos.join(' · ') + ')');
+  // Uno básico elegido a mano no quita la segunda vuelta
+  await guardar({ eleccion: 'fijo', modelo: 'gemini-3.5-flash-lite' }); await pedir('DOC_IA_PROBAR', 'tok-admin', {}); ok((await ia()).modelo_lista === 'gemini-3.8-flash', 'con uno de los básicos elegido a mano, las listas y lo médico conservan su preciso');
+  await guardar({ eleccion: 'fijo', modelo: 'gemini-3.6-flash' }); ok((await ia()).modelo_lista === 'gemini-3.6-flash', 'con uno preciso, todo se lee con ése'); await guardar({ eleccion: 'basico' });
+  // Un 400 pasajero: esa vez se lee sin las opciones; a los pocos días se vuelven a pedir, y el tope de la respuesta va siempre
+  g.fallar = [400]; r = await leer(); const op = () => g.peticiones.slice(-1)[0].cuerpo.generationConfig; ok(r.ia.estado === 'ok' && !op().thinkingConfig && op().maxOutputTokens === 24000, 'un 400 de Google: se lee sin decirle cuánto pensar, con un tope más amplio');
+  await leer(); ok(!op().thinkingConfig, 'y se recuerda'); sql("UPDATE ca_ajustes SET valor = CONCAT(SUBSTRING_INDEX(valor, '|', 1), '|2026-01-01 00:00:00') WHERE clave = 'ia_sin_opciones'"); await leer(); ok(op().thinkingConfig.thinkingLevel === 'minimal' && op().maxOutputTokens === 8000, 'a los días se le vuelven a pedir: un tropiezo no se queda para siempre');
 
   // ── Probar ahora ──
   g.modelos = ['gemini-4-flash-lite', 'gemini-4-flash']; r = await pedir('DOC_IA_PROBAR', 'tok-admin', {});
@@ -147,7 +174,7 @@ try {
   for (const t of ['0', '-3', '99999', 'muchos', '']) ok(/del 1 al 5,000/.test((await guardar({ tope: t })).message), `el límite «${t}» no se acepta`);
   const hoy = (await pedir('DOC_IA', 'tok-admin', {}, 'GET')).hoy;
   r = await guardar({ tope: String(hoy) }); g.peticiones.length = 0;
-  ok(r.ia.tope === hoy && r.hoy === hoy && r.mes >= hoy && r.tokens_mes > 1000, `el límite en ${hoy}; este mes ${r.mes} documentos y ${r.tokens_mes} tokens`);
+  ok(r.ia.tope === hoy && r.hoy === hoy && r.mes > 0 && r.tokens_mes > 1000, `el límite en ${hoy} lecturas, las que ya van hoy; este mes ${r.mes} documentos y ${r.tokens_mes} tokens`);
   r = await leer();
   ok(r.ia === null && /el límite que puso AVBA/.test(r.message) && g.peticiones.length === 0, 'al llegar no se gasta más: «' + r.message + '»');
   await guardar({ tope: 600 }); r = await leer(); ok(r.ia.estado === 'ok', 'al subirlo, sigue');

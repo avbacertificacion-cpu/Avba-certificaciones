@@ -106,7 +106,7 @@ final class DocMedicos {
      */
     public static function convieneOtra(array $x, string $veredicto): bool {
         $s = array_map(fn($z) => is_array($z) ? (string)($z['resultado'] ?? '') : '', is_array($x['sustancias'] ?? null) ? $x['sustancias'] : []);
-        return $veredicto !== 'bien' || ($x['a_mano'] ?? 'si') !== 'no' || !$s || (bool)array_diff($s, ['negativo']);
+        return $veredicto !== 'bien' || ($x['a_mano'] ?? 'si') !== 'no' || ($x['resultado'] ?? '') === 'desfavorable' || !$s || (bool)array_diff($s, ['negativo']);
     }
     /** Lo que no se puede pedir para trabajar: aunque el lector lo copie, aquí se quita (embarazo, VIH y otras de transmisión sexual, religión, preferencias) */
     private static function vedado(string $t): bool {
@@ -152,7 +152,8 @@ final class DocMedicos {
             if (is_array($s) && ($n = $t($s['nombre'] ?? '', 60)) !== '' && !self::vedado($n)) $sus[] = ['nombre' => $n, 'resultado' => in_array($s['resultado'] ?? '', ['negativo', 'positivo'], true) ? $s['resultado'] : 'no_concluyente'];
         foreach (array_slice(is_array($x['menciones'] ?? null) ? $x['menciones'] : [], 0, 20) as $m)
             if (is_array($m) && in_array($m['tipo'] ?? '', self::MENCIONES, true) && ($v = $t($m['texto'] ?? '', 200)) !== '' && !self::vedado($v) && self::afirma($v) !== '') $men[] = ['tipo' => $m['tipo'], 'texto' => $v];
-        return ['mediciones' => $med, 'sustancias' => $sus, 'menciones' => $men, 'cedula' => $t($x['cedula'] ?? '', 40), 'resultado' => $datos['resultado'], 'resultado_texto' => $datos['resultado_texto'],
+        return ['a_mano' => in_array($x['a_mano'] ?? '', ['si', 'no'], true) ? $x['a_mano'] : '',      // para contar cuántos vienen a mano de verdad, y saber si conviene empezar por el económico (cuidado 73)
+                'mediciones' => $med, 'sustancias' => $sus, 'menciones' => $men, 'cedula' => $t($x['cedula'] ?? '', 40), 'resultado' => $datos['resultado'], 'resultado_texto' => $datos['resultado_texto'],
                 'raro' => array_values(array_filter($datos['observaciones'], fn($o) => !self::vedado((string)$o)))];      // el resultado ya viene sin lo vedado (sinVedado)
     }
     /** Los datos generales sin nada de salud: es lo único que se guarda junto a lo que ve la empresa */

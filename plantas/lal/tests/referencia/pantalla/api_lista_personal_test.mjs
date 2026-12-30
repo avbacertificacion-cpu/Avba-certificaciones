@@ -74,13 +74,13 @@ try {
   // ── Un SUA de 300 personas, y sólo unas trabajan aquí («puede haber un SUA de 200, 300 personas y solo una estar laborando en Quantum») ──
   const MUCHOS = Array.from({ length: 296 }, (_, i) => ({ nombre: 'APELLIDO' + String.fromCharCode(65 + i % 26) + String.fromCharCode(65 + (i / 26 | 0)) + ' COMUN PERSONA', nss: nss(String(5000000000 + i * 7)), curp: '' }));
   g.respuesta = base({ personas: [...MUCHOS.slice(0, 150), ...RENGLONES.slice(0, 3), ...MUCHOS.slice(150), { nombre: 'OLVERA TREVI#O BRENDA YAMILETH' }] });
-  r = await pedir('DOC_ANALIZAR', 'tok-admin', { uid: u, otra: 1 });
+  u = await subir(T.SUA); r = await leer(u);
   ok(como(r) === 'BRENDA=si LUCIA=si OMAR=si RAMIRO=si' && r.personal.lista === 300 && r.personal.estan === 4 && r.ia.veredicto === 'bien', 'un SUA de 300 donde sólo 4 trabajan aquí: todo cuadra, los demás no importan (' + r.ia.veredicto + ')');
   g.sinCuota = ['gemini-3.8-flash']; r = await pedir('DOC_ANALIZAR', 'tok-admin', { uid: u, otra: 1 });
   ok(r.fallo && r.ia.estado === 'ok' && r.personal.lista === 300 && conCual() === 'gemini-3.8-flash', '«Leer otra vez» y el preciso no contesta: se queda la buena que ya había, no se cambia por la del económico'); g.sinCuota = [];
   await pedir('DOC_IA_GUARDAR', 'tok-admin', { lista: 'mismo' }); r = await pedir('DOC_ANALIZAR', 'tok-admin', { uid: u, otra: 1 }); ok(!r.fallo && conCual() === 'gemini-3.5-flash-lite', 'Administración puede dejar el mismo para todo');
-  await pedir('DOC_IA_GUARDAR', 'tok-admin', { lista: 'preciso' }); g.respuesta = base({ personas: RENGLONES }); r = await pedir('DOC_ANALIZAR', 'tok-admin', { uid: u, otra: 1 });
-  ok(conCual() === 'gemini-3.8-flash' && r.personal.estan === 3, 'y regresar al preciso');
+  await pedir('DOC_IA_GUARDAR', 'tok-admin', { lista: 'siempre' }); g.respuesta = base({ personas: RENGLONES }); u = await subir(T.SUA); r = await leer(u);
+  ok(conCual() === 'gemini-3.8-flash' && r.personal.estan === 3, 'y poner siempre el preciso'); r = await pedir('DOC_ANALIZAR', 'tok-admin', { uid: u, otra: 1 }); ok(r.personal.estan === 3 && r.personal.lista === 4, '«Leer otra vez» no cuenta dos veces a nadie');
 
   r = await pedir('DOC_REVISAR', 'tok-admin', { id: idDe(u), accion: 'aprobar' }); ok(r.status === 'success', 'AVBA aprueba el SUA');
 

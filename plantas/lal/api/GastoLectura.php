@@ -97,6 +97,12 @@ final class GastoLectura {
         $st = $pdo->prepare("SELECT COUNT(*) FROM ia_lecturas WHERE documento_id > 0 AND que <> 'gratis' AND cuando >= ? AND cuando < ? + INTERVAL 1 DAY"); $st->execute(["$dia 00:00:00", "$dia 00:00:00"]);
         return (int)$st->fetchColumn();
     }
+    /** Las de ese día que hizo la plataforma sola, sin costo (cuidado 73) */
+    public static function sinCosto(PDO $pdo, string $dia): int {
+        self::asegurar($pdo);
+        $st = $pdo->prepare("SELECT COUNT(*) FROM ia_lecturas WHERE que = 'gratis' AND cuando >= ? AND cuando < ? + INTERVAL 1 DAY"); $st->execute(["$dia 00:00:00", "$dia 00:00:00"]);
+        return (int)$st->fetchColumn();
+    }
     /** Las de una empresa ese día: que una sola no se acabe el límite de todas */
     public static function hechasDe(PDO $pdo, int $empresaId, string $dia): int {
         self::asegurar($pdo);

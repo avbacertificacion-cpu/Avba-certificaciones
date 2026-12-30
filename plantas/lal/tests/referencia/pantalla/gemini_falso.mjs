@@ -6,7 +6,7 @@ import http from 'node:http';
 export async function geminiFalso({ puerto, clave = 'clave-gemini-de-prueba-0001' }) {
   const g = { clave, peticiones: [], modelos: ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash-preview-11-2026', 'gemini-3.8-flash', 'gemini-3.8-pro', 'gemini-3.8-flash-tts', 'text-embedding-005'],
               respuesta: {}, fallar: [], sinEsquema: false, espera: 0, uso: null,
-              ciegos: [], sinCuota: [], sinOpciones: [], nombres: {}, paginas: 0 };   // ciegos: contestan pero no leen la foto; sinCuota: 429 (sin la versión de paga); sinOpciones: no aceptan cuánto pensar ni el detalle (400)
+              ciegos: [], sinCuota: [], sinOpciones: [], sinLista: false, cuelga: {}, nombres: {}, paginas: 0 };   // sinLista: 500 al pedir los modelos; cuelga: {modelo: ms} corta la conexión a los ms, sin contestar; ciegos: contestan pero no leen la foto; sinCuota: 429 (sin la versión de paga); sinOpciones: no aceptan cuánto pensar ni el detalle (400)
   const srv = http.createServer((q, r) => {
     let b = '';
     q.on('data', d => b += d);
@@ -17,6 +17,7 @@ export async function geminiFalso({ puerto, clave = 'clave-gemini-de-prueba-0001
       g.peticiones.push({ metodo: q.method, url: q.url, clave: q.headers['x-goog-api-key'] || '', cuerpo });
       if (q.headers['x-goog-api-key'] !== g.clave) return err(400, 'INVALID_ARGUMENT', 'API key not valid. Please pass a valid API key.');
       if (u.pathname === '/v1beta/models') {
+        if (g.sinLista) return err(500, 'INTERNAL', 'Internal error');
         const todos = g.modelos.map(n => ({ name: 'models/' + n, displayName: g.nombres[n] || n.replace(/-/g, ' ').replace(/\b[a-z]/g, x => x.toUpperCase()), description: 'Modelo de prueba ' + n, inputTokenLimit: 1048576,
           supportedGenerationMethods: n.includes('embedding') ? ['embedContent'] : ['generateContent', 'countTokens'] }));
         const i = +(u.searchParams.get('pageToken') || 0), n = g.paginas || todos.length;
@@ -27,6 +28,7 @@ export async function geminiFalso({ puerto, clave = 'clave-gemini-de-prueba-0001
       if (!g.modelos.includes(decodeURIComponent(m[1]))) return err(404, 'NOT_FOUND', 'models/' + m[1] + ' is not found');
       if (g.sinCuota.includes(decodeURIComponent(m[1]))) return err(429, 'RESOURCE_EXHAUSTED', 'You exceeded your current quota');
       if (g.espera) await new Promise(x => setTimeout(x, g.espera));
+      if (g.cuelga[decodeURIComponent(m[1])]) { await new Promise(x => setTimeout(x, g.cuelga[decodeURIComponent(m[1])])); return q.socket.destroy(); }
       const f = g.fallar.shift();
       if (f) return err(f, f === 429 ? 'RESOURCE_EXHAUSTED' : f === 503 ? 'UNAVAILABLE' : 'INVALID_ARGUMENT', 'fallo de prueba');
       const modelo = decodeURIComponent(m[1]), gc = cuerpo.generationConfig || {};
@@ -37,7 +39,8 @@ export async function geminiFalso({ puerto, clave = 'clave-gemini-de-prueba-0001
       const resp = ejemplo || !conHojas ? null : typeof g.respuesta === 'function' ? g.respuesta(modelo, cuerpo) : g.respuesta;
       const t = !conHojas ? 'OK' : ejemplo ? JSON.stringify(g.ciegos.includes(modelo) ? { folio: '', fecha: '' } : { folio: '4827', fecha: '15/12/2026' }) : typeof resp === 'string' ? resp : JSON.stringify(resp);
       const corta = gc.maxOutputTokens && t.length / 2.2 > gc.maxOutputTokens;      // llegó al tope: la respuesta sale cortada
-      di(200, { candidates: [{ content: { role: 'model', parts: [{ text: 'pensando…', thought: true }, { text: corta ? t.slice(0, gc.maxOutputTokens * 2.2) : t }] }, finishReason: corta ? 'MAX_TOKENS' : 'STOP' }], usageMetadata: (typeof g.uso === 'function' ? g.uso(modelo, cuerpo, t) : g.uso) || { totalTokenCount: 1234 } });
+      const sale = corta ? t.slice(0, gc.maxOutputTokens * 2.2) : t;      // y se cobra sólo hasta ahí
+      di(200, { candidates: [{ content: { role: 'model', parts: [{ text: 'pensando…', thought: true }, { text: sale }] }, finishReason: corta ? 'MAX_TOKENS' : 'STOP' }], usageMetadata: (typeof g.uso === 'function' ? g.uso(modelo, cuerpo, sale) : g.uso) || { totalTokenCount: 1234 } });
     });
   });
   await new Promise(x => srv.listen(puerto, '127.0.0.1', x));

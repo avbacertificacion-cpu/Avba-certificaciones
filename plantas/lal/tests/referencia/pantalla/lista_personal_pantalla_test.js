@@ -28,7 +28,8 @@ async function pagina(b, s, ancho = 390) {
   p.on('dialog', d => { p.preguntas.push(d.message()); return p.decirNo ? d.dismiss() : d.accept(); });
   return p;
 }
-const PUERTO_G = 8796 + 5, CONFIG = '/tmp/ca-plantas/controlaccesos-lal/config/config.php', HOJA = '/tmp/ca-doc-lista.pdf';
+const PUERTO_G = 8796 + 5, CONFIG = '/tmp/ca-plantas/controlaccesos-lal/config/config.php', HOJA = '/tmp/ca-doc-lista-' + process.pid + '.pdf';      // una por corrida: dos a la vez se cambiaban la hoja, y la misma hoja no se lee dos veces
+process.on('exit', () => { try { fs.unlinkSync(HOJA); } catch (e) {} });
 fs.writeFileSync(HOJA, '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
 (async () => {
   const { geminiFalso, bien } = await import('./gemini_falso.mjs');
@@ -157,15 +158,91 @@ fs.writeFileSync(HOJA, '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer <
     ok(/Aparecen 3 de 4/.test(await texto(p, SUA + ' [data-lista]')) && /Buscando con más cuidado a quien no aparece/.test(await texto(p, SUA + ' [data-lista-busca]')) && !/no puede entrar|No aparece/.test(await texto(p, SUA + ' [data-lista]')) && /JULIO.*Buscando/.test(await texto(p, SUA + ' [data-lista] li')), 'a quien se registra después y no aparece: «' + await texto(p, SUA + ' [data-lista-busca]') + '»');
     await foto(p, 'lista-7b-buscando'); await p.waitForSelector(SUA + ' [data-lista=bien]'); g.espera = 0;
     ok(/Aparecen las 4 personas/.test(await texto(p, SUA + ' [data-lista]')) && delSua() === van + 1, 'y aparece, con una sola lectura más');
-    const aprueba = async () => { for (const id of sql("SELECT id FROM doc_documentos WHERE estado='P'").split('\n').filter(Boolean)) await api('DOC_REVISAR', 'tok-admin', { id: +id, accion: 'aprobar' }); await p.reload(); await p.waitForSelector(SUA); };
-    await aprueba(); g.respuesta = m => /lite/.test(m) ? sua3(CUATRO) : { personas: CUATRO }; await subir(dia(hoy, -2)); await p.waitForFunction(() => !document.querySelector('[data-ia=va]')); await p.waitForSelector(SUA + ' [data-lista=bien]');
+    const termina = async () => {      // se acabó de leer el que se subió (el cuadro del que ya estaba aprobado dice «bien» desde antes)
+      for (let n = 0; n < 80 && sql("SELECT COUNT(*) FROM doc_documentos d LEFT JOIN doc_analisis x ON x.documento_id = d.id WHERE d.estado = 'P' AND x.documento_id IS NULL") !== '0'; n++) await p.waitForTimeout(150);
+      await p.waitForFunction(() => !document.querySelector('[data-ia=va]'));
+    };
+    const aprueba = async () => {      // (si todavía se está leyendo, contesta LEYENDO: se espera)
+      for (const id of sql("SELECT id FROM doc_documentos WHERE estado='P'").split('\n').filter(Boolean)) for (let n = 0; (await api('DOC_REVISAR', 'tok-admin', { id: +id, accion: 'aprobar' })).codigo === 'LEYENDO' && n < 40; n++) await p.waitForTimeout(250); await p.reload(); await p.waitForSelector(SUA); };
+    await aprueba(); g.respuesta = m => /lite/.test(m) ? sua3(CUATRO) : { personas: CUATRO }; await subir(dia(hoy, -2)); await termina(); await p.waitForSelector(SUA + ' [data-lista=bien]');
     const K = (await api('DOC_PERSONA_GUARDAR', PT, { nombre: 'Efraín Quiroga Saldívar', puesto: 'Tubero' })).persona; van = delSua(); g.espera = 1200;
     await a.reload(); await a.click('[data-tab=cola]'); await a.locator('#cola .item', { hasText: 'SUA' }).first().click(); await a.waitForSelector('#rev-personal [data-lista-busca]'); await foto(a, 'lista-7c-revision');
     await a.waitForSelector('#rev-personal [data-lista=falta]:not(:has([data-lista-busca]))'); g.espera = 0; await a.waitForTimeout(600);
     ok(/Aparecen 4 de 5/.test(await texto(a, '#rev-personal')) && /EFRA/.test(await texto(a, '#rev-personal li.no')) && delSua() === van + 1 && await a.isVisible('#rv-aprobar'), 'junto a las hojas, AVBA lo ve igual: se buscó mejor, no viene, y el documento sigue abierto');
     await a.reload(); await a.click('[data-tab=cola]'); await a.waitForTimeout(700); ok(delSua() === van + 1, 'al volver a entrar no se busca (ni se cobra) otra vez');
     for (const x of [J, K]) await api('DOC_PERSONA_BAJA', PT, { id: x.id, activo: 0 });
+    // Con el del mes siguiente en revisión, el que decide sigue siendo el aprobado: si en ése falta alguien, se busca y se enseñan los dos (revisión del 30/12/2026: se veía «aparecen todos» y en la caseta no entraba)
+    await aprueba(); g.respuesta = m => /lite/.test(m) ? sua3(TRES) : { personas: TRES }; await subir(dia(hoy, -2)); await termina(); await p.waitForSelector(SUA + ' [data-lista=bien]'); await aprueba();
+    g.respuesta = m => /lite/.test(m) ? sua3(TRES.concat('MATA SOLIS JORGE IVAN')) : { personas: TRES }; await subir(dia(hoy, -1)); await termina(); await p.waitForSelector(SUA + ' [data-lista=bien]');
+    const I = (await api('DOC_PERSONA_GUARDAR', PT, { nombre: 'Jorge Iván Mata Solís', puesto: 'Tubero' })).persona; van = delSua(); g.espera = 1200;
+    await p.reload(); await p.waitForSelector(SUA + ' [data-lista-busca]'); const cajas = await p.locator(SUA + ' [data-lista]').allTextContents();
+    ok(cajas.length === 2 && /En el nuevo.*Aparecen las 4/.test(cajas[0]) && /En el que hoy cuenta, aprobado el.*Aparecen 3 de 4/.test(cajas[1]), 'con uno nuevo en revisión, se ve también el que hoy cuenta, donde falta: «' + cajas[1].slice(0, 90) + '»');
+    await foto(p, 'lista-7d-dos'); await p.waitForFunction(() => !document.querySelector('[data-lista-busca]')); g.espera = 0; await p.waitForTimeout(500);
+    ok(delSua() === van + 1 && /JORGE/.test((await p.locator(SUA + ' [data-lista]').allTextContents())[1] || '') && await deLado(p) <= 0, 'se buscó en ése, una vez; como tampoco lo vio el preciso, lo dice');
+    // Marcado «Sí está» en el que hoy cuenta, ahí mismo se quita (se escondía ese cuadro, con todo y su botón)
+    const abre = async nom => { await a.click('[data-tab=emp]'); if (await a.isVisible('#b-ficha-volver')) await a.click('#b-ficha-volver'); await a.locator('#emp-lista [data-emp]', { hasText: nom }).first().click(); await a.waitForFunction(n => { const e = document.querySelector('#f-nombre'); return e && e.offsetParent && e.textContent.toUpperCase().includes(n); }, nom.toUpperCase()); };
+    await a.reload(); await abre('Montajes Demo'); const dos = a.locator('#f-doc .dreq:has-text("SUA") [data-lista]'); await dos.nth(1).locator('[data-lista-si="1"]').click(); await a.waitForSelector('#f-doc .dreq:has-text("SUA") [data-lista-si="0"]');
+    ok((await dos.count()) === 2 && (await dos.nth(1).locator('[data-lista-si="0"]').count()) === 1 && /En el que hoy cuenta/.test(await dos.nth(1).textContent()), 'marcado «Sí está» en el que hoy cuenta, ahí sigue su «Quitar»'); await foto(a, 'lista-7e-quitar');
+    await dos.nth(1).locator('[data-lista-si="0"]').click(); await a.waitForSelector('#f-doc .dreq:has-text("SUA") [data-lista]:nth-of-type(n) li.no'); ok(sql('SELECT COUNT(*) FROM doc_lista_si s JOIN doc_documentos d ON d.id = s.documento_id WHERE s.persona_id = ' + I.id) === '0', 'y se quita');
+    await api('DOC_PERSONA_BAJA', PT, { id: I.id, activo: 0 });
     await aprueba();
+
+    // ── 5c) Mientras se busca, el resto de la pantalla no dice que está mal ni pide subir otro (revisión del 30/12/2026: quien hacía caso pagaba las dos lecturas otra vez) ──
+    g.respuesta = m => /lite/.test(m) ? sua3(TRES) : { personas: TRES.concat('BARRAZA LIRA NOEMI') }; const NO = (await api('DOC_PERSONA_GUARDAR', PT, { nombre: 'Noemí Barraza Lira', puesto: 'Ayudante general' })).persona; g.espera = 2000; van = delSua();
+    const deN = '.dper:has-text("NOEM")'; await p.reload(); await p.click('[data-dtab=personal]'); await p.waitForSelector(deN + ' [data-por-ver]'); const e1 = await texto(p, deN + ' .dper-est'); await p.click(deN + ' .dper-cab'); const e2 = await texto(p, deN + ' [data-acceso=no]'); await foto(p, 'lista-7f-persona');
+    ok(/Buscándola en SUA/.test(e1) && /EN REVISIÓN: SU NOMBRE EN SUA/.test(e2) && !/No viene|FALTA: SU NOMBRE/.test(e1 + e2), 'en su tarjeta, mientras: «' + e1 + '», no «No viene en SUA»');
+    await p.waitForFunction(() => { const x = [...document.querySelectorAll('.dper')].find(y => /NOEM/.test(y.textContent)); return x && !x.querySelector('[data-por-ver],[data-no-viene]'); }); ok(delSua() === van + 1, 'la encuentra, con una lectura, y se quita solo'); g.espera = 0;
+    await p.click('[data-dtab=docs]'); g.sinCuota = ['gemini-3.8-flash', 'gemini-3.6-flash']; g.respuesta = m => /lite/.test(m) ? sua3(['PEREZ SOTO MARTIN']) : { personas: TRES.concat('BARRAZA LIRA NOEMI') }; await subir(dia(hoy, -1)); await termina(); await p.waitForSelector(SUA + ' [data-lista-luego], ' + SUA + ' [data-lista-busca]');
+    g.sinCuota = []; g.espera = 2000; await p.reload(); await p.waitForSelector(SUA + ' [data-lista-busca]'); const e3 = await texto(p, SUA); await foto(p, 'lista-7g-todos');
+    ok(!/algo no está bien/i.test(e3) && !/Subir el correcto|sube el correcto/.test(e3) && !/No aparece ninguna/.test(e3) && /Buscando con más cuidado/.test(e3) && !/Leer otra vez|lectura sencilla/.test(e3), 'aunque a la primera no aparezca nadie, no se le dice «algo no está bien» ni «Subir el correcto» (ni lo que es para quien revisa)');
+    await p.waitForSelector(SUA + ' [data-lista=bien]'); ok(/Aparecen las 4 personas/.test(await texto(p, SUA + ' [data-lista]')), 'y a los segundos aparecen todos'); g.espera = 0;
+    await aprueba();
+
+    // El preciso no contesta: ni la tarjeta del SUA ni la de la persona se quedan en «Buscando…»
+    g.sinCuota = ['gemini-3.8-flash', 'gemini-3.6-flash']; g.respuesta = m => /lite/.test(m) ? sua3(TRES.concat('BARRAZA LIRA NOEMI')) : { personas: TRES }; await subir(dia(hoy, -1)); await termina(); await aprueba(); const VI = (await api('DOC_PERSONA_GUARDAR', PT, { nombre: 'Violeta Arce Montes', puesto: 'Tubero' })).persona;
+    await p.reload(); await p.waitForSelector(SUA + ' [data-lista-luego]'); const e4 = await texto(p, SUA + ' [data-lista]'); await p.click('[data-dtab=personal]'); const e5 = await texto(p, '.dper:has-text("VIOLETA") .dper-est');
+    ok(/Falta volver a buscar, con más cuidado/.test(e4) && !/Buscando/.test(e4) && /Falta buscarla en SUA/.test(e5) && !/Buscándola/.test(e5), 'si el preciso no contesta, las dos lo dicen: «' + e5 + '»'); await foto(p, 'lista-7h-luego'); g.sinCuota = []; await api('DOC_PERSONA_BAJA', PT, { id: VI.id, activo: 0 }); await p.click('[data-dtab=docs]');
+
+    // ── 5c-2) No se copió NINGÚN nombre: se dice, se pregunta al aprobar y nadie entra hasta que se encuentre (revisión del 30/12/2026: entraban todos) ──
+    g.sinCuota = ['gemini-3.8-flash', 'gemini-3.6-flash']; g.respuesta = m => /lite/.test(m) ? sua3([]) : { personas: TRES.concat('BARRAZA LIRA NOEMI') };
+    await p.locator(SUA).locator('[data-subir]').first().click(); await p.waitForSelector('#dsub:not([hidden])'); const ay = await texto(p, '#dsub-ayuda'), ord = await p.evaluate(() => document.getElementById('dsub-elegir').getBoundingClientRect().left <= document.getElementById('dsub-foto').getBoundingClientRect().left && document.getElementById('dsub-elegir').getBoundingClientRect().top <= document.getElementById('dsub-foto').getBoundingClientRect().top); await foto(p, 'lista-7i-ventana'); await p.click('#dsub-no');
+    ok(!/toma una foto de cada una/.test(ay) && /Si sólo lo tienes en papel, toma una foto de cada hoja/.test(ay) && ord, 'la ventana del SUA pide primero el PDF: «' + ay.slice(-90) + '»'); await p.waitForSelector('#dsub', { state: 'hidden' });
+    await subir(dia(hoy, -1)); await termina(); await p.waitForSelector(SUA + ' [data-lista=sin]'); await a.reload(); await a.click('[data-tab=cola]'); await a.locator('#cola .item', { hasText: 'SUA' }).first().click(); await a.waitForSelector('#rev-personal [data-lista=sin] [data-lista-si="1"]'); const cu = await a.locator('#rev-personal [data-lista-si="1"]').count(); await foto(a, 'lista-7j-vacia');
+    a.preguntas.length = 0; await a.click('#rv-aprobar'); await a.waitForFunction(() => !document.querySelector('#cola .item')); ok(cu === 4 && a.preguntas.some(x => /Todavía no se ve ningún nombre/.test(x)), 'sin ningún nombre: AVBA puede decir quién sí está, uno por uno (' + cu + '), y al aprobar se le pregunta');
+    await p.reload(); await p.waitForSelector(SUA + ' [data-lista-luego]'); const v1 = await texto(p, SUA + ' [data-lista]'); await p.click('[data-dtab=personal]'); const v2 = await texto(p, '#dper-entran'), v3 = await p.locator('.dper [data-por-ver]').count(); await foto(p, 'lista-7k-vacia');
+    ok(/nadie entra con este documento/.test(v1) && /^0 de 4/.test(v2) && v3 === 4, 'y mientras, no entra nadie: «' + v2.slice(0, 48) + '»'); await a.waitForSelector('#por-buscar [data-buscar]'); ok(/Todavía no se les encuentra en el que se aprobó/.test(await texto(a, '#por-buscar')), 'AVBA los tiene en su fila');
+    g.sinCuota = []; await p.reload(); await p.click('[data-dtab=docs]'); await p.waitForSelector(SUA + ' [data-lista=bien]'); ok(/Aparecen las 4 personas/.test(await texto(p, SUA + ' [data-lista]')), 'cuando el preciso contesta, aparecen todos');
+    // Dos intentos que no sirvieron: «Leer la lista otra vez», también desde la ventana de revisar; y la empresa tiene con qué corregir lo que se le pide
+    g.respuesta = m => /lite/.test(m) ? sua3(TRES) : 'no es json'; await subir(dia(hoy, -1)); await termina(); await p.waitForFunction(() => !document.querySelector('[data-lista-busca]')); await p.reload(); await p.waitForSelector(SUA + ' [data-lista]'); await p.waitForFunction(() => !document.querySelector('[data-lista-busca]')); await p.waitForTimeout(500);
+    ok(await p.locator(SUA + ' [data-subir]', { hasText: 'Subir otra vez' }).count() === 1, 'a la empresa, con uno nuevo donde falta alguien, le sale «Subir otra vez»'); await a.reload(); await a.click('[data-tab=cola]'); await a.locator('#cola .item', { hasText: 'SUA' }).first().click(); await a.waitForSelector('#rev-personal [data-lista-leer]'); g.respuesta = m => sua3(TRES.concat('BARRAZA LIRA NOEMI')); await a.click('#rev-personal [data-lista-leer]'); await a.waitForSelector('#rev-personal [data-lista=bien]'); ok(true, 'y a AVBA, al revisarlo, «Leer la lista otra vez» sí la lee'); await a.click('#rev-x');
+    await aprueba();
+
+    // ── 5d) Se corta el internet a la mitad de la búsqueda: al volver se ve lo que encontró, sin recargar ni leer otra vez (se quedaba en «Buscando…») ──
+    const p2 = await pagina(b, { token: PT, rol: 'PROVEEDOR', usuario: 'montajes.demo', nombre: 'MONTAJES DEMO' }); await p2.addInitScript(() => { const st = window.setTimeout; window.setTimeout = (f, t, ...x) => st(f, t >= 5000 ? t / 25 : t, ...x); });      // las esperas largas, en corto
+    g.respuesta = m => /lite/.test(m) ? sua3(TRES.concat('BARRAZA LIRA NOEMI')) : { personas: TRES.concat('BARRAZA LIRA NOEMI', 'CORDOVA NAVA SAUL') }; await subir(dia(hoy, -1)); await termina(); await aprueba(); const SA = (await api('DOC_PERSONA_GUARDAR', PT, { nombre: 'Saúl Córdova Nava', puesto: 'Tubero' })).persona; g.espera = 1500; van = delSua();
+    let sinRed = false, primera = true; await p2.route('**/api/index.php*', async r => {      // la petición sí llegó al servidor; la respuesta, y todo lo que sigue, no
+      if (primera && /"segunda":1/.test(r.request().postData() || '')) { primera = false; sinRed = true; r.fetch().catch(() => {}); await new Promise(x => setTimeout(x, 400)); return r.abort('internetdisconnected'); }
+      return sinRed ? r.abort('internetdisconnected') : r.fallback();
+    });
+    await p2.goto(LAL + 'proveedor.html'); await p2.waitForSelector(SUA + ' [data-lista-busca]'); for (let i = 0; delSua() === van && i < 40; i++) await p2.waitForTimeout(100); await p2.waitForTimeout(3500);
+    ok(sinRed && /Buscando/.test(await texto(p2, SUA + ' [data-lista]')), 'sin internet a la mitad: sigue diciendo que se busca'); sinRed = false; await p2.evaluate(() => window.dispatchEvent(new Event('online'))); await p2.waitForSelector(SUA + ' [data-lista=bien]', { timeout: 15000 });
+    ok(/Aparecen las 5 personas/.test(await texto(p2, SUA + ' [data-lista]')) && delSua() === van + 1, 'vuelve la señal y se ve lo que encontró, sin leerlo otra vez'); await p2.context().close(); g.espera = 0; for (const x of [NO, SA]) await api('DOC_PERSONA_BAJA', PT, { id: x.id, activo: 0 });
+
+    // ── 5e) Dos fichas casi a la vez: la respuesta que llega tarde no se pinta encima, y lo que se marca es de la que se ve ──
+    const E2 = (await api('DOC_EMPRESA_GUARDAR', 'tok-admin', { nombre: 'Soldaduras Laguna Demo', correos: '' })).empresa || {}; const idE = n => sql(`SELECT id FROM doc_empresas WHERE nombre LIKE '${n}%'`); const tarda = async r => { if (r.request().url().includes('DOC_EMPRESA&') || /action=DOC_EMPRESA(&|$)/.test(r.request().url())) if (new RegExp('[?&]id=' + idE('Montajes Demo') + '(&|$)').test(r.request().url())) await new Promise(x => setTimeout(x, 1300)); return r.fallback(); };
+    await a.reload(); await a.click('[data-tab=emp]'); await a.waitForSelector('#emp-lista [data-emp]'); await a.route('**/api/index.php?*', tarda);
+    await a.evaluate(() => { const l = [...document.querySelectorAll('#emp-lista [data-emp]')], de = t => l.find(x => x.textContent.toUpperCase().includes(t)); de('MONTAJES DEMO').click(); de('SOLDADURAS').click(); });
+    await a.waitForFunction(() => /SOLDADURAS/i.test(document.querySelector('#f-nombre').textContent)); await a.waitForTimeout(1800); ok(/SOLDADURAS/i.test(await texto(a, '#f-nombre')), 'se abre una y enseguida otra: se queda la última, aunque la primera conteste después');
+    await a.click('#b-ficha-volver'); await a.waitForSelector('#emp-lista [data-emp]'); await a.evaluate(() => { [...document.querySelectorAll('#emp-lista [data-emp]')].find(x => /MONTAJES DEMO/i.test(x.textContent)).click(); }); await a.click('[data-tab=cola]'); await a.waitForTimeout(100);
+    await a.unroute('**/api/index.php?*', tarda); await a.waitForTimeout(1500); await abre('Soldaduras'); await a.route('**/api/index.php?*', tarda);
+    await a.evaluate(() => { document.querySelector('#f-doc [data-cumple]').click(); }); await a.waitForSelector('#dcum:not([hidden])'); const deQ = await texto(a, '#dcum-de'); await a.click('#dcum-ok'); await a.waitForSelector('#dcum', { state: 'hidden' });
+    ok(/SOLDADURAS/i.test(deQ) && sql('SELECT DISTINCT empresa_id FROM doc_documentos WHERE esperados = 0') === idE('Soldaduras'), 'y «sí cumple» queda en la que dice la ventana: «' + deQ + '»'); await a.unroute('**/api/index.php?*', tarda);
+    // Se sube desde la ficha y se regresa a la lista antes de que se termine de leer: no sale «Esa empresa no existe»
+    // (Se tarda la petición, no el lector: el servidor de prueba a veces le deja la ficha al mismo proceso que está leyendo, y no se alcanzaba a ver que se lee)
+    const lenta = async r => { if (/DOC_ANALIZAR/.test(r.request().postData() || '')) await new Promise(x => setTimeout(x, 3000)); return r.fallback(); }; await a.route('**/api/index.php', lenta);
+    g.respuesta = bien({ que_es: 'REPSE', titular: 'SOLDADURAS LAGUNA DEMO', fecha_vencimiento: dia(hoy, 400) }); await a.locator('#f-doc .dreq:has-text("REPSE") [data-subir]').first().click(); await a.waitForSelector('#dsub:not([hidden])'); await a.fill('#dsub-vence', dia(hoy, 400)); fs.appendFileSync(HOJA, '% otro\n'); await a.setInputFiles('#dsub-a', HOJA); await a.waitForSelector('#dsub-hojas .pdf'); await a.click('#dsub-enviar'); await a.waitForSelector('#dsub', { state: 'hidden' });
+    await a.waitForSelector('#f-doc [data-ia=va]'); await a.click('#b-ficha-volver'); await a.waitForFunction(() => /todo cuadra|ya se leyó|revisar|REPSE/.test((document.querySelector('#toast') || {}).textContent || '')); await a.waitForTimeout(900); ok(!/no existe/.test(await texto(a, '#toast')) && await a.isVisible('#emp-lista'), 'se regresa a la lista mientras se lee: queda el aviso bueno, «' + (await texto(a, '#toast')).slice(0, 60) + '»'); await a.unroute('**/api/index.php', lenta);
+    sql("UPDATE doc_documentos SET estado = 'X' WHERE esperados = 0 OR empresa_id = " + idE('Soldaduras')); await api('DOC_EMPRESA_GUARDAR', 'tok-admin', { id: +idE('Soldaduras'), nombre: 'Soldaduras Laguna Demo', activo: 0 });
 
     // ── 6) Sin lectura automática, todo a mano: quién no viene, y a quién se agrega después de aprobarlo («la empresa puede ir agregando más personas… todas las demás entran excepto la que no esté») ──
     await api('DOC_IA_GUARDAR', 'tok-admin', { activa: 0 });

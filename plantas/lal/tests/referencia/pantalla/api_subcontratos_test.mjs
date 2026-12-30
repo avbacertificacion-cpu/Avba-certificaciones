@@ -107,7 +107,7 @@ try {
   ok((await caseta('00003')).join() === 'FALTA: SU NOMBRE EN SUA' && (await caseta(O1)).length === 0 && (await caseta(R1)).length === 0, 'aprobado así, Lucía no entra; los demás sí');
   // Se arregla registrándola con la principal, que es la que la asegura
   await pedir('DOC_PERSONA_BAJA', PB, { id: LUCIA.id, activo: 0 }); const LU2 = await alta(PA, 'Lucía Fernanda Ochoa Mireles');
-  ok(!(await motivos(PA, 'LUC')).some(x => /EN SUA/.test(x)) && (await motivos(PA, 'LUC')).includes('FALTA: SU NOMBRE EN CARTA RESPONSIVA'), 'registrada con la principal, su SUA ya la trae (le falta venir en la carta): ' + (await motivos(PA, 'LUC')).join(' · '));
+  ok(!(await motivos(PA, 'LUC')).some(x => /EN SUA/.test(x)) && (await motivos(PA, 'LUC')).includes('EN REVISIÓN: SU NOMBRE EN CARTA RESPONSIVA'), 'registrada con la principal, su SUA ya la trae (en la carta falta volver a buscarla: cuidado 73): ' + (await motivos(PA, 'LUC')).join(' · '));
   await pedir('DOC_PERSONA_BAJA', PA, { id: LU2.id, activo: 0 });
 
   // ── Un documento de la otra empresa no sirve: por el nombre o por el RFC ──

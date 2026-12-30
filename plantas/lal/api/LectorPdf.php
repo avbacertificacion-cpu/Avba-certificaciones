@@ -28,7 +28,7 @@ final class LectorPdf {
     public const MAX_FORMAS = 4000;          // dibujos que llaman a otros dibujos
     public const MAX_LETRAS = 800000;       // un SUA de 300 personas trae unas 60 mil
     public const MAX_PALABRAS = 200000;
-    public const MAX_SEG = 15.0;
+    public const MAX_SEG = 8.0;
     public const MAX_MEMORIA = 167772160;    // además de la que ya se usaba (160 MB), y nunca más de 60 % de la que da el servidor
 
     private const WS = "\0\t\n\f\r ";
@@ -37,7 +37,7 @@ final class LectorPdf {
     private const NADA = "\u{FFFD}";          // una letra que no se pudo traducir
 
     // Por qué no se ve una palabra
-    private const INVISIBLE = 1, BLANCA = 2, MINUSCULA = 4, FUERA = 8, BAJO_IMAGEN = 16, TAPADA = 32, CAPA = 64, RECORTADA = 128, ESPEJO = 256;
+    private const INVISIBLE = 1, BLANCA = 2, MINUSCULA = 4, FUERA = 8, BAJO_IMAGEN = 16, TAPADA = 32, CAPA = 64, RECORTADA = 128, ESPEJO = 256, RARA = 512;
 
     private string $b; private int $n; private int $base = 0; private float $hasta; private int $tope;
     private array $xref = [], $obj = [], $abriendo = [], $paq = [], $cola = [], $fu = [], $idF = [], $apagadas = [], $cacheF = [];
@@ -45,7 +45,7 @@ final class LectorPdf {
     /** reparado | danado | cortado | falta | circulo: lo que se encontró mal en el archivo */
     public array $avisos = [];
     // lo de la hoja que se está leyendo
-    private array $pal = [], $cajas = [], $imgs = []; private ?array $ult = null; private array $hoja = [0., 0., 0., 0.];
+    private array $pal = [], $cajas = [], $imgs = []; private bool $rec7 = false; private ?array $ult = null; private array $hoja = [0., 0., 0., 0.];
 
     /* ══ Lo que se usa de fuera ══ */
 
@@ -71,7 +71,7 @@ final class LectorPdf {
         if ($t > self::MAX_BYTES || $t > ($this->tope - $ya) / 2) throw new LectorPdfNo('El archivo pesa demasiado.');
         $this->b = (string)file_get_contents($ruta); $this->n = strlen($this->b);
         $i = strpos(substr($this->b, 0, 2048), '%PDF-'); if ($i === false) throw new LectorPdfNo('No es un PDF.');
-        $this->base = $i; $x = strrpos($this->b, 'startxref'); $bien = false;
+        $this->base = $i; $x = strrpos($this->b, 'startxref'); $bien = false; if ($x !== false && $this->n - $x > 2048) $this->avisos['reparado'] = true;
         if ($x !== false && preg_match('/\G\s*(\d{1,12})/A', $this->b, $q, 0, $x + 9)) $bien = $this->tablas((int)$q[1]);
         if (!$bien || !isset($this->cola['Root'])) $this->reconstruye();
         if (isset($this->cola['Encrypt'])) $this->cifrado();
@@ -191,11 +191,12 @@ final class LectorPdf {
         }
     }
     private function tablaVieja(int $q): ?array {
+        $ya = [];
         while (preg_match('/\G\s*(\d{1,10})\s+(\d{1,10})\s+/A', $this->b, $m, 0, $q)) {
             $q += strlen($m[0]); $n0 = (int)$m[1]; $c = (int)$m[2]; if (count($this->xref) + $c > self::MAX_OBJETOS) throw new LectorPdfNo('Tiene demasiados objetos.');
             for ($i = 0; $i < $c; $i++) {
                 if (!preg_match('/\G\s*(\d{1,10})\s+(\d{1,5})\s+([nf])/A', $this->b, $m, 0, $q)) return null;
-                $q += strlen($m[0]); $this->xref[$n0 + $i] ??= $m[3] === 'n' ? [1, (int)$m[1] + $this->base, (int)$m[2]] : [0];
+                $q += strlen($m[0]); if (isset($ya[$n0 + $i])) $this->avisos['reparado'] = true; $ya[$n0 + $i] = true; $this->xref[$n0 + $i] ??= $m[3] === 'n' ? [1, (int)$m[1] + $this->base, (int)$m[2]] : [0];
             }
         }
         $q += strspn($this->b, self::WS, $q); if (substr_compare($this->b, 'trailer', $q, 7) !== 0) return null;
@@ -396,7 +397,7 @@ final class LectorPdf {
         $d = $this->dic($v); if (!$d) $this->avisos['falta'] = true; if (count($this->fu) > 3000) throw new LectorPdfNo('Tiene demasiadas letras distintas.');
         $nom = ltrim((string)$this->o($d['BaseFont'] ?? ''), '/'); $sub = $this->o($d['Subtype'] ?? '');
         $x = ['n' => 1, 'c' => [], 'u' => [], 'r' => [], 'e' => [], 'w' => [], 'wr' => [], 'dw' => .5, 'std' => '', 'vin' => (bool)preg_match('/symbol|dingbat|wingding|webding|marlett/i', $nom)];
-        $tu = $this->dic($d['ToUnicode'] ?? null); $largo = isset($tu["\0s"]) ? $this->traduccion($this->flujo($tu) ?? '', $x) : 0;
+        $x['t3'] = $sub === '/Type3' && $this->tipo3Raro($d); $tu = $this->dic($d['ToUnicode'] ?? null); $largo = isset($tu["\0s"]) ? $this->traduccion($this->flujo($tu) ?? '', $x) : 0;
         if ($sub === '/Type0') {
             $h = $this->dic($this->dic($d['DescendantFonts'] ?? null)[0] ?? null); $e = $this->o($d['Encoding'] ?? null); $x['n'] = $largo === 1 ? 1 : 2; $x['dw'] = $this->num($h['DW'] ?? 1000, 1000) / 1000;
             if (is_string($e) && str_ends_with($e, 'V')) $x['u'] = $x['r'] = [];                    // de arriba abajo: no es de por aquí
@@ -414,6 +415,11 @@ final class LectorPdf {
             if (!$x['w']) $x['std'] = preg_match('/courier|mono|consol/i', $nom) ? 'c' : (preg_match('/times|roman|serif|georgia|garamond/i', $nom) ? 't' : 'h') . (preg_match('/bold|black|heavy/i', $nom) ? 'b' : '');
         }
         $this->fu[] = $x; return $this->idF[$k] = count($this->fu) - 1;
+    }
+    private function tipo3Raro(array $d): bool {
+        $e = $this->dic($d['Encoding'] ?? null); $n = 0;
+        foreach ($this->dic($d['CharProcs'] ?? null) as $k => $v) { if ($k === '.notdef' || ++$n > 300) continue; $f = $this->dic($v); $t = $f ? (string)$this->flujo($f) : ''; $pinta = (bool)preg_match('/(?<![A-Za-z])(?:f\*?|F|B\*?|b\*?|S|s|Do|BI|sh|T[jJ])(?![A-Za-z])/', $t); if (self::porNombre((string)$k) === ' ') { if ($pinta) { $this->avisos['danado'] = true; return true; } } elseif (!$pinta && !preg_match('/^(space|nbspace|uni00A0|g?0+|g[13]|)$/i', (string)$k)) return true; }
+        return false;
     }
     /** La tabla que dice qué letra es cada código (ToUnicode). Regresa de cuántos bytes son los códigos (0 si no trae nada) */
     private function traduccion(string $s, array &$x): int {
@@ -437,6 +443,7 @@ final class LectorPdf {
     private function letra(int $id, int $k): array {
         $f = &$this->fu[$id]; $u = $f['u'][$k] ?? null;
         if ($u === null) foreach ($f['r'] as [$a, $b, $c]) if ($k >= $a && $k <= $b) { $u = $c + $k - $a > 31 ? self::limpia((string)mb_chr($c + $k - $a)) : self::NADA; break; }
+        if ($u !== null && ($e = $f['e'][$k] ?? null) !== null && $f['n'] === 1 && preg_match('/^[\p{L}\d]/u', $e . $u) && self::clave($u) !== self::clave($e)) { $u = self::NADA; $this->avisos['otra'] = true; }      // su alfabeto dice una letra (la que se ve) y su traducción otra
         $u ??= $f['e'][$k] ?? null; if ($f['vin'] && $u !== ' ') $u = '•'; if ($u === null || $u === '') $u = self::NADA;
         $w = $f['w'][$k] ?? null; if ($w === null) foreach ($f['wr'] as [$a, $b, $c]) if ($k >= $a && $k <= $b) { $w = $c; break; }
         if ($w === null) $w = $f['std'] === '' ? $f['dw'] : ($f['std'][0] === 'c' ? .6 : ($k > 31 && $k < 256 ? base_convert(substr(self::ANCHOS[$f['std']], 2 * $k - 64, 2), 36, 10) / 1000 : .5));
@@ -458,7 +465,7 @@ final class LectorPdf {
             $H[] = $d + $her; if (count($H) > self::MAX_PAGINAS) throw new LectorPdfNo('Tiene demasiadas hojas.');
         }
         if (!$H) throw new LectorPdfNo('El archivo no trae hojas.');
-        if ((int)$this->num($this->dic($r['Pages'] ?? null)['Count'] ?? 0) > count($H)) $this->avisos['falta'] = true;
+        if ((int)$this->num($this->dic($r['Pages'] ?? null)['Count'] ?? 0) !== count($H)) $this->avisos['falta'] = true;
         return array_map(fn($d) => $this->pagina($d), $H);
     }
     private function pagina(array $d): array {
@@ -468,11 +475,13 @@ final class LectorPdf {
         // De los puntos del PDF a la hoja como se ve: desde arriba a la izquierda y ya girada
         $ctm = [0 => [1., 0., 0., -1., -$x0, $y1], 90 => [0., 1., 1., 0., -$y0, -$x0], 180 => [-1., 0., 0., 1., $x1, -$y0], 270 => [0., -1., -1., 0., $y1, $x1]][$g] ?? [1., 0., 0., -1., -$x0, $y1];
         $this->pal = $this->cajas = $this->imgs = []; $this->ult = null; $this->oculto = $this->seq = $this->trazos = $this->malas = 0; $this->hoja = [0., 0., $an, $al];
-        $e = ['m' => $ctm, 'lum' => 0., 'sep' => false, 'alfa' => 1., 'clip' => $this->hoja, 'f' => -1, 't' => 0., 'tc' => 0., 'tw' => 0., 'tz' => 1., 'tl' => 0., 'ts' => 0., 'tr' => 0];
+        $e = ['m' => $ctm, 'lum' => 0., 'sep' => false, 'alfa' => 1., 'lumS' => 0., 'alfaS' => 1., 'alfa0' => 1., 'grueso' => 1., 'rara' => false, 'mez' => false, 'mas' => false, 'colorR' => false, 'clip' => $this->hoja, 'f' => -1, 't' => 0., 'tc' => 0., 'tw' => 0., 'tz' => 1., 'tl' => 0., 'ts' => 0., 'tr' => 0];
         $c = $this->o($d['Contents'] ?? null); $s = '';
         if (is_array($c)) foreach (isset($c["\0s"]) || !array_is_list($c) ? [$c] : $c as $x) { $x = $this->dic($x); $q = $x ? $this->flujo($x) : null; if ($q === null) $this->avisos['falta'] = true; else $s .= $q . "\n"; if (strlen($s) > self::MAX_FLUJO) throw new LectorPdfNo('Crece demasiado al abrirlo.'); } elseif (isset($d['Contents'])) $this->avisos['falta'] = true;
         $this->pintar($s, $this->dic($d['Resources'] ?? null), $e, 0); unset($s);
-        $notas = []; foreach (array_slice($this->dic($d['Annots'] ?? null), 0, 2000) as $x) { $x = $this->dic($x); $f = (int)$this->num($x['F'] ?? 0); if ($x && !($f & 2) && !($f & 32)) $notas[] = substr((string)$this->o($x['Subtype'] ?? '/?'), 1) . (($x['FT'] ?? '') === '/Sig' ? 'Firma' : ''); }
+        $notas = []; if (count($this->dic($d['Annots'] ?? null)) > 2000) $this->avisos['falta'] = true; foreach (array_slice($this->dic($d['Annots'] ?? null), 0, 2000) as $x) { $x = $this->dic($x); $f = (int)$this->num($x['F'] ?? 0); if ($x && !($f & 2) && !($f & 32)) { $t = substr((string)$this->o($x['Subtype'] ?? '/?'), 1); $fi = ($x['FT'] ?? '') === '/Sig'; $ap = $this->dic($this->dic($x['AP'] ?? null)['N'] ?? null); $c = $caja($x['Rect'] ?? null);
+            if ($ap && $c && $t !== 'Popup' && ($t !== 'Highlight' || preg_match('/(?<![A-Za-z])(?:T[jJ]|Do|sh|BI)(?![A-Za-z])/', $this->flujo($ap) ?? 'Do') || !array_filter($this->dic($this->dic($ap['Resources'] ?? null)['ExtGState'] ?? null), fn($g) => $this->o($this->dic($g)['BM'] ?? '') === '/Multiply'))) { $a = []; foreach ([[0, 1], [2, 3]] as [$i, $j]) { $a[] = $c[$i] * $ctm[0] + $c[$j] * $ctm[2] + $ctm[4]; $a[] = $c[$i] * $ctm[1] + $c[$j] * $ctm[3] + $ctm[5]; } $this->cajas[] = [min($a[0], $a[2]), min($a[1], $a[3]), max($a[0], $a[2]), max($a[1], $a[3]), .5, PHP_INT_MAX, 1.]; }
+            $notas[] = $t . ($fi ? 'Firma' : ''); } }
         return $this->armar($an, $al, $notas);
     }
 
@@ -505,33 +514,40 @@ final class LectorPdf {
                 case 'TL': $e['tl'] = (float)end($v); break;
                 case 'Ts': $e['ts'] = (float)end($v); break;
                 case 'Tr': $e['tr'] = (int)end($v); break;
+                case 'ET': if ($this->rec7) { $e['rara'] = true; $this->rec7 = false; } break;                    // las letras se volvieron un recorte: de ahí en adelante no se sabe qué se ve
                 // ── dónde y con qué color ──
                 case 'q': $pila[] = $e; if (count($pila) > 2000) throw new LectorPdfNo('El archivo está mal hecho.'); break;
                 case 'Q': if ($pila) $e = array_pop($pila); break;
                 case 'cm': if (count($v) > 5) $e['m'] = self::por(array_slice($v, -6), $e['m']); break;
-                case 'g': $e['lum'] = (float)end($v); $e['sep'] = false; break;
-                case 'rg': if (count($v) > 2) $e['lum'] = array_sum(array_slice($v, -3)) / 3; $e['sep'] = false; break;
-                case 'k': if (count($v) > 3) $e['lum'] = self::cmyk($v); $e['sep'] = false; break;
-                case 'cs': $x = $this->o($this->dic($rec['ColorSpace'] ?? null)[substr((string)end($v), 1)] ?? null); $x = is_array($x) ? $this->o($x[0] ?? '') : end($v); $e['sep'] = $x === '/Separation' || $x === '/DeviceN' || $x === '/Indexed' || $x === '/Pattern' ? $x : false; $e['lum'] = 0.; break;
+                case 'g': $e['lum'] = (float)end($v); $e['sep'] = $e['colorR'] = false; break;
+                case 'G': $e['lumS'] = (float)end($v); break;
+                case 'RG': if (count($v) > 2) $e['lumS'] = array_sum(array_slice($v, -3)) / 3; break;
+                case 'K': if (count($v) > 3) $e['lumS'] = self::cmyk($v); break;
+                case 'CS': case 'SC': case 'SCN': $x = array_values(array_filter($v, 'is_float')); $e['lumS'] = count($x) === 1 ? .5 : (count($x) === 3 ? array_sum($x) / 3 : (count($x) === 4 ? self::cmyk($x) : .5)); break;
+                case 'w': $e['grueso'] = (float)end($v); break;
+                case 'rg': if (count($v) > 2) $e['lum'] = array_sum(array_slice($v, -3)) / 3; $e['sep'] = $e['colorR'] = false; break;
+                case 'k': if (count($v) > 3) $e['lum'] = self::cmyk($v); $e['sep'] = $e['colorR'] = false; break;
+                case 'cs': $x = $y = $this->o($this->dic($rec['ColorSpace'] ?? null)[substr((string)end($v), 1)] ?? null); $x = is_array($x) ? $this->o($x[0] ?? '') : end($v); $e['colorR'] = in_array($x, ['/DeviceN', '/Indexed', '/Pattern'], true) || ($x === '/Separation' && !in_array($this->o($y[1] ?? ''), ['/Black', '/All'], true)); $e['sep'] = $x === '/Separation' || $x === '/DeviceN' || $x === '/Indexed' || $x === '/Pattern' ? $x : false; $e['lum'] = 0.; break;
                 case 'sc': case 'scn': $x = array_values(array_filter($v, 'is_float')); $c = count($x); $e['lum'] = !$c || $e['sep'] === '/Pattern' || $e['sep'] === '/Indexed' ? .5 : ($e['sep'] ? 1 - max($x) : ($c === 1 ? $x[0] : ($c === 3 ? array_sum($x) / 3 : self::cmyk($x)))); break;
-                case 'gs': $x = $this->dic($this->dic($rec['ExtGState'] ?? null)[substr((string)end($v), 1)] ?? null); if (isset($x['ca'])) $e['alfa'] = $this->num($x['ca'], 1); if (isset($x['BM']) && !in_array($this->o($x['BM']), ['/Normal', '/Compatible'], true)) $e['alfa'] = min($e['alfa'], .5); if (isset($x['Font'])) { $x = $this->dic($x['Font']); $e['f'] = $this->fuente($x[0] ?? null); $e['t'] = $this->num($x[1] ?? 0); } break;
+                case 'gs': $x = $this->dic($this->dic($rec['ExtGState'] ?? null)[substr((string)end($v), 1)] ?? null); if (isset($x['ca'])) $e['alfa'] = $this->num($x['ca'], 1); if (isset($x['CA'])) $e['alfaS'] = $this->num($x['CA'], 1); if (isset($x['LW'])) $e['grueso'] = $this->num($x['LW']); if (isset($x['BM'])) $e['mez'] = $this->o($x['BM']); if (isset($x['SMask'])) $e['mas'] = $this->o($x['SMask']) !== '/None'; if (isset($x['Font'])) { $x = $this->dic($x['Font']); $e['f'] = $this->fuente($x[0] ?? null); $e['t'] = $this->num($x[1] ?? 0); } break;
                 // ── rectángulos y figuras: lo que puede tapar o recortar ──
                 case 're': if (count($v) > 3) { [$x, $y, $w, $l] = array_slice($v, -4); $m = $e['m']; $a = $x * $m[0] + $y * $m[2] + $m[4]; $b = $x * $m[1] + $y * $m[3] + $m[5]; $c = $a + $w * $m[0] + $l * $m[2]; $d = $b + $w * $m[1] + $l * $m[3]; $cam[] = [min($a, $c), min($b, $d), max($a, $c), max($b, $d), abs($m[0]) + abs($m[3]) < 1e-6 || abs($m[1]) + abs($m[2]) < 1e-6]; } break;
                 case 'm': case 'l': case 'c': case 'v': case 'y':
                     $this->trazos++; $m = $e['m'];
                     for ($i = 0, $c = count($v) & ~1; $i < $c; $i += 2) {
                         $x = $v[$i] * $m[0] + $v[$i + 1] * $m[2] + $m[4]; $y = $v[$i] * $m[1] + $v[$i + 1] * $m[3] + $m[5];
-                        if ($op === 'm' || $sub === null) { if ($sub) $cam[] = $sub; $sub = [$x, $y, $x, $y, true, $x, $y]; continue; }
-                        if ($sub[4] && ($op !== 'l' || (abs($x - $sub[5]) > .01 && abs($y - $sub[6]) > .01))) $sub[4] = false;
-                        $sub = [min($sub[0], $x), min($sub[1], $y), max($sub[2], $x), max($sub[3], $y), $sub[4], $x, $y];
+                        if ($op === 'm' || $sub === null) { if ($sub) $cam[] = self::llena($sub); $sub = [$x, $y, $x, $y, true, $x, $y, 1, 0., $x, $y]; continue; }
+                        $sub = [min($sub[0], $x), min($sub[1], $y), max($sub[2], $x), max($sub[3], $y), $sub[4] && $op === 'l' && (abs($x - $sub[5]) <= .01 || abs($y - $sub[6]) <= .01), $x, $y, $sub[7] + 1, $sub[8] + $sub[5] * $y - $x * $sub[6], $sub[9], $sub[10]];
                     }
                     if (count($cam) > 50000) $cam = []; break;
                 case 'W': case 'W*': $rco = true; break;
                 case 'f': case 'F': case 'f*': case 'B': case 'B*': case 'b': case 'b*': case 'S': case 's': case 'n':
-                    if ($sub) $cam[] = $sub; $sub = null; $this->seq++;
-                    if ($op !== 'S' && $op !== 's' && $op !== 'n') foreach ($cam as $x) if ($x[4] && $x[2] - $x[0] > 2 && $x[3] - $x[1] > 1.5) { $this->cajas[] = [$x[0], $x[1], $x[2], $x[3], $e['alfa'] < .9 ? .5 : $e['lum'], $this->seq, $e['alfa'] >= .9]; if (count($this->cajas) > 60000) throw new LectorPdfNo('Tiene demasiados dibujos.'); }
-                    if ($rco && $cam) { $a = [INF, INF, -INF, -INF]; foreach ($cam as $x) $a = [min($a[0], $x[0]), min($a[1], $x[1]), max($a[2], $x[2]), max($a[3], $x[3])]; $b = $e['clip']; $e['clip'] = [max($a[0], $b[0]), max($a[1], $b[1]), min($a[2], $b[2]), min($a[3], $b[3])]; }
+                    if ($sub) $cam[] = self::llena($sub); $sub = null; $this->seq++;
+                    if ($op !== 'S' && $op !== 's' && $op !== 'n') { $x = $e['colorR'] ? [] : self::sueltas($cam); foreach ($cam as $i => $y) if ($y[2] > $y[0] && $y[3] > $y[1]) $this->caja($y, $e, $e['colorR'] ? .5 : $e['lum'], $e['alfa0'] * $e['alfa'], $x[$i] ?? false); }
+                    if ($op !== 'f' && $op !== 'F' && $op !== 'f*' && $op !== 'n' && ($g = $e['grueso'] * sqrt(abs($e['m'][0] * $e['m'][3] - $e['m'][1] * $e['m'][2]))) > .8) foreach ($cam as $x) if ($g > 3 || min($x[2] - $x[0], $x[3] - $x[1]) < $g) $this->caja([$x[0] - $g / 2, $x[1] - $g / 2, $x[2] + $g / 2, $x[3] + $g / 2], $e, $e['lumS'], $e['alfa0'] * $e['alfaS'], min($x[2] - $x[0], $x[3] - $x[1]) < $g);
+                    if ($rco && (count($cam) !== 1 || !$cam[0][4])) $e['rara'] = $e['rara'] || count($cam) !== 1 || !$cam; if ($rco && $cam) { $a = [INF, INF, -INF, -INF]; foreach ($cam as $x) $a = [min($a[0], $x[0]), min($a[1], $x[1]), max($a[2], $x[2]), max($a[3], $x[3])]; $b = $e['clip']; $e['clip'] = [max($a[0], $b[0]), max($a[1], $b[1]), min($a[2], $b[2]), min($a[3], $b[3])]; }
                     $cam = []; $rco = false; break;
+                case 'sh': $this->seq++; $this->caja($e['clip'], $e, .5, 1., false); break;
                 // ── imágenes y dibujos guardados aparte ──
                 case 'Do':
                     $r = $xo[substr((string)end($v), 1)] ?? null; $x = $this->dic($r); if (!$x) { $this->avisos['falta'] = true; break; }
@@ -541,10 +557,13 @@ final class LectorPdf {
                     if (++$this->formas > self::MAX_FORMAS) throw new LectorPdfNo('El archivo está mal hecho.');
                     $c = is_string($r) && isset($this->cacheF[$r]) ? $this->cacheF[$r] : ($this->flujo($x) ?? ''); if (is_string($r) && strlen($c) < 65536 && count($this->cacheF) < 200) $this->cacheF[$r] = $c;
                     $f = $e; $m = array_map(fn($z) => $this->num($z), array_values($this->dic($x['Matrix'] ?? null))); if (count($m) === 6) $f['m'] = self::por($m, $f['m']);
+                    if (isset($x['Group'])) { $f['alfa0'] *= $f['alfa']; $f['alfa'] = $f['alfaS'] = 1.; $f['rara'] = $f['rara'] || $f['mas'] || self::mezclaRara($f['mez']); $f['mas'] = $f['mez'] = false; }
+                    $m = array_map(fn($z) => $this->num($z), array_values($this->dic($x['BBox'] ?? null))); if (count($m) === 4) { $q = $f['m']; $a = $b = []; foreach ([[0, 1], [2, 1], [0, 3], [2, 3]] as [$i, $j]) { $a[] = $m[$i] * $q[0] + $m[$j] * $q[2] + $q[4]; $b[] = $m[$i] * $q[1] + $m[$j] * $q[3] + $q[5]; } $q = $f['clip']; $f['clip'] = [max($q[0], min($a)), max($q[1], min($b)), min($q[2], max($a)), min($q[3], max($b))]; }      // de un dibujo guardado sólo se ve lo que cabe en su caja
                     $this->pintar($c, isset($x['Resources']) ? $this->dic($x['Resources']) : $rec, $f, $h + 1); break;
                 case 'BI':
                     $c = []; while (($x = $this->valor($s, $p, 0, false)) !== 'ID' && $x !== self::FIN) $c[] = $x;
-                    $this->imagen($e, in_array('/IM', $c, true) || in_array('/ImageMask', $c, true)); $p++;
+                    $this->imagen($e, in_array('/IM', $c, true) || in_array('/ImageMask', $c, true)); $p++; $d = []; for ($i = 0; $i + 1 < count($c); $i += 2) if (is_string($c[$i])) $d[substr($c[$i], 1)] = $c[$i + 1];
+                    if (!isset($d['F']) && !isset($d['Filter'])) { $x = $d['CS'] ?? $d['ColorSpace'] ?? '/G'; $l = (int)ceil((float)($d['W'] ?? $d['Width'] ?? 0) * (float)($d['BPC'] ?? $d['BitsPerComponent'] ?? 1) * ($x === '/RGB' || $x === '/DeviceRGB' ? 3 : ($x === '/CMYK' || $x === '/DeviceCMYK' ? 4 : 1)) / 8) * (int)($d['H'] ?? $d['Height'] ?? 0); if (!preg_match('/\G\s*EI(?![A-Za-z])/A', $s, $m, 0, $p + $l)) $this->avisos['danado'] = true; else { $p += $l + strlen($m[0]); break; } }
                     if (preg_match('/[\s]EI(?=[\s\/]|$)(?=[\x09-\x7E]{0,12})/', $s, $m, PREG_OFFSET_CAPTURE, max(0, $p - 1))) $p = $m[0][1] + 3; else $p = $n; break;
                 // ── capas ──
                 case 'BDC': case 'BMC': $x = 0; if ($op === 'BDC' && ($v[0] ?? '') === '/OC' && $this->apagada($this->dic($rec['Properties'] ?? null)[substr((string)end($v), 1)] ?? null)) { $x = 1; $this->oculto++; } $marcas[] = $x; if (count($marcas) > 5000) throw new LectorPdfNo('El archivo está mal hecho.'); break;
@@ -557,14 +576,31 @@ final class LectorPdf {
     private static function por(array $a, array $b): array { return [$a[0] * $b[0] + $a[1] * $b[2], $a[0] * $b[1] + $a[1] * $b[3], $a[2] * $b[0] + $a[3] * $b[2], $a[2] * $b[1] + $a[3] * $b[3], $a[4] * $b[0] + $a[5] * $b[2] + $b[4], $a[4] * $b[1] + $a[5] * $b[3] + $b[5]]; }
     private static function cmyk(array $v): float { [$c, $m, $y, $k] = array_slice($v, -4); return max(0., 1 - ($c + $m + $y) / 3 - $k); }
     private function apagada($v): bool {
+        $d = $this->dic($v); if (isset($d['VE']) || !in_array($this->o($d['P'] ?? '/AnyOn'), ['/AnyOn', null], true)) return true;                    // una condición: no se sabe si se ve
+        $u = $this->dic($this->dic($d['Usage'] ?? null)['View'] ?? null); if ($this->o($u['ViewState'] ?? '') === '/OFF') return true;
         if (!$this->apagadas) return false; if (is_string($v) && isset($this->apagadas[$v])) return true;
         $x = $this->o($this->dic($v)['OCGs'] ?? null); foreach (is_array($x) && array_is_list($x) ? $x : [$this->dic($v)['OCGs'] ?? null] as $y) if (is_string($y) && isset($this->apagadas[$y])) return true;
         return false;
     }
+    private static function mezclaRara($m): bool { return is_string($m) && !in_array($m, ['/Normal', '/Compatible', '/Multiply', '/Darken'], true) || is_array($m); }
+    /** Una figura hecha con líneas, ya cerrada: ¿es un rectángulo derecho? Si no, no llena su marco */
+    private static function llena(array $s): array { $a = abs($s[8] + $s[5] * $s[10] - $s[9] * $s[6]) / 2; return [$s[0], $s[1], $s[2], $s[3], $s[4] && $s[7] <= 5 && ($a >= .98 * ($s[2] - $s[0]) * ($s[3] - $s[1]))]; }
+    /** De las figuras de un mismo trazo, cuáles llenan su marco: donde se enciman dos puede quedar un hueco (con «f*», siempre) */
+    private static function sueltas(array $c): array {
+        $r = array_column($c, 4); $n = count($c); if ($n < 2) return $r; if ($n > 300) return [];
+        for ($i = 0; $i < $n; $i++) for ($j = $i + 1; $j < $n; $j++) if (min($c[$i][2], $c[$j][2]) - max($c[$i][0], $c[$j][0]) > .5 && min($c[$i][3], $c[$j][3]) - max($c[$i][1], $c[$j][1]) > .5) $r[$i] = $r[$j] = false;
+        return $r;
+    }
+    /** Lo que se pinta. $recta: llena su marco, y con un color que se sabe. Si no (un degradado, una trama, un círculo), a una letra de encima no se le conoce el fondo: como sobre una imagen */
+    private function caja(array $x, array $e, float $lum, float $alfa, bool $recta): void {
+        if ($this->oculto) return; $q = $e['clip']; $a = [max($x[0], $q[0]), max($x[1], $q[1]), min($x[2], $q[2]), min($x[3], $q[3])]; if ($a[2] <= $a[0] || $a[3] <= $a[1]) return;
+        if ($e['mez'] === '/Multiply' || $e['mez'] === '/Darken') { if ($lum > .5) return; } elseif (self::mezclaRara($e['mez'])) $alfa = 1.;
+        $this->cajas[] = [...$a, $alfa < .9 ? 1 - $alfa * (1 - $lum) : $lum, $this->seq, $alfa, !$recta]; if (count($this->cajas) > 60000) throw new LectorPdfNo('Tiene demasiados dibujos.');
+    }
     private function imagen(array $e, bool $clara): void {
         if ($this->oculto || count($this->imgs) > 20000) return;
         $m = $e['m']; $x = [$m[4], $m[4] + $m[0], $m[4] + $m[2], $m[4] + $m[0] + $m[2]]; $y = [$m[5], $m[5] + $m[1], $m[5] + $m[3], $m[5] + $m[1] + $m[3]]; $c = $e['clip'];
-        $a = [max(min($x), $c[0]), max(min($y), $c[1]), min(max($x), $c[2]), min(max($y), $c[3])]; if ($a[2] > $a[0] && $a[3] > $a[1]) $this->imgs[] = [...$a, .5, ++$this->seq, !$clara && $e['alfa'] >= .9];
+        $a = [max(min($x), $c[0]), max(min($y), $c[1]), min(max($x), $c[2]), min(max($y), $c[3])]; if ($a[2] > $a[0] && $a[3] > $a[1]) $this->imgs[] = [...$a, .5, ++$this->seq, $e['alfa0'] * $e['alfa']];
     }
 
     /** Una cadena de texto: sus palabras con su lugar en la hoja. Las que siguen pegadas a la anterior (letra por letra) se juntan */
@@ -587,32 +623,45 @@ final class LectorPdf {
         $x0 = $X * $ux + $Y * $uy; $y0 = $Y * $ux - $X * $uy; $es *= $sg; $ul = &$this->ult;
         if (!$pp) { if ($ul) $ul['ab'] = false; return; }
         $ce = min(.3 * $al, .45 * abs($pos * $es)); if ($ul && $ul['s'] === $s && $ul['dir'] === $dir && abs($ul['x0'] - $x0) < $ce && abs($ul['y'] - $y0) < $ce) return;      // la misma encima: así fingen las negritas
-        $q = $e['clip']; $no = ($e['tr'] === 3 || $e['tr'] === 7 ? self::INVISIBLE : 0) | ($e['lum'] > .93 && $e['tr'] !== 1 && $e['tr'] !== 5 || $e['alfa'] < .15 ? self::BLANCA : 0) | ($al < 1.2 ? self::MINUSCULA : 0) | ($this->oculto ? self::CAPA : 0) | ($A * $D - $B * $C > 0 ? self::ESPEJO : 0)
+        $q = $e['clip']; $sc = $e['tr'] === 1 || $e['tr'] === 5; $tin = $sc ? $e['lumS'] : $e['lum']; $alf = $e['alfa0'] * ($sc ? $e['alfaS'] : $e['alfa']); $tin = 1 - $alf * (1 - $tin); if ($e['tr'] > 3) $this->rec7 = true;
+        $no = ($e['tr'] === 3 || $e['tr'] === 7 || $alf < .15 ? self::INVISIBLE : 0) | ($e['rara'] || $e['mas'] || self::mezclaRara($e['mez']) || ($e['colorR'] && !$sc) || !empty($f['t3']) || (($e['tr'] === 2 || $e['tr'] === 6) && abs($e['lum'] - $e['lumS']) > .3) ? self::RARA : 0) | ($al < 3 || $al < max($this->hoja[2], $this->hoja[3]) / 450 || abs($es * $tz) < .3 * $cd ? self::MINUSCULA : 0) | ($this->oculto ? self::CAPA : 0) | ($A * $D - $B * $C > 0 ? self::ESPEJO : 0)
             | ($X < $q[0] - 1.5 && $X + $pos * $es * $ux < $q[0] || $X > $q[2] + 1 || $Y < $q[1] - 1 || $Y > $q[3] + $al ? self::RECORTADA : 0);
-        $this->seq++; if (!$no) $this->malas += $malas; $var = $n > ($dos ? 2 : 1);                 // si son varias letras se recuerda dónde se unió con la anterior: pueden ser dos columnas que se tocan
+        // Letras claras encima de otras también tapan (cuadritos blancos de una fuente de símbolos). No son el fondo de nada: por eso van aparte
+        $this->seq++; if ($tin > .6 && !($no & (self::INVISIBLE | self::CAPA))) { $u = $pp[0][1]; $this->cajas[] = [...self::marco($X + $u * $A, $Y + $u * $B, $X + $pos * $A, $Y + $pos * $B, $C / $cd * $sg * .66 * $al, $D / $cd * $sg * .66 * $al), 1., $this->seq, $alf, false, true]; if (count($this->cajas) > 60000) throw new LectorPdfNo('Tiene demasiados dibujos.'); }
+        if (!$no) $this->malas += $malas; $var = $n > ($dos ? 2 : 1);                 // si son varias letras se recuerda dónde se unió con la anterior: pueden ser dos columnas que se tocan
         foreach ($pp as $j => [$w, $i0, $i1]) {
             $xa = $x0 + $i0 * $es; $xb = $x0 + $i1 * $es;
-            if ($j === 0 && $i0 === 0. && $ul && $ul['ab'] && $ul['dir'] === $dir && $ul['no'] === $no && abs($ul['y'] - $y0) < .12 * $al && abs($ul['al'] - $al) < .1 * $al && ($g = $xa - $ul['x1']) > ($sigue ? -.4 : -.2) * $al && $g < .13 * $al) {
-                $z = &$this->pal[$dir][$ul['i']]; if ($var && $ul['var']) $z[11][] = [$xa, strlen($z[4])]; $z[2] = $xb; $z[4] .= $w; $z[7] += ($xb - $z[0]) / 2 * $ux - $z[10] * $ux; $z[8] += ($xb - $z[0]) / 2 * $uy - $z[10] * $uy; $z[10] = ($xb - $z[0]) / 2; unset($z); continue;
+            if ($j === 0 && $i0 === 0. && $ul && $ul['ab'] && $ul['q'] === $q && $ul['dir'] === $dir && $ul['no'] === $no && abs($ul['y'] - $y0) < .12 * $al && abs($ul['al'] - $al) < .1 * $al && ($g = $xa - $ul['x1']) > ($sigue ? -.4 : -.2) * $al && $g < .13 * $al) {
+                $z = &$this->pal[$dir][$ul['i']]; $z[12][3][$e['f']] = ($z[12][3][$e['f']] ?? 0) + mb_strlen($w); $z[12][1] = self::union($z[12][1], self::marco($X + $i0 * $A, $Y + $i0 * $B, $X + $i1 * $A, $Y + $i1 * $B, $C / $cd * $sg * .66 * $al, $D / $cd * $sg * .66 * $al)); if ($var && $ul['var']) $z[11][] = [$xa, strlen($z[4])]; $z[2] = $xb; $z[4] .= $w; $z[7] += ($xb - $z[0]) / 2 * $ux - $z[10] * $ux; $z[8] += ($xb - $z[0]) / 2 * $uy - $z[10] * $uy; $z[10] = ($xb - $z[0]) / 2; unset($z); continue;
             }
-            if (++$this->npal > self::MAX_PALABRAS) throw new LectorPdfNo('Trae demasiado texto.');
+            if (++$this->npal > self::MAX_PALABRAS) throw new LectorPdfNo('Trae demasiado texto.'); if (($this->npal & 4095) === 0) $this->reloj();
             $me = ($xb - $xa) / 2; $px = $X + $i0 * $A; $py = $Y + $i0 * $B;
-            $this->pal[$dir][] = [$xa, $y0, $xb, $al, $w, $no, $this->seq, $px + $me * $ux + $C / $cd * $sg * .3 * $al, $py + $me * $uy + $D / $cd * $sg * .3 * $al, $i0 > 0. || ($j === 0 && $ul && !$ul['ab']), $me, []];
+            $this->pal[$dir][] = [$xa, $y0, $xb, $al, $w, $no, $this->seq, $px + $me * $ux + $C / $cd * $sg * .3 * $al, $py + $me * $uy + $D / $cd * $sg * .3 * $al, $i0 > 0. || ($j === 0 && $ul && !$ul['ab']), $me, [], [$tin, self::marco($px, $py, $X + $i1 * $A, $Y + $i1 * $B, $C / $cd * $sg * .66 * $al, $D / $cd * $sg * .66 * $al), $q, [$e['f'] => mb_strlen($w)]]];
         }
-        $ul = ['dir' => $dir, 'i' => count($this->pal[$dir]) - 1, 'x1' => $x0 + $pos * $es, 'x0' => $x0, 'y' => $y0, 'al' => $al, 'ab' => $abierta, 's' => $s, 'no' => $no, 'var' => $var];
+        $ul = ['dir' => $dir, 'i' => count($this->pal[$dir]) - 1, 'x1' => $x0 + $pos * $es, 'x0' => $x0, 'y' => $y0, 'al' => $al, 'ab' => $abierta, 's' => $s, 'no' => $no, 'var' => $var, 'q' => $q];
     }
 
+    private static function marco(float $x, float $y, float $x2, float $y2, float $u, float $v): array { return [min($x, $x2, $x + $u, $x2 + $u), min($y, $y2, $y + $v, $y2 + $v), max($x, $x2, $x + $u, $x2 + $u), max($y, $y2, $y + $v, $y2 + $v)]; }
+    private static function union(array $a, array $b): array { return [min($a[0], $b[0]), min($a[1], $b[1]), max($a[2], $b[2]), max($a[3], $b[3])]; }
     /** Con todo dibujado: qué se ve y qué no, y los renglones */
     private function armar(float $an, float $al, array $notas): array {
-        // Lo que se dibujó DESPUÉS y encima tapa; una letra blanca sobre algo oscuro sí se ve
-        $por = []; foreach (['cajas', 'imgs'] as $t) foreach ($this->$t as $c) for ($i = max(0, (int)($c[1] / 16)), $f = min(400, (int)($c[3] / 16)); $i <= $f; $i++) $por[$i][] = [$c, $t === 'imgs'];
-        $let = $ocu = 0; $de = []; $c4 = 0;
+        // Lo que se dibujó DESPUÉS y encima tapa; una letra blanca sobre algo oscuro sí se ve, y una gris sobre gris no. $T: cada figura e imagen, por su orden; $por: cuáles tocan cada franja de 16 puntos
+        $T = [...$this->cajas, ...array_map(static fn($c) => [...$c, true], $this->imgs)]; usort($T, static fn($a, $b) => $a[5] <=> $b[5]); $por = []; $k = 0;
+        foreach ($T as $n => $c) for ($i = max(0, (int)($c[1] / 16)), $f = min(400, (int)($c[3] / 16)); $i <= $f; $i++) { $por[$i][] = $n; if ((++$k & 4095) === 0) { $this->reloj(); if ($k > 1500000) throw new LectorPdfNo('Tiene demasiados dibujos.'); } }
+        $let = $ocu = 0; $de = []; $k = 0;
         foreach ($this->pal as $dir => $l) foreach ($l as $i => $w) {
-            [$cx, $cy, $sq] = [$w[7], $w[8], $w[6]]; $no = $w[5]; $sobre = 0; $piso = null;
-            foreach ($por[(int)($cy / 16)] ?? [] as [$c, $im]) if ($cx >= $c[0] && $cx <= $c[2] && $cy >= $c[1] && $cy <= $c[3]) { if ($im) $sobre = 1; if ($c[5] > $sq) { if ($c[6]) $no |= $im ? self::BAJO_IMAGEN : self::TAPADA; } elseif (!$im) $piso = $c[4]; }
-            if (($no & self::BLANCA) && $piso !== null && $piso < .85) $no &= ~self::BLANCA;
+            if (($i & 4095) === 0) $this->reloj();
+            [$cx, $cy, $sq] = [$w[7], $w[8], $w[6]]; $no = $w[5]; $sobre = 0; $piso = 1.; [$tin, $m, $q] = $w[12]; $an1 = $m[2] - $m[0]; $al1 = $m[3] - $m[1];
+            // Nueve puntos de la palabra: ¿caben en el recorte?, ¿los tapa lo que se pintó después?
+            $pt = []; foreach ([.08, .3, .5, .7, .92] as $x) foreach ([.2, .5, .8] as $y) $pt[] = [$m[0] + $x * $an1, $m[1] + $y * $al1, 1.]; $n = count($pt); $fu = 0; foreach ($pt as [$x, $y]) if ($x < $q[0] - .5 || $x > $q[2] + .5 || $y < $q[1] - .5 || $y > $q[3] + .5) $fu++; if ($fu > .4 * $n) $no |= self::RECORTADA;
+            foreach ($por[min(400, max(0, (int)($cy / 16)))] ?? [] as $j) {
+                if ((++$k & 16383) === 0) $this->reloj(); $c = $T[$j]; if ($c[0] > $m[2] || $c[2] < $m[0] || $c[1] > $m[3] || $c[3] < $m[1]) continue;
+                $den = $cx >= $c[0] && $cx <= $c[2] && $cy >= $c[1] && $cy <= $c[3]; if ($c[7] && $den) $sobre = 1;
+                if ($c[5] > $sq) { foreach ($pt as $z => $r) if ($r[0] >= $c[0] && $r[0] <= $c[2] && $r[1] >= $c[1] && $r[1] <= $c[3]) $pt[$z][2] *= 1 - $c[6]; } elseif ($den && !isset($c[8])) $piso = $c[7] ? null : $c[4];
+            }
+            $ta = 0; foreach ($pt as $r) if ($r[2] < .4) $ta++; if ($ta > .4 * $n) $no |= self::TAPADA; if ($piso !== null && abs($tin - $piso) < .12) $no |= self::BLANCA;
             if ($cx < 0 || $cy < 0 || $cx > $an || $cy > $al) $no |= self::FUERA;
-            $k = mb_strlen($w[4]); if ($no) $ocu += $k; else { $let += $k; $de[$dir] = ($de[$dir] ?? 0) + $k; }
+            $x = mb_strlen($w[4]); if ($no) $ocu += $x; else { $let += $x; $de[$dir] = ($de[$dir] ?? 0) + $x; }
             $this->pal[$dir][$i][5] = $no; $this->pal[$dir][$i][9] = [$w[9], $sobre];
         }
         arsort($de); $prin = $de ? array_key_first($de) : 0; $R = []; $otras = 0;
@@ -636,9 +685,9 @@ final class LectorPdf {
                     if ($u >= 0) {
                         $m = min($o[$u][3], $x[3]); $g = $x[0] - $o[$u][1];
                         if ($x[4] === $o[$u][2] && abs($x[0] - $o[$u][0]) < min(.3 * $m, .45 * ($x[2] - $x[0]))) continue;                             // dibujada dos veces
-                        if (!$x[9][0] && $g < .13 * $m && $g > -.2 * $m) { $l = strlen($o[$u][2]); $o[$u][4][] = [$x[0], $l]; foreach ($x[11] as $z) $o[$u][4][] = [$z[0], $z[1] + $l]; $o[$u][2] .= $x[4]; $o[$u][1] = max($o[$u][1], $x[2]); continue; }      // sin hueco: es la misma palabra (se recuerda dónde se unió)
+                        if (!$x[9][0] && $g < .13 * $m && $g > -.2 * $m) { $l = strlen($o[$u][2]); $o[$u][4][] = [$x[0], $l]; foreach ($x[11] as $z) $o[$u][4][] = [$z[0], $z[1] + $l]; $o[$u][2] .= $x[4]; $o[$u][1] = max($o[$u][1], $x[2]); foreach ($x[12][3] as $q => $k) $o[$u][5][$q] = ($o[$u][5][$q] ?? 0) + $k; continue; }      // sin hueco: es la misma palabra (se recuerda dónde se unió)
                     }
-                    $o[] = [$x[0], $x[2], $x[4], $x[3], $x[11]]; $u++; $im += $x[9][1];
+                    $o[] = [$x[0], $x[2], $x[4], $x[3], $x[11], $x[12][3]]; $u++; $im += $x[9][1];
                 }
                 $c = []; foreach ($o as $i => $x) { if ($i && $x[0] - $o[$i - 1][1] <= max($x[3], $o[$i - 1][3])) { $k = count($c) - 1; $c[$k][1] = round($x[1], 2); $c[$k][2] .= ' ' . $x[2]; } else $c[] = [round($x[0], 2), round($x[1], 2), $x[2]]; }
                 $R[] = ['y' => round($y, 2), 'x' => round($o[0][0], 2), 'tam' => round($t, 2), 'texto' => implode('  ', array_column($c, 2)), 'celdas' => $c, 'visible' => $ver, 'imagen' => round($im / count($o), 2), 'pal' => $o];
@@ -652,16 +701,21 @@ final class LectorPdf {
 
     /**
      * La lista de un SUA o una EMA que trae texto. ['ok' => ¿es seguro que está completa y bien leída?, 'por_que' => si no, por qué, 'personas' => [[nombre, nss, curp]…] (también si no es seguro: lo que se alcanzó a leer),
-     * 'total' => cuántas dice el documento que son (o null), 'encabezado' => lo que dice arriba de la lista]. Con ok en falso NO se usa la lista: se manda a Gemini.
+     * 'total' => cuántas dice el documento que son (o null), 'encabezado' => lo que dice arriba de la lista, 'claro' => ¿lo que dicen las letras es lo que se ve? (aunque no traiga lista), 'texto' => todo lo que dice, con \f entre hoja y hoja, 'imagen' => en la hoja que más trae, cuánto es imagen (de 0 a 1), 'empresas' => [RFC => [encabezado, personas]], 'escondidos' => ¿trae letras que no se ven, o no se sabe si se ven?].
+     * Con ok en falso NO se usa la lista: se manda a Gemini.
      */
     public static function lista(string $ruta): array {
-        $t = self::textoDe($ruta); if (!$t['ok']) return ['ok' => false, 'por_que' => $t['por_que'], 'personas' => [], 'total' => null, 'encabezado' => ''];
+        $t = self::textoDe($ruta); if (!$t['ok']) return ['ok' => false, 'por_que' => $t['por_que'], 'personas' => [], 'total' => null, 'encabezado' => '', 'empresas' => [], 'claro' => false, 'texto' => '', 'imagen' => 0.];
         set_error_handler(static fn() => true);
         try { $r = self::personas($t['paginas']); } catch (\Throwable $e) { $r = ['personas' => [], 'total' => null, 'encabezado' => '', 'mal' => ['No se pudo armar la lista.']]; } finally { restore_error_handler(); }
-        $no = array_values(array_unique(array_merge(self::confiable($t), $r['mal'])));
-        return ['ok' => !$no, 'por_que' => implode(' ', array_slice($no, 0, 3)), 'personas' => $r['personas'], 'total' => $r['total'], 'encabezado' => $r['encabezado']];
+        $feo = self::confiable($t); $no = array_values(array_unique(array_merge($feo, $r['mal']))); $x = '';
+        foreach ($t['paginas'] as $p) { foreach ($p['renglones'] as $f) if ($f['visible'] && strlen($x) < 400000) $x .= $f['texto'] . "\n"; $x .= "\f"; }
+        // Al modelo también le llegan las letras de adentro del PDF: si alguna no se ve, o no se sabe si se ve, hay que decirlo (un escaneo con sus letras debajo es otra cosa)
+        $es = array_intersect([self::OTRA_LETRA, self::SOBRE_IMAGEN], $r['mal']) || in_array('otra', $t['avisos'], true) || array_filter($t['paginas'], static fn($p) => $p['imagen'] < .5 && self::sospechoso($p['renglones']));
+        return ['ok' => !$no, 'por_que' => implode(' ', array_slice($no, 0, 3)), 'personas' => $r['personas'], 'total' => $r['total'], 'encabezado' => $r['encabezado'], 'empresas' => $r['empresas'] ?? [], 'claro' => !$feo, 'escondidos' => $es, 'texto' => $x, 'imagen' => (float)max([0., ...array_column($t['paginas'], 'imagen')])];
     }
 
+    private const OTRA_LETRA = 'Los datos de una persona están escritos con otra letra.', SOBRE_IMAGEN = 'Hay personas escritas sobre una imagen.';
     /** Lo que hace desconfiar del archivo o de alguna de sus hojas, antes de ver la lista */
     private static function confiable(array $t): array {
         $no = []; $n = count($t['paginas']);
@@ -717,7 +771,7 @@ final class LectorPdf {
             $w[] = [$a, $b, $t, $z, self::clase($t), $co];
         }
         $t = ''; $de = []; foreach ($w as $i => $p) { if ($i) $t .= self::hueco($w[$i - 1], $p) ? "\t" : ' '; $de[$i] = strlen($t); $t .= $p[2]; }
-        return ['w' => $w, 't' => $t, 'de' => $de, 'y' => $r['y'], 'tam' => $r['tam']];
+        $fu = []; foreach ($r['pal'] as $p) foreach ($p[5] ?? [] as $k => $x) $fu[$k] = ($fu[$k] ?? 0) + $x; return ['w' => $w, 't' => $t, 'de' => $de, 'y' => $r['y'], 'tam' => $r['tam'], 'fu' => $fu, 'im' => $r['imagen']];
     }
     private static function hueco(array $a, array $b): bool { return $b[0] - $a[1] > max($a[3], $b[3]); }
 
@@ -787,7 +841,7 @@ final class LectorPdf {
             // Arriba de la columna tiene que decir NOMBRE: si no, lo que está junto al NSS puede ser el puesto o la obra
             $x1 = max(array_map(static fn($k) => $nom[$k][1], $ks)); $ti = false; $v = []; foreach ($ks as $k) if (!isset($v[$A[$k][0]])) { $v[$A[$k][0]] = true; foreach (self::encabezados($H, $A[$k])[0] as $n) if ($n[0] > $xn - 30 && $n[0] < $x1) { $ti = true; break 2; } }
             if (!$ti) { $sin[] = $ks; continue; }
-            $hayT = true;
+            $hayT = true; $a = self::encabezados($H, $A[$ks[0]])[0]; $aparte = false; foreach ($a as $i => $n1) foreach ($a as $j => $n2) if ($j > $i && $n1[1] !== null && $n1[1] <= $n2[0] + .5 && ($n1[2] === 'A' || $n2[2] === 'A') && $n1[2] !== $n2[2]) $aparte = true; if ($aparte) $mal[] = 'Los apellidos y el nombre vienen en columnas separadas.';
             foreach ($ks as $k) if (!$A[$k][5]) { $mal[] = 'Hay un número de seguridad social que no es válido (' . $A[$k][4] . ').'; break; }
             if ($con < count($ks)) $mal[] = 'Hay un número de seguridad social sin su nombre junto.'; elseif ($fuera) $mal[] = 'Hay un nombre fuera de su columna.';
             if (self::colgados($H, $A, $ks, $xn, $topes ? min($topes) : max(array_map(static fn($k) => $nom[$k][1], $ks)) + 1)) $mal[] = 'Hay nombres partidos en dos renglones.';
@@ -818,6 +872,10 @@ final class LectorPdf {
         // La misma palabra al final de muchos nombres: se les pegó otra columna
         if (count($P) > 9) { $u = array_count_values(array_map(static fn($p) => (string)preg_replace('~^.*\s~u', '', $p[0]), $P)); if (max($u) > max(4, .2 * count($P))) $mal[] = 'A los nombres se les pegó otra columna.'; }
 
+        // ── Las letras de cada persona salen de las mismas fuentes que las de las demás: una fuente sólo para ella puede dibujar otra cosa ──
+        $ku = array_filter($ks, static fn($k) => $paginas[$A[$k][0]]['imagen'] < .5); $de1 = $ho = []; foreach ($ku as $k) { $ho[$A[$k][0]][$A[$k][4]] = true; foreach ($H[$A[$k][0]][$A[$k][1]]['fu'] as $f => $x) if ($x > 3) { $de1[$f][-1][$A[$k][4]] = true; $de1[$f][$A[$k][0]][$A[$k][4]] = true; } }
+        if (count($ku) > 2) foreach ($de1 as $l) foreach ($l as $h => $x) if ($h < 0 ? count($x) === 1 : count($x) <= .2 * count($ho[$h])) { $mal[] = self::OTRA_LETRA; break 2; }
+        foreach ($ku as $k) if ($H[$A[$k][0]][$A[$k][1]]['im'] > 0) { $mal[] = self::SOBRE_IMAGEN; break; }      // no se sabe si se distinguen
         // ── ¿Son todos? Lo dice el propio documento ──
         [$ev, $per] = self::totales($H); foreach ($ks as $k) $ev[] = [$A[$k][0], $A[$k][1], $A[$k][4], true]; usort($ev, static fn($a, $b) => [$a[0], $a[1], isset($b[3])] <=> [$b[0], $b[1], isset($a[3])]);
         $act = $sec = $sue = []; foreach ($ev as $e) { if (isset($e[3])) $act[$e[2]] = true; elseif ($act) { $sec[] = [count($act), $e[2], $act]; $act = []; } else $sue[] = $e[2]; }
@@ -829,6 +887,19 @@ final class LectorPdf {
         $r['total'] = $sec ? ($su > count($P) && array_column($sec, 0) === array_column($sec, 1) ? count($P) : $su) : null; $r['personas'] = array_values($P);
         // El encabezado: lo de arriba de la primera persona, en su hoja
         $a = $A[$ks[0] ?? 0]; $r['encabezado'] = mb_substr(implode("\n", array_map(static fn($f) => str_replace("\t", '  ', $f['t']), array_slice($H[$a[0]], 0, $a[1]))), 0, 2500);
+        // Cada empresa con su gente: el RFC que dice arriba de la persona (si no lo dice, el de la anterior; el del banco, en la del pago, no cuenta, ni el de una persona de la lista). [RFC => [encabezado, personas]]
+        $u = ''; $v = $suyo = []; foreach ($cod as $c) foreach ([$c[0], $c[1]] as $x) if ($x !== '') $suyo[substr($x, 0, 10)] = true;
+        usort($ks, static fn($a, $b) => [$A[$a][0], $A[$a][1]] <=> [$A[$b][0], $A[$b][1]]);
+        foreach ($ks as $k) {
+            [$h, $f] = $A[$k]; $n = $A[$k][4]; $i = $v[$h] ?? 0;
+            if ($f > $i || !$i) {      // lo que dice arriba de esta persona, desde la anterior: a media hoja puede empezar otra empresa
+                $t = implode("\n", array_map(static fn($x) => str_replace("\t", '  ', $x['t']), array_slice($H[$h], $i, max(0, $f - $i)))); $T = mb_strtoupper($t);
+                if (preg_match_all('~\bR\.?F\.?C\.?(?: DEL PATRON)?\s*:\s*([A-ZÑ&]{3,4})[- ]?(\d{6})[- ]?([A-Z0-9]{3})(?![A-Z0-9])~u', $T, $m, PREG_SET_ORDER)) foreach ($i ? array_reverse($m) : $m as $q) if (!isset($suyo[$q[1] . $q[2]]) && (!$i || mb_strlen($q[1]) === 3 || preg_match('~REGISTRO PATRONAL|RAZ[OÓ]N SOCIAL~u', $T))) { $u = $q[1] . $q[2] . $q[3]; break; }
+                $r['empresas'][$u]['encabezado'] ??= mb_substr($t, 0, 2500);
+            }
+            $v[$h] = max($i, $f + 1); $r['empresas'][$u]['personas'][$n] = $P[$n];
+        }
+        if (count($r['empresas'] ?? []) > 1 && isset($r['empresas'][''])) { $x = $r['empresas']['']; unset($r['empresas']['']); $k = array_key_first($r['empresas']); $r['empresas'][$k]['personas'] = $x['personas'] + $r['empresas'][$k]['personas']; }      // las primeras hojas no lo decían: son de la que dice la siguiente
         return $r;
     }
     private static function empiezaNss(array $A, array $por, int $h, int $f, int $q): bool { foreach ($por[$h . '|' . $f] ?? [] as $k) if ($A[$k][2] === $q) return true; return false; }
@@ -839,7 +910,7 @@ final class LectorPdf {
             $r = $H[$a[0]][$f]; $t = self::clave($r['t']); $de = array_map(static fn($d) => strlen(self::clave(substr($r['t'], 0, $d))), $r['de']); $en = static function (int $p) use ($de): int { $k = 0; foreach ($de as $i => $d) if ($d <= $p) $k = $i; return $k; };
             if (!preg_match_all('~(?<![A-Z])(?:N ?O ?M ?B ?R ?E(?: ?S)?|APELLIDOS?|TRABAJADOR|ASEGURADO)(?![A-Z])(?!\s*,?\s*(?:O RAZON|DENOMINACION|COMERCIAL|(?:DE LA|DEL) (?:EMPRESA|PATRON|OBRA)))~', $t, $m, PREG_OFFSET_CAPTURE)) continue;
             $n = []; $s = preg_match('~SEG(?:URIDAD|\.)? ?SOC|(?<![A-Z])N\.? ?S\.? ?S\.?(?![A-Z])|(?<![A-Z])IMSS|AFILIACION~', $t, $q, PREG_OFFSET_CAPTURE) ? $r['w'][$en($q[0][1])][0] : null; $w = $r['w'];
-            foreach ($m[0] as [$x, $p]) { $k = $en($p); $z = null; for ($i = $en($p + strlen($x) - 1) + 1; isset($w[$i]); $i++) if (self::hueco($w[$i - 1], $w[$i]) || preg_match('~^(R\.?F\.?C|CURP|CLAVE|N\.?S\.?S|NO\.)~', self::clave($w[$i][2]))) { $z = $w[$i][0]; break; } $n[] = [$w[$k][0], $z]; }
+            foreach ($m[0] as [$x, $p]) { $k = $en($p); $z = null; for ($i = $en($p + strlen($x) - 1) + 1; isset($w[$i]); $i++) if (self::hueco($w[$i - 1], $w[$i]) || preg_match('~^(R\.?F\.?C|CURP|CLAVE|N\.?S\.?S|NO\.)~', self::clave($w[$i][2]))) { $z = $w[$i][0]; break; } $n[] = [$w[$k][0], $z, str_starts_with($x, 'APE') ? 'A' : 'N']; }
             return [$n, $s];
         }
         return [[], null];

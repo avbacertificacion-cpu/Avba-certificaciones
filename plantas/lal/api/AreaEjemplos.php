@@ -119,6 +119,7 @@ final class AreaEjemplos {
             $w = explode(' ', (string)$g['nombre']); $x = count($w) > 2 ? [$w[count($w) - 2], $w[count($w) - 1], implode(' ', array_slice($w, 0, -2))] : [$w[0], '', $w[1] ?? ''];
             array_splice($l, (int)((count($l) / count($gente)) * ($i + .6)), 0, [[$x, (string)$g['nss']]]);
         }
+        $e['rfc'] = trim((string)($e['rfc'] ?? '')) !== '' ? $e['rfc'] : 'EJE010203AB1';      // sin RFC no sería un SUA: la plataforma no lo leería sola
         $h = fn(string $t): string => htmlspecialchars($t, ENT_QUOTES, 'UTF-8'); $f = self::dmy($fecha); $n = 0; $total = 0.0; $r = '';
         foreach ($l as [$x, $s]) {
             $c = 1900 + ($n * 37) % 640 + .35; $total += $c; $n++;

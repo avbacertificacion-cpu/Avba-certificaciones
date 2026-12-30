@@ -88,6 +88,15 @@ const espera = (p, sel, re) => p.waitForFunction(([s, r]) => { const e = documen
     await p.check('input[name=lista][value=mismo]'); await p.click('#b-modelo'); await espera(p, '#toast', /Listo/); await p.reload(); await espera(p, '#e-datos', /gemini-3\.5-flash-lite/); ok(await p.isChecked('input[name=lista][value=mismo]'), 'se puede cambiar, y queda guardado');
     await p.check('input[name=lista][value=ahorro]'); await p.click('#b-modelo'); await espera(p, '#toast', /Listo/);
 
+    // El que se usa cuesta menos que el más nuevo: se queda, y «Hoy:» dice el que de verdad se usa
+    g.modelos.push('gemini-3.1-flash-lite'); sql("UPDATE ca_ajustes SET valor = 'gemini-3.1-flash-lite' WHERE clave = 'ia_modelo'"); await p.reload(); await espera(p, '#m-hoy-basico', /Hoy: gemini-3\.1-flash-lite/); await p.check('input[name=lista][value=siempre]'); await p.click('#b-modelo'); await espera(p, '#toast', /se sigue usando gemini-3\.1-flash-lite/);
+    ok(sql("SELECT valor FROM ca_ajustes WHERE clave = 'ia_modelo'") === 'gemini-3.1-flash-lite' && /Hoy: gemini-3\.1-flash-lite/.test(await texto(p, '#m-hoy-basico')), 'al cambiar sólo las listas, el modelo se queda (el más nuevo cuesta más), y «Hoy:» dice el que se usa');
+    await p.check('input[name=lista][value=ahorro]'); await p.click('#b-modelo'); await espera(p, '#toast', /Listo/);
+    // Falta sólo el preciso: en ámbar, sin decir que no lee
+    sql("INSERT INTO ca_ajustes (clave, valor, actualizado) VALUES ('ia_falla', '2026-12-30 08:00:00|El modelo preciso no contestó: está saturado.', NOW()) ON DUPLICATE KEY UPDATE valor = VALUES(valor)"); await p.reload(); await espera(p, '#e-tit', /Funcionando, pero sin el modelo preciso/); ok(await p.$eval('#estado', e => e.className) === 'est ojo', 'si falla sólo el preciso: «' + await texto(p, '#e-tit') + '», en ámbar'); await p.evaluate(() => window.scrollTo(0, 0)); await foto(p, 'gem-3c-sin-preciso');
+    const mm = await pagina(b, ADMIN); await mm.goto(LAL + 'index.html'); await espera(mm, '#m-gemini-tx', /Se está leyendo, aunque no del todo bien/); ok(!/No está leyendo/.test(await texto(mm, '#m-gemini-tx')) && await mm.$eval('#m-gemini-tx', e => e.style.color) === 'var(--ambar)', 'y el menú, igual: «' + await texto(mm, '#m-gemini-tx') + '»'); await mm.goto(LAL + 'documental.html'); await espera(mm, '#ia-tx', /Se está leyendo, aunque no del todo bien/); ok(!/No está leyendo/.test(await texto(mm, '#ia-tx')), 'y el control documental'); await mm.context().close();
+    sql("DELETE FROM ca_ajustes WHERE clave = 'ia_falla'"); g.modelos = g.modelos.filter(x => x !== 'gemini-3.1-flash-lite'); await p.click('#b-probar'); await espera(p, '#e-tit', /Funcionando$/); await p.click('#b-enterado').catch(() => {});
+
     // ── 4) Qué hace y el límite ──
     p.decirNo = true; await p.check('input[name=modo][value=aprueba]'); await p.click('#b-modo');
     ok(/sin que nadie de AVBA los haya visto/.test(p.preguntas.slice(-1)[0]), 'aprobar solo pregunta antes'); p.decirNo = false;

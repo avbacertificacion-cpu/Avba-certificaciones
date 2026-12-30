@@ -22,6 +22,7 @@ const HOY = '2027-03-10', mas = n => { const d = new Date(HOY + 'T12:00:00Z'); d
 // (llega: se espera uno; con la computadora ocupada puede tardar más que un momento)
 const dia = async (n, hora = '09:15:00', llega = false) => { const antes = smtp.mensajes.length, t0 = Date.now(); await api('DOC_EMPRESAS', 'tok-admin', {}, { 'X-Prueba-Ahora': mas(n) + ' ' + hora }, 'GET');
   do await new Promise(r => setTimeout(r, 350)); while (llega && smtp.mensajes.length === antes && Date.now() - t0 < 8000); return smtp.mensajes.slice(antes); };
+const notaConfig = () => new Promise(r => setTimeout(r, 2500));      // PHP tarda hasta 2 s en ver que cambió config.php (opcache.revalidate_freq)
 const smtp = await smtpFalso({ puerto: PUERTO_SMTP });
 const orig = fs.readFileSync(CONFIG, 'utf8');
 try {
@@ -43,7 +44,7 @@ try {
 
   // ── En las pruebas de esta computadora no sale solo; aquí se prende ──
   ok((await dia(0)).length === 0, 'sin prenderlo, las demás pruebas no mandan correos');
-  fs.writeFileSync(CONFIG, orig.replace("define('MODO_PRUEBAS', true);", "define('MODO_PRUEBAS', true);\ndefine('AVISOS_VENCE', true);"));
+  fs.writeFileSync(CONFIG, orig.replace("define('MODO_PRUEBAS', true);", "define('MODO_PRUEBAS', true);\ndefine('AVISOS_VENCE', true);")); await notaConfig();
   ok((await dia(0)).length === 0, 'con 16 y 20 días todavía no se avisa');
   ok((await dia(1, '07:40:00')).length === 0, 'antes de las 8:00 tampoco');
   let m = await dia(1, '09:15:00', true);
@@ -76,7 +77,7 @@ try {
   const varias = []; for (let i = 1; i <= 6; i++) { const e = await nueva('Contratista ' + i + ' Demo', 'contratista' + i, `c${i}@demo.com`); doc(e, 0, 'SUA', mas(62)); varias.push(e); }
   let todos = []; const partes = []; for (let i = 0; i < 4; i++) { const x = await dia(60, '10:0' + i + ':00'); partes.push(x.length); todos = todos.concat(x); }
   ok(partes[0] === 4 && todos.length === 6 && new Set(todos.map(x => x.para[0])).size === 6, 'seis empresas: ' + partes.join(' + ') + ' correos, a cada una el suyo');
-  fs.writeFileSync(CONFIG, orig.replace("define('MODO_PRUEBAS', true);", "define('MODO_PRUEBAS', true);\ndefine('AVISOS_VENCE', true);\ndefine('AREA_PRUEBAS', true);"));
+  fs.writeFileSync(CONFIG, orig.replace("define('MODO_PRUEBAS', true);", "define('MODO_PRUEBAS', true);\ndefine('AVISOS_VENCE', true);\ndefine('AREA_PRUEBAS', true);")); await notaConfig();
   const area = execSync(`php -r 'require "/tmp/ca-plantas/controlaccesos-lal/config/config.php"; foreach (["helpers", "ControlAccesos", "Documental", "Vencimientos"] as $x) require_once "/tmp/ca-plantas/controlaccesos-lal/api/$x.php"; echo Vencimientos::activo() ? "sí" : "no";'`, { stdio: ['pipe', 'pipe', 'pipe'] }).toString();
   ok(area === 'no', 'en el área de pruebas no sale ninguno: sus empresas son inventadas');
 } catch (e) { fallas++; console.log('FALLA la prueba se detuvo: ' + (e.stack || e.message)); }

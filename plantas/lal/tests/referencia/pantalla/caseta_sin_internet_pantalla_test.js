@@ -83,6 +83,7 @@ const version = p => p.evaluate(() => [(document.querySelector('meta[name=versio
 
     // ══ 2) Se reinicia la tableta sin internet ══
     let x = await pasar(p, id.hector); ok(x.clase === 'verde' && await hasta(() => regs(id.hector) === 'entrada'), 'con internet, Héctor entra');
+    const t1 = Date.now(); ok(await hasta(async () => await p.isHidden('#chip-cola') || /\b0 por enviar/.test(await p.textContent('#chip-cola')), 15000), `y la tableta lo sabe ${Date.now() - t1} ms después: ya no le queda por enviar`);      // (si se apaga antes de la respuesta, lo manda otra vez: el servidor lo reconoce)
     await p.close(); V.modo = 'caido'; await ctx.setOffline(true);
     let t0 = Date.now(); p = await abrir(ctx); await lista(p);
     ok(true, `sin internet la caseta abre sola y con la cámara (${((Date.now() - t0) / 1000).toFixed(1)} s)`); await C.foto(p, 'sin_internet_abre');
