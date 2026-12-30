@@ -53,6 +53,7 @@ servidor pone la de cuando llega (`horaDe`). También el intento de quien no pud
 
 **Si el equipo no puede guardar** (memoria llena o dañada; `guardarRegistro`, `mandarDirecto`, `noSeGuardo`), el registro se manda directo al servidor. Si tampoco se puede, pantalla roja «NO SE GUARDÓ: AVISA AL GUARDIA» y esa lectura no
 cuenta: su siguiente QR vuelve a ser lo mismo. Antes salía verde y se perdía. Si lo que no cabe es la base, se avisa y no se anota como «al día» (`guardarPadron`).
+Si el sistema cierra el almacén del navegador con la página abierta (un iPad que se duerme, poca memoria), se abre otra vez y se repite (`tx`, `soltarDb`): se quedaba así hasta recargarla. Si no abre, se vuelve a intentar con el siguiente registro y cada 20 segundos.
 
 **Abre sin internet** ([`sw-caseta.js`](../archivos/sw-caseta.md)). La base y la cola ya vivían en el equipo, pero la página no: reiniciada en un corte de luz, la tableta enseñaba el error del navegador. La dirección que hay que dejar abierta
 (o en la pantalla de inicio) es **…/controlaccesos-lal/accesos.html**: el menú y el inicio de sesión no abren sin internet. Con la sesión de siempre no se pide entrar otra vez.

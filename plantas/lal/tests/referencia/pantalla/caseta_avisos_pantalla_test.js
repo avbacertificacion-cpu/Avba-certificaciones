@@ -72,6 +72,18 @@ const { ok, sql, post, espera, hasta, regs, pasar, panel, estado, ensenar, seVe,
     ok(x.clase === 'verde' && /ENTRADA REGISTRADA/.test(x.titulo) && await hasta(() => regs(id.hector) === antes + ',entrada'), 'al volver a pasar sigue siendo su entrada (la que no quedó no cuenta)');
     ok(!p.errores.length, 'sin errores en la página: ' + p.errores.join(' · ')); await p.context().close();
 
+    // … y si el sistema cerró el almacén del navegador con la página abierta (un iPad que se duerme, poca memoria), se abre otra vez: se quedaba así hasta recargar
+    const CERRADO = "(function () { var de = IDBDatabase.prototype.transaction, abre = IDBFactory.prototype.open, muertos = [], mio = function (d) { return d.objectStoreNames.contains('cola'); }; window.__noabre = 0;" +
+      "IDBDatabase.prototype.transaction = function () { if (mio(this) && window.__cerrar) { window.__cerrar = false; muertos.push(this); } if (muertos.indexOf(this) >= 0) throw new DOMException('The database connection is closing.', 'InvalidStateError'); return de.apply(this, arguments); };" +
+      "IDBFactory.prototype.open = function (n, v) { if (window.__noabre > 0 && v === 2) { window.__noabre--; return abre.call(this, n, 1); } return abre.apply(this, arguments); }; window.CA_DIRECTO_MS = 3000; })();";
+    p = await C.tableta(b, { mas: CERRADO }); await p.context().setOffline(true); await espera(400); await p.evaluate(() => { window.__cerrar = true; }); const e0 = regs(id.elisa); x = await pasar(p, id.elisa);
+    ok(x.clase === 'verde' && /ENTRADA REGISTRADA/.test(x.titulo) && regs(id.elisa) === e0, 'el navegador cerró su almacén y no hay internet: lo abre otra vez y la guarda (' + x.titulo + ')');
+    await p.context().setOffline(false); ok(await hasta(() => regs(id.elisa) === e0 + ',entrada', 25000), 'y sube al volver la señal');
+    await C.sinPanel(p); await p.context().setOffline(true); await espera(400); await p.evaluate(() => { window.__noabre = 50; window.__cerrar = true; }); const h0 = regs(id.hector); x = await pasar(p, id.hector, 'NO SE GUARDÓ');
+    ok(/NO SE GUARDÓ/.test(x.titulo), 'si de plano no lo abre, se dice'); await p.evaluate(() => { window.__noabre = 0; }); await espera(6500); x = await pasar(p, id.hector);
+    ok(/SALIDA REGISTRADA/.test(x.titulo) && regs(id.hector) === h0, 'en cuanto se puede, vuelve a guardar sola (' + x.titulo + ')'); await p.context().setOffline(false); ok(await hasta(() => regs(id.hector) === h0 + ',salida', 25000), 'y sube');
+    ok(!p.errores.length, 'sin errores en la página: ' + p.errores.join(' · ')); await p.context().close();
+
     // ══ 6) La llave vieja ══
     const vieja = 'L' + C.huella('una llave de antes').slice(0, 48), nueva = 'L' + C.huella('la de la sesion de ahora').slice(0, 48);
     sql(`INSERT INTO ca_llaves_envio (llave, usuario_id, creado) SELECT '${C.huella(vieja)}', id, '${C.mx(-60 * 24 * 45)}' FROM usuarios WHERE usuario = 'punto2'`);

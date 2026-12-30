@@ -2290,7 +2290,7 @@
   var dbProm = null;
   function db() {
     if (dbProm) return dbProm;
-    dbProm = new Promise(function (ok, mal) {
+    var suya = dbProm = new Promise(function (ok, mal) {
       if (!window.indexedDB) { mal(new Error('sin IndexedDB')); return; }
       var r = indexedDB.open('ca_accesos', 2);
       r.onupgradeneeded = function () {
@@ -2298,22 +2298,33 @@
         if (!d.objectStoreNames.contains('cola')) d.createObjectStore('cola', { keyPath: 'uid' });
         if (!d.objectStoreNames.contains('fotos')) d.createObjectStore('fotos', { keyPath: 'uid' });   // fotos de credenciales: sólo en este equipo
       };
-      r.onsuccess = function () { ok(r.result); };
+      r.onsuccess = function () { r.result.onclose = function () { soltarDb(suya); }; ok(r.result); };
       r.onerror = function () { mal(r.error); };
     });
-    return dbProm;
+    suya.catch(function () { soltarDb(suya); });      // no abrió: la siguiente vez se intenta otra vez
+    return suya;
   }
+  function soltarDb(p) { if (dbProm === p) dbProm = null; }
+  /* (LAL, cuidado 9) Con la página abierta días enteros el sistema puede cerrar el almacén del navegador (un iPad que se duerme, poca memoria). Se quedaba así hasta recargarla: con internet iba directo al
+     servidor, y sin internet «NO SE GUARDÓ». Se abre otra vez y se repite, una vez */
   function tx(modo, fn, almacen) {
-    return db().then(function (d) {
-      return new Promise(function (ok, mal) {
-        var t = d.transaction(almacen || 'cola', modo), st = t.objectStore(almacen || 'cola'), res, rq = fn(st);
-        if (rq) rq.onsuccess = function () { res = rq.result; };
-        t.oncomplete = function () { ok(res); }; t.onerror = t.onabort = function () { mal(t.error); };
+    var una = function () {
+      var con = db();
+      return con.then(function (d) {
+        return new Promise(function (ok, mal) {
+          var t = d.transaction(almacen || 'cola', modo), st = t.objectStore(almacen || 'cola'), res, rq = fn(st);
+          if (rq) rq.onsuccess = function () { res = rq.result; };
+          t.oncomplete = function () { ok(res); }; t.onerror = t.onabort = function () { mal(t.error); };
+        });
+      }).catch(function (e) {
+        if (e && /^(InvalidState|Unknown|Abort)Error$/.test(e.name)) { soltarDb(con); con.then(function (d) { d.close(); }).catch(function () {}); }
+        throw e;
       });
-    });
+    };
+    return una().catch(function (e) { if (dbProm || !window.indexedDB) throw e; return una(); });
   }
   var cola = [];                                   // copia en memoria para pintar
-  var sinCola = false;                             // navegador sin IndexedDB: envío directo
+  var sinCola = false;                             // navegador sin IndexedDB (o que por ahora no lo abre): envío directo
   /* Cada registro guarda la cuenta que lo capturó y su llave de subida (la da el servidor al
      iniciar sesión): TODO lo guardado en este equipo se sube en cuanto hay señal, a nombre de
      quien lo capturó y con su turno, aunque esa sesión ya se haya cerrado o vencido o ahora esté
@@ -2344,7 +2355,7 @@
     return tx('readonly', function (st) { return st.getAll(); }).then(function (r) {
       colaTodo = (r || []).sort(function (a, b) { return a.capturado < b.capturado ? -1 : 1; });
       colaTodo.forEach(function (x) { if (!x.turno) x.turno = turnoDe(x.tipo, x.capturado); });
-      cola = colaTodo.filter(esDeEstaCuenta);
+      cola = colaTodo.filter(esDeEstaCuenta); sinCola = false;
       pintarCola(); return colaTodo.filter(sePuedeSubir);
     }).catch(function () { sinCola = true; cola = []; colaTodo = []; return cola; });
   }
@@ -2491,7 +2502,7 @@
       }, function () { return 'red'; });
   }
   function enviarCola() {
-    if (enviando || sinCola || bloqueado) return;   // bloqueado: se reanuda al quitarse el aviso
+    if (enviando || bloqueado) return;             // bloqueado: se reanuda al quitarse el aviso
     clearTimeout(tReintento);
     leerCola().then(function (lista) {
       var pend = lista.filter(function (x) { return !x.error; });
@@ -2553,7 +2564,7 @@
       });
     }).catch(function () { enviando = null; });
   }
-  setInterval(function () { if (colaTodo.length && !enviando) enviarCola(); }, 20000);
+  setInterval(function () { if ((colaTodo.length || sinCola) && !enviando) enviarCola(); }, 20000);
   // Y las tomas del servicio médico que quedaron en este equipo (las sube js/pendientes.js con su llave)
   if (window.CA_PENDIENTES) CA_PENDIENTES.vigilar({ medico: true, asistencia: true });
   window.addEventListener('online', function () { espera = 0; enviarCola(); pintarBotonPdf(); cargar(true); actualizarPadron(); revisar16(); });
@@ -2624,13 +2635,14 @@
         if (esRegistro(it)) noSeGuardo(it, por); else toast('No se guardó: ' + por + '. Inténtalo de nuevo.', true);
       });
     };
-    if (sinCola) return directo();
-    return ponerEnCola(it).then(function () {
+    if (sinCola) return leerCola().then(function () { return sinCola ? directo() : enCola(); });      // (¿ya se puede? pudo fallar un momento)
+    return enCola();
+    function enCola() { return ponerEnCola(it).then(function () {
       if (sinCola) return directo(true);           // (se guardó, pero la cola ya no se puede leer: de ahí no va a salir)
       if (!op.sinToast) toast(txt + '.', false, deshacer);
       pintarLista();
       if (!op.sinEnviar) enviarCola();             // varios a la vez: se manda una sola vez, con todos ya en la cola
-    }, function () { return directo(true); });
+    }, function () { return directo(true); }); }
   }
   /** Lo que contestó el servidor ('ok', 'red'…) o 'red' si no contesta en DIRECTO_MS: quien está frente a la cámara no puede esperar más para saber que no quedó */
   var DIRECTO_MS = +window.CA_DIRECTO_MS || 12000;
