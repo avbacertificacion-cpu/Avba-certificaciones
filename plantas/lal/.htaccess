@@ -8,6 +8,8 @@ Options -Indexes
 # Pasar el encabezado Authorization (Bearer) a PHP
 RewriteEngine On
 RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+# Las librerías sólo las usa el servidor: desde internet no se abre nada de esa carpeta (decía qué versión de cada una hay)
+RewriteRule ^vendor(/|$) - [F,L]
 
 # Las páginas y sus programas (.js) se actualizan con cada despliegue: revalidar siempre
 <IfModule mod_headers.c>
@@ -36,6 +38,6 @@ AddType application/wasm .wasm
 </IfModule>
 
 # Nada de esto se publica, pero por si acaso
-<FilesMatch "(^\.|\.(sql|md|lock|log|ini|sh|env)$|^composer\.json$)">
+<FilesMatch "(^\.|\.(sql|md|lock|log|ini|sh|env|bak)$|^composer\.json$|^error_log$)">
   Require all denied
 </FilesMatch>

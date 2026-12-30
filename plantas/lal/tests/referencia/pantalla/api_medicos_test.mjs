@@ -57,7 +57,7 @@ try {
   const subir = async (t, extra = {}, tok = P) => {
     const uid = 'medico-doc-' + String(++n).padStart(4, '0'), x = await pedir('DOC_SUBIR', tok, { uid, tipo_id: T[t].id, persona_id: T[t].ambito === 'P' ? R1.id : 0, empresa_id: E, archivos: 1, ...(T[t].vigencia === 'D' ? { fecha: mas(-3) } : T[t].vigencia === 'V' ? { vence: mas(500) } : {}), nota: T[t].medico ? 'Está tomando clonazepam' : '', ...extra });
     if (x.status !== 'success') throw new Error('subir ' + t + ': ' + x.message);
-    const fd = new FormData(); fd.append('action', 'DOC_ARCHIVO'); fd.append('uid', uid); fd.append('n', '1'); fd.append('archivo', new Blob([Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n')], { type: 'application/pdf' }), 'doc.pdf');
+    const fd = new FormData(); fd.append('action', 'DOC_ARCHIVO'); fd.append('uid', uid); fd.append('n', '1'); fd.append('archivo', new Blob([Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n% ' + uid)], { type: 'application/pdf' }), 'doc.pdf');
     const f = await (await fetch(LAL + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer ' + tok }, body: fd })).json();
     return Object.assign(uid + '', { texto: f.message, id: +sql(`SELECT id FROM doc_documentos WHERE uid = '${uid}'`), hoja: +sql(`SELECT h.id FROM doc_hojas h JOIN doc_documentos d ON d.id = h.documento_id WHERE d.uid = '${uid}'`), uid });
   };

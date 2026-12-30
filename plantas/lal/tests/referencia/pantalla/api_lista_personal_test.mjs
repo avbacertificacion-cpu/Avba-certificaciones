@@ -50,7 +50,7 @@ try {
   const subir = async (t, extra = {}) => {
     const uid = 'lista-doc-' + String(++n).padStart(4, '0'), x = await pedir('DOC_SUBIR', P, { uid, tipo_id: t.id, archivos: 1, ...(t.vigencia === 'D' ? { fecha: mas(-3) } : t.vigencia === 'V' ? { vence: mas(700) } : {}), ...extra });
     if (x.status !== 'success') throw new Error('subir ' + t.nombre + ': ' + x.message);
-    const fd = new FormData(); fd.append('action', 'DOC_ARCHIVO'); fd.append('uid', uid); fd.append('n', '1'); fd.append('archivo', new Blob([PDF], { type: 'application/pdf' }), 'doc.pdf');
+    const fd = new FormData(); fd.append('action', 'DOC_ARCHIVO'); fd.append('uid', uid); fd.append('n', '1'); fd.append('archivo', new Blob([PDF, '% ' + uid], { type: 'application/pdf' }), 'doc.pdf');
     await fetch(LAL + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer ' + P }, body: fd }); return uid;
   };
   const idDe = uid => +sql(`SELECT id FROM doc_documentos WHERE uid='${uid}'`), leer = uid => pedir('DOC_ANALIZAR', P, { uid });

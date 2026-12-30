@@ -1,0 +1,15 @@
+{
+  "_nota": "Lo que cobra Google por leer, para calcular cuánto se lleva gastado (api/GastoLectura.php, cuidado 69). En dólares por millón de tokens: [parte del nombre del modelo, lo que se manda, lo que contesta]. Se usa el primer renglón que coincida; un modelo que no esté, con «otro» (el más caro, para no quedarse corto). Precios de diciembre de 2026, de páginas que los comparan: la de Google no se pudo abrir desde donde se programó (https://ai.google.dev/gemini-api/docs/pricing). El 1 de enero de 2027 suben los Flash que estaban de oferta: aquí ya van con el precio completo. «dolar»: pesos por dólar, aproximado.",
+  "revisado": "2026-12-29",
+  "dolar": 18,
+  "modelos": [
+    ["flash-lite", 0.30, 2.50],
+    ["3.5-flash", 1.50, 9.00],
+    ["flash", 1.50, 7.50],
+    ["hydrogen", 1.50, 7.50],
+    ["helium", 1.50, 7.50],
+    ["neon", 3.00, 15.00],
+    ["pro", 4.00, 20.00]
+  ],
+  "otro": [4.00, 20.00]
+}

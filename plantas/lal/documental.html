@@ -121,6 +121,7 @@
   .acceso b.dir{font-size:13px;font-weight:600}
   /* La subcontratación (cuidado 65) */
   .liga{border:0;background:none;padding:0;font:inherit;font-weight:800;color:inherit;text-decoration:underline;cursor:pointer;text-align:left}
+  .fin-l{margin:6px 0 14px;padding-left:20px;font-size:14px;line-height:1.5}.fin-n{font-size:13.5px;line-height:1.45;margin-top:8px}  /* (cuidado 68) */
   .subs{list-style:none;margin:8px 0 0;padding:0}
   .subs li{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;border-top:1px solid var(--borde);padding:12px 0}
   .subs li:first-child{border-top:0}
@@ -480,7 +481,8 @@
       <div id="emp-todas">
         <div class="card barra-e"><div class="herr"><input type="search" id="emp-q" placeholder="Buscar empresa" aria-label="Buscar empresa">
           <button class="btn" type="button" id="b-emp-nueva" hidden>+ Nueva empresa</button>
-          <button class="btn sec" type="button" id="b-emp-invitar" hidden>✉ Invitar</button></div>
+          <button class="btn sec" type="button" id="b-emp-invitar" hidden>✉ Invitar</button>
+          <button class="btn sec" type="button" id="b-emp-excel" hidden>⬇ Excel</button></div>
         <div class="filtros" id="emp-filtros" role="group" aria-label="Qué empresas ver" hidden></div>
         <p class="tot" id="emp-tot"></p></div>
         <div class="lista rejilla tres" id="emp-lista"><p class="vacio">Cargando…</p></div>
@@ -505,6 +507,12 @@
           <button class="btn sec chico" type="button" id="b-cta-nueva" hidden>+ Otra cuenta</button>
         </section>
         </div>
+        <section class="card" id="f-c-fin">  <!-- (cuidado 68) el registro en Excel y, al terminar el proyecto, eliminar los documentos (Administración) -->
+          <h2>Su registro</h2>
+          <p id="fin-tx"></p>
+          <div class="fila" style="margin-top:10px"><button class="btn sec chico" type="button" id="b-emp-registro">⬇ Descargar en Excel</button>
+            <button class="btn peligro chico" type="button" id="b-emp-fin" hidden>Terminó su proyecto: eliminar sus documentos</button></div>
+        </section>
       </div>
     </section>
 
@@ -640,6 +648,20 @@
       <div class="campo"><label for="ic-nota">Mensaje (opcional)</label><textarea class="t" id="ic-nota" maxlength="500"></textarea></div>
       <div class="aviso mal" id="ic-err" hidden role="alert"></div>
       <div class="fila"><button class="btn" type="submit" id="ic-ok">✉ Mandar por correo</button><button class="btn sec" type="button" id="ic-no">Cancelar</button></div>
+    </form>
+  </div>
+</div>
+
+<!-- (cuidado 68) Terminar el proyecto de una empresa, o la cancelación de una persona: se eliminan sus documentos y se quedan los registros -->
+<div class="dfondo" id="fin-v" hidden>
+  <div class="dventana" role="dialog" aria-modal="true" aria-labelledby="fin-tit">
+    <h3 id="fin-tit">Eliminar sus documentos</h3><p class="de" id="fin-de"></p>
+    <div id="fin-que"></div>
+    <form id="f-fin" autocomplete="off" novalidate style="margin-top:12px">
+      <div class="campo"><label for="fin-pal">Escribe la palabra ELIMINAR</label><input id="fin-pal" maxlength="12" autocapitalize="characters" spellcheck="false"></div>
+      <div class="campo"><label for="fin-pass">Tu contraseña</label><input id="fin-pass" type="password" autocomplete="current-password"></div>
+      <div class="aviso mal" id="fin-err" hidden role="alert"></div>
+      <div class="fila"><button class="btn peligro" type="submit" id="fin-ok" disabled>Eliminar para siempre</button><button class="btn sec" type="button" id="fin-no">Cancelar</button></div>
     </form>
   </div>
 </div>
@@ -799,7 +821,8 @@
 
   var FICHA = 0;      // la empresa abierta
   var DOC = CA_DOC.iniciar({ api: api, postForm: postForm, token: function () { return ses.token; }, toast: toast, revisa: true, marca: INVITA, previa: previa,
-                             empresaId: function () { return FICHA; }, recargar: function () { return cargarFicha(FICHA); } });
+                             empresaId: function () { return FICHA; }, recargar: function () { return cargarFicha(FICHA); },
+                             eliminar: function (p) { abrirFin({ persona_id: p.id }); } });      // (cuidado 68) los datos de quien ya se dio de baja, si lo pide
 
   /* ── Las pestañas ── */
   var TAB = PESTANAS[0];
@@ -1099,6 +1122,7 @@
       EMPRESAS = r.empresas || [];
       GESTIONA = !!r.gestiona && !previa;
       $('b-emp-nueva').hidden = $('b-emp-invitar').hidden = !GESTIONA;
+      $('b-emp-excel').hidden = previa || !(r.empresas || []).length;
       var t = r.totales;
       $('n-emp').textContent = t.empresas;
       pintarCifras(t); avisoMedico(r.medico);
@@ -1169,9 +1193,59 @@
             '<button class="btn ' + (c.activo ? 'peligro' : 'sec') + ' chico" type="button" data-cta-act="' + c.id + '" data-v="' + (c.activo ? 0 : 1) + '">' + (c.activo ? 'Desactivar' : 'Activar') + '</button>' : '') + '</div>';
       }).join('') : '<p class="vacio">' + (GESTIONA ? 'Sin cuenta: la empresa no entra al portal (tú subes sus documentos o marcas que cumple). Para que ella los suba, toca «Mandarle su acceso».' : 'Sin cuenta todavía.') + '</p>';
       pintarSub(r);
+      pintarFin(r);
       DOC.pintar($('f-doc'), r);
     }).catch(function (e) { toast(e.message, true); });
   }
+  /* ── (cuidado 68) El registro en Excel y, al terminar el proyecto, eliminar los documentos ── */
+  function bajarRegistro(b, id) {
+    b.disabled = true;
+    api('DOC_REGISTRO', id ? { empresa_id: id } : {}).then(function (r) {
+      b.disabled = false;
+      if (r.status !== 'success') { toast(r.message || 'No se pudo preparar el Excel.', true); return; }
+      location.href = r.url + '&token=' + encodeURIComponent(ses.token);
+    }).catch(function (e) { b.disabled = false; toast(e.message, true); });
+  }
+  $('b-emp-excel').addEventListener('click', function () { bajarRegistro(this, 0); });
+  $('b-emp-registro').addEventListener('click', function () { bajarRegistro(this, FICHA); });
+  function pintarFin(r) {
+    var x = r.eliminado;
+    $('fin-tx').textContent = x ? 'Sus documentos se eliminaron el ' + dmyH(x.cuando) + ' (' + x.por + '). Quedan los registros: qué documento era, de quién y hasta cuándo valía.'
+      : 'Quién puede entrar, qué le falta a cada quien y cada documento validado con su vigencia.' + (r.fin ? ' Cuando la empresa termine su proyecto, aquí se eliminan sus documentos y sólo se guardan estos registros, como dice el aviso de privacidad.' : '');
+    $('b-emp-fin').hidden = !r.fin || previa || !!x && !r.empresa.activo;      // ya se eliminaron
+  }
+  var FIN = null;
+  function abrirFin(q) {
+    api('DOC_FIN_VER', q, 'GET').then(function (r) {
+      if (r.status !== 'success') { toast(r.message || 'No se pudo abrir.', true); return; }
+      FIN = q; var una = !!r.persona, l = [], n = function (k, s, p) { return k + ' ' + (k === 1 ? s : p); };
+      $('fin-tit').textContent = una ? 'Eliminar los datos de esta persona' : 'Eliminar los documentos de esta empresa';
+      $('fin-de').textContent = una ? r.persona + ' · ' + r.empresa : r.empresa;
+      l.push(r.hojas ? n(r.documentos, 'documento', 'documentos') + ', con ' + n(r.hojas, 'hoja', 'hojas') + ' (' + (r.bytes / 1048576).toFixed(1).replace(/\.0$/, '') + ' MB)' : 'Ya no hay archivos guardados');
+      l.push('Lo que se leyó de ellos y las notas, también las del servicio médico');
+      l.push(una ? 'Su CURP y su NSS' : 'La CURP y el NSS de su personal, y los datos de contacto de la empresa');
+      $('fin-que').innerHTML = '<p class="aviso mal"><b>Se elimina para siempre:</b></p><ul class="fin-l">' + l.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
+        '<p class="aviso bien"><b>Se queda en el registro:</b></p><ul class="fin-l"><li>De quién era cada documento, su título, su vigencia y quién lo validó</li><li>' + (una ? 'Su nombre, su número y sus entradas y salidas' : 'El nombre de cada persona, su número y sus entradas y salidas') + '</li></ul>' +
+        (una ? '<p class="fin-n">En el SUA y en la carta responsiva de su empresa sigue apareciendo su nombre: esos documentos son de la empresa.</p>'
+          : (r.activas ? '<p class="fin-n">Hoy tiene ' + n(r.activas, 'persona activa: dejará', 'personas activas: dejarán') + ' de entrar a la planta, y su cuenta ya no abrirá el portal.</p>' : '') +
+            (r.subs.length ? '<p class="fin-n"><b>También deja de entrar la gente de ' + r.subs.map(esc).join(', ') + '</b>, que contrató esta empresa: si sigue trabajando, cambia antes quién la contrató.</p>' : ''));
+      $('fin-pal').value = $('fin-pass').value = ''; $('fin-ok').disabled = true; $('fin-err').hidden = true;
+      abrirV('fin-v'); $('fin-pal').focus();
+    }).catch(function (e) { toast(e.message, true); });
+  }
+  $('b-emp-fin').addEventListener('click', function () { abrirFin({ empresa_id: FICHA }); });
+  $('fin-no').addEventListener('click', function () { FIN = null; cerrarV('fin-v'); });
+  $('f-fin').addEventListener('input', function () { $('fin-ok').disabled = $('fin-pal').value.trim().toUpperCase() !== 'ELIMINAR' || !$('fin-pass').value; $('fin-err').hidden = true; });
+  $('f-fin').addEventListener('submit', function (ev) {
+    ev.preventDefault(); if (!FIN || $('fin-ok').disabled) return;
+    var mal = function (t) { $('fin-ok').disabled = false; $('fin-err').textContent = t; $('fin-err').hidden = false; };
+    $('fin-ok').disabled = true;
+    api('DOC_FIN', { empresa_id: FIN.empresa_id || 0, persona_id: FIN.persona_id || 0, palabra: $('fin-pal').value, password: $('fin-pass').value }).then(function (r) {
+      if (r.status !== 'success') { mal(r.message || 'No se pudo.'); return; }
+      FIN = null; $('fin-pass').value = ''; cerrarV('fin-v'); toast(r.message); return cargarFicha(FICHA);
+    }).catch(function (e) { mal(e.message); });
+  });
+
   /** (cuidado 65) La subcontratación de esta empresa: la que la contrató, con lo que le falta (detiene a la gente de ésta), y las que ella contrató */
   function pintarSub(r) {
     var x = r.subcontratacion || { contrato: [], subs: [] }, e = r.empresa, c = x.contrato, l = x.subs;

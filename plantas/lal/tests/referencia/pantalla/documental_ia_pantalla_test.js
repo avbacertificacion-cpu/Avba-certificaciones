@@ -75,7 +75,7 @@ fs.writeFileSync('/tmp/ca-doc-ia.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> e
       await p.locator('[data-dpanel=docs] .dreq', { hasText: nombre }).locator('[data-subir]').first().click();
       await p.waitForSelector('#dsub:not([hidden])');
       if (fecha) await p.fill('#dsub-fecha', fecha);
-      await p.setInputFiles('#dsub-a', '/tmp/ca-doc-ia.pdf');
+      fs.appendFileSync('/tmp/ca-doc-ia.pdf', '% otro\n'); await p.setInputFiles('#dsub-a', '/tmp/ca-doc-ia.pdf');
       await p.waitForSelector('#dsub-hojas .pdf');
       await p.click('#dsub-enviar');
       await p.waitForSelector('#dsub', { state: 'hidden' });
@@ -148,7 +148,7 @@ fs.writeFileSync('/tmp/ca-doc-ia.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> e
     const PDF0 = fs.readFileSync('/tmp/ca-doc-ia.pdf'), nuevos = ['REPSE', 'IMSS', 'INFONAVIT'].map(x => tipos.find(t => t.ambito === 'E' && t.nombre.includes(x)));
     for (const [i, x] of nuevos.entries()) {
       await api('DOC_SUBIR', PT, { uid: 'fila-000' + i, tipo_id: x.id, archivos: 1, fecha: dia(hoy, -1), vence: dia(hoy, 300) });
-      const f = new FormData(); f.append('action', 'DOC_ARCHIVO'); f.append('uid', 'fila-000' + i); f.append('n', '1'); f.append('archivo', new Blob([PDF0], { type: 'application/pdf' }), 'a.pdf');
+      const f = new FormData(); f.append('action', 'DOC_ARCHIVO'); f.append('uid', 'fila-000' + i); f.append('n', '1'); f.append('archivo', new Blob([PDF0, '% ' + i], { type: 'application/pdf' }), 'a.pdf');
       await fetch(LAL + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer ' + PT }, body: f });
     }
     g.respuesta = bien({ que_es: 'Recibo de luz', es_lo_pedido: 'no' }); g.espera = 1500;

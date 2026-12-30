@@ -19,7 +19,7 @@
   · 1 La clave (DOC_IA_GUARDAR {clave, nota}): se guarda sólo si lee el ejemplo; nunca regresa a la página (sólo sus últimos 4).
   · 2 El modelo: automático básico (por omisión) o preciso, o uno de la lista que Google da EN ESE MOMENTO (DOC_IA_MODELOS). Aquí no hay
     ningún nombre de modelo escrito. Cualquiera se prueba antes de usarse.
-  · 3 Qué hace con cada documento (aviso | observa | aprueba) y 4 cuántos al día y cuánto se ha usado.
+  · 3 Qué hace con cada documento (aviso | observa | aprueba) y 4 cuánto se lleva gastado en el mes, en pesos, con su límite al mes y al día (cuidado 69).
   Servidor: api/Gemini.php y api/Documental.php («El apartado…»).
 -->
 <style>
@@ -56,6 +56,9 @@
   a{color:var(--azul)}
   .btn.sec,.btn{text-decoration:none}
   .tope{max-width:170px}
+  .gasto{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}.gasto b{font-size:30px;font-variant-numeric:tabular-nums}.gasto span{font-size:14px;color:var(--sub)}
+  .gasto .g-barra{flex:1 1 100%;height:8px;border-radius:6px;background:#E6EAF1;overflow:hidden;margin:8px 0 2px}.g-barra i{display:block;height:100%;background:#2F8F3A}.g-barra.casi i{background:#C77A00}.g-barra.lleno i{background:#C0392B}
+  .g-en{list-style:none;margin:10px 0;padding:0;font-size:14px}.g-en li{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid var(--borde)}.g-en li b{font-variant-numeric:tabular-nums;white-space:nowrap}
   @media (max-width:480px){.fila.botones .btn{flex:1 1 100%}}
 </style>
 </head>
@@ -147,13 +150,16 @@
       <!-- 4 · Límite y uso -->
       <section class="card">
         <h2 class="paso"><span class="num">4</span>Límite y uso</h2>
+        <div class="gasto" id="g-c"><b id="g-mes">…</b><span id="g-tx"></span><span class="g-barra" id="g-barra" hidden><i></i></span></div>
+        <ul class="g-en" id="g-en" hidden></ul>
         <p id="u-tx"></p>
         <form id="f-tope" novalidate style="margin-top:14px">
-          <div class="campo tope"><label for="tope">Documentos al día, a lo más</label><input id="tope" inputmode="numeric" maxlength="4"></div>
+          <div class="fila" style="gap:14px 18px"><div class="campo tope"><label for="tope-mes">Pesos al mes, a lo más</label><input id="tope-mes" inputmode="numeric" maxlength="6"><span class="ayuda">0: sin límite</span></div>
+          <div class="campo tope"><label for="tope">Documentos al día, a lo más</label><input id="tope" inputmode="numeric" maxlength="4"></div></div>
           <div class="aviso mal" id="t-err" hidden role="alert"></div>
           <button class="btn" type="submit" id="b-tope">Guardar</button>
         </form>
-        <p style="margin-top:14px">Lo que cobra Google se ve en <a href="https://aistudio.google.com/usage" target="_blank" rel="noopener">tu consumo de AI Studio</a>. Sus precios, en <a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noopener">su página de precios</a>.</p>
+        <p style="margin-top:14px">Es un cálculo aproximado con los precios de Google. Lo exacto se ve en <a href="https://aistudio.google.com/usage" target="_blank" rel="noopener">tu consumo de AI Studio</a>. Sus precios, en <a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noopener">su página de precios</a>.</p>
       </section>
     </div>
 
@@ -201,6 +207,17 @@
   var IA = null, U = null, MODELOS = null, AUTO = {}, EDITA = false;
 
   /* ── Cómo está ── */
+  /** (cuidado 69) Lo gastado en el mes, en pesos: lo de la planta y lo del área de pruebas, que se cobra a la misma cuenta */
+  function pintarGasto(g, c) {
+    var pesos = function (n) { return '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }, p = g.prueba, n = g.mes.lecturas + (p ? p.lecturas : 0), pct = c.tope_mes ? Math.min(100, 100 * g.mes.pesos / c.tope_mes) : 0, b = $('g-barra');
+    $('g-mes').textContent = pesos(g.mes.pesos + (p ? p.pesos : 0));
+    $('g-tx').textContent = 'pesos este mes · ' + miles(n) + (n === 1 ? ' lectura' : ' lecturas') + (g.hoy.lecturas ? ' · hoy ' + pesos(g.hoy.pesos) : '') + (g.antes.lecturas ? ' · el mes pasado ' + pesos(g.antes.pesos) : '');
+    b.hidden = !c.tope_mes; b.className = 'g-barra' + (pct >= 100 ? ' lleno' : pct >= 75 ? ' casi' : ''); b.firstChild.style.width = pct + '%';
+    var l = g.en.map(function (x) { return [x.que, x.lecturas, x.pesos]; }); if (p && p.lecturas) l.push(['Área de pruebas', p.lecturas, p.pesos]);
+    $('g-en').hidden = !l.length; $('g-en').innerHTML = l.map(function (x) { return '<li><span>' + esc(x[0]) + ' <small>(' + miles(x[1]) + ')</small></span><b>' + pesos(x[2]) + '</b></li>'; }).join('');
+    $('u-tx').textContent = (c.sin_saldo ? 'Se llegó al límite del mes: los documentos ya no se leen solos y AVBA los revisa a mano, hasta que empiece el otro mes o lo subas aquí.' : 'Al llegar a cualquiera de los dos límites se deja de leer y AVBA revisa a mano.') +
+      (g.desde ? ' Se cuenta desde el ' + g.desde.slice(8, 10) + '/' + g.desde.slice(5, 7) + '/' + g.desde.slice(0, 4) + '.' : '');
+  }
   function pintar(r) {
     U = r; IA = r.ia;
     var c = IA, mal = c.ilegible || (c.conectada && c.activa && c.falla), e = $('estado');
@@ -230,8 +247,8 @@
     if (!c.conectada) return;
     pon('eleccion', c.eleccion); $('m-listas').checked = c.lista !== 'mismo'; $('m-hoy-lista').innerHTML = c.eleccion === 'basico' && c.lista !== 'mismo' && c.modelo_lista && c.modelo_lista !== c.modelo ? 'Hoy: <span class="codigo">' + esc(c.modelo_lista) + '</span>' : ''; pintarFijo();
     pon('modo', c.modo);
-    $('tope').value = c.tope;
-    $('u-tx').textContent = 'Este mes: ' + miles(r.mes) + (r.mes === 1 ? ' documento leído' : ' documentos leídos') + (r.tokens_mes ? ', unos ' + miles(r.tokens_mes) + ' tokens (la medida con la que cobra Google)' : '') + '. Al llegar al límite del día, los demás esperan a que AVBA los revise a mano.';
+    $('tope').value = c.tope; $('tope-mes').value = c.tope_mes;
+    pintarGasto(r.gasto, c);
     if (!MODELOS) lista();
   }
   $('c-estado').addEventListener('click', function (ev) {
@@ -330,7 +347,7 @@
     if (m === 'aprueba' && IA.modo !== 'aprueba' && !confirm('¿Dejar que apruebe solo lo que está bien? Con sus documentos aprobados, la persona entra a la planta sin que nadie de AVBA los haya visto.')) return;
     guardar($('b-modo'), 'o-err', { modo: m });
   });
-  $('f-tope').addEventListener('submit', function (ev) { ev.preventDefault(); guardar($('b-tope'), 't-err', { tope: $('tope').value.trim() }); });
+  $('f-tope').addEventListener('submit', function (ev) { ev.preventDefault(); guardar($('b-tope'), 't-err', { tope: $('tope').value.trim(), tope_mes: $('tope-mes').value.trim() }); });
 
   api('DOC_IA').then(function (r) {
     if (r.status !== 'success') { $('sp-tx').textContent = r.message || 'En esta planta no se usa.'; $('sin-permiso').hidden = false; return; }

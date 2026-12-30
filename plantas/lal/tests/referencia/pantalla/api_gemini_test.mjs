@@ -44,7 +44,7 @@ try {
     const uid = 'gem-doc-' + String(++n).padStart(5, '0');
     const x = await pedir('DOC_SUBIR', 'tok-admin', { uid, empresa_id: E, tipo_id: ACTA.id, archivos: 1 });
     if (x.status !== 'success') throw new Error(x.message);
-    const fd = new FormData(); fd.append('action', 'DOC_ARCHIVO'); fd.append('uid', uid); fd.append('n', '1'); fd.append('archivo', new Blob([PDF], { type: 'application/pdf' }), 'acta.pdf');
+    const fd = new FormData(); fd.append('action', 'DOC_ARCHIVO'); fd.append('uid', uid); fd.append('n', '1'); fd.append('archivo', new Blob([PDF, '% ' + uid], { type: 'application/pdf' }), 'acta.pdf');
     await fetch(LAL + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer tok-admin' }, body: fd });
     const y = await pedir('DOC_ANALIZAR', 'tok-admin', { uid });
     if (y.ia) y.ia.modelo = sql('SELECT modelo FROM doc_analisis ORDER BY documento_id DESC LIMIT 1');

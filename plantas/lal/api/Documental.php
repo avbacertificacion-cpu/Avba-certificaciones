@@ -45,6 +45,7 @@ require_once __DIR__ . '/ListaPersonal.php';
 require_once __DIR__ . '/Subcontratos.php';
 require_once __DIR__ . '/Privacidad.php';
 require_once __DIR__ . '/DocMedicos.php';
+require_once __DIR__ . '/FinProyecto.php';
 
 final class Documental {
     public const PROVEEDOR = 'PROVEEDOR';
@@ -61,31 +62,32 @@ final class Documental {
     public const MOTIVOS = ['No se lee', 'Está vencido', 'No es el documento que se pide', 'Es de otra persona', 'Le falta firma o sello',
                             'Está incompleto (falta una hoja)', 'Los datos no coinciden con los registrados'];
     public const VIGENCIAS = ['N' => 'No vence', 'V' => 'Trae su fecha de vencimiento', 'D' => 'Vale un tiempo desde su fecha'];
-    public const ESTADOS = ['C' => 'Se está subiendo', 'P' => 'Por revisar', 'A' => 'Aprobado', 'O' => 'Observado', 'R' => 'Rechazado', 'X' => 'Quitado'];
+    public const ESTADOS = ['C' => 'Se está subiendo', 'P' => 'Por revisar', 'A' => 'Aprobado', 'O' => 'Observado', 'R' => 'Rechazado', 'X' => 'Quitado', 'E' => 'Validado; su archivo ya se eliminó'];
     /** Las acciones del control documental (api/index.php las manda aquí) */
     public const ACCIONES = ['DOC_MIO', 'DOC_COLA', 'DOC_REVISAR', 'DOC_EMPRESAS', 'DOC_EMPRESA', 'DOC_EMPRESA_GUARDAR', 'DOC_CUENTA_CREAR',
                              'DOC_CUENTA_EDITAR', 'DOC_TIPOS', 'DOC_TIPO_GUARDAR', 'DOC_TIPO_ORDEN', 'DOC_TIPOS_TIPICOS', 'DOC_PERSONA',
                              'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR', 'DOC_CUMPLE', 'DOC_CUMPLE_QUITAR', 'DOC_QR', 'DOC_MI_EMPRESA',
                              'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_LISTA_MARCA', 'DOC_IA', 'DOC_IA_GUARDAR', 'DOC_IA_MODELOS', 'DOC_IA_PROBAR',
-                             'DOC_INVITAR', 'DOC_SUB_AGREGAR', 'DOC_PRIVACIDAD', 'DOC_INVITACIONES', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR', 'DOC_MEDICOS'];
+                             'DOC_INVITAR', 'DOC_SUB_AGREGAR', 'DOC_PRIVACIDAD', 'DOC_INVITACIONES', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR', 'DOC_MEDICOS',
+                             'DOC_REGISTRO', 'DOC_FIN_VER', 'DOC_FIN'];
     /** Lo que hace el administrador de la planta: las empresas (alta, cuentas, personal, subir por ellas), marcar que cumplen sin archivo y
      *  las invitaciones; la lista de documentos sólo la ve. No revisa (DOC_COLA, DOC_REVISAR) ni cambia la lista: eso es de AVBA */
     public const ACCIONES_PLANTA = ['DOC_EMPRESAS', 'DOC_EMPRESA', 'DOC_EMPRESA_GUARDAR', 'DOC_CUENTA_CREAR', 'DOC_CUENTA_EDITAR', 'DOC_TIPOS',
                                     'DOC_PERSONA', 'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR',
                                     'DOC_CUMPLE', 'DOC_CUMPLE_QUITAR', 'DOC_QR', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_LISTA_MARCA',
-                                    'DOC_INVITAR', 'DOC_INVITACIONES', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR'];
+                                    'DOC_INVITAR', 'DOC_INVITACIONES', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR', 'DOC_REGISTRO'];
     public const POR_HORA_INVITAR = 30;         // invitaciones por cuenta por hora
     public const MAX_INVITACIONES = 300;        // las que enseña la lista
     /** Lo único que puede pedir el proveedor (además de su sesión y su contraseña) */
     public const ACCIONES_PROVEEDOR = ['DOC_MIO', 'DOC_MI_EMPRESA', 'DOC_PERSONA', 'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_QR', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_SUB_AGREGAR', 'DOC_PRIVACIDAD'];
     /** Lo único que puede pedir la revisión documental: revisar, ver las empresas y su personal y subir por la empresa */
     public const ACCIONES_REVISOR = ['DOC_COLA', 'DOC_REVISAR', 'DOC_EMPRESAS', 'DOC_EMPRESA', 'DOC_PERSONA', 'DOC_PERSONA_GUARDAR',
-                                     'DOC_PERSONA_BAJA', 'DOC_QR', 'DOC_TIPOS', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_LISTA_MARCA'];
+                                     'DOC_PERSONA_BAJA', 'DOC_QR', 'DOC_TIPOS', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_LISTA_MARCA', 'DOC_REGISTRO'];
     /** Lo que cambia algo (sólo por POST) */
     public const SOLO_POST = ['DOC_REVISAR', 'DOC_EMPRESA_GUARDAR', 'DOC_CUENTA_CREAR', 'DOC_CUENTA_EDITAR', 'DOC_TIPO_GUARDAR', 'DOC_TIPO_ORDEN',
                               'DOC_TIPOS_TIPICOS', 'DOC_PERSONA_GUARDAR', 'DOC_PERSONA_BAJA', 'DOC_SUBIR', 'DOC_ARCHIVO', 'DOC_QUITAR',
                               'DOC_CUMPLE', 'DOC_CUMPLE_QUITAR', 'DOC_MI_EMPRESA', 'DOC_ANALIZAR', 'DOC_PEDIR_REVISION', 'DOC_LISTA_MARCA', 'DOC_IA_GUARDAR', 'DOC_IA_PROBAR',
-                              'DOC_INVITAR', 'DOC_SUB_AGREGAR', 'DOC_PRIVACIDAD', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR'];
+                              'DOC_INVITAR', 'DOC_SUB_AGREGAR', 'DOC_PRIVACIDAD', 'DOC_INVITACION_REENVIAR', 'DOC_INVITACION_CANCELAR', 'DOC_REGISTRO', 'DOC_FIN'];
 
     /**
      * La lista que pide La Laguna (cuidado 64; la mandó el usuario el 29/12/2026): «SUA, CERTIFICADO MEDICO, ANTIDOPING, DC-3, CV (SEGURISTAS/PARAMEDICOS), REPSE, CARTA
@@ -339,6 +341,9 @@ final class Documental {
             case 'DOC_INVITACIONES':    return $this->invitaciones($usr);
             case 'DOC_INVITACION_REENVIAR': return $this->invitacionReenviar($p, $usr, $auth);
             case 'DOC_INVITACION_CANCELAR': return $this->invitacionCancelar($p, $usr, $auth);
+            case 'DOC_REGISTRO':        return $this->registro($p, $usr);
+            case 'DOC_FIN_VER':         return $this->finVer($p, $usr);
+            case 'DOC_FIN':             return $this->fin($p, $usr, $auth);
         }
         return self::error('Acción no reconocida.');
     }
@@ -555,7 +560,8 @@ final class Documental {
         $cuentas = array_map(fn($c) => ['id' => (int)$c['id'], 'usuario' => (string)$c['usuario'], 'nombre' => (string)$c['nombre'], 'privacidad' => $acepto === null ? null : (string)($acepto[(int)$c['id']] ?? ''),
                                         'activo' => (int)$c['activo'] === 1, 'ultimo_acceso' => (string)($c['ultimo_acceso'] ?? '')], $st->fetchAll(PDO::FETCH_ASSOC));
         return ['status' => 'success', 'administra' => self::administra($usr), 'gestiona' => self::gestiona($usr), 'ia_activa' => (new Gemini($this->pdo))->activo(), 'cuentas' => $cuentas,
-                'invitacion' => $this->invitacionDe((int)$e['id']), 'subcontratacion' => $this->subcontratacion((int)$e['id'], $this->tiposActivos())] + $this->reservarTodo($this->armar($e, $this->tiposActivos(), true), $usr) + self::limites();
+                'invitacion' => $this->invitacionDe((int)$e['id']), 'subcontratacion' => $this->subcontratacion((int)$e['id'], $this->tiposActivos()), 'eliminado' => FinProyecto::ultima($this->pdo, (int)$e['id']),
+                'fin' => self::administra($usr) && !(defined('AREA_PRUEBAS') && AREA_PRUEBAS)] + $this->reservarTodo($this->armar($e, $this->tiposActivos(), true), $usr) + self::limites();
     }
 
     /** DOC_EMPRESA_GUARDAR (Administración AVBA y el administrador de la planta) {id?, nombre, rfc, contacto, correos, telefono, nota, activo; al darla de alta, su cuenta: usuario, password} */
@@ -813,7 +819,7 @@ final class Documental {
         $actual = null; $espera = null;
         foreach ($docs as $d) if ($d['estado'] === 'A') { $actual = $d; break; }
         foreach ($docs as $d) if (in_array($d['estado'], ['C', 'P'], true)) { $espera = $d; break; }
-        $ultimo = $docs[0] ?? null;
+        $ultimo = null; foreach ($docs as $d) if ($d['estado'] !== 'E') { $ultimo = $d; break; }      // uno eliminado al terminar el proyecto es sólo historial (cuidado 68)
         $marca = $actual !== null && self::esMarca($actual);
         // Marcado que cumple mientras su archivo todavía se revisa (se subió antes de la marca): también se ve
         if ($marca && $espera) $ultimo = $espera;
@@ -2173,16 +2179,20 @@ final class Documental {
             $hojas = array_map(fn($x) => ['tipo' => (string)$x['tipo'], 'ruta' => ControlAccesos::carpeta() . $x['ruta']], $h->fetchAll(PDO::FETCH_ASSOC));
             $t0 = microtime(true);
             [$sis, $preg, $esq] = self::pregunta($t + ['lista' => $modo], self::hoy());
-            $r = $g->leer($hojas, $sis, $preg, $esq, $modo !== '' || $medico);      // con lista de personal, o médico (casi siempre a mano): con el modelo preciso y más tiempo
+            // Las mismas hojas, ya leídas para este mismo tipo de documento: no se paga otra vez (cuidado 69)
+            $huella = GastoLectura::huella($hojas, [$sis, str_replace("\nHoy es " . self::hoy() . '.', '', $preg), $esq, $g->eleccion(), $modo !== '' || $medico ? $g->paraListas() : '']);
+            $igual = $otra ? null : GastoLectura::igual($this->pdo, $huella, (int)$d['id']);
+            $r = $igual ? ['ok' => true, 'modelo' => $igual['modelo'], 'tokens' => 0, 'enviadas' => count($hojas)] : $g->leer($hojas, $sis, $preg, $esq, $modo !== '' || $medico, $medico ? 'medico' : ($modo !== '' ? 'lista' : 'documento'), (int)$d['id']);      // con lista de personal, o médico (casi siempre a mano): con el modelo preciso y más tiempo
             $ms = (int)round(1000 * (microtime(true) - $t0));
             // En el área el error no dice con quién se lee (cuidado 63): el de verdad queda en el registro del servidor
             if (!$r['ok'] && defined('AREA_PRUEBAS') && AREA_PRUEBAS) { error_log('[area] lectura: ' . $r['message']); $r['message'] = self::NO_LEIDO; }
             $datos = null; $j = ['veredicto' => '', 'hallazgos' => []];
             if ($r['ok']) {
-                $datos = $this->datosIa($r['datos']);
+                $datos = $igual ? $igual['datos'] : $this->datosIa($r['datos']);
                 if (defined('AREA_PRUEBAS') && AREA_PRUEBAS) $datos = AreaEjemplos::leido($datos, (string)$t['nombre']);      // sólo en /pruebas (cuidado 63)
-                if ($modo !== '') { $nom = ListaPersonal::limpiar($r['datos']['personas'] ?? []); ListaPersonal::guardar($this->pdo, (int)$d['id'], $nom); $datos['lista'] = count($nom); }
-                $salud = $medico ? DocMedicos::limpiar($r['datos'], $datos) : null; if ($medico) $datos = DocMedicos::sinSalud($datos);      // lo de salud, aparte: nunca junto a lo que ve la empresa
+                if ($modo !== '') { $nom = $igual ? $igual['lista'] : ListaPersonal::limpiar($r['datos']['personas'] ?? []); ListaPersonal::guardar($this->pdo, (int)$d['id'], $nom); $datos['lista'] = count($nom); }
+                $salud = $medico ? ($igual ? $igual['salud'] : DocMedicos::limpiar($r['datos'], $datos)) : null; if ($medico) $datos = DocMedicos::sinSalud($datos);      // lo de salud, aparte: nunca junto a lo que ve la empresa
+                GastoLectura::recordar($this->pdo, (int)$d['id'], $huella);
                 $j = self::juzgar($datos, $t, $d, $pe, $e + ['cadena' => Subcontratos::cadena($this->mapa(), (int)$e['id'])], self::hoy());
                 if ($r['enviadas'] < count($hojas)) { array_unshift($j['hallazgos'], ['duda', 'Sólo se analizaron ' . $r['enviadas'] . ' de ' . count($hojas) . ' hojas (el archivo pesa mucho).']); if ($j['veredicto'] === 'bien') $j['veredicto'] = 'duda'; }
             }
@@ -2295,7 +2305,7 @@ final class Documental {
         $c = $st->fetch(PDO::FETCH_ASSOC);
         $err = $this->pdo->query("SELECT error, cuando FROM doc_analisis WHERE estado = 'error' ORDER BY cuando DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC) ?: null;
         return ['status' => 'success', 'ia' => (new Gemini($this->pdo))->estado(), 'analizados' => (int)$c['n'], 'hoy' => (int)$c['hoy'], 'mes' => (int)$c['mes'], 'tokens_mes' => (int)$c['tokens'],
-                'errores' => (int)$c['mal'], 'ultimo_error' => $err];
+                'errores' => (int)$c['mal'], 'ultimo_error' => $err, 'gasto' => GastoLectura::resumen($this->pdo, self::hoy()) + ['prueba' => AreaAccesos::gasto(substr(self::hoy(), 0, 7))]];
     }
     /** DOC_IA_MODELOS: la lista que Google ofrece en este momento con la clave, y cuál sería el automático de cada tipo */
     public function iaModelos(array $usr): array {
@@ -2326,6 +2336,8 @@ final class Documental {
         // Primero se revisa todo lo que se escribió: si algo está mal, no se guarda a medias
         if (isset($p['tope']) && (!preg_match('/^\d{1,4}$/', trim((string)$p['tope'])) || (int)$p['tope'] < 1 || (int)$p['tope'] > Gemini::TOPE_MAX))
             return self::error('El límite por día es un número del 1 al ' . number_format(Gemini::TOPE_MAX) . '.');
+        if (isset($p['tope_mes']) && (!preg_match('/^\d{1,6}$/', trim((string)$p['tope_mes'])) || (int)$p['tope_mes'] > GastoLectura::TOPE_MAX))
+            return self::error('El límite de gasto al mes es un número de pesos, sin centavos (0: sin límite).');
         $ele = in_array($p['eleccion'] ?? '', ['basico', 'preciso', 'fijo'], true) ? (string)$p['eleccion'] : '';
         $m = 'Se guardó.';
         $clave = trim((string)($p['clave'] ?? ''));
@@ -2338,6 +2350,7 @@ final class Documental {
         if (isset($p['activa'])) { $g->poner('ia_activa', !empty($p['activa']) ? '1' : '0'); $m = !empty($p['activa']) ? 'Encendida: cada documento se lee solo en cuanto llega.' : 'Apagada: los documentos ya no se leen solos.'; }
         if (isset($p['lista']) && in_array($p['lista'], ['preciso', 'mismo'], true)) $g->poner('ia_lista', (string)$p['lista']);
         if (isset($p['tope'])) $g->poner('ia_tope', (string)(int)$p['tope']);
+        if (isset($p['tope_mes'])) $g->poner('ia_tope_mes', (string)(int)$p['tope_mes']);
         if (isset($p['nota'])) $g->poner('ia_nota', trim(preg_replace('/\s+/u', ' ', (string)$p['nota']) ?? ''));
         if (!empty($p['enterado'])) $g->poner('ia_cambio', '');
         return ['message' => $m] + $this->ia($usr);
@@ -2697,6 +2710,85 @@ final class Documental {
     }
 
     /* ── La hoja, para descargar.php ────────────────────────────────────────────────────────────────────────────────────── */
+
+    /* ── El registro, y terminar el proyecto de una empresa (cuidado 68; api/FinProyecto.php) ───────────────────────────── */
+
+    /**
+     * DOC_REGISTRO {empresa_id?} (Administración, el administrador de la planta y la revisión): el Excel de todas las empresas (o de una) con dos hojas: su personal, si puede entrar hoy y qué
+     * le falta; y cada documento validado, de quién es, su fecha, hasta cuándo vale y quién lo validó, también los que ya se eliminaron. Sin CURP, NSS ni nada de la salud de nadie.
+     */
+    public function registro(array $p, array $usr): array {
+        if (!self::ve($usr)) return self::error('El registro lo descargan la revisión documental, Administración AVBA y el administrador de la planta.');
+        $una = (int)($p['empresa_id'] ?? 0); $tipos = $this->tiposActivos(); $gente = []; $docs = []; $hoy = self::hoy(); $una_nombre = '';
+        $em = $this->pdo->query("SELECT * FROM doc_empresas ORDER BY activo DESC, nombre")->fetchAll(PDO::FETCH_ASSOC);
+        if ($una && !$this->empresaPorId($una)) return self::error('Esa empresa no existe.');
+        $si = fn(array $r): string => $r['estado'] === 'E' ? 'Archivo eliminado' : (!$r['vence'] ? 'Vigente (no vence)' : ((string)$r['vence'] < $hoy ? 'Vencido' : 'Vigente'));
+        $st = $this->pdo->prepare("SELECT d.*, t.nombre AS tipo_nombre, t.ambito, p.nombre AS persona, p.puesto, p.codigo FROM doc_documentos d JOIN doc_tipos t ON t.id = d.tipo_id LEFT JOIN doc_personas p ON p.id = d.persona_id
+                                    WHERE d.empresa_id = ? AND d.estado IN ('A', 'E') ORDER BY d.persona_id = 0 DESC, p.nombre, t.orden, t.id, d.id DESC");
+        foreach ($em as $e) {
+            if ($una && (int)$e['id'] !== $una) continue;
+            if ($una) $una_nombre = (string)$e['nombre'];
+            $contrato = (string)($this->mapa()[(int)$e['padre_id']]['nombre'] ?? '');
+            foreach ($this->armar($e, $tipos, false)['personas'] as $f)
+                $gente[] = [(string)$e['nombre'], $contrato, $f['nombre'], $f['puesto'], $f['carnet'], !(int)$e['activo'] || !$f['activo'] ? 'De baja' : ($f['acceso']['entra'] ? 'Sí' : 'No'), $f['activo'] && (int)$e['activo'] ? implode(' · ', $f['acceso']['motivos']) : '',
+                            substr($f['creado'], 0, 10), $f['baja'] ? substr($f['baja'], 0, 10) : ''];
+            $st->execute([(int)$e['id']]); $visto = [];
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $d) {
+                $k = $d['persona_id'] . ':' . $d['tipo_id']; $antes = isset($visto[$k]) && $d['estado'] === 'A'; $visto[$k] = true;       // uno aprobado que ya se renovó
+                $docs[] = [(string)$e['nombre'], (string)($d['persona'] ?? '') ?: 'De la empresa', (string)($d['puesto'] ?? ''), self::carnetDe((string)($d['codigo'] ?? '')), (string)$d['tipo_nombre'], $d['fecha'] ?: '', $d['vence'] ?: '',
+                           $antes ? 'Reemplazado por otro más nuevo' : $si($d) . (self::esMarca($d) ? ', marcado sin archivo' : ''), (string)$d['revisor'], $d['revisado'] ? substr((string)$d['revisado'], 0, 10) : ''];
+            }
+        }
+        $tit = ['Control documental · Planta ' . Planta::nombrePublico() . ($una_nombre !== '' ? ' · ' . $una_nombre : ''), 'Generado el ' . self::fechaHoraTxt(self::ahoraTxt()) . ' por ' . self::quien($usr)];
+        $x = new XlsxSimple();
+        $x->hoja('Personal', ['Empresa', 'La contrató', 'Nombre', 'Puesto', 'QR', '¿Puede entrar hoy?', 'Lo que le falta', 'Alta', 'Baja'], $gente, [36, 28, 36, 22, 11, 16, 60, 12, 12], ['texto', 'texto', 'texto', 'texto', 'texto', 'texto', 'texto', 'fecha', 'fecha'], $tit);
+        $x->hoja('Documentos validados', ['Empresa', 'De quién', 'Puesto', 'QR', 'Documento', 'Fecha del documento', 'Vale hasta', 'Cómo está', 'Lo validó', 'Se validó el'], $docs, [36, 36, 22, 11, 26, 18, 13, 30, 28, 13],
+                 ['texto', 'texto', 'texto', 'texto', 'texto', 'fecha', 'fecha', 'texto', 'texto', 'fecha'], $tit);
+        $archivo = 'DOCUMENTOS_' . $hoy . '_' . bin2hex(random_bytes(6)) . '.xlsx';
+        if (!$x->guardar(Tablero::carpetaReportes() . $archivo)) return self::error('No se pudo guardar el Excel en el servidor.');
+        return ['status' => 'success', 'archivo' => $archivo, 'url' => 'descargar.php?tipo=doc_registro&f=' . rawurlencode($archivo), 'personas' => count($gente), 'documentos' => count($docs)];
+    }
+    public static function rutaRegistro(string $archivo, array $usr): ?string {
+        if (!self::disponible() || !self::ve($usr) || !preg_match('/^DOCUMENTOS_\d{4}-\d{2}-\d{2}_[a-f0-9]{12}\.xlsx$/', $archivo)) return null;
+        $abs = ControlAccesos::carpeta() . 'reportes/' . $archivo;
+        return is_file($abs) ? $abs : null;
+    }
+
+    /** De quién se elimina: [empresa, persona o null, error] */
+    private function finDe(array $p, array $usr): array {
+        if (!self::administra($usr)) return [null, null, 'Eliminar los documentos de una empresa lo hace sólo Administración AVBA.'];
+        if (defined('AREA_PRUEBAS') && AREA_PRUEBAS) return [null, null, 'En el área de pruebas, «Empezar de nuevo» deja todo limpio.'];
+        if ((int)($p['persona_id'] ?? 0) > 0) {
+            $pe = $this->personaPorId((int)$p['persona_id']);
+            return $pe ? [$this->empresaPorId((int)$pe['empresa_id']), $pe, ''] : [null, null, 'Esa persona no existe.'];
+        }
+        $e = $this->empresaPorId((int)($p['empresa_id'] ?? 0));
+        return $e ? [$e, null, ''] : [null, null, 'Esa empresa no existe.'];
+    }
+    /** DOC_FIN_VER {empresa_id | persona_id} (Administración): qué se va a eliminar, qué se conserva y a quién más afecta */
+    public function finVer(array $p, array $usr): array {
+        [$e, $pe, $mal] = $this->finDe($p, $usr);
+        if (!$e) return self::error($mal);
+        $id = (int)$e['id']; $pid = $pe ? (int)$pe['id'] : 0;
+        return ['status' => 'success', 'empresa' => (string)$e['nombre'], 'persona' => $pe ? (string)$pe['nombre'] : '', 'activa' => (int)($pe ? $pe['activo'] : $e['activo']) === 1, 'palabra' => FinProyecto::PALABRA,
+                'subs' => $pe ? [] : array_values(array_map(fn($x) => (string)$x['nombre'], array_filter(Subcontratos::directas($this->mapa(), $id), fn($x) => (int)$x['activo'] === 1))),
+                'ultima' => FinProyecto::ultima($this->pdo, $id, $pid)] + FinProyecto::que($this->pdo, $id, $pid);
+    }
+    /** DOC_FIN {empresa_id | persona_id, palabra: ELIMINAR, password} (Administración): elimina los documentos y los datos; se quedan los registros. No se puede deshacer */
+    public function fin(array $p, array $usr, Auth $auth): array {
+        if (!empty($usr['vista_previa'])) return self::error('Vista previa: aquí sólo se ve.');
+        [$e, $pe, $mal] = $this->finDe($p, $usr);
+        if (!$e) return self::error($mal);
+        if (mb_strtoupper(trim((string)($p['palabra'] ?? ''))) !== FinProyecto::PALABRA) return self::error('Para confirmar, escribe la palabra ' . FinProyecto::PALABRA . '.');
+        $r = $auth->verificarMiContrasena($p, $usr);
+        if (($r['status'] ?? '') !== 'success') return $r;
+        $q = FinProyecto::eliminar($this->pdo, (int)$e['id'], $pe ? (int)$pe['id'] : 0, self::quien($usr), (string)($usr['usuario'] ?? ''), self::ahoraTxt(), ControlAccesos::carpeta(), self::CARPETA);
+        $this->alDia((int)$e['id'], $pe ? (int)$pe['id'] : 0);                    // la caseta: ya no entran
+        $h = $q['hojas'] ? self::nDocs($q['documentos']) . ' (' . $q['hojas'] . ($q['hojas'] === 1 ? ' hoja' : ' hojas') . ')' : 'los datos que quedaban';
+        return ['status' => 'success', 'eliminado' => $q,
+                'message' => ($q['documentos'] === 1 ? 'Se eliminó ' : 'Se eliminaron ') . $h . ' de «' . ($pe ? $pe['nombre'] : $e['nombre']) . '». Quedan los registros: qué documento era, hasta cuándo valía y sus entradas y salidas.'
+                           . ($q['quedan'] ? ' ' . $q['quedan'] . ($q['quedan'] === 1 ? ' archivo no se pudo borrar' : ' archivos no se pudieron borrar') . ' del servidor: avísale a quien da soporte.' : '')];
+    }
 
     /**
      * La ruta de una hoja (o su miniatura): Administración, el administrador de la planta y la revisión, cualquiera menos las médicas; el servicio médico de Quantum, sólo las médicas; el proveedor, las de su empresa.

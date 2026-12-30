@@ -207,7 +207,7 @@ final class AreaPruebas {
     private function vaciar(): void {
         // Se quedan las cuentas del área con sus sesiones (quien está dentro sigue dentro) y la conexión con la inteligencia artificial
         // …y a quién se le mandó el acceso (AreaAccesos)
-        $deja = array_merge(['usuarios', 'sesiones_usuario', 'ca_llaves_envio', 'ca_ajustes'], AreaAccesos::TABLAS);
+        $deja = array_merge(['usuarios', 'sesiones_usuario', 'ca_llaves_envio', 'ca_ajustes', 'ia_lecturas'], AreaAccesos::TABLAS);      // lo gastado en leer no se borra: se cobró (cuidado 69)
         // Lo que Gemini ya leyó se sigue contando: se cobró, y «Empezar de nuevo» no regresa el tope del día (Gemini::previas)
         try {
             $st = $this->pdo->prepare("SELECT COALESCE(SUM(IF(cuando >= ?, GREATEST(intentos, 1), 0)), 0), COALESCE(SUM(IF(cuando >= ?, GREATEST(intentos, 1), 0)), 0) FROM doc_analisis");

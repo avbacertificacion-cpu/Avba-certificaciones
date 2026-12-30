@@ -174,6 +174,8 @@ correr sigue pantalla/documental_ia   "con_plantas node $T/pantalla/documental_i
 # El apartado de Gemini (gemini.html): la clave, el modelo de la lista de Google (el básico por omisión), probar, el límite y la alerta
 correr sigue api/gemini               "con_plantas node $T/pantalla/api_gemini_test.mjs"
 correr sigue pantalla/gemini          "con_plantas node $T/pantalla/gemini_pantalla_test.js"
+# Cuánto se lleva gastado en leer (cuidado 69): cada petición apuntada en pesos, el límite al mes y que el mismo archivo no se pague dos veces
+correr sigue api/gasto_lectura        "con_plantas node $T/pantalla/api_gasto_lectura_test.mjs"
 # El corte de LAL (cuidado 4): día de 07:00 a 19:00 y noche de 19:00 a 07:00, con quien entra desde media hora antes, y la cuenta única del guardia
 correr nueva php/turnos              "php $T/php/turnos.php"
 correr sigue api/turno_por_hora       "con_plantas node $T/pantalla/api_turno_por_hora_test.mjs"
@@ -202,6 +204,9 @@ correr sigue pantalla/privacidad     "con_plantas node $T/pantalla/privacidad_pa
 # Los documentos médicos (cuidado 67): sólo los abre y los decide el servicio médico de Quantum; la lectura copia y las sugerencias salen de reglas del servidor
 correr sigue api/medicos_quantum     "con_plantas node $T/pantalla/api_medicos_test.mjs"
 correr sigue pantalla/medicos_quantum "con_plantas node $T/pantalla/medicos_pantalla_test.js"
+# Al terminar el proyecto de una empresa (cuidado 68): se eliminan sus documentos y quedan los registros, como promete el aviso de privacidad; el registro en Excel
+correr sigue api/fin_proyecto        "con_plantas node $T/pantalla/api_fin_proyecto_test.mjs"
+correr sigue pantalla/fin_proyecto   "con_plantas node $T/pantalla/fin_proyecto_pantalla_test.js"
 # El área de pruebas del cliente (cuidado 63): aparte de la planta, con su clave, el recorrido completo, sin correos y «Empezar de nuevo»
 correr sigue pantalla/area_pruebas   "con_plantas node $T/pantalla/area_pruebas_pantalla_test.js"
 correr sigue pantalla/area_mi_empresa "con_plantas node $T/pantalla/area_mi_empresa_pantalla_test.js"

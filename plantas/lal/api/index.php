@@ -613,6 +613,8 @@ try {
         // llegan su usuario y su contraseña para subir sus documentos (pedido del usuario, 21/12/2026). El administrador de la planta también da de alta a las
         // empresas, registra a su personal y sube por ellas (Documental::ACCIONES_PLANTA); no revisa ni cambia la lista de documentos.
         case 'DOC_INVITAR': case 'DOC_SUB_AGREGAR': case 'DOC_PRIVACIDAD': case 'DOC_INVITACIONES': case 'DOC_INVITACION_REENVIAR': case 'DOC_INVITACION_CANCELAR': case 'DOC_MEDICOS':
+        // …el registro en Excel y, al terminar el proyecto de una empresa, eliminar sus documentos (sólo Administración AVBA; cuidado 68)
+        case 'DOC_REGISTRO': case 'DOC_FIN_VER': case 'DOC_FIN':
             if (!Documental::disponible()) respuesta(Documental::noDisponible());
             $planta = ($usr['rol'] ?? '') === 'PLANTA' && in_array($accion, Documental::ACCIONES_PLANTA, true);
             if (!$esAdmin && !$planta && !Documental::esRevisor($usr) && !Documental::esProveedor($usr) && !DocMedicos::es($usr))

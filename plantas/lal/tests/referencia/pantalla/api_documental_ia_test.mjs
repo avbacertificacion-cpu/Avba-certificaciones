@@ -47,7 +47,7 @@ try {
     const uid = 'ia-doc-' + String(++n).padStart(5, '0');
     const x = await pedir('DOC_SUBIR', tok, Object.assign({ uid, tipo_id: t.id, archivos: 1 }, t.ambito === 'P' ? { persona_id: R1.id } : {}, extra));
     if (x.status !== 'success') throw new Error('subir ' + t.nombre + ': ' + x.message);
-    const fd = new FormData(); fd.append('action', 'DOC_ARCHIVO'); fd.append('uid', uid); fd.append('n', '1'); fd.append('archivo', new Blob([PDF], { type: 'application/pdf' }), 'doc.pdf');
+    const fd = new FormData(); fd.append('action', 'DOC_ARCHIVO'); fd.append('uid', uid); fd.append('n', '1'); fd.append('archivo', new Blob([PDF, '% ' + uid], { type: 'application/pdf' }), 'doc.pdf');
     await fetch(LAL + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer ' + tok }, body: fd });
     return uid;
   };

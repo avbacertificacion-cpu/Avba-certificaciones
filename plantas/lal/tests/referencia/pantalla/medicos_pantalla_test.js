@@ -31,7 +31,7 @@ const pagina = async (b, ancho, s) => {
     const jpg = Buffer.from(execSync('php', { input: `<?php $i = imagecreatetruecolor(900, 1200); imagefilledrectangle($i, 0, 0, 900, 1200, imagecolorallocate($i, 250, 250, 252)); imagestring($i, 5, 60, 60, 'CERTIFICADO DE EJEMPLO', imagecolorallocate($i, 20, 20, 60)); ob_start(); imagejpeg($i); echo base64_encode(ob_get_clean());` }).toString(), 'base64');
     const sube = async (t, pe, resp) => {
       const uid = 'med-pant-' + String(++n).padStart(4, '0'); await api('DOC_SUBIR', P, { uid, tipo_id: tipo(t), persona_id: pe.id, archivos: 1, fecha: mas(-3) });
-      const fd = new FormData(); fd.append('action', 'DOC_ARCHIVO'); fd.append('uid', uid); fd.append('n', '1'); fd.append('archivo', new Blob([jpg], { type: 'image/jpeg' }), 'hoja.jpg');
+      const fd = new FormData(); fd.append('action', 'DOC_ARCHIVO'); fd.append('uid', uid); fd.append('n', '1'); fd.append('archivo', new Blob([jpg, uid], { type: 'image/jpeg' }), 'hoja.jpg');
       await fetch(LAL + 'api/index.php', { method: 'POST', headers: { Authorization: 'Bearer ' + P }, body: fd }); if (resp) { g.respuesta = resp; await api('DOC_ANALIZAR', P, { uid }); }
     };
     const cert = (c = {}) => bien({ que_es: 'Certificado médico', titular: 'Ramiro Esteban Villarreal Duarte', fecha_documento: mas(-3), resultado: 'favorable', resultado_texto: 'APTO CON RESTRICCIONES', cedula: '0000000', sustancias: [],

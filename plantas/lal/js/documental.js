@@ -282,7 +282,8 @@
             (p.actividades.length ? p.actividades.map(function (a) { return '<span class="etq azul">' + esc(a) + '</span>'; }).join(' ') : '') +
             (o.previa ? '' : '<span class="fila"><button class="btn sec chico" type="button" data-editar="' + p.id + '">Editar</button>' +
               (p.activo ? '<button class="btn peligro chico" type="button" data-baja="' + p.id + '">Dar de baja</button>'
-                        : '<button class="btn sec chico" type="button" data-alta="' + p.id + '">Reactivar</button>') + '</span>') +
+                        : '<button class="btn sec chico" type="button" data-alta="' + p.id + '">Reactivar</button>' +
+                          (o.eliminar && DATOS.fin ? '<button class="btn peligro chico" type="button" data-eliminar="' + p.id + '">Eliminar sus datos</button>' : '')) + '</span>') +
           '</div>' +
           (p.activo ? '' : '<p class="aviso info">Dada de baja el ' + esc(cuando(p.baja)) + (p.baja_por ? ' por ' + esc(p.baja_por) : '') + '. ' + (p.carnet ? 'Su QR ' + esc(p.carnet) + ' ya no sirve y no se le da a nadie más: si lo trae impreso, recójanlo. ' : '') + 'Sus documentos se quedan en el historial.</p>') +
           htmlAcceso(p) +
@@ -375,6 +376,7 @@
       if (t.closest('#dper-nueva')) { formPersona(null); return; }
       var ed = t.closest('[data-editar]');
       if (ed) { formPersona(personaPorId(+ed.getAttribute('data-editar'))); return; }
+      var el = t.closest('[data-eliminar]'); if (el) { o.eliminar(personaPorId(+el.getAttribute('data-eliminar'))); return; }      // (cuidado 68)
       var bj = t.closest('[data-baja]'), al = t.closest('[data-alta]');
       if (bj || al) { bajaPersona(personaPorId(+(bj || al).getAttribute(bj ? 'data-baja' : 'data-alta')), !!al); return; }
     }

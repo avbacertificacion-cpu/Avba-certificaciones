@@ -67,7 +67,7 @@ fs.writeFileSync(HOJA, '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer <
       await p.locator(SUA).locator('[data-subir]').first().click();
       await p.waitForSelector('#dsub:not([hidden])');
       await p.fill('#dsub-fecha', fecha);
-      await p.setInputFiles('#dsub-a', HOJA);
+      fs.appendFileSync(HOJA, '% otro\n'); await p.setInputFiles('#dsub-a', HOJA);
       await p.waitForSelector('#dsub-hojas .pdf');
       const t = await texto(p, '#dsub');
       await p.click('#dsub-enviar');

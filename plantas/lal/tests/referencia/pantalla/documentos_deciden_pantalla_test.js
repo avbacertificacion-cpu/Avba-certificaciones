@@ -165,7 +165,7 @@ fs.writeFileSync('/tmp/ca-doc-lal.pdf', '%PDF-1.4\n1 0 obj << /Type /Catalog >> 
       g.respuesta = resp;
       await p.locator(donde).locator('[data-subir]').first().click(); await p.waitForSelector('#dsub:not([hidden])');
       if (await p.isVisible('#dsub-fecha')) await p.fill('#dsub-fecha', dia(hoy, -3));
-      await p.setInputFiles('#dsub-a', '/tmp/ca-doc-lal.pdf'); await p.waitForSelector('#dsub-hojas .pdf'); await p.click('#dsub-enviar'); await p.waitForSelector('#dsub', { state: 'hidden' });
+      fs.appendFileSync('/tmp/ca-doc-lal.pdf', '% otro\n'); await p.setInputFiles('#dsub-a', '/tmp/ca-doc-lal.pdf'); await p.waitForSelector('#dsub-hojas .pdf'); await p.click('#dsub-enviar'); await p.waitForSelector('#dsub', { state: 'hidden' });
       await p.waitForSelector(donde + ' [data-ia=bien], ' + donde + ' [data-ia=mal], ' + donde + ' [data-ia=duda]', { timeout: 15000 });
     };
     if (!await p.$('.dper.abierta')) { await p.click('[data-dtab=personal]'); await p.click('.dper .dper-cab'); }

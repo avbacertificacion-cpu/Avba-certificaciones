@@ -36,6 +36,6 @@ tenemos hoy, eliminaremos lo de la migración». Si algún día se hace, su text
 ## Pendiente
 
 - **Que lo revise quien les lleve lo legal.** El aviso va **sin domicilio** por decisión del usuario (29/12/2026: «No coloques el domicilio»); la ley pide que lo lleve, y ya se le dijo. No agregarlo sin que lo pida.
-- **La eliminación al término del proyecto:** el aviso la promete y el sistema todavía no tiene cómo hacerla (borrar los archivos y dejar los registros). Hay que construirla antes de que termine el primer proyecto.
+- La eliminación al término del proyecto, que el aviso promete, ya se puede hacer: [68](68-terminar-el-proyecto.md).
 
 Pruebas: `api/privacidad` y `pantalla/privacidad`. Las demás entran al portal sin pasar por el aviso (`SIN_AVISO_PRIVACIDAD` en `tests/referencia/plantas.sh`; sólo cuenta con `MODO_PRUEBAS`).

@@ -25,7 +25,9 @@
      básico (ia_lista: 'preciso', por omisión, o 'mismo'). Medido el 29/12/2026 con un SUA inventado de 300 personas, escaneado y chueco: el básico copió
      bien 9 de cada 10 nombres y a veces se saltó un renglón; el preciso, los 300. Si el preciso no contesta, se lee con el de siempre.
    · Lo que se manda: las hojas y el nombre del documento que se pide. Nunca el nombre, la CURP ni la empresa registrados.
+   · Lo que cuesta: cada petición se apunta (api/GastoLectura.php, cuidado 69) y al llegar al límite del mes se deja de leer.
    ══════════════════════════════════════════════════════════════ */
+require_once __DIR__ . '/GastoLectura.php';
 
 class Gemini
 {
@@ -40,6 +42,9 @@ class Gemini
     private const EJEMPLO = __DIR__ . '/lib/gemini_ejemplo.png';   // «CONSTANCIA DE PRUEBA · Folio: 4827 · 15/12/2026» (inventado)
     private const FOLIO = '4827';
     private PDO $pdo;
+    /** Para qué es la petición que sigue, para apuntar su gasto (GastoLectura, cuidado 69) */
+    private string $que = 'prueba';
+    private int $doc = 0;
 
     public function __construct(PDO $pdo) { $this->pdo = $pdo; }
 
@@ -83,6 +88,10 @@ class Gemini
     public function recordar(int $hoy, int $mes): void { $p = $this->previas(); $this->poner('ia_previas', (string)json_encode(['dia' => substr(self::ahora(), 0, 10), 'hoy' => $p[0] + $hoy, 'mes' => $p[1] + $mes])); }
     /** basico (el más barato, por omisión) | preciso | fijo (el que escogió Administración) */
     public function eleccion(): string { $e = $this->ajuste('ia_eleccion'); return in_array($e, ['preciso', 'fijo'], true) ? $e : 'basico'; }
+    /** Pesos al mes, a lo más (0: sin límite); al llegar se deja de leer (cuidado 69) */
+    public function topeMes(): int { $v = $this->ajuste('ia_tope_mes'); return $v === '' ? GastoLectura::TOPE_MES : max(0, min((int)$v, GastoLectura::TOPE_MAX)); }
+    /** ¿Ya se llegó al límite del mes? */
+    public function sinSaldo(): bool { return $this->topeMes() > 0 && GastoLectura::mes($this->pdo, substr(self::ahora(), 0, 7))['pesos'] >= $this->topeMes(); }
     /** Cuántos documentos se leen, a lo más, en un día */
     public function tope(): int { $n = (int)$this->ajuste('ia_tope'); return $n > 0 ? min($n, self::TOPE_MAX) : self::TOPE; }
     /** «fecha|texto» → ['cuando', 'texto'] o null */
@@ -95,22 +104,25 @@ class Gemini
     public function alerta(): string {
         if ($this->ilegible()) return 'Hay que volver a pegar la clave.';
         if ($this->clave() === '') return 'Falta pegar su clave. Mientras, los documentos se revisan a mano.';
-        $f = $this->activo() ? $this->nota('ia_falla') : null;
+        $f = $this->encendida() ? $this->nota('ia_falla') : null;
+        if ($this->encendida() && $this->sinSaldo()) return 'Se llegó al límite de gasto del mes ($' . number_format($this->topeMes()) . '): los documentos se revisan a mano. Se cambia en «Límite y uso».';
         return $f ? $f['texto'] : '';
     }
     /** Hay una clave guardada que ya no se puede descifrar (cambió la contraseña de la base en config.php) y ninguna otra */
     private function ilegible(): bool { return $this->ajuste('ia_clave') !== '' && $this->clave() === ''; }
-    /** ¿Está conectado y encendido? */
-    public function activo(): bool { return $this->ajuste('ia_activa') !== '0' && $this->clave() !== ''; }
+    /** ¿Está conectada y encendida? */
+    private function encendida(): bool { return $this->ajuste('ia_activa') !== '0' && $this->clave() !== ''; }
+    /** ¿Se lee solo? Encendida y sin haber llegado al límite de gasto del mes */
+    public function activo(): bool { return $this->encendida() && !$this->sinSaldo(); }
     /** aviso (AVBA decide) | observa (regresa solo lo que está claramente mal) | aprueba (además aprueba lo que está claramente bien) */
     public function modo(): string { $m = $this->ajuste('ia_modo'); return in_array($m, ['observa', 'aprueba'], true) ? $m : 'aviso'; }
     /** Para el apartado de Administración (nunca la clave) */
     public function estado(): array {
         $k = $this->clave();
-        return ['conectada' => $k !== '', 'activa' => $this->activo(), 'fin' => $k !== '' ? substr($k, -4) : '', 'en_config' => $k !== '' && self::descifrar($this->ajuste('ia_clave')) === '',
+        return ['conectada' => $k !== '', 'activa' => $this->encendida(), 'fin' => $k !== '' ? substr($k, -4) : '', 'en_config' => $k !== '' && self::descifrar($this->ajuste('ia_clave')) === '',
                 'ilegible' => $this->ilegible(), 'modelo' => $k !== '' ? $this->ajuste('ia_modelo') : '', 'eleccion' => $this->eleccion(), 'fijo' => $this->ajuste('ia_fijo'),
                 'revisado' => $this->ajuste('ia_revisado'), 'cambio' => $this->nota('ia_cambio'), 'ok' => $this->ajuste('ia_ok'), 'falla' => $k !== '' ? $this->nota('ia_falla') : null,
-                'lista' => $this->paraListas(), 'modelo_lista' => $k !== '' ? $this->modeloLista(false) : '', 'tope' => $this->tope(), 'nota' => $this->ajuste('ia_nota'), 'modo' => $this->modo(), 'por' => $this->ajuste('ia_por'), 'fecha' => $this->ajuste('ia_fecha')];
+                'lista' => $this->paraListas(), 'modelo_lista' => $k !== '' ? $this->modeloLista(false) : '', 'tope' => $this->tope(), 'tope_mes' => $this->topeMes(), 'sin_saldo' => $k !== '' && $this->sinSaldo(), 'nota' => $this->ajuste('ia_nota'), 'modo' => $this->modo(), 'por' => $this->ajuste('ia_por'), 'fecha' => $this->ajuste('ia_fecha')];
     }
     /** Guarda una clave nueva sólo si con ella se puede leer el documento de ejemplo. ['ok', 'message'] */
     public function conectar(string $clave, string $quien, string $eleccion = '', string $fijo = ''): array {
@@ -158,12 +170,12 @@ class Gemini
      * El área de pruebas lee con la clave de esta planta (AreaAccesos::ia, cuidado 63; lo enciende Administración): se guarda en SU base ($alla), cifrada con la llave de
      * allá, con los mismos modelos, sin decidir nada sola y con su propio tope al día. false si aquí no hay clave.
      */
-    public function prestar(PDO $alla, string $pass, string $base, int $tope): bool {
+    public function prestar(PDO $alla, string $pass, string $base, int $tope, int $topeMes = 0): bool {
         $k = $this->clave(); if ($k === '') return false;
         $otra = new self($alla); $alla->exec("DELETE FROM ca_ajustes WHERE clave LIKE 'ia\\_%'");
         $otra->poner('ia_clave', self::cifrar($k, self::llaveDe($pass, $base)));
         foreach (['ia_eleccion', 'ia_fijo', 'ia_modelo', 'ia_revisado', 'ia_lista', 'ia_modelo_lista', 'ia_lista_rev'] as $x) if (($v = $this->ajuste($x)) !== '') $otra->poner($x, $v);
-        foreach (['ia_modo' => 'aviso', 'ia_activa' => '1', 'ia_tope' => (string)$tope, 'ia_por' => 'La planta', 'ia_fecha' => self::ahora()] as $x => $v) $otra->poner($x, $v);
+        foreach (['ia_modo' => 'aviso', 'ia_activa' => '1', 'ia_tope' => (string)$tope, 'ia_tope_mes' => (string)$topeMes, 'ia_por' => 'La planta', 'ia_fecha' => self::ahora()] as $x => $v) $otra->poner($x, $v);
         return true;
     }
 
@@ -265,12 +277,12 @@ class Gemini
         $clave = $clave !== '' ? $clave : $this->clave();
         $modelo = $modelo !== '' ? $modelo : $this->ajuste('ia_modelo');
         if ($clave === '') return ['ok' => false, 'message' => 'Primero pega la clave de Google.'];
-        $t0 = microtime(true);
+        $t0 = microtime(true); $que = $this->que; $this->que = 'prueba';         // su gasto se apunta aparte
         $r = $this->preguntar($clave, $modelo, ['contents' => [['role' => 'user', 'parts' => [
                 ['inline_data' => ['mime_type' => 'image/png', 'data' => base64_encode((string)file_get_contents(self::EJEMPLO))]],
                 ['text' => 'Es el documento de ejemplo. Responde sólo un JSON con «folio» (el número de folio) y «fecha» (la fecha de expedición, dd/mm/aaaa).']]]],
             'generationConfig' => ['responseMimeType' => 'application/json', 'responseSchema' => ['type' => 'OBJECT', 'properties' => ['folio' => ['type' => 'STRING'], 'fecha' => ['type' => 'STRING']], 'required' => ['folio', 'fecha']]]], 40);
-        $r['ms'] = (int)round(1000 * (microtime(true) - $t0));
+        $this->que = $que; $r['ms'] = (int)round(1000 * (microtime(true) - $t0));
         if (!$r['ok']) return $r;
         $leyo = trim((string)($r['datos']['folio'] ?? '')) . ' · ' . trim((string)($r['datos']['fecha'] ?? ''));
         if (!str_contains($leyo, self::FOLIO)) return ['ok' => false, 'http' => 200, 'message' => 'Contestó, pero no leyó bien el documento de ejemplo.'] + $r;
@@ -344,6 +356,7 @@ class Gemini
             break;
         }
         if ($http !== 200) return self::falla($http, $r);
+        GastoLectura::apuntar($this->pdo, $modelo, (array)($r['usageMetadata'] ?? []), $this->que, $this->doc, self::ahora());      // Google ya la cobró, sirva o no lo que contestó
         $t = '';
         foreach ((array)($r['candidates'][0]['content']['parts'] ?? []) as $p) if (isset($p['text']) && empty($p['thought'])) $t .= $p['text'];
         if (trim($t) === '') return ['ok' => false, 'http' => 200, 'message' => 'Gemini no quiso o no pudo leer este documento' . (isset($r['promptFeedback']['blockReason']) || isset($r['candidates'][0]['finishReason']) ? ' (' . mb_substr((string)($r['promptFeedback']['blockReason'] ?? $r['candidates'][0]['finishReason']), 0, 40) . ')' : '') . '.'];
@@ -354,7 +367,11 @@ class Gemini
      * Lee las hojas de un documento. $hojas: [['tipo' => jpg|png|webp|pdf, 'ruta' => absoluta]…]; $sistema y $pregunta, lo que se le pide;
      * $esquema, la forma de la respuesta. $lista: trae una lista de personal (se lee con el preciso y se le espera más). ['ok', 'datos' (arreglo), 'modelo', 'tokens', 'enviadas'] o ['ok' => false, 'message']
      */
-    public function leer(array $hojas, string $sistema, string $pregunta, array $esquema, bool $lista = false): array {
+    public function leer(array $hojas, string $sistema, string $pregunta, array $esquema, bool $lista = false, string $que = 'documento', int $documentoId = 0): array {
+        $this->que = $que; $this->doc = $documentoId;
+        try { return $this->leer1($hojas, $sistema, $pregunta, $esquema, $lista); } finally { $this->que = 'prueba'; $this->doc = 0; }
+    }
+    private function leer1(array $hojas, string $sistema, string $pregunta, array $esquema, bool $lista): array {
         $espera = $lista ? self::ESPERA_LISTA : self::ESPERA;
         $clave = $this->clave();
         if ($clave === '') return ['ok' => false, 'message' => 'Gemini no está conectado.'];

@@ -28,7 +28,7 @@ y lo único que une a las plantas (las cuentas de quien ve varias) están en [`.
 
 El detalle de cada tema está en `docs/`: léelo antes de cambiar algo. Llegaron copiados de TMZ: **donde dicen TMZ es aquí**, con las letras y los
 números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide quién entra» y «El Clérigo» son de allá: aquí manda el cuidado 61. Los cuidados
-50, 61, 62, 63 y 64 son los propios de esta planta. Al cambiar algo, actualiza aquí su documento.
+50 y del 61 en adelante son los propios de esta planta. Al cambiar algo, actualiza aquí su documento.
 
 - [Los perfiles: qué ve y qué puede cada uno](docs/perfiles.md)
 - [Cómo probar](docs/probar.md): `bash tests/referencia/correr.sh` desde esta carpeta.
@@ -100,6 +100,8 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - [65](docs/cuidados/65-subcontratadas.md) **Las empresas subcontratadas**: cada una con sus documentos y su gente en su propio SUA; a la gente de la subcontratada se le exige también lo de la que la contrató
 - [66](docs/cuidados/66-aviso-de-privacidad.md) **El aviso de privacidad**: la empresa lo acepta la primera vez que entra; todo lo que dice tiene que ser verdad
 - [67](docs/cuidados/67-documentos-medicos.md) **Los documentos médicos**: sólo los abre y los decide el servicio médico de Quantum (`MEDICOQUANTUM`); la lectura copia y las sugerencias salen de reglas nuestras
+- [68](docs/cuidados/68-terminar-el-proyecto.md) **Al terminar el proyecto** de una empresa se eliminan sus documentos y quedan los registros; el registro en Excel
+- [69](docs/cuidados/69-cuanto-cuesta-leer.md) **Cuánto cuesta leer los documentos**: el gasto en pesos, su límite al mes y las hojas iguales, que no se pagan dos veces
 
 ### Archivos
 
@@ -158,7 +160,9 @@ números de LAL (arriba), y `ca_tmz_` es `ca_lal_`; «la base por empresa decide
 - `api/Subcontratos.php` — Qué empresa contrató a cuál (`doc_empresas.padre_id`) · [detalle](docs/cuidados/65-subcontratadas.md)
 - `privacidad.html`, `js/aviso-privacidad.js`, `api/Privacidad.php` — El aviso de privacidad: su texto, su página y quién lo aceptó · [detalle](docs/cuidados/66-aviso-de-privacidad.md)
 - `api/DocMedicos.php` — Qué documento es médico, lo que se copia de él y las sugerencias para el servicio médico de Quantum · [detalle](docs/cuidados/67-documentos-medicos.md)
+- `api/FinProyecto.php` — Eliminar los documentos de una empresa que terminó o de una persona que lo pide · [detalle](docs/cuidados/68-terminar-el-proyecto.md)
 - `api/Gemini.php` — La conexión con Gemini, que lee los documentos · [detalle](docs/archivos/api-Gemini.md)
+- `api/GastoLectura.php`, `api/precios-lectura.json` — Lo que se gasta en leer, en pesos, y las hojas que ya se leyeron · [detalle](docs/cuidados/69-cuanto-cuesta-leer.md)
 - `gemini.html` — El apartado «Inteligencia artificial»: la clave, el modelo y qué hace · [detalle](docs/archivos/gemini.md)
 - `documental.html` — El control documental de AVBA: por revisar, empresas, lista e invitaciones · [detalle](docs/archivos/documental.md)
 - `proveedor.html` — El portal del proveedor · [detalle](docs/archivos/proveedor.md)

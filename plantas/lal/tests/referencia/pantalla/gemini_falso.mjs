@@ -4,7 +4,7 @@ import http from 'node:http';
 
 export async function geminiFalso({ puerto, clave = 'clave-gemini-de-prueba-0001' }) {
   const g = { clave, peticiones: [], modelos: ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash-preview-11-2026', 'gemini-3.8-flash', 'gemini-3.8-pro', 'gemini-3.8-flash-tts', 'text-embedding-005'],
-              respuesta: {}, fallar: [], sinEsquema: false, espera: 0,
+              respuesta: {}, fallar: [], sinEsquema: false, espera: 0, uso: null,
               ciegos: [], sinCuota: [], nombres: {}, paginas: 0 };   // ciegos: contestan pero no leen la foto; sinCuota: 429 (sin la versión de paga)
   const srv = http.createServer((q, r) => {
     let b = '';
@@ -32,7 +32,7 @@ export async function geminiFalso({ puerto, clave = 'clave-gemini-de-prueba-0001
       const conHojas = cuerpo.contents[0].parts.some(p => p.inline_data);
       const ejemplo = cuerpo.contents[0].parts.some(p => /documento de ejemplo/.test(p.text || ''));
       const t = !conHojas ? 'OK' : ejemplo ? JSON.stringify(g.ciegos.includes(decodeURIComponent(m[1])) ? { folio: '', fecha: '' } : { folio: '4827', fecha: '15/12/2026' }) : typeof g.respuesta === 'string' ? g.respuesta : JSON.stringify(g.respuesta);
-      di(200, { candidates: [{ content: { role: 'model', parts: [{ text: 'pensando…', thought: true }, { text: t }] }, finishReason: 'STOP' }], usageMetadata: { totalTokenCount: 1234 } });
+      di(200, { candidates: [{ content: { role: 'model', parts: [{ text: 'pensando…', thought: true }, { text: t }] }, finishReason: 'STOP' }], usageMetadata: g.uso || { totalTokenCount: 1234 } });
     });
   });
   await new Promise(x => srv.listen(puerto, '127.0.0.1', x));

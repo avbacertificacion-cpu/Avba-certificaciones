@@ -22,6 +22,7 @@ final class AreaAccesos {
     private const HORAS_PASE = 12;              // «Abrir el área», para Administración
     private const POR_HORA = 30;                // correos por cuenta por hora
     private const FALLOS = 8;                   // contraseñas equivocadas del mismo usuario en 15 minutos (y 40 desde la misma conexión)
+    private const TOPE_MES_IA = 100;            // y pesos al mes, a lo más (cuidado 69)
     private const TOPE_IA = 100;                // documentos por día que lee Gemini en el área: los paga la misma cuenta de Google
 
     /** Sus tablas, en la base del área (nacen completas: el hosting no deja ALTER) */
@@ -100,6 +101,8 @@ final class AreaAccesos {
             return $a;
         } catch (\Throwable $e) { error_log('[area] ' . $e->getMessage()); return null; }
     }
+    /** Lo que se lleva gastado en leer en el área en un mes («2026-12»): se cobra a la misma cuenta. null si no hay área */
+    public static function gasto(string $mes): ?array { $a = self::base(); return $a ? GastoLectura::mes($a, $mes) : null; }
     /** La dirección que se manda: la corta (…/pruebas/), que sólo lleva a la portada */
     private static function url(bool $portada = false): string {
         $s = rtrim((string)(self::datos()['SITE_URL'] ?? ''), '/');
@@ -200,7 +203,7 @@ final class AreaAccesos {
     private static function ia(PDO $pdo, PDO $a, bool $si): array {
         $d = self::datos();
         if (!$si) { $a->exec("DELETE FROM ca_ajustes WHERE clave LIKE 'ia\\_%'"); return ['status' => 'success', 'message' => 'Apagada: en la prueba, los documentos se revisan a mano.'] + self::lista($pdo, $a); }
-        if (!(new Gemini($pdo))->prestar($a, (string)($d['DB_PASS'] ?? ''), (string)$d['DB_NAME'], self::TOPE_IA)) return self::error('Primero conecta la clave de la planta, en «Lectura automática».');
+        if (!(new Gemini($pdo))->prestar($a, (string)($d['DB_PASS'] ?? ''), (string)$d['DB_NAME'], self::TOPE_IA, self::TOPE_MES_IA)) return self::error('Primero conecta la clave de la planta, en «Lectura automática».');
         return ['status' => 'success', 'message' => 'Encendida: en la prueba, cada documento se lee solo en cuanto llega (a lo más ' . self::TOPE_IA . ' al día).'] + self::lista($pdo, $a);
     }
 }
