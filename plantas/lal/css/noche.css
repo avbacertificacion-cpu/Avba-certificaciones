@@ -120,7 +120,7 @@ body.noche{
 .noche .mosaico.con-dibujo b{font-size:22px;letter-spacing:-.028em;line-height:1.1}
 .noche .mosaico.con-dibujo span{color:#d9e1f3}
 #m-documental{--dibujo:url(../assets/paisaje/tarjeta-documentos.svg)}#m-accesos{--dibujo:url(../assets/paisaje/tarjeta-caseta.svg)}#m-tablero{--dibujo:url(../assets/paisaje/tarjeta-tablero.svg)}
-#m-gemini{--dibujo:url(../assets/paisaje/tarjeta-lectura.svg)}#m-base-empresas{--dibujo:url(../assets/paisaje/tarjeta-personal.svg)}
+#m-gemini{--dibujo:url(../assets/paisaje/tarjeta-lectura.svg)}#m-medico.con-dibujo{--dibujo:url(../assets/paisaje/tarjeta-personal.svg)}#m-base-empresas{--dibujo:url(../assets/paisaje/tarjeta-personal.svg)}
 
 /* cada planta, con el paisaje de su tierra (el del menú de las plantas): su tarjeta y su botón */
 [data-planta-ir=atc],[data-ir-planta=atc]{--tierra:url(../assets/paisaje/planta-atc.svg)}[data-planta-ir=cdu],[data-ir-planta=cdu]{--tierra:url(../assets/paisaje/planta-cdu.svg)}[data-planta-ir=tmz],[data-ir-planta=tmz]{--tierra:url(../assets/paisaje/planta-tmz.svg)}

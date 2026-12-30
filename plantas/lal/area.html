@@ -65,6 +65,9 @@
   #estado{min-height:24px}
   @media(max-width:900px){.tres{grid-template-columns:minmax(0,1fr)}}
   @media(max-width:700px){.gente li{grid-template-columns:minmax(0,1fr)}.sec-t{margin-top:28px}}
+  /* cinco papeles (cuidado 67): los cinco en un renglón; en una tableta, tres y dos */
+  @media(min-width:1081px){.noche .mosaicos{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}.noche .mosaico.con-dibujo{padding:18px 16px 16px}.noche .mosaico.con-dibujo b{font-size:20px}}
+  @media(min-width:701px) and (max-width:1080px){.noche .mosaicos{grid-template-columns:repeat(6,minmax(0,1fr))}.noche .mosaicos .mosaico{grid-column:span 2}.noche .mosaicos #m-tablero,.noche .mosaicos #m-accesos{grid-column:span 3}}
 </style>
 </head>
 <body class="noche">
@@ -109,8 +112,9 @@
     <div class="mosaicos">
       <button class="mosaico con-dibujo" type="button" id="m-documental" data-papel="empresa"><span class="paso">1</span><b>La empresa sube</b><span>Registra a su gente y manda sus documentos, con foto o PDF.</span><span class="cuantos" id="n-emp"></span></button>
       <button class="mosaico con-dibujo" type="button" id="m-gemini" data-papel="avba"><span class="paso">2</span><b>AVBA revisa</b><span>Abre cada documento y lo aprueba, lo observa o lo rechaza con su motivo.</span><span class="cuantos" id="n-rev" hidden></span></button>
-      <button class="mosaico con-dibujo" type="button" id="m-tablero" data-papel="planta"><span class="paso">3</span><b>La planta da seguimiento</b><span>Ve cómo va cada empresa y quién puede entrar.</span></button>
-      <button class="mosaico con-dibujo" type="button" id="m-accesos" data-papel="caseta"><span class="paso">4</span><b>La caseta decide</b><span>Lee el QR: verde si todo está aprobado, rojo si falta algo.</span></button>
+      <button class="mosaico con-dibujo" type="button" id="m-medico" data-papel="medico"><span class="paso">3</span><b>El servicio médico valida</b><span>Sólo Quantum abre el certificado médico y el antidoping de cada persona.</span><span class="cuantos" id="n-med" hidden></span></button>
+      <button class="mosaico con-dibujo" type="button" id="m-tablero" data-papel="planta"><span class="paso">4</span><b>La planta da seguimiento</b><span>Ve cómo va cada empresa y quién puede entrar.</span></button>
+      <button class="mosaico con-dibujo" type="button" id="m-accesos" data-papel="caseta"><span class="paso">5</span><b>La caseta decide</b><span>Lee el QR: verde si todo está aprobado, rojo si falta algo.</span></button>
     </div>
     <p style="color:var(--sub)">Dentro de cada página, la franja amarilla de arriba te cambia de papel con un toque.</p>
 
@@ -120,6 +124,7 @@
       <li><div><b>Sube los documentos de la empresa</b><span>SUA, REPSE y carta responsiva: se suben una vez y sirven para todos. En el SUA y en la carta se busca a cada persona que registraste.</span></div><button class="btn sec" type="button" data-papel="empresa">Ir a la empresa</button></li>
       <li><div><b>Sube los de cada persona</b><span>INE, certificado médico, antidoping y DC-3. A seguristas y paramédicos también se les pide su CV.</span></div><button class="btn sec" type="button" data-papel="empresa">Ir a la empresa</button></li>
       <li><div><b>Como AVBA, valida</b><span id="p-valida">Abre cada documento, compáralo con los datos y apruébalo. En el SUA y en la carta se busca a cada persona registrada: en quien no venga, toca «No está».</span></div><button class="btn sec" type="button" data-papel="avba">Ir a la validación</button></li>
+      <li><div><b>Como el servicio médico, valida lo médico</b><span id="p-medico">El certificado médico y el antidoping sólo los abre el servicio médico de Quantum. AVBA y la planta ven si ya están validados, pero no los abren.</span></div><button class="btn sec" type="button" data-papel="medico">Ir al servicio médico</button></li>
       <li><div><b>Haz pasar a tu gente por la caseta</b><span>Toca su nombre en el recuadro amarillo: verde si puede entrar, rojo si le falta algo.</span></div><button class="btn sec" type="button" data-papel="caseta">Ir a la caseta</button></li>
       <li><div><b>Agrega a alguien más</b><span>Regístralo cuando el SUA ya esté aprobado. Los demás siguen entrando; a esa persona se le niega el paso hasta que venga en el SUA.</span></div><button class="btn sec" type="button" data-papel="empresa">Ir a la empresa</button></li>
     </ol>
@@ -135,7 +140,7 @@
 
     <h2 class="sec-t">Otras pruebas de un minuto, con la empresa de ejemplo</h2>
     <div class="tres">
-      <div class="card"><h2>Deja entrar a Omar</h2><p>Ya subió todo y sólo su certificado médico espera revisión. Ábrelo en «Por revisar», compáralo con sus datos y apruébalo.</p><button class="btn" type="button" data-ejemplo data-papel="avba">Revisar como AVBA</button></div>
+      <div class="card"><h2>Deja entrar a Omar</h2><p>Ya subió todo y sólo espera que el servicio médico valide su certificado. Ábrelo en «Por validar», compáralo con sus datos y valídalo.</p><button class="btn" type="button" data-ejemplo data-papel="medico">Validar como el servicio médico</button></div>
       <div class="card"><h2>Un SUA donde falta alguien</h2><p id="p-falta">En el SUA elige el ejemplo «Falta una persona». Al revisarlo, AVBA la marca «No está»: los demás entran y a ella la caseta le niega el paso.</p><button class="btn" type="button" data-ejemplo data-papel="empresa">Subir como la empresa</button></div>
       <div class="card"><h2>Intenta pasar uno malo</h2><p>Sube el ejemplo «Vencido»: el sistema no lo recibe. Sube el «De otra persona»: AVBA lo rechaza y la empresa ve el motivo.</p><button class="btn" type="button" data-ejemplo data-papel="empresa">Probar con uno malo</button></div>
     </div>
@@ -193,6 +198,7 @@
         (x.personas === 1 ? '1 persona' : x.personas + ' personas') + (x.personas ? ', ' + x.entran + (x.entran === 1 ? ' puede entrar' : ' pueden entrar') : '') + (x.por_revisar ? ' · ' + x.por_revisar + ' por revisar' : '') + '</span></span></button>';
     }).join(''); $('dias').textContent = r.dias;
     $('n-rev').hidden = !r.por_revisar; $('n-rev').textContent = r.por_revisar === 1 ? '1 documento espera' : r.por_revisar + ' documentos esperan';
+    $('n-med').hidden = !r.en_medico; $('n-med').textContent = r.en_medico === 1 ? '1 documento espera' : r.en_medico + ' documentos esperan';
     $('g-empresa').textContent = 'El personal de ' + r.empresa + ', como lo vería la caseta en este momento.';
     $('gente').innerHTML = r.personas.map(function (p) {
       var m = p.motivos, t = m.slice(0, 2).map(esc).join(' · ') + (m.length > 2 ? ' · y ' + (m.length - 2) + ' más' : '');
@@ -200,6 +206,7 @@
     }).join('') || '<li><div><b>Todavía no hay nadie registrado</b><small>Entra como la empresa y toca «Registrar persona».</small></div></li>';
     if (r.ia) {                                                    // con la lectura encendida (Administración, «Acceso a la prueba»), los pasos dicen lo que de verdad pasa
       $('p-valida').textContent = 'El sistema ya leyó cada documento y te dice si cuadra, si es de otra persona o quién no viene en el SUA y en la carta. Ábrelo, confírmalo y apruébalo: tú decides.';
+      $('p-medico').textContent = 'El certificado médico y el antidoping sólo los abre el servicio médico de Quantum. El sistema ya revisó si son de la persona y le propone qué ver antes de decidir. Sube uno con el ejemplo «Con algo que valorar» para verlo.';
       $('p-falta').textContent = 'En el SUA elige el ejemplo «Falta una persona». En unos segundos la lectura dice quién no viene: los demás entran y a esa persona la caseta le niega el paso.';
     }
     $('ia-tx').textContent = r.ia ? 'El sistema compara esto mismo en cuanto se sube y le avisa a la empresa y a AVBA.' : 'En esta área AVBA lo compara a mano: la lectura automática no está encendida.';

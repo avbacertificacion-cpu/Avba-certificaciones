@@ -7,7 +7,7 @@
    aquí y en api/Privacidad.php (queda anotado cuál aceptó cada cuenta). No nombra al proveedor de la lectura automática (lo decidió el usuario); sí dice que hay proveedores de tecnología. */
 window.CA_PRIVACIDAD = (function () {
   'use strict';
-  var VERSION = '2026-12-29', FECHA = '29 de diciembre de 2026', CORREO = 'certificaciones@avba.com.mx';
+  var VERSION = '26-12-29.2', FECHA = '29 de diciembre de 2026', CORREO = 'certificaciones@avba.com.mx';
   function ico(d) { return '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; }
   /* Lo principal, a la vista */
   var PUNTOS = [
@@ -22,7 +22,7 @@ window.CA_PRIVACIDAD = (function () {
     ['Qué datos pedimos', [[
       '<b>De tu empresa:</b> nombre, RFC, contacto, SUA, REPSE y carta responsiva.',
       '<b>De tu personal:</b> nombre, puesto, CURP, número de seguridad social, identificación oficial, constancias DC-3 y, en algunos puestos, su currículum.',
-      '<b>Datos sensibles:</b> el certificado médico y el antidoping. Sólo se usan para determinar si la persona puede ingresar a la planta.',
+      '<b>Datos sensibles:</b> el certificado médico y el antidoping. Los valida únicamente el servicio médico de Quantum Energía, para determinar si la persona puede ingresar a la planta. Además de tu empresa, sólo él puede abrirlos; los demás sólo ven si están validados y hasta cuándo valen.',
       '<b>Registros de acceso:</b> entradas y salidas de la planta.'], 'La lista completa de documentos requeridos está siempre disponible en tu portal.']],
     ['Para qué los usamos', [[
       'Revisar que los documentos estén completos y vigentes.', 'Autorizar la entrada a la planta y registrar entradas y salidas.', 'Avisarte si falta algún documento, si hay que corregirlo o si está por vencer.'],

@@ -28,6 +28,7 @@ final class AreaPruebas {
     public const PAPELES = [
         'empresa' => ['usuario' => 'prueba.empresa', 'rol' => 'PROVEEDOR', 'nombre' => 'MONTAJES EJEMPLO DEL NAZAS', 'ir' => 'proveedor.html'],
         'avba'    => ['usuario' => 'prueba.avba',    'rol' => 'REVISOR',   'nombre' => 'REVISIÓN DE EJEMPLO',        'ir' => 'documental.html'],
+        'medico'  => ['usuario' => 'prueba.medico',  'rol' => 'MEDICOQUANTUM', 'nombre' => 'SERVICIO MÉDICO DE EJEMPLO', 'ir' => 'documental.html'],      // (cuidado 67) valida los documentos médicos
         'planta'  => ['usuario' => 'prueba.planta',  'rol' => 'PLANTA',    'nombre' => 'CUENTA DE EJEMPLO',          'ir' => 'index.html'],
         'caseta'  => ['usuario' => 'prueba.caseta',  'rol' => 'ACCESOS',   'nombre' => 'CASETA DE EJEMPLO',          'ir' => 'accesos.html'],
         'admin'   => ['usuario' => 'prueba.admin',   'rol' => 'ADMIN',     'nombre' => 'ADMINISTRACIÓN AVBA',        'ir' => 'gemini.html'],
@@ -75,14 +76,16 @@ final class AreaPruebas {
         if (!$this->esMia()) return self::error('Esta base no es del área de pruebas.');
         $creada = $this->ajuste('area_creada');
         $r = ['status' => 'success', 'avba' => $quien === 'avba', 'nombre' => $nombre, 'preparada' => $creada !== '', 'vencida' => $this->vencida($creada), 'dias' => self::DIAS,
-              'ia' => (new Gemini($this->pdo))->activo(), 'personas' => [], 'por_revisar' => 0, 'empresa' => '', 'empresa_id' => 0, 'empresas' => []];
+              'ia' => (new Gemini($this->pdo))->activo(), 'personas' => [], 'por_revisar' => 0, 'en_medico' => 0, 'empresa' => '', 'empresa_id' => 0, 'empresas' => []];
         if (!$r['preparada']) return $r;
+        $doc = new Documental($this->pdo); $this->cuenta('medico');             // su cuenta existe aunque nadie haya entrado con ella: sin ninguna, AVBA ve el aviso de que falta
         $r['por_revisar'] = (int)$this->pdo->query("SELECT COUNT(*) FROM doc_documentos d JOIN doc_empresas e ON e.id = d.empresa_id WHERE d.estado = 'P' AND e.activo = 1")->fetchColumn();
-        $doc = new Documental($this->pdo); $adm = $this->usuario('admin'); $mia = (int)$this->ajuste('area_empresa');
+        $r['en_medico'] = DocMedicos::comoVa($this->pdo)['esperan']; $r['por_revisar'] -= $r['en_medico'];
+        $adm = $this->usuario('admin'); $mia = (int)$this->ajuste('area_empresa');
         foreach ($doc->empresas($adm)['empresas'] ?? [] as $x) if ($x['activo']) {
             $z = $x['resumen'];
             $r['empresas'][] = ['id' => (int)$x['id'], 'nombre' => $x['nombre'], 'ejemplo' => (int)$x['id'] === $mia, 'creada' => (string)$x['creado_por'] === self::DE_LA_PRUEBA || $x['contrato'] !== '', 'contrato' => (string)$x['contrato'], 'documentos' => [(int)$z['documentos']['cumple'], (int)$z['documentos']['total']],
-                                'personas' => (int)$z['personas'], 'entran' => (int)$z['entran'], 'por_revisar' => (int)$z['por_revisar']];
+                                'personas' => (int)$z['personas'], 'entran' => (int)$z['entran'], 'por_revisar' => (int)$z['por_revisar'] + (int)$z['en_medico']];
         }
         // Las que creó quien prueba, primero; después la de ejemplo
         usort($r['empresas'], fn($x, $y) => [$y['creada'], $y['ejemplo'], $y['id']] <=> [$x['creada'], $x['ejemplo'], $x['id']]);
@@ -234,11 +237,11 @@ final class AreaPruebas {
     /**
      * Dos empresas inventadas, a medias, para que haya algo que hacer en cada papel:
      *   Montajes Ejemplo del Nazas (la del papel «La empresa»): su SUA, su REPSE y su carta responsiva, aprobados. RAMIRO ya puede entrar; a LUCÍA le falta su DC-3
-     *   (súbelo y apruébalo: entra); el certificado de OMAR espera revisión (apruébalo: entra); BRENDA, la paramédica, acaba de llegar, sin nada (se le pide su CV).
-     *   Andamios Ejemplo de la Comarca: en la fila de AVBA, un SUA correcto, una INE que es de otra persona y un certificado que no se lee.
+     *   (súbelo y apruébalo: entra); el certificado de OMAR espera al servicio médico (valídalo: entra); BRENDA, la paramédica, acaba de llegar, sin nada (se le pide su CV).
+     *   Andamios Ejemplo de la Comarca: en la fila de AVBA, un SUA correcto y una INE que es de otra persona; en la del servicio médico, un certificado que no se lee.
      */
     private function sembrar(): void {
-        $doc = new Documental($this->pdo); $adm = $this->usuario('admin'); $rev = $this->usuario('avba');
+        $doc = new Documental($this->pdo); $adm = $this->usuario('admin'); $rev = $this->usuario('avba'); $med = $this->usuario('medico');
         foreach (['planta', 'caseta', 'empresa'] as $x) $this->cuenta($x);
         $bien = function (array $r): array { if (($r['status'] ?? '') !== 'success') throw new \RuntimeException('[area] ' . ($r['message'] ?? 'no se pudo sembrar')); return $r; };
         $bien($doc->tiposTipicos($adm));
@@ -246,7 +249,7 @@ final class AreaPruebas {
         foreach ($this->pdo->query("SELECT * FROM doc_tipos WHERE activo = 1 ORDER BY orden")->fetchAll(PDO::FETCH_ASSOC) as $t) $T[$t['nombre']] = $t + ['lista' => $mo[(int)$t['id']] ?? ''];
         $hoy = date('Y-m-d', ControlAccesos::ahora()); $tmp = tempnam(sys_get_temp_dir(), 'area');
         /** Sube un documento de ejemplo y lo deja: '' en revisión | aprobar | observar | rechazar */
-        $pon = function (string $tipo, array $e, ?array $p, string $caso, string $accion, string $motivo = '', int $hace = 3) use ($doc, $adm, $rev, $bien, &$T, $hoy, $tmp) {
+        $pon = function (string $tipo, array $e, ?array $p, string $caso, string $accion, string $motivo = '', int $hace = 3) use ($doc, $adm, $rev, $med, $bien, &$T, $hoy, $tmp) {
             $t = $T[$tipo]; $g = $p ? [] : $this->gente((int)$e['id']); $x = AreaEjemplos::hacer($t, $e, $p, $caso, $hoy, $g);
             if ($t['vigencia'] === 'D' && $hace !== 3) { $h2 = date('Y-m-d', strtotime($hoy . ' 12:00:00 -' . ($hace - 3) . ' days')); $x = AreaEjemplos::hacer($t, $e, $p, $caso, $h2, $g); }
             $uid = 'area-' . bin2hex(random_bytes(12));
@@ -256,7 +259,7 @@ final class AreaPruebas {
             $this->pdo->prepare("UPDATE doc_documentos SET usuario = ?, usuario_nombre = ?, rol = 'PROVEEDOR' WHERE uid = ?")->execute([self::PAPELES['empresa']['usuario'], mb_substr((string)$e['nombre'], 0, 150), $uid]);
             if ($accion === '') return;
             $st = $this->pdo->prepare("SELECT id FROM doc_documentos WHERE uid = ?"); $st->execute([$uid]);
-            $bien($doc->revisar(['id' => (int)$st->fetchColumn(), 'accion' => $accion, 'motivo' => $motivo], $rev));
+            $bien($doc->revisar(['id' => (int)$st->fetchColumn(), 'accion' => $accion, 'motivo' => $motivo], DocMedicos::esTipo($t) ? $med : $rev));
         };
         $empresa = function (string $nombre, string $rfc, string $contacto) use ($doc, $adm, $bien): array {
             $r = $bien($doc->empresaGuardar(['nombre' => $nombre, 'rfc' => $rfc, 'contacto' => $contacto, 'correos' => ''], $adm, $this->auth));

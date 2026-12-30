@@ -57,7 +57,7 @@ class ControlAccesos {
      *  el encargado de las inducciones (INDUCCION, en las dos plantas: sólo manda su reporte, inducciones.html) y, en la planta con el
      *  control documental (TMZ), la revisión documental de AVBA (REVISOR, documental.html) y la cuenta de cada empresa (PROVEEDOR,
      *  proveedor.html): api/Documental.php. */
-    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'AVBA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS', 'INDUCCION', 'REVISOR', 'PROVEEDOR'];
+    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'AVBA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS', 'INDUCCION', 'REVISOR', 'PROVEEDOR', 'MEDICOQUANTUM'];
 
     private const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
     private const MESES = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',

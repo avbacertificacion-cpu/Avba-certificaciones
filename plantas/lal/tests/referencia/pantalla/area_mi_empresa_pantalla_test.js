@@ -96,13 +96,16 @@ date_default_timezone_set('America/Mexico_City');`);
     await papel('avba', 'documental.html'); await p.waitForSelector('#cola .item'); await p.locator('#cola .item', { hasText: 'SUA' }).filter({ hasText: /Soldaduras/i }).click(); await p.waitForSelector('#rev-personal:not([hidden]) li');
     ok((await p.locator('#rev-personal li').count()) === 2 && /No está/.test(await p.textContent('#rev-personal')), 'AVBA ve a las dos personas junto al SUA y puede marcar quién no viene'); await foto(p, 'mi-5-revisar');
     await p.click('#rv-aprobar'); await espera(900);
-    const tr = await tok('avba'); for (const id of sql(`SELECT id FROM doc_documentos WHERE empresa_id = ${E} AND estado = 'P'`).split('\n')) await api('DOC_REVISAR', tr, { id: +id, accion: 'aprobar' }, A);
+    // Cada quien lo suyo (cuidado 67): los médicos, el servicio médico; los demás, AVBA
+    const tr = await tok('avba'), tm = await tok('medico'), apruebaTodo = async () => { for (const x of sql(`SELECT d.id, t.nombre FROM doc_documentos d JOIN doc_tipos t ON t.id = d.tipo_id WHERE d.empresa_id = ${E} AND d.estado = 'P'`).split('\n').filter(Boolean)) { const [id, n] = x.split('\t'), r = await api('DOC_REVISAR', /médico|Antidoping/.test(n) ? tm : tr, { id: +id, accion: 'aprobar' }, A); if (r.status !== 'success') ok(false, 'aprobar ' + n + ': ' + r.message); } };
+    const nm = sql(`SELECT d.id FROM doc_documentos d JOIN doc_tipos t ON t.id = d.tipo_id WHERE d.empresa_id = ${E} AND t.nombre = 'Antidoping' LIMIT 1`); ok(/sólo el servicio médico de Quantum/.test((await api('DOC_REVISAR', tr, { id: +nm, accion: 'aprobar' }, A)).message), 'AVBA no aprueba un antidoping');
+    await apruebaTodo();
     let e = await pedir('ESTADO', { empresa_id: +E });
     ok(e.empresa_id === +E && e.personas.length === 2 && e.personas.every(x => x.entra), 'aprobado todo, las dos pueden entrar: ' + e.personas.map(x => x.nombre.split(' ')[0] + '=' + x.entra).join(' '));
 
     /* ── 4) Agrega a otra persona cuando el SUA ya está aprobado ── */
     await espera(1100); await api('DOC_PERSONA_GUARDAR', te, { nombre: 'Iván Tadeo Rentería Soto', puesto: 'Soldador' }, A); for (const n of ['INE', 'Certificado médico', 'Antidoping', 'DC-3']) await sube(n, persona('IVAN'));
-    for (const id of sql(`SELECT id FROM doc_documentos WHERE empresa_id = ${E} AND estado = 'P'`).split('\n')) await api('DOC_REVISAR', tr, { id: +id, accion: 'aprobar' }, A);
+    await apruebaTodo();
     e = await pedir('ESTADO', { empresa_id: +E }); const iv = e.personas.find(x => /IVAN/.test(x.nombre));
     ok(!iv.entra && iv.motivos.join() === 'EN REVISIÓN: SU NOMBRE EN SUA,EN REVISIÓN: SU NOMBRE EN CARTA RESPONSIVA' && e.personas.filter(x => x.entra).length === 2, 'con todo lo suyo aprobado, a la nueva le falta el SUA y la carta; las demás siguen entrando');
     await papel('caseta', 'accesos.html'); await p.waitForSelector('#area-cam button'); await espera(1200);
@@ -114,7 +117,7 @@ date_default_timezone_set('America/Mexico_City');`);
     await api('DOC_LISTA_MARCA', tr, { id: +sql(`SELECT id FROM doc_documentos WHERE empresa_id = ${E} AND estado = 'A' AND tipo_id = ${tipo('SUA')}`), persona_id: persona('IVAN'), si: -1 }, A);
     e = await pedir('ESTADO', { empresa_id: +E }); ok(/FALTA: SU NOMBRE EN SUA/.test(e.personas.find(x => /IVAN/.test(x.nombre)).motivos.join()) && e.personas.filter(x => x.entra).length === 2, 'AVBA la busca y marca «No está»: sólo ella no entra');
     // Sube un SUA nuevo (ya con ella) y su carta: entra
-    await sube('SUA', 0, 'grande'); await sube('Carta responsiva', 0); for (const id of sql(`SELECT id FROM doc_documentos WHERE empresa_id = ${E} AND estado = 'P'`).split('\n')) await api('DOC_REVISAR', tr, { id: +id, accion: 'aprobar' }, A);
+    await sube('SUA', 0, 'grande'); await sube('Carta responsiva', 0); await apruebaTodo();
     ok((await pedir('ESTADO', { empresa_id: +E })).personas.every(x => x.entra), 'con un SUA y una carta nuevos donde ya viene, entran las tres');
     await p.goto(A + 'area.html'); await p.waitForSelector('#gente li'); ok(/IVAN/.test(await p.textContent('#gente')) && (await p.locator('.emp[aria-pressed=true]').textContent()).includes('3 pueden entrar'), 'la portada se acuerda de con cuál empresa está probando'); await foto(p, 'mi-6-portada');
     await p.locator('.emp', { hasText: 'Montajes Ejemplo' }).click(); await p.waitForFunction(() => /LUCIA/.test(document.querySelector('#gente').textContent)); await p.click('#m-documental'); await p.waitForURL('**/proveedor.html'); await acepta(p);

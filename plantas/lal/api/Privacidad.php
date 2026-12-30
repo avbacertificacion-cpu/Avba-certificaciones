@@ -8,7 +8,7 @@
    En el área de pruebas también se pide (el usuario, 29/12/2026: «Sí»; antes no): una vez por empresa, y otra vez al «Empezar de nuevo».
    ══════════════════════════════════════════════════════════════ */
 final class Privacidad {
-    public const VERSION = '2026-12-29';         // la misma que js/aviso-privacidad.js
+    public const VERSION = '26-12-29.2';         // la misma que js/aviso-privacidad.js; a lo más 10 letras (la columna)
     private PDO $pdo;
     public function __construct(PDO $pdo) {
         $this->pdo = $pdo;

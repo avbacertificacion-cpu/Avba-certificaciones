@@ -110,7 +110,8 @@
     var MARCA = !!o.marca && !o.previa;
     /* ── Lo que encontró el análisis automático en un documento que espera revisión o que se regresó solo ── */
     var ANALIZANDO = {};
-    function htmlIa(d) {
+    var MEDQ = 'el servicio médico de Quantum';      // (cuidado 67) valida los documentos médicos, y sólo él los abre
+    function htmlIa(d, medico) {
       if (!d || !d.hojas.length) return '';
       if (ANALIZANDO[d.uid]) return '<div class="dia va" data-ia="va">🤖 Leyendo el documento… (unos segundos; si trae cientos de nombres, hasta un minuto)</div>';
       var ia = d.ia;
@@ -120,7 +121,7 @@
       var l = ia.hallazgos.filter(function (h) { return h[0] !== 'bien' && !(d.personal && d.personal.lista && /^No aparecen? /.test(h[1])); }), n = ia.pedido ? 'Va a revisarlo una persona de AVBA.' : '';
       return '<div class="dia ' + ia.veredicto + '" data-ia="' + ia.veredicto + '"><b>🤖 Lectura automática: ' + esc(ia.texto.toLowerCase()) + '</b>' +
         (l.length ? '<ul>' + l.map(function (h) { return '<li>' + (h[0] === 'mal' ? '✖ ' : '⚠ ') + esc(h[1]) + '</li>'; }).join('') + '</ul>' : '') +
-        (n ? '<span>' + n + '</span>' : d.estado === 'P' ? '<span>' + (ia.veredicto === 'mal' ? 'Si tiene razón, sube el correcto; si no, déjalo así: lo revisa AVBA.' : 'Falta que lo apruebe AVBA.') + '</span>' : '') + '</div>';
+        (n ? '<span>' + n + '</span>' : d.estado === 'P' ? '<span>' + (ia.veredicto === 'mal' ? 'Si tiene razón, sube el correcto; si no, déjalo así: lo revisa ' + (medico ? MEDQ : 'AVBA') + '.' : 'Falta que lo ' + (medico ? 'valide ' + MEDQ : 'apruebe AVBA') + '.') + '</span>' : '') + '</div>';
     }
     /* ── El personal que debe venir en un documento de la empresa: el SUA, la carta responsiva (cuidado 64) ── */
     var ICO = { si: ['✔', 'si'], marca: ['✔', 'si'], duda: ['⚠', 'duda'], no: ['✖', 'no'], ver: ['?', 'duda'], '': ['○', ''] };
@@ -167,13 +168,13 @@
       }).catch(function (e) { b.disabled = false; toast(e.message || 'No se pudo conectar.', true); return false; });
     }
     /** Pide el análisis de lo que se acaba de subir (si la lectura automática está conectada) y enseña lo que encontró */
-    function analizar(uidDoc, nombre) {
+    function analizar(uidDoc, nombre, medico) {
       if (!DATOS || !DATOS.ia_activa || o.previa) return;
       ANALIZANDO[uidDoc] = true; pintar();
       function fin() { delete ANALIZANDO[uidDoc]; return o.recargar(); }
       leerDocumento(api, { uid: uidDoc }).then(function (r) {
         fin();
-        if (r.status === 'success' && r.ia && r.ia.estado === 'ok') toast('🤖 «' + nombre + '»: ' + (r.decidio === 'A' ? 'aprobado.' : r.ia.veredicto === 'bien' ? 'todo cuadra. Falta que lo apruebe AVBA.' : r.ia.hallazgos[0][1]), r.ia.veredicto === 'mal');
+        if (r.status === 'success' && r.ia && r.ia.estado === 'ok') toast('🤖 «' + nombre + '»: ' + (r.decidio === 'A' ? 'aprobado.' : r.ia.veredicto === 'bien' ? 'todo cuadra. Falta que lo ' + (medico ? 'valide ' + MEDQ : 'apruebe AVBA') + '.' : r.ia.hallazgos[0][1]), r.ia.veredicto === 'mal');
       }).catch(fin);
     }
     function pedirRevision(id) {
@@ -201,8 +202,8 @@
         else if (r.cumple && nuevo && (nuevo.estado === 'O' || nuevo.estado === 'R')) acc.push('<button class="btn chico" type="button" data-subir="' + clave + '">Corregir: subir otro</button>');
         else if (r.cumple && !nuevo) acc.push('<button class="btn sec chico" type="button" data-subir="' + clave + '">' + (r.sin_archivo ? 'Subir el archivo' : 'Subir uno nuevo') + '</button>');
         // Sí cumple, aunque no haya archivo (el administrador de la planta y Administración AVBA)
-        if (MARCA && !r.cumple) acc.push('<button class="btn sec chico dsi" type="button" data-cumple="' + clave + '">✔ Sí cumple</button>');
-        if (MARCA && r.sin_archivo) acc.push('<button class="btn sec chico" type="button" data-cumple="' + clave + '">Cambiar la marca</button>',
+        if (MARCA && !r.cumple && !r.medico) acc.push('<button class="btn sec chico dsi" type="button" data-cumple="' + clave + '">✔ Sí cumple</button>');
+        if (MARCA && r.sin_archivo) acc.push(r.medico ? '' : '<button class="btn sec chico" type="button" data-cumple="' + clave + '">Cambiar la marca</button>',
                                              '<button class="btn peligro chico" type="button" data-nocumple="' + clave + '">Quitar la marca</button>');
       }
       if (nuevo && nuevo.hojas.length) acc.push('<button class="btn sec chico" type="button" data-ver="' + nuevo.id + '" data-clave="' + clave + '">Ver ' + (r.cumple ? 'el nuevo' : 'lo que se subió') + '</button>');
@@ -227,7 +228,7 @@
       }
       return '<div class="dreq ' + color + '" data-req="' + clave + '" data-estado="' + esc(r.estado) + '">' +
         '<div class="dreq-cab"><b>' + dibujo(r.estado) + esc(r.nombre) + '</b>' + chipReq(r) + '</div>' +
-        '<div class="dreq-tx' + (r.texto === (ESTADO[r.estado] || [])[1] ? ' igual' : '') + '">' + esc(r.texto) + '</div>' + htmlIa(nuevo) + htmlPersonal(nuevo && nuevo.personal ? nuevo : r.cumple ? actual : null, !!o.revisa) +
+        '<div class="dreq-tx' + (r.texto === (ESTADO[r.estado] || [])[1] ? ' igual' : '') + '">' + esc(r.texto) + '</div>' + htmlIa(nuevo, r.medico) + (r.medico ? '<div class="dreq-ayuda" data-medico>🩺 ' + (o.revisa ? (nuevo && nuevo.reservado || actual && actual.reservado ? 'Este documento sólo lo abre ' + MEDQ + '. Aquí ves cómo va.' : 'Lo valida ' + MEDQ + ', y sólo él lo abre.') : 'Lo valida ' + MEDQ + '. AVBA y la planta no lo abren.') + '</div>' : '') + htmlPersonal(nuevo && nuevo.personal ? nuevo : r.cumple ? actual : null, !!o.revisa) +
         (r.accion && r.ayuda ? '<div class="dreq-ayuda">' + esc(r.ayuda) + '</div>' : '') +
         '<div class="dreq-ayuda">' + esc(info.join(' · ')) + (hechos ? '<br>' + esc(hechos) : '') + '</div>' +
         '<div class="dreq-acc">' + acc.join('') + '</div>' + antes + '</div>';
@@ -250,7 +251,7 @@
       if (!p.carnet || !p.activo) return '';
       var a = p.acceso || { entra: false, motivos: [], avisos: [] };
       var imp = '<button class="btn' + (OFICIAL ? ' sec' : '') + ' chico" type="button" data-qr="' + p.id + '">⬇ ' + (OFICIAL ? 'QR de respaldo' : 'Descargar su QR') + '</button><a class="btn sec chico" href="' + urlCarnets([p.carnet]) + '" data-carnet="' + esc(p.carnet) + '">🪪 Carnet para imprimir</a>';
-      var debe = p.resumen.total - p.resumen.cumple;
+      var debe = p.req.filter(function (r) { return !r.cumple && !r.medico; }).length;      // lo que se puede marcar «sí cumple» (los médicos no: cuidado 67)
       if (MARCA && debe > 0) imp += '<button class="btn sec chico dsi" type="button" data-cumple-persona="' + p.id + '">✔ Sí cumple con todo lo suyo (' + debe + ')</button>';
       imp = '<div class="fila">' + imp + '</div>';
       if (a.entra) return '<div class="dacceso si" data-acceso="si"><b>✔ Puede entrar a la planta</b><span>' + (OFICIAL ? ENTRA_CON + ' (número <b>' + esc(p.carnet) + '</b>).' : 'Su carnet <b>' + esc(p.carnet) + '</b> ya entra en la caseta.') +
@@ -437,7 +438,7 @@
     }
     function textoOk() {
       var n = 1;
-      if (C && C.todo === 'persona') n = C.persona.resumen.total - C.persona.resumen.cumple;
+      if (C && C.todo === 'persona') n = C.persona.req.filter(function (r) { return !r.cumple && !r.medico; }).length;
       if (C && C.todo === 'elegir') { var i = document.querySelector('#dcum-que input:checked'); n = i ? +i.getAttribute('data-n') : 0; }
       $('dcum-ok').textContent = '✔ Marcar que cumple' + (n > 1 ? 'n los ' + n : '');
     }
@@ -701,7 +702,8 @@
             '<div class="fila"><button class="btn sec" type="button" id="dsub-foto">📷 Tomar foto</button><button class="btn sec" type="button" id="dsub-elegir">🖼 Elegir fotos o PDF</button></div>' +
             '<small id="dsub-hojas-tx"></small>' +
             '<input type="file" id="dsub-af" accept="image/*" capture="environment" hidden><input type="file" id="dsub-a" accept="image/*,application/pdf" multiple hidden></div>' +
-          '<div class="campo"><label for="dsub-nota">Nota para la revisión (opcional)</label><textarea id="dsub-nota" maxlength="500"></textarea></div>' +
+          '<div class="campo"><label for="dsub-nota" id="dsub-l-nota">Nota para la revisión (opcional)</label><textarea id="dsub-nota" maxlength="500"></textarea></div>' +
+          '<p class="aviso info" id="dsub-med" hidden style="margin:0 0 12px">🩺 Es un documento médico: sólo lo abre ' + MEDQ + ', que es quien lo valida. AVBA, la planta y la caseta no lo ven.</p>' +
           '<p class="dia" id="dsub-ia" hidden style="margin:0 0 12px">Al enviarlo, el sistema te dice al momento si algo no cuadra. Lo que haga falta lo revisa AVBA.</p>' +
           '<div class="dprog" id="dsub-prog" hidden><div><i></i></div><span></span></div>' +
           '<div class="aviso mal" id="dsub-err" hidden role="alert"></div>' +
@@ -755,6 +757,9 @@
       if (HOY) { $('dsub-fecha').max = HOY; $('dsub-vence').min = HOY; }
       fechaTx();
       $('dsub-ia').hidden = !(DATOS && DATOS.ia_activa);
+      // (cuidado 67) un documento médico: quién lo abre, antes de subirlo
+      $('dsub-ia').textContent = 'Al enviarlo, el sistema te dice al momento si algo no cuadra. ' + (req.medico ? 'Después lo valida ' + MEDQ + '.' : 'Lo que haga falta lo revisa AVBA.');
+      $('dsub-med').hidden = !req.medico; $('dsub-l-nota').textContent = req.medico ? 'Nota para el servicio médico (opcional)' : 'Nota para la revisión (opcional)';
       $('dsub-prog').hidden = true; err('');
       $('dsub-enviar').disabled = false; $('dsub-enviar').textContent = 'Enviar a revisión';
       $('dsub-foto').disabled = $('dsub-elegir').disabled = false;
@@ -859,7 +864,7 @@
         toast('«' + r.nombre + '» se mandó a revisión.');
         s.doc.faltan = [];
         cerrarSubir();
-        analizar(s.uid, r.nombre);
+        analizar(s.uid, r.nombre, r.medico);
       }).catch(function (e) {
         s.enviando = false;
         $('dsub-enviar').disabled = false;

@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   if (!window.CA_PLANTA || CA_PLANTA.clave !== 'laguna') return;
-  var PAPELES = [['empresa', 'La empresa'], ['avba', 'AVBA revisa'], ['planta', 'La planta'], ['caseta', 'La caseta']];
+  var PAPELES = [['empresa', 'La empresa', 'Empresa'], ['avba', 'AVBA revisa', 'AVBA'], ['medico', 'Servicio médico', 'Médico'], ['planta', 'La planta', 'Planta'], ['caseta', 'La caseta', 'Caseta']];      // [papel, nombre, nombre corto (teléfono)]
   var pagina = (location.pathname.split('/').pop() || 'index.html').toLowerCase(), LLAVE = '', PAPEL = '';
   function leer(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -44,10 +44,10 @@
   /* ── La franja: debajo de las ventanas, que si no les tapa su barra con «Cerrar». La revisión de un documento, en computadora, empieza abajo de ella
      (--tira: su alto): se ven las dos y se cambia de papel sin cerrar. En el teléfono la revisión ocupa toda la pantalla ── */
   var CSS = '#area-tira{position:relative;z-index:25;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px max(16px,env(safe-area-inset-right)) 8px max(16px,env(safe-area-inset-left));background:#ffcf5c;color:#2a1a00;font:600 14px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}' +
-    '#area-tira b{font-weight:800}#area-tira .ap{display:flex;gap:4px;flex-wrap:wrap}#area-tira button,#area-tira a{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 13px;border-radius:999px;font:700 13.5px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#2a1a00;background:rgba(255,255,255,.55);white-space:nowrap}' +
+    '#area-tira .c{display:none}#area-tira b{font-weight:800}#area-tira .ap{display:flex;gap:4px;flex-wrap:wrap}#area-tira button,#area-tira a{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 13px;border-radius:999px;font:700 13.5px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#2a1a00;background:rgba(255,255,255,.55);white-space:nowrap}' +
     '#area-tira button:hover,#area-tira a:hover{background:#fff}#area-tira button:focus-visible,#area-tira a:focus-visible{outline:3px solid #2a1a00;outline-offset:1px}#area-tira button[aria-pressed=true]{background:#2a1a00;color:#ffdf9a}#area-tira .fin{margin-left:auto}#area-tira [disabled]{opacity:.55;cursor:default}' +
     '@media(min-width:701px){body:has(#rev:not([hidden])) #area-tira{position:sticky;top:0}body:has(#area-tira) #rev{top:var(--tira,0px)}}' +
-    '@media(max-width:700px){#area-tira{padding:7px 10px;gap:6px}#area-tira .q{flex:1}#area-tira .ap{order:3;width:100%;display:grid;grid-template-columns:repeat(4,1fr)}#area-tira .ap button{padding:0 4px;font-size:12.5px;min-height:40px}#area-tira .fin{margin-left:0}}@media print{#area-tira,#area-ej{display:none!important}}' +
+    '@media(max-width:700px){#area-tira{padding:7px 10px;gap:6px}#area-tira .q{flex:1}#area-tira .ap{order:3;width:100%;display:grid;grid-template-columns:repeat(5,auto)}#area-tira .l{display:none}#area-tira .c{display:inline}#area-tira .ap button{padding:0 4px;font-size:12.5px;min-height:40px}#area-tira .fin{margin-left:0}}@media print{#area-tira,#area-ej{display:none!important}}' +
     '#area-cam{border:2px dashed #d99a00;border-radius:14px;padding:12px 14px;margin:0 0 14px;background:#fff8e3;color:#2a1a00;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}#area-cam b,#area-cam span{display:block}#area-cam div,#area-cam-b div{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}' +
     '#area-cam button,#area-cam-b button{min-height:44px;padding:6px 14px;border-radius:11px;border:1px solid #d99a00;background:#ffcf5c;color:#2a1a00;font:700 14px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;cursor:pointer;text-transform:capitalize}' +
     '#area-cam-b{position:fixed;z-index:2147483600;left:0;right:0;top:0;padding:8px 12px 10px;background:#ffcf5c;color:#2a1a00;font:700 13.5px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}#area-cam-b[hidden]{display:none}#area-cam-b div{margin-top:6px;flex-wrap:nowrap;overflow-x:auto}#area-cam-b button{background:#fff3cf;flex:none}' +
@@ -59,7 +59,7 @@
     var s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s);
     var d = document.createElement('div'); d.id = 'area-tira'; d.setAttribute('role', 'region'); d.setAttribute('aria-label', 'Área de pruebas');
     d.innerHTML = '<span class="q"><b>Área de pruebas</b> · todo es inventado</span><span class="ap" role="group" aria-label="Ver como">' +
-      PAPELES.map(function (p) { return '<button type="button" data-papel="' + p[0] + '" aria-pressed="' + (p[0] === PAPEL) + '">' + p[1] + '</button>'; }).join('') + '</span><a class="fin" href="area.html">Ver la guía</a>';
+      PAPELES.map(function (p) { return '<button type="button" data-papel="' + p[0] + '" aria-pressed="' + (p[0] === PAPEL) + '"><span class="l">' + p[1] + '</span><span class="c" aria-hidden="true">' + p[2] + '</span></button>'; }).join('') + '</span><a class="fin" href="area.html">Ver la guía</a>';
     document.body.insertBefore(d, document.body.firstChild);
     var alto = function () { document.documentElement.style.setProperty('--tira', d.offsetHeight + 'px'); };
     alto(); if (window.ResizeObserver) new ResizeObserver(alto).observe(d);
@@ -78,8 +78,8 @@
     var c = document.getElementById('area-ej');
     if (!c) { c = document.createElement('div'); c.id = 'area-ej'; f.insertBefore(c, f.firstChild); c.addEventListener('click', usar); }
     c.CA = { tipo_id: req.tipo_id, persona_id: per ? per.id : 0, vigencia: req.vigencia, empresa_id: ev.detail.empresa_id || 0 };
-    var l = [['bien', 'Correcto'], ['vencido', 'Vencido'], ['otra', per ? 'De otra persona' : 'De otra empresa'], ['falta', 'Falta una persona'], ['grande', 'SUA de 300 personas'], ['borroso', 'Foto borrosa']]
-      .filter(function (x) { return (x[0] !== 'vencido' || req.vigencia !== 'N') && (x[0] !== 'grande' || !per && /\bSUA\b/.test(req.nombre)) && (x[0] !== 'falta' || req.lista === 'S'); });
+    var l = [['bien', 'Correcto'], ['vencido', 'Vencido'], ['otra', per ? 'De otra persona' : 'De otra empresa'], ['falta', 'Falta una persona'], ['grande', 'SUA de 300 personas'], ['borroso', 'Foto borrosa'], ['valorar', 'Con algo que valorar']]
+      .filter(function (x) { return (x[0] !== 'vencido' || req.vigencia !== 'N') && (x[0] !== 'grande' || !per && /\bSUA\b/.test(req.nombre)) && (x[0] !== 'falta' || req.lista === 'S') && (x[0] !== 'valorar' || req.medico); });
     c.innerHTML = '<b>¿Sin documento a la mano? Usa uno de ejemplo:</b><div>' + l.map(function (x) { return '<button type="button" data-caso="' + x[0] + '" aria-pressed="false">' + x[1] + '</button>'; }).join('') + '</div><p role="status"></p>';
     PIDE++;
   }

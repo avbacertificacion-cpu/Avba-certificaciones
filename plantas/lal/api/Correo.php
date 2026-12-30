@@ -305,7 +305,7 @@ final class Correo {
     }
     private static function nombreRol(array $usr): string {
         return ['ADMIN' => 'Administración AVBA', 'PLANTA' => 'administrador de la planta', 'ACCESOS' => 'guardia de caseta', 'AUXILIAR' => 'auxiliar',
-                'REVISOR' => 'revisión documental de AVBA'][self::rol($usr)] ?? self::rol($usr);
+                'REVISOR' => 'revisión documental de AVBA', 'MEDICOQUANTUM' => 'servicio médico de Quantum'][self::rol($usr)] ?? self::rol($usr);
     }
 
     /**

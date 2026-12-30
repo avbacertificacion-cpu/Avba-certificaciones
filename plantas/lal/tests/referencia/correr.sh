@@ -199,6 +199,9 @@ correr sigue pantalla/subcontratos   "con_plantas node $T/pantalla/subcontratos_
 # El aviso de privacidad (cuidado 66): la empresa lo lee y lo acepta la primera vez que entra; antes no ve ni sube nada
 correr sigue api/privacidad          "con_plantas node $T/pantalla/api_privacidad_test.mjs"
 correr sigue pantalla/privacidad     "con_plantas node $T/pantalla/privacidad_pantalla_test.js"
+# Los documentos médicos (cuidado 67): sólo los abre y los decide el servicio médico de Quantum; la lectura copia y las sugerencias salen de reglas del servidor
+correr sigue api/medicos_quantum     "con_plantas node $T/pantalla/api_medicos_test.mjs"
+correr sigue pantalla/medicos_quantum "con_plantas node $T/pantalla/medicos_pantalla_test.js"
 # El área de pruebas del cliente (cuidado 63): aparte de la planta, con su clave, el recorrido completo, sin correos y «Empezar de nuevo»
 correr sigue pantalla/area_pruebas   "con_plantas node $T/pantalla/area_pruebas_pantalla_test.js"
 correr sigue pantalla/area_mi_empresa "con_plantas node $T/pantalla/area_mi_empresa_pantalla_test.js"

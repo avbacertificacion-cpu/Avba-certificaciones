@@ -74,6 +74,7 @@ const tarjeta = n => `#pg-lista .pago:has-text("${n}")`;
       await a.click('#fc-guardar'); await a.waitForSelector('#f-colab', { state: 'hidden' });
     };
     await ficha(RAMIRO, 'Supervisores de seguridad', 'D'); await ficha(LUCIA, 'Paramédicos', 'N');
+    await a.waitForFunction(() => /☀/.test(document.querySelector('#c-lista').textContent) && /🌙/.test(document.querySelector('#c-lista').textContent)).catch(() => {});      // la lista se vuelve a leer después de guardar
     const con = await texto(a, '#c-lista');
     ok(/SUPERVISORES DE SEGURIDAD · ☀/i.test(con) && /PARAM[EÉ]DICOS · 🌙/i.test(con), 'se les pone su puesto y su turno');
     await a.click('button:has-text("+ Agregar colaborador")'); await a.waitForSelector('#f-colab:not([hidden])');

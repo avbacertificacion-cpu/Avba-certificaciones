@@ -40,6 +40,8 @@
      PROVEEDOR  Sólo en la planta con el control documental (TMZ): la cuenta de una empresa (proveedor o contratista), ligada
               a ella (doc_cuentas). Registra a su personal y sube los documentos de la empresa y de cada persona
               (proveedor.html). Nada más. Su cuenta la crea Administración AVBA en el control documental, no en Cuentas.
+     MEDICOQUANTUM  (LAL, cuidado 67) El servicio médico de Quantum: valida los documentos médicos del personal de las empresas (documental.html;
+              api/DocMedicos.php) y es el único que los abre. Nada más. No es MEDICO, que toma la tensión arterial.
 
    Tomado del Sistema de Gestión (api/Auth.php de la rama principal):
    contraseña con password_hash, una sesión por equipo (sesiones_usuario) y
@@ -54,7 +56,7 @@ require_once __DIR__ . '/CuentasCaseta.php'; // (TMZ, cuidado 58) la casilla «T
 class Auth {
     private PDO $pdo;
 
-    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'AVBA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS', 'INDUCCION', 'REVISOR', 'PROVEEDOR'];
+    public const ROLES = ['ADMIN', 'PLANTA', 'ACCESOS', 'CLIENTE', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'AVBA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS', 'INDUCCION', 'REVISOR', 'PROVEEDOR', 'MEDICOQUANTUM'];
     public const NOMBRES_ROL = [
         'ADMIN'   => 'Administración AVBA',
         'PLANTA'  => 'Administrador de accesos de la planta',
@@ -70,10 +72,11 @@ class Auth {
         'INDUCCION'  => 'Inducciones · reporte de los cursos',
         'REVISOR'    => 'Revisión documental (AVBA)',
         'PROVEEDOR'  => 'Proveedor · control documental',
+        'MEDICOQUANTUM' => 'Servicio médico de Quantum · documentos médicos',
     ];
     /** Los perfiles que sólo existen en la planta que los tiene en su archivo (Planta::perfiles; CDU: el supervisor y el auxiliar; TMZ
      *  también la revisión documental y el proveedor del control documental). */
-    public const ROLES_DE_PLANTA = ['SUPERVISOR', 'AUXILIAR', 'REVISOR', 'PROVEEDOR'];
+    public const ROLES_DE_PLANTA = ['SUPERVISOR', 'AUXILIAR', 'REVISOR', 'PROVEEDOR', 'MEDICOQUANTUM'];
     /** ¿Se puede crear una cuenta con ese perfil en esta planta? (ATC no tiene los perfiles de otras plantas: no cambia) */
     public static function perfilDisponible(string $rol): bool {
         if (!in_array($rol, self::ROLES, true)) return false;
@@ -252,7 +255,7 @@ class Auth {
                 'modo' => $row['rol'] === 'ACCESOS' ? $this->modoDe((int)$row['id']) : '',
                 // El cliente, el personal de AVBA y el supervisor sólo consultan: no capturan nada que deba subirse después (el auxiliar
                 // y el de permisos de dispositivos electrónicos guardan con internet, al momento: tampoco dejan nada en una cola)
-                'llave_envio' => in_array($row['rol'], ['CLIENTE', 'AVBA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS', 'REVISOR', 'PROVEEDOR'], true) ? '' : self::llaveNueva($this->pdo, (int)$row['id']),
+                'llave_envio' => in_array($row['rol'], ['CLIENTE', 'AVBA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS', 'REVISOR', 'PROVEEDOR', 'MEDICOQUANTUM'], true) ? '' : self::llaveNueva($this->pdo, (int)$row['id']),
                 // ¿Esta planta baja la base local al iniciar sesión («Preparando este equipo»: regla baseLocal, sólo CDU)? ATC no
                 'base_local' => class_exists('Planta') && Planta::baseLocal(),
                 // La cuenta que también ve otras plantas («Plantas que puede ver»): login.html abre su sesión en ellas con el mismo
@@ -405,7 +408,7 @@ class Auth {
         $conModo = ControlAccesos::asegurarModoCuentas($this->pdo);
         $filas = $this->pdo->query(
             "SELECT id, usuario, rol, nombre, activo, fecha_alta, ultimo_acceso" . ($conTurno ? ", turno" : ", NULL AS turno") . ($conModo ? ", modo" : ", NULL AS modo") . "
-               FROM usuarios ORDER BY FIELD(rol, 'ADMIN', 'PLANTA', 'CLIENTE', 'AVBA', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS', 'INDUCCION', 'REVISOR', 'PROVEEDOR', 'ACCESOS'), FIELD(turno, 'D', 'N'), usuario"
+               FROM usuarios ORDER BY FIELD(rol, 'ADMIN', 'PLANTA', 'CLIENTE', 'AVBA', 'MEDICO', 'NOMINA', 'ASISTENCIA', 'SUPERVISOR', 'AUXILIAR', 'DISPOSITIVOS', 'INDUCCION', 'REVISOR', 'MEDICOQUANTUM', 'PROVEEDOR', 'ACCESOS'), FIELD(turno, 'D', 'N'), usuario"
         )->fetchAll(PDO::FETCH_ASSOC);
         $sesiones = [];
         foreach ($this->pdo->query("SELECT usuario_id, COUNT(*) n FROM sesiones_usuario WHERE expira > NOW() GROUP BY usuario_id")->fetchAll(PDO::FETCH_ASSOC) as $f) {

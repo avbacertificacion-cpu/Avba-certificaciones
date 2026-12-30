@@ -181,8 +181,9 @@ try {
 
   // ── Antidoping: negativo es favorable ──
   ok(/antidoping es al revés/.test(JSON.stringify(g.peticiones[g.peticiones.length - 1].cuerpo.contents)), 'a Gemini se le explica que en un antidoping «negativo» es lo bueno');
-  g.respuesta = bien({ titular: A1.nombre, fecha_documento: mas(-3), resultado: 'favorable' }); r = await leer(await subir(T.Antidoping, { persona_id: A1.id }));
+  g.respuesta = bien({ titular: A1.nombre, fecha_documento: mas(-3), resultado: 'favorable' }); r = await leer(await subir(T['DC-3'], { persona_id: A1.id }));
   ok(r.ia.estado === 'ok' && conCual() === 'gemini-3.5-flash-lite', 'lo de una sola persona se lee con el básico');
+  r = await leer(await subir(T.Antidoping, { persona_id: A1.id })); ok(r.ia.estado === 'ok' && conCual() !== 'gemini-3.5-flash-lite', 'menos lo médico, casi siempre escrito a mano: con el preciso (' + conCual() + ')');
   r = await pedir('DOC_TIPO_GUARDAR', 'tok-admin', { ambito: 'E', nombre: 'Relación de personal', vigencia: 'N', lista: 'S' }); ok((await pedir('DOC_TIPOS', 'tok-admin', {}, 'GET')).tipos.find(t => t.id === r.id).lista === 'S', 'Administración puede marcar otro documento que traiga nombres');
 } catch (e) { ok(false, e.stack); } finally { fs.writeFileSync(CONFIG, orig); await g.cerrar(); }
 console.log(fallas ? `\n${fallas} FALLARON` : '\nLA LISTA DEL PERSONAL, BIEN'); process.exit(fallas ? 1 : 0);

@@ -36,6 +36,9 @@ cursos de inducción; sólo manda, de cada día, cuántas personas tomaron la in
 (en 18 h) los suyos; sí recibe llave de subida (lo que se queda en el teléfono sin señal sube a su nombre); el enrutador le rechaza todo lo
 demás («Esta cuenta sólo manda el reporte de las inducciones.») y `descargar.php` sólo le da las listas de sus reportes.
 
+**MEDICOQUANTUM** («Servicio médico de Quantum · documentos médicos»; sólo LAL, cuidado [67](cuidados/67-documentos-medicos.md); la crea Administración en Cuentas): valida los documentos médicos del personal de las empresas en
+`documental.html` («Por validar» y «Revisados») y es el único que los abre, con lo que se leyó de salud, las sugerencias y su nota. Nada más. Ni AVBA ni la planta ven esos documentos, sólo cómo van.
+
 **REVISOR** («Revisión documental (AVBA)»; **sólo en TMZ**, la planta con el control documental —`perfiles` de `api/plantas/tmz.json`—; la crea
 ADMIN en Cuentas; cuidado 51): revisa los documentos de los contratistas (`documental.html`): los aprueba, los observa o los rechaza con su motivo
 (a la empresa le llega el aviso por correo), ve las empresas con su personal y la lista de documentos (sin cambiarla) y sube o corrige un

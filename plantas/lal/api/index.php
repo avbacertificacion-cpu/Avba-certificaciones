@@ -335,6 +335,10 @@ try {
     if (Documental::esRevisor($usr) && !in_array($accion, array_merge(['SESION', 'CAMBIAR_MI_CONTRASENA', 'APP_DIAGNOSTICO', 'CARNETS_INGRESO'], Documental::ACCIONES_REVISOR), true)) {
         respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo hace la revisión documental.'], 403);
     }
+    // (LAL, cuidado 67) El servicio médico de Quantum sólo valida los documentos médicos: su fila, los que ya validó y la lectura de cada uno (documental.html). Tampoco recibe llave de subida
+    if (DocMedicos::es($usr) && !in_array($accion, array_merge(['SESION', 'CAMBIAR_MI_CONTRASENA', 'APP_DIAGNOSTICO'], DocMedicos::ACCIONES), true)) {
+        respuesta(['status' => 'error', 'message' => 'Esta cuenta sólo valida los documentos médicos.'], 403);
+    }
 
     // Lo que cambia algo va por POST (un enlace no puede borrar ni dar salidas)
     $soloPost = ['CAMBIAR_MI_CONTRASENA', 'VERIFICAR_MI_CONTRASENA', 'CUENTA_CREAR', 'CUENTA_EDITAR', 'ACCESO_REGISTRAR', 'ACCESO_ELIMINAR',
@@ -375,7 +379,7 @@ try {
                       // (CDU) el auxiliar: lo que su página (cargar-base.html) necesita saber antes de la primera revisión
                       + (ControlAccesos::esAuxiliar($usr) ? ['carga' => ['ids_automaticos' => Planta::ids()['automaticos'], 'sharepoint' => Planta::sharepoint()]] : [])
                       // (TMZ) El control documental: Administración AVBA lo ve en su menú (la revisión y el proveedor entran directo a su página)
-                      + (Documental::disponible() && in_array((string)$usr['rol'], ['ADMIN', Documental::REVISOR], true) ? ['documental' => true] : [])
+                      + (Documental::disponible() && in_array((string)$usr['rol'], ['ADMIN', Documental::REVISOR, DocMedicos::ROL], true) ? ['documental' => true] : [])
                       + (Documental::disponible() && (string)$usr['rol'] === 'ADMIN' && empty($usr['vista_previa']) ? ['gemini_alerta' => Documental::alertaIa($pdo)] : [])   // su menú: si Gemini dejó de leer
                       + (empty($usr['vista_previa']) && AreaAccesos::puede($usr) ? ['area_pruebas' => true] : [])      // (LAL, cuidado 63) manda el acceso a la prueba
                       // (TMZ) …y el administrador de la planta: las empresas, su personal, sus documentos y las invitaciones (no la revisión)
@@ -608,10 +612,10 @@ try {
         // …y las invitaciones: el administrador de la planta (y Administración AVBA) escribe el nombre y el correo de la empresa y le
         // llegan su usuario y su contraseña para subir sus documentos (pedido del usuario, 21/12/2026). El administrador de la planta también da de alta a las
         // empresas, registra a su personal y sube por ellas (Documental::ACCIONES_PLANTA); no revisa ni cambia la lista de documentos.
-        case 'DOC_INVITAR': case 'DOC_SUB_AGREGAR': case 'DOC_PRIVACIDAD': case 'DOC_INVITACIONES': case 'DOC_INVITACION_REENVIAR': case 'DOC_INVITACION_CANCELAR':
+        case 'DOC_INVITAR': case 'DOC_SUB_AGREGAR': case 'DOC_PRIVACIDAD': case 'DOC_INVITACIONES': case 'DOC_INVITACION_REENVIAR': case 'DOC_INVITACION_CANCELAR': case 'DOC_MEDICOS':
             if (!Documental::disponible()) respuesta(Documental::noDisponible());
             $planta = ($usr['rol'] ?? '') === 'PLANTA' && in_array($accion, Documental::ACCIONES_PLANTA, true);
-            if (!$esAdmin && !$planta && !Documental::esRevisor($usr) && !Documental::esProveedor($usr))
+            if (!$esAdmin && !$planta && !Documental::esRevisor($usr) && !Documental::esProveedor($usr) && !DocMedicos::es($usr))
                 respuesta(['status' => 'error', 'message' => ($usr['rol'] ?? '') === 'PLANTA' ? 'La revisión de los documentos y la lista de lo que se pide son de AVBA.'
                     : 'El control documental lo ven la revisión documental de AVBA, Administración AVBA, el administrador de la planta y cada empresa.'], 403);
             respuesta((new Documental($pdo))->accion($accion, $datos, $_FILES['archivo'] ?? [], $usr, $auth));

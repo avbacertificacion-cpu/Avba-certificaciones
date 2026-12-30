@@ -13,9 +13,10 @@
              grande    (sólo el SUA) correcto, en PDF y con 300 personas: aunque sólo unas trabajen en la planta
              falta     (SUA y carta responsiva) correcto, pero sin una persona de la empresa: se ve quién no viene (cuidado 64)
              borroso   una foto que no se lee
+             valorar   (certificado médico y antidoping) de la persona y vigente, pero con algo que el médico debe ver: presión alta, una restricción, un positivo (cuidado 67)
    ══════════════════════════════════════════════════════════════ */
 final class AreaEjemplos {
-    public const CASOS = ['bien' => 'Correcto', 'vencido' => 'Vencido', 'otra' => 'De otra persona', 'falta' => 'Falta una persona', 'grande' => 'Con 300 personas', 'borroso' => 'Foto borrosa'];
+    public const CASOS = ['bien' => 'Correcto', 'vencido' => 'Vencido', 'otra' => 'De otra persona', 'falta' => 'Falta una persona', 'grande' => 'Con 300 personas', 'borroso' => 'Foto borrosa', 'valorar' => 'Con algo que valorar'];
     private const AN = 1000;
     private const AL = 1414;
     /** De quién es el documento «de otra persona» y el «de otra empresa» */
@@ -75,7 +76,8 @@ final class AreaEjemplos {
         $sin = ''; $gente = array_map([self::class, 'completar'], $gente); if ($p) $p = self::completar($p);
         if ($caso === 'falta') { if ($p || count($gente) < 2 || ($t['lista'] ?? '') !== 'S') $caso = 'bien'; else $sin = (string)array_pop($gente)['nombre']; }
         if ($caso === 'grande') { if ($p || !$gente || strpos(self::clave((string)$t['nombre']), 'SUA') === false) $caso = 'bien'; else return self::suaGrande($e, $gente, self::dias($hoy, -3)); }
-        $vig = (string)$t['vigencia'];
+        if ($caso === 'valorar' && !(($t['ambito'] ?? '') === 'P' && DocMedicos::esTipo($t))) $caso = 'bien';
+        $vig = (string)$t['vigencia']; $quien = DocMedicos::esTipo($t) ? 'el servicio médico' : 'AVBA';
         if ($caso === 'vencido' && $vig === 'N') $caso = 'bien';
         if ($caso === 'otra') { if ($p) { $x = self::OTRA_PERSONA; $p = ['nombre' => $x['nombre'], 'curp' => self::curp($x['curp']), 'nss' => self::nss($x['nss']), 'puesto' => $x['puesto']]; } else $e = self::OTRA_EMPRESA + $e; }
         // Las fechas: la del documento y hasta cuándo vale
@@ -84,7 +86,7 @@ final class AreaEjemplos {
         elseif ($vig === 'V') { $vence = $caso === 'vencido' ? self::dias($hoy, -12) : (string)((int)substr($hoy, 0, 4) + 2) . '-12-31'; $fecha = self::dias($hoy, -400); }
         else $fecha = self::dias($hoy, -200);
         $hojas = [];
-        foreach (self::contenido($t, $e, $p, $fecha, $vence, $gente) as $i => $h) {
+        foreach (self::contenido($t, $e, $p, $fecha, $vence, $gente, $caso === 'valorar') as $i => $h) {
             $im = $h['forma'] === 'tarjeta' ? self::tarjeta($h) : self::hoja($h);
             if ($caso === 'borroso') $im = self::borroso($im);
             ob_start(); imagejpeg($im, null, $caso === 'borroso' ? 60 : 84); $hojas[] = ['ejemplo-' . ($i + 1) . '.jpg', (string)ob_get_clean()];
@@ -93,9 +95,10 @@ final class AreaEjemplos {
         $texto = ['bien' => 'Listo: es un documento correcto y vigente. Toca «Enviar a revisión».',
                   'vencido' => $vig === 'V' ? 'Este documento venció el ' . self::dmy($vence) . '. Toca «Enviar a revisión» y verás que el sistema no lo recibe.'
                                             : 'Este documento es del ' . self::dmy($fecha) . ' y ya no vale. Toca «Enviar a revisión» y verás que el sistema no lo recibe.',
-                  'otra' => $p ? 'Este documento es de otra persona. Envíalo: después, como AVBA, compara el nombre y recházalo.' : 'Este documento es de otra empresa. Envíalo: después, como AVBA, compara el nombre y recházalo.',
+                  'otra' => $p ? 'Este documento es de otra persona. Envíalo: después, como ' . $quien . ', compara el nombre y recházalo.' : 'Este documento es de otra empresa. Envíalo: después, como AVBA, compara el nombre y recházalo.',
                   'falta' => 'Este documento está bien, pero no trae a ' . $sin . '. Envíalo: con la lectura automática encendida se ve quién falta; sin ella, búscalo como AVBA.',
-                  'borroso' => 'Esta foto no se lee. Envíala: después, como AVBA, obsérvala para que la empresa la repita.'][$caso];
+                  'borroso' => 'Esta foto no se lee. Envíala: después, como ' . $quien . ', obsérvala para que la empresa la repita.',
+                  'valorar' => 'Es de la persona y está vigente, pero trae algo que ver con calma. Envíalo y ábrelo como el servicio médico: con la lectura automática encendida salen las sugerencias.'][$caso];
         return ['hojas' => $hojas, 'fecha' => $vig === 'V' ? '' : $fecha, 'vence' => $vence, 'texto' => $texto, 'caso' => $caso];
     }
 
@@ -136,7 +139,7 @@ final class AreaEjemplos {
     }
 
     /** Lo que dice cada documento de la lista: una o dos hojas */
-    private static function contenido(array $t, array $e, ?array $p, string $fecha, string $vence, array $gente = []): array {
+    private static function contenido(array $t, array $e, ?array $p, string $fecha, string $vence, array $gente = [], bool $valorar = false): array {
         $k = self::clave((string)$t['nombre']); $tiene = fn(string $x) => strpos($k, $x) !== false;
         $f = self::dmy($fecha); $v = self::dmy($vence); $folio = 'EJ-' . substr(strtoupper(md5($k . $fecha . ($p['nombre'] ?? $e['nombre']))), 0, 8);
         $emp = [['Nombre o razón social', $e['nombre']], ['RFC', $e['rfc'] ?? '']];
@@ -165,6 +168,9 @@ final class AreaEjemplos {
             ['forma' => 'tarjeta', 'lado' => 'frente', 'nombre' => $p['nombre'], 'curp' => $p['curp'], 'vence' => $vence !== '' ? $v : $f],
             ['forma' => 'tarjeta', 'lado' => 'reverso', 'nombre' => $p['nombre'], 'curp' => $p['curp'], 'vence' => $vence !== '' ? $v : $f]];
         if ($tiene('IMSS')) return [$h(['titulo' => 'Aviso de alta del trabajador', 'color' => [28, 110, 74], 'sello' => 'ALTA RECIBIDA', 'datos' => array_merge($per, [['Número de seguridad social', $p['nss']], ['Patrón', $e['nombre']], ['Fecha del alta', $f]])])];
+        // (cuidado 67) Con algo que el médico debe ver: todo inventado
+        if ($valorar && $tiene('ANTIDOPING')) return [$h(['titulo' => 'Prueba antidoping', 'color' => [20, 110, 120], 'sello' => 'RESULTADO: POSITIVO', 'firma' => 'Laboratorio de ejemplo', 'datos' => array_merge($per, [['Marihuana', 'Negativo'], ['Cocaína', 'Negativo'], ['Anfetaminas y metanfetaminas', 'Positivo'], ['Opiáceos', 'Negativo'], ['Medicamentos que dice tomar', 'Pseudoefedrina para la gripe'], ['Fecha de la muestra', $f]])])];
+        if ($valorar && $tiene('MEDICO')) return [$h(['color' => [20, 110, 120], 'sello' => 'APTO CON RESTRICCIONES', 'firma' => 'Dra. de Ejemplo · Cédula 0000000', 'datos' => array_merge($per, [['Puesto', $p['puesto']], ['Presión arterial', '164 / 102 mmHg'], ['Frecuencia cardiaca', '96 por minuto'], ['Peso y talla', '88 kg · 1.72 m'], ['Glucosa en ayuno', '131 mg/dL'], ['Agudeza visual', 'Ojo derecho 20/60 · Ojo izquierdo 20/30'], ['Restricción', 'Usar lentes para trabajar'], ['Fecha del examen', $f]])])];
         if ($tiene('ANTIDOPING')) return [$h(['titulo' => 'Prueba antidoping', 'color' => [20, 110, 120], 'sello' => 'RESULTADO: NEGATIVO', 'firma' => 'Laboratorio de ejemplo', 'datos' => array_merge($per, [['Marihuana', 'Negativo'], ['Cocaína', 'Negativo'], ['Anfetaminas y metanfetaminas', 'Negativo'], ['Opiáceos', 'Negativo'], ['Fecha de la muestra', $f]])])];
         if ($k === 'CV' || $tiene('CURRICUL')) return [$h(['titulo' => 'Currículum', 'color' => [24, 95, 165], 'datos' => array_merge($per, [['Puesto', $p['puesto']], ['Estudios', 'Técnico en urgencias médicas (ejemplo)'], ['Experiencia', '6 años en obra industrial'], ['Certificados', 'Soporte vital básico · Brigadas de emergencia']])])];
         if ($tiene('MEDICO')) return [$h(['color' => [20, 110, 120], 'sello' => 'APTO PARA TRABAJAR', 'firma' => 'Dra. de Ejemplo · Cédula 0000000', 'datos' => array_merge($per, [['Puesto', $p['puesto']], ['Presión arterial', '118 / 76 mmHg'], ['Vista y oído', 'Normales'], ['Fecha del examen', $f]])])];

@@ -291,7 +291,7 @@
       <p id="emp-nombre"></p></div><button class="btn sec chico" type="button" id="b-datos">Editar mis datos</button></div>
       <div class="cifras" id="cifras"></div>
       <div class="como"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3.2l1.6-2.5h6.4L16.8 8H20a1.5 1.5 0 011.5 1.5v8A1.5 1.5 0 0120 19H4a1.5 1.5 0 01-1.5-1.5v-8A1.5 1.5 0 014 8z"/><circle cx="12" cy="13" r="3.4"/></svg>
-      <p>Sube cada documento con la cámara del teléfono o en PDF. AVBA lo revisa: si algo no está bien, aquí verás el motivo (y te llega un correo) para corregirlo.</p></div>
+      <p>Sube cada documento con la cámara del teléfono o en PDF. AVBA lo revisa; los documentos médicos, sólo el servicio médico de Quantum. Si algo no está bien, aquí verás el motivo (y te llega un correo) para corregirlo.</p></div>
     </section>
 
     <!-- Con todo vigente (pintarResumen) -->
@@ -381,7 +381,7 @@
   if (!ses || !ses.token) { location.replace('login.html?volver=proveedor.html'); return; }
   var previa = !!(window.CA_VISTA_PREVIA && window.CA_VISTA_PREVIA.activa);
   // La revisión documental, Administración y la planta van a la suya; los demás perfiles, a su página
-  if (ses.rol === 'ADMIN' || ses.rol === 'REVISOR' || ses.rol === 'PLANTA') { location.replace('documental.html'); return; }
+  if (ses.rol === 'ADMIN' || ses.rol === 'REVISOR' || ses.rol === 'PLANTA' || ses.rol === 'MEDICOQUANTUM') { location.replace('documental.html'); return; }
   if (ses.rol !== 'PROVEEDOR') {
     var d = (window.CA_DESTINOS || {})[ses.rol];
     if (d && d !== 'proveedor.html') { location.replace(d); return; }
@@ -464,7 +464,7 @@
     $('c-pasos').hidden = subio;
     if (subio) return;
     var qr = act.some(function (p) { return p.carnet; }), ine = r.documento_oficial === true;      // (TMZ) se entra con la INE; el QR, de respaldo
-    var sube = [false, 'Sube los documentos', (s.faltan === 1 ? 'Falta 1' : 'Faltan ' + s.faltan) + ' por subir. ' + (ine ? 'Cada quien entra cuando AVBA aprueba los suyos' : 'El QR abre la puerta cuando AVBA los aprueba'), s.faltan ? '<button class="btn sec chico" type="button" data-paso="docs">Subir documentos</button>' : ''];
+    var sube = [false, 'Sube los documentos', (s.faltan === 1 ? 'Falta 1' : 'Faltan ' + s.faltan) + ' por subir. ' + (ine ? 'Cada quien entra cuando se aprueban los suyos' : 'El QR abre la puerta cuando están aprobados'), s.faltan ? '<button class="btn sec chico" type="button" data-paso="docs">Subir documentos</button>' : ''];
     $('pasos').innerHTML = [
       [act.length > 0, 'Registra a tu personal', act.length ? act.length + (act.length === 1 ? ' persona registrada' : ' personas registradas') : ine ? 'Con su nombre, como viene en su INE, y su puesto basta' : 'Con su nombre y su puesto basta', previa ? '' : '<button class="btn' + (act.length ? ' sec' : '') + ' chico" type="button" data-paso="persona">+ Registrar persona</button>'],
       ine ? sube : [false, 'Descarga su QR', qr ? 'Está en cada persona, aunque le falten documentos' : 'Sale en cuanto registras a la persona', qr ? '<button class="btn sec chico" type="button" data-paso="personal">Ver a mi personal</button>' : ''],
@@ -568,12 +568,12 @@
     $('emp-estado').className = 'estado-g ' + (ok ? 'ok' : 'no');
     $('emp-estado').textContent = ok ? '✔ Todo al día: los documentos de la empresa y de todo tu personal están vigentes.'
       : (s.corregir ? '⚠ Tienes ' + s.corregir + (s.corregir === 1 ? ' documento por corregir.' : ' documentos por corregir.')
-         : s.faltan ? (s.faltan === 1 ? 'Falta 1 documento por subir.' : 'Faltan ' + s.faltan + ' documentos por subir.') : 'En revisión: AVBA está revisando lo que subiste.');
+         : s.faltan ? (s.faltan === 1 ? 'Falta 1 documento por subir.' : 'Faltan ' + s.faltan + ' documentos por subir.') : !s.por_revisar && s.en_medico ? 'En revisión: el servicio médico de Quantum está validando los documentos médicos.' : 'En revisión: se está revisando lo que subiste.');
     $('cifras').innerHTML = aro(d.cumple, d.total, 'Documentos de la empresa vigentes', 'docs', '') +
       // (fase 2) quién entra hoy a la planta con su carnet (la regla de la caseta: sus documentos y los de la empresa)
       aro(s.entran || 0, s.personas, 'Personas que pueden entrar', 'gente', 'c-entran') +
       '<div class="cifra dato' + (s.corregir ? ' rojo' : '') + '"><b>' + s.corregir + '</b><span>Por corregir</span></div>' +
-      '<div class="cifra dato' + (s.por_revisar ? ' azul' : '') + '"><b>' + s.por_revisar + '</b><span>En revisión</span></div>';
+      '<div class="cifra dato' + (s.por_revisar + s.en_medico ? ' azul' : '') + '"><b>' + (s.por_revisar + s.en_medico) + '</b><span>En revisión</span></div>';
     // Los avisos: lo que se revisó en los últimos días (lo observado o rechazado, con su motivo y «Corregir»)
     var av = (r.avisos || []).slice(0, 12);
     $('c-avisos').hidden = !av.length;

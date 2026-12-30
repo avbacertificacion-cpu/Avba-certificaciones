@@ -128,6 +128,8 @@
   /* al imprimir: sin el paisaje, los dibujos ni los botones de arriba */
   @media print{.paisaje,.barra-n,.cifras,.tabs,.ico,.anillo,.avance,.ir{display:none!important}.portada{max-width:900px;margin:0 auto 10px;padding:0 16px}main.sobre{max-width:900px;margin-top:0}.ficha-av{display:none}
     .item .pie{display:block}.item .pie .dchip{margin-right:6px}.item .arriba{flex:1;min-width:0}.item .gente{flex:0 0 190px}.item.emp .der{flex:0 0 100px}}
+  /* (cuidado 67) el servicio médico lee primero las sugerencias y después decide: su decisión no va pegada abajo, que las taparía */
+  .noche.medica .rev-datos .rev-decide{position:static!important;margin:0!important;border-width:1px!important;border-radius:22px!important;box-shadow:none!important}
 </style>
 <link rel="stylesheet" href="css/noche.css?v=1" media="screen">  <!-- el aspecto de La Laguna (cuidado 62): va al final, sobre lo de arriba -->
 <link rel="stylesheet" href="css/documental-noche.css?v=2" media="screen">  <!-- lo mismo para lo que dibuja js/documental.js (también en proveedor.html) -->
@@ -153,11 +155,25 @@
   .noche .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:8px;margin-bottom:18px;border-radius:24px;background:rgba(15,14,42,.9);
     border:1px solid rgba(255,226,186,.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 24px 60px rgba(0,0,0,.45)}
   .noche .tabs[data-n="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .noche .tabs[data-n="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+  /* (cuidado 67) lo que lee el servicio médico: las sugerencias, con su nivel, y los valores que trae el documento */
+  #rev-salud h2{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .noche #rev-salud{background:linear-gradient(160deg,#0f4650,#151a3d 62%);border-color:rgba(120,225,225,.4)}
+  .puntos{list-style:none;padding:0;margin:12px 0;display:grid;gap:9px}
+  .puntos li{border-left:4px solid #7f93c9;border-radius:0 12px 12px 0;padding:9px 12px;background:rgba(150,180,255,.08);line-height:1.42;overflow-wrap:anywhere}
+  .puntos li.mal{border-color:#ff8f8f}.puntos li.duda{border-color:#ffc766}
+  .puntos b,.puntos span{display:block}.puntos b{font-size:15px}.puntos span{font-size:14px;color:#d3def4;margin-top:2px}
+  .valores{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;margin:12px 0 0}
+  .valores div{border:1px solid var(--borde);border-radius:12px;padding:8px 11px;min-width:0;overflow-wrap:anywhere}
+  .valores small{display:block;font-size:12.5px;color:var(--sub);line-height:1.3}.valores b{font-size:15px}
+  .valores .mal{border-color:#ff8f8f}.valores .duda{border-color:#ffc766}.valores .bien{border-color:rgba(120,220,160,.55)}
+  .nota-m{margin-top:6px;font-size:14px;line-height:1.45;border-left:3px solid rgba(120,225,225,.6);padding-left:10px;overflow-wrap:anywhere}
   .noche .tabs button{display:flex;align-items:center;gap:12px;min-height:68px;padding:8px 16px;border:1px solid transparent;border-radius:17px;background:rgba(150,180,255,.07);color:#dbe5fa;
     font-size:15px;font-weight:600;line-height:1.2;text-align:left;white-space:normal;transition:background .2s,border-color .2s}
   .noche .tabs button b{order:-1;flex:none;margin:0;padding:0;background:none;color:#fff;font-size:33px;line-height:1;font-weight:800;letter-spacing:-.04em;text-shadow:0 0 22px rgba(150,190,255,.5)}
   .noche .tabs button:hover{background:rgba(150,180,255,.15);border-color:rgba(190,212,255,.5)}
   .noche .tabs button[aria-selected=true]{color:#2a1408;font-weight:800;background:linear-gradient(180deg,#fff3d9,#ffcb7d);border-color:transparent;box-shadow:0 10px 34px rgba(255,176,84,.32)}
+  .med-aviso{margin:0 0 14px}
   .noche .tabs button[aria-selected=true] b{background:none;color:#2a1408;text-shadow:none}
 
   /* ── La cabeza de cada pestaña, con su dibujo (los mismos del menú) ── */
@@ -417,7 +433,7 @@
       <button class="pildora" type="button" id="b-salir" hidden>Salir</button></span>
   </div>
   <div class="dentro-p">
-    <h1><span class="titulo-n">Control documental</span></h1>
+    <h1><span class="titulo-n" id="titulo">Control documental</span></h1>
     <div class="quien-n"><span class="planta-nombre" data-planta hidden></span><p class="bajo-n" id="hola">Revisión de los documentos de los contratistas</p></div>
     <!-- De un vistazo, con lo que ya se pidió para las pestañas (pintarCifras) -->
     <ul class="cifras" id="cifras" hidden>
@@ -433,6 +449,7 @@
   <div id="todo" hidden>
     <div class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="cola" id="t-cola" aria-selected="true">Por revisar <b id="n-cola">…</b></button>
+      <button type="button" role="tab" data-tab="med" id="t-med" aria-selected="false" hidden>Revisados <b id="n-med">…</b></button>
       <button type="button" role="tab" data-tab="emp" id="t-emp" aria-selected="false">Empresas <b id="n-emp">…</b></button>
       <button type="button" role="tab" data-tab="tipos" id="t-tipos" aria-selected="false">Documentos que se piden <b id="n-tipos">…</b></button>
       <button type="button" role="tab" data-tab="inv" id="t-inv" aria-selected="false">Invitaciones <b id="n-inv">…</b></button>
@@ -441,16 +458,25 @@
     <!-- Por revisar -->
     <section class="panel" id="p-cola" aria-labelledby="t-cola">
       <div class="card cabeza lectura">
-        <h2>Documentos por revisar</h2>
+        <h2 id="cola-tit">Documentos por revisar</h2>
         <p id="cola-tx">Cargando…</p>
         <div class="ia-barra" id="ia-c" hidden><span id="ia-tx"></span><a class="btn sec chico" id="b-ia" href="gemini.html">Configurar</a></div>
       </div>
+      <p class="aviso info med-aviso" id="med-aviso" hidden></p>  <!-- (cuidado 67) cuántos esperan al servicio médico de Quantum, y si todavía no tiene cuenta -->
       <div class="lista rejilla" id="por-buscar" hidden></div>  <!-- (cuidado 64) a quién falta buscar en un SUA o una carta ya aprobados sin lectura automática -->
       <div class="lista rejilla" id="cola"></div>
     </section>
 
+    <!-- (cuidado 67) Lo que ya validó el servicio médico de Quantum -->
+    <section class="panel" id="p-med" aria-labelledby="t-med" hidden>
+      <div class="card barra-e"><div class="herr"><input type="search" id="med-q" placeholder="Buscar por persona o empresa" aria-label="Buscar por persona o empresa"></div>
+        <p class="tot" id="med-tot">Cargando…</p></div>
+      <div class="lista rejilla" id="med-lista"></div>
+    </section>
+
     <!-- Empresas -->
     <section class="panel" id="p-emp" aria-labelledby="t-emp" hidden>
+      <p class="aviso info med-aviso" id="med-aviso-e" hidden></p>
       <div id="emp-todas">
         <div class="card barra-e"><div class="herr"><input type="search" id="emp-q" placeholder="Buscar empresa" aria-label="Buscar empresa">
           <button class="btn" type="button" id="b-emp-nueva" hidden>+ Nueva empresa</button>
@@ -550,12 +576,14 @@
     <div class="rev-hojas" id="rev-hojas"></div>
     <div class="rev-datos">
       <div class="card" id="rev-ia" hidden></div>
+      <div class="card" id="rev-salud" hidden></div>  <!-- (cuidado 67) sólo el servicio médico: las sugerencias y los valores que trae el documento -->
       <div class="card" id="rev-personal" hidden></div>  <!-- (cuidado 64) quién de la empresa viene en su SUA o en su carta responsiva -->
       <div class="card" id="rev-quien"></div>
       <div class="card rev-decide">
-        <h2>Al aprobar</h2>
+        <h2 id="rv-tit">Al aprobar</h2>
         <div class="campo" id="rv-c-fecha"><label for="rv-fecha" id="rv-l-fecha">Fecha del documento</label><input type="date" id="rv-fecha"><small id="rv-fecha-tx"></small></div>
         <div class="campo" id="rv-c-vence"><label for="rv-vence">Vale hasta</label><input type="date" id="rv-vence"></div>
+        <div class="campo" id="rv-c-nota" hidden><label for="rv-nota">Nota médica (opcional)</label><textarea class="t" id="rv-nota" maxlength="1000" placeholder="Sólo la ve el servicio médico"></textarea></div>
         <div class="acciones-rev">
           <button class="btn verde" type="button" id="rv-aprobar">✔ Aprobar</button>
           <div class="fila"><button class="btn sec" type="button" id="rv-observar" style="flex:1">Observar (que lo corrija)</button>
@@ -565,6 +593,7 @@
           <span class="dlbl" id="rv-motivo-l">¿Por qué?</span>
           <div class="motivos" id="rv-motivos"></div>
           <textarea class="t" id="rv-motivo" maxlength="500" placeholder="Lo que verá la empresa para corregirlo"></textarea>
+          <p id="rv-motivo-med" hidden style="font-size:13px;line-height:1.4;margin-top:6px">Este motivo lo ven la empresa, AVBA y la planta, y va por correo: no escribas aquí nada de la salud de la persona. Eso va en la nota médica.</p>
           <div class="fila" style="margin-top:8px"><button class="btn rojo" type="button" id="rv-confirmar">Observar</button><button class="btn sec" type="button" id="rv-cancelar">Cancelar</button></div>
         </div>
         <div class="aviso mal" id="rv-err" hidden role="alert" style="margin-top:10px;scroll-margin:12px"></div>
@@ -655,6 +684,8 @@
       <div class="campo"><label for="t-nombre">Nombre del documento</label><input id="t-nombre" maxlength="150" placeholder="Ej. Opinión de cumplimiento del SAT"></div>
       <div class="campo" id="t-c-act"><label for="t-act">Sólo para quien es o hace (opcional)</label><input id="t-act" maxlength="80" list="t-acts" placeholder="Ej. Trabajos en altura (vacío: a todos)">
         <datalist id="t-acts"></datalist><small>La empresa lo marca en cada persona. Al segurista y al paramédico se les reconoce por su puesto.</small></div>
+      <div class="campo" id="t-c-med"><label for="t-med-v">¿Quién lo valida?</label>
+        <select id="t-med-v"><option value="0">AVBA</option><option value="1">El servicio médico de Quantum (documento médico: sólo él lo abre)</option></select></div>
       <div class="campo" id="t-c-lista"><label for="t-lista">¿Trae los nombres del personal?</label>
         <select id="t-lista"><option value="">No: es sólo de la empresa</option><option value="S">Sí: cada persona debe venir ahí para poder entrar</option><option value="O">Si los trae, avisar quién falta (no detiene a nadie)</option></select></div>
       <div class="campo"><label for="t-vig">¿Vence?</label>
@@ -686,22 +717,28 @@
   if (ses.rol === 'PROVEEDOR') { location.replace('proveedor.html'); return; }
   // El administrador de la planta (PLANTA): las empresas (alta, personal, subir por ellas, marcar que cumplen), las invitaciones y la lista
   // de lo que se pide (sólo verla). La revisión («Por revisar») es de AVBA.
-  if (ses.rol !== 'ADMIN' && ses.rol !== 'REVISOR' && ses.rol !== 'PLANTA') {
+  // (cuidado 67) El servicio médico de Quantum: sólo los documentos médicos, los que esperan y los que ya validó.
+  if (ses.rol !== 'ADMIN' && ses.rol !== 'REVISOR' && ses.rol !== 'PLANTA' && ses.rol !== 'MEDICOQUANTUM') {
     var d0 = (window.CA_DESTINOS || {})[ses.rol];
     if (d0 && d0 !== 'documental.html') { location.replace(d0); return; }
     $('sin-permiso').hidden = false; return;
   }
-  var ADMIN = ses.rol === 'ADMIN', PLANTA = ses.rol === 'PLANTA', INVITA = ADMIN || PLANTA;
+  var ADMIN = ses.rol === 'ADMIN', PLANTA = ses.rol === 'PLANTA', MEDICO = ses.rol === 'MEDICOQUANTUM', INVITA = ADMIN || PLANTA;
   $('todo').hidden = false;
   $('b-menu').hidden = !INVITA;
   $('b-salir').hidden = $('cifras').hidden = false;
   if (PLANTA) $('cf-rev-tx').textContent = 'documentos por revisar';      // los revisa AVBA: la planta ve cuántos esperan
-  document.querySelector('.tabs').setAttribute('data-n', PLANTA || !INVITA ? 3 : 4);      // cuántas pestañas ve: así se reparten sin huecos
-  $('hola').textContent = (ses.nombre || ses.usuario || '') + ' · ' + (ADMIN ? 'Administración AVBA' : PLANTA ? 'Administración de accesos de la planta' : 'Revisión documental');
+  document.querySelector('.tabs').setAttribute('data-n', MEDICO ? 2 : PLANTA || !INVITA ? 3 : 4);      // cuántas pestañas ve: así se reparten sin huecos
+  $('hola').textContent = (ses.nombre || ses.usuario || '') + ' · ' + (ADMIN ? 'Administración AVBA' : PLANTA ? 'Administración de accesos de la planta' : MEDICO ? 'Servicio médico de Quantum' : 'Revisión documental');
+  if (MEDICO) {
+    $('titulo').textContent = 'Documentos médicos'; $('cola-tit').textContent = 'Documentos por validar'; $('t-cola').firstChild.nodeValue = 'Por validar ';
+    $('t-emp').hidden = $('t-tipos').hidden = true; $('t-med').hidden = false; $('rv-c-nota').hidden = $('rv-motivo-med').hidden = false; $('rv-aprobar').textContent = '✔ Validar';
+    $('cf-dia').parentNode.remove(); $('cf-entran').parentNode.remove(); document.body.classList.add('medica'); $('rv-tit').textContent = 'Tu decisión';
+  }
   $('t-inv').hidden = !INVITA;
   $('t-cola').hidden = PLANTA;
   if (PLANTA) $('t-emp').parentNode.insertBefore($('t-inv'), $('t-tipos'));       // Empresas · Invitaciones · Documentos que se piden
-  var PESTANAS = PLANTA ? ['emp', 'inv', 'tipos'] : INVITA ? ['cola', 'emp', 'tipos', 'inv'] : ['cola', 'emp', 'tipos'];
+  var PESTANAS = PLANTA ? ['emp', 'inv', 'tipos'] : MEDICO ? ['cola', 'med'] : INVITA ? ['cola', 'emp', 'tipos', 'inv'] : ['cola', 'emp', 'tipos'];
 
   function fuera() { try { localStorage.removeItem(CLAVE); } catch (e) {} location.replace('login.html?volver=documental.html'); }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -741,11 +778,19 @@
   /** No se pudo leer: una raya en lugar de los puntos, que parecen «cargando» */
   function sinCifras(ids) { ids.forEach(function (id) { if ($(id).textContent === '…') $(id).textContent = '—'; }); }
   var CF_EMP = ['cf-dia', 'cf-entran'].concat(PLANTA ? 'cf-rev' : []);
+  /** (cuidado 67) A AVBA y a la planta: cuántos documentos médicos esperan al servicio médico, y si todavía no tiene quién los valide */
+  function avisoMedico(m) {
+    if (!m || MEDICO) return;
+    var t = m.tipos && !m.cuentas ? '🩺 Los documentos médicos los valida sólo el servicio médico de Quantum, y todavía no tiene cuenta: ' + (m.esperan ? (m.esperan === 1 ? 'hay 1 esperando. ' : 'hay ' + m.esperan + ' esperando. ') : 'nadie los puede validar. ') + (ADMIN && !previa ? '<a href="cuentas.html">Crear su cuenta</a>' : 'Pídesela a Administración AVBA.')
+      : m.esperan ? '🩺 ' + (m.esperan === 1 ? '1 documento médico espera' : m.esperan + ' documentos médicos esperan') + ' al servicio médico de Quantum. Sólo él los abre.' : '';
+    ['med-aviso', 'med-aviso-e'].forEach(function (id) { $(id).innerHTML = t; $(id).hidden = !t; });
+  }
   /** Cuántas empresas y cómo van, sin abrir su pestaña */
   function contarEmpresas() {
+    if (MEDICO) return Promise.resolve();
     return api('DOC_EMPRESAS', null, 'GET').then(function (r) {
       if (r.status !== 'success') { sinCifras(CF_EMP); return; }
-      $('n-emp').textContent = r.totales.empresas; pintarCifras(r.totales);
+      $('n-emp').textContent = r.totales.empresas; pintarCifras(r.totales); avisoMedico(r.medico);
     }).catch(function () { sinCifras(CF_EMP); });
   }
 
@@ -764,8 +809,9 @@
     if (PESTANAS.indexOf(t) < 0) t = PESTANAS[0];
     TAB = t;
     try { sessionStorage.setItem('ca_doc_tab', t); } catch (e) {}
-    ['cola', 'emp', 'tipos', 'inv'].forEach(function (x) { $('t-' + x).setAttribute('aria-selected', String(x === t)); $('p-' + x).hidden = x !== t; });
+    ['cola', 'med', 'emp', 'tipos', 'inv'].forEach(function (x) { $('t-' + x).setAttribute('aria-selected', String(x === t)); $('p-' + x).hidden = x !== t; });
     if (t === 'cola') cargarCola();
+    if (t === 'med') cargarMed();
     if (t === 'emp') { if (FICHA) cargarFicha(FICHA); else cargarEmpresas(); }
     if (t === 'tipos') cargarTipos();
     if (t === 'inv') { cargarInv(); ponerPadres($('i-padre'), 0, +$('i-padre').value || 0); }
@@ -810,7 +856,8 @@
       if (r.status !== 'success') { $('cola-tx').textContent = r.message || 'No se pudo leer.'; sinCifras(['cf-rev']); return; }
       COLA = r.cola || []; MOTIVOS = r.motivos || []; IA_ON = !!r.ia_activa && !previa;
       $('n-cola').textContent = r.total;
-      $('cf-rev').textContent = r.revisados_hoy || 0; $('cf-rev-tx').textContent = (r.revisados_hoy === 1 ? 'revisado' : 'revisados') + ' por ti hoy';
+      $('cf-rev').textContent = r.revisados_hoy || 0; $('cf-rev-tx').textContent = (MEDICO ? (r.revisados_hoy === 1 ? 'validado o regresado' : 'validados o regresados') : r.revisados_hoy === 1 ? 'revisado' : 'revisados') + ' por ti hoy';
+      avisoMedico(r.medico);
       $('p-cola').classList.toggle('listo', !r.total);
       $('cola-tx').textContent = r.total ? (r.total + (r.total === 1 ? ' documento espera' : ' documentos esperan') + ' revisión, lo más viejo primero. ' + (r.revisados_hoy ? 'Hoy revisaste ' + r.revisados_hoy + '.' : ''))
                                          : '✔ No hay documentos por revisar.' + (r.revisados_hoy ? ' Hoy revisaste ' + r.revisados_hoy + '.' : '');
@@ -884,8 +931,8 @@
       (d.nota ? '<dt>Nota</dt><dd>«' + esc(d.nota) + '»</dd>' : '') +
       '<dt>Subió</dt><dd>' + esc(d.subio) + ' · ' + esc(DOC.cuando(d.completo || d.subido)) + '</dd>' +
       (d.anterior && d.anterior.sin_archivo ? '<dt>Ya cuenta</dt><dd>marcado que cumple sin archivo' + (d.anterior.vence ? ' hasta el ' + esc(DOC.dmy(d.anterior.vence)) : '') + ' (' + esc(d.anterior.revisor) + '): al aprobar este archivo, la marca se quita sola</dd>'
-        : d.anterior ? '<dt>Ya tenía</dt><dd>uno aprobado' + (d.anterior.vence ? ' hasta el ' + esc(DOC.dmy(d.anterior.vence)) : '') + ' (' + esc(d.anterior.revisor) + ')</dd>' : '') + '</dl>';
-    pintarIaRev(d); pintarPersonalRev(d);
+        : d.anterior ? '<dt>Ya tenía</dt><dd>uno aprobado' + (d.anterior.vence ? ' hasta el ' + esc(DOC.dmy(d.anterior.vence)) : '') + ' (' + esc(d.anterior.revisor) + ')' + (d.anterior.nota_medica ? '<span class="nota-m" style="display:block">' + esc(d.anterior.nota_medica) + '</span>' : '') + '</dd>' : '') + '</dl>';
+    pintarIaRev(d); pintarPersonalRev(d); $('rv-nota').value = '';
     $('rv-c-fecha').hidden = false;
     $('rv-l-fecha').textContent = d.vigencia === 'D' ? 'Fecha del documento (la que dice)' : 'Fecha del documento (opcional)';
     $('rv-c-vence').hidden = d.vigencia !== 'V';
@@ -903,6 +950,7 @@
   });
   /** Lo que se leyó solo en este documento: el dictamen, cada hallazgo y los datos (con «Usar esa fecha») */
   function pintarIaRev(d) {
+    pintarSalud(d);
     var c = $('rev-ia'), ia = d.ia, x = ia && ia.datos || {};
     c.hidden = !IA_ON && !(ia && ia.estado === 'ok');
     if (c.hidden) return;
@@ -911,13 +959,28 @@
       c.innerHTML = '<h2>🤖 Lectura automática</h2><p>' + (ia ? esc(ia.error) : 'Todavía no se lee.') + '</p><button class="btn sec chico" type="button" data-leer style="margin-top:8px">Leerlo ahora</button>'; return;
     }
     var f = d.vigencia === 'V' ? x.fecha_vencimiento : x.fecha_documento, campo = d.vigencia === 'V' ? 'rv-vence' : 'rv-fecha', mia = d.vigencia === 'V' ? d.vence : d.fecha;
-    c.innerHTML = '<h2>🤖 Lectura automática <span class="dchip ' + { bien: 'verde', duda: 'ambar', mal: 'rojo' }[ia.veredicto] + '">' + esc(ia.texto) + '</span></h2>' +
+    c.innerHTML = '<h2>🤖 ' + (MEDICO ? '¿Es de esta persona?' : 'Lectura automática') + ' <span class="dchip ' + { bien: 'verde', duda: 'ambar', mal: 'rojo' }[ia.veredicto] + '">' + esc(ia.texto) + '</span></h2>' +
       (ia.pedido ? '<p class="aviso info" style="margin-top:8px">Se había regresado solo y la empresa pide que lo revise una persona.</p>' : '') +
       '<ul>' + ia.hallazgos.map(function (h) { return '<li class="' + h[0] + '">' + { mal: '✖ ', duda: '⚠ ', bien: '✔ ' }[h[0]] + esc(h[1]) + '</li>'; }).join('') + '</ul>' +
       '<dl class="dl">' + [['Dice ser', x.que_es], ['A nombre de', x.titular], ['CURP', x.curp], ['NSS', x.nss], ['RFC', x.rfc], ['Fecha', DOC.dmy(x.fecha_documento)], ['Vale hasta', DOC.dmy(x.fecha_vencimiento)], ['Resultado', x.resultado_texto]]
         .filter(function (z) { return z[1]; }).map(function (z) { return '<dt>' + z[0] + '</dt><dd>' + esc(z[1]) + '</dd>'; }).join('') + '</dl>' +
       '<div class="fila" style="margin-top:10px">' + (f && f !== mia && d.vigencia !== 'N' ? '<button class="btn sec chico" type="button" data-usar="' + campo + '" data-f="' + esc(f) + '">Usar ' + esc(DOC.dmy(f)) + '</button>' : '') +
       (IA_ON ? '<button class="btn sec chico" type="button" data-leer>Leer otra vez</button>' : '') + '</div><p style="font-size:12px;margin-top:8px">Es una ayuda y se puede equivocar: compara con el documento.</p>';
+  }
+  /** (cuidado 67) Lo que lee el servicio médico: qué conviene ver antes de decidir (de las reglas del servidor, no del lector) y los valores que trae el documento */
+  function pintarSalud(d) {
+    var s = MEDICO && d.ia && d.ia.estado === 'ok' && LEYENDO !== d.id ? d.ia.salud : null, c = $('rev-salud');
+    c.hidden = !s; if (!s) return;
+    if (!s.puntos) { c.innerHTML = '<h2>🩺 Sugerencias para tu análisis</h2><p>Este documento se leyó antes de que existieran: toca «Leer otra vez».</p>'; return; }
+    var I = { mal: '✖ ', duda: '⚠ ', info: '' };
+    c.innerHTML = '<h2>🩺 Sugerencias para tu análisis</h2>' +
+      (s.puntos.length ? '<ul class="puntos">' + s.puntos.map(function (p) { return '<li class="' + p[0] + '"><b>' + I[p[0]] + esc(p[1]) + '</b><span>' + esc(p[2]) + '</span></li>'; }).join('') + '</ul>'
+                       : '<p>Nada que llame la atención en lo que se leyó.</p>') +
+      (s.riesgo ? '<p class="aviso info">Por su puesto (' + esc(String(d.puesto || '').toLowerCase()) + ') tenlo en cuenta para: <b>' + esc(s.riesgo) + '</b>.</p>' : '') +
+      (s.valores.length || s.sustancias.length || s.resultado_texto ? '<h3 style="margin-top:14px;font-size:15px">Lo que trae el documento</h3><div class="valores">' + (s.resultado_texto ? '<div class="' + ({ favorable: 'bien', desfavorable: 'mal' }[s.resultado] || '') + '"><small>Resultado que dice</small><b>' + esc(s.resultado_texto) + '</b></div>' : '') +
+        s.valores.map(function (v) { return '<div class="' + v.n + '"><small>' + esc(v.nombre) + '</small><b>' + esc(v.valor) + '</b></div>'; }).join('') +
+        s.sustancias.map(function (v) { return '<div class="' + { negativo: 'bien', positivo: 'mal', no_concluyente: 'duda' }[v.resultado] + '"><small>' + esc(v.nombre) + '</small><b>' + { negativo: 'Negativo', positivo: 'Positivo', no_concluyente: 'No concluyente' }[v.resultado] + '</b></div>'; }).join('') + '</div>' : '') +
+      '<p style="font-size:12.5px;line-height:1.45;margin-top:12px">Son una ayuda y no un diagnóstico: salen de lo que se leyó y de reglas fijas (la presión, con la NOM-030). Se pueden equivocar o no ver algo: compara con la hoja. La decisión es tuya.</p>';
   }
   $('rev-ia').addEventListener('click', function (ev) {
     var u = ev.target.closest('[data-usar]'), l = ev.target.closest('[data-leer]');
@@ -942,7 +1005,7 @@
   function revErr(t) { var e = $('rv-err'); e.textContent = t || ''; e.hidden = !t; if (t) e.scrollIntoView({ block: 'nearest' }); }
   function revisar(accion, extra) {
     var d = R.d;
-    var p = Object.assign({ id: d.id, accion: accion }, extra || {});
+    var p = Object.assign({ id: d.id, accion: accion }, extra || {}); if (MEDICO) p.nota_medica = $('rv-nota').value.trim();
     ['rv-aprobar', 'rv-observar', 'rv-rechazar', 'rv-confirmar'].forEach(function (id) { $(id).disabled = true; });
     return api('DOC_REVISAR', p).then(function (r) {
       if (R && R.d.id === d.id && !R.fuera) ['rv-aprobar', 'rv-observar', 'rv-rechazar', 'rv-confirmar'].forEach(function (id) { $(id).disabled = false; });
@@ -991,6 +1054,26 @@
     revisar(R.accion, { motivo: m });
   });
 
+  /* ── (cuidado 67) Validados: lo que ya decidió el servicio médico, con su nota ── */
+  var MED = [], tMed;
+  function cargarMed() {
+    var q = $('med-q').value.trim();
+    return api('DOC_MEDICOS', q ? { q: q } : null, 'GET').then(function (r) {
+      if (q !== $('med-q').value.trim()) return;
+      if (r.status !== 'success') { $('med-tot').textContent = r.message || 'No se pudo leer.'; return; }
+      MED = r.documentos; if (!q) $('n-med').textContent = MED.length + (MED.length >= r.max ? '+' : '');
+      $('med-tot').textContent = !MED.length ? (q ? 'No hay nada con ese nombre.' : 'Todavía no revisas ninguno.') : MED.length >= r.max ? 'Los últimos ' + r.max + '. Busca por nombre para ver los de antes.' : MED.length + (MED.length === 1 ? ' documento.' : ' documentos.');
+      $('med-lista').innerHTML = MED.map(function (d, i) {
+        return '<button class="item doc" type="button" data-med="' + i + '">' + ico(I_PERSONA) + '<span class="n"><b>' + esc(d.persona) + '</b><small class="de-q">' + esc(d.tipo) + '<i> · </i><span class="per">' + esc(d.empresa) + '</span></small>' +
+          (d.motivo ? '<small>«' + esc(d.motivo) + '»</small>' : '') + (d.nota_medica ? '<span class="nota-m">' + esc(d.nota_medica) + '</span>' : '') +
+          '<span class="pie"><small>' + esc(DOC.cuando(d.revisado)) + ' · ' + esc(d.revisor) + '</small><span class="dchip ' + (d.estado === 'A' ? (d.vencido ? 'rojo' : 'verde') : d.estado === 'O' ? 'ambar' : 'rojo') + '">' +
+          (d.estado === 'A' ? (d.vencido ? 'Venció el ' : 'Validado hasta ') + (d.vence ? esc(DOC.dmy(d.vence)) : 'siempre') : esc(d.estado_texto)) + '</span><span class="ir">Ver ›</span></span></span></button>';
+      }).join('');
+    }).catch(function (e) { $('med-tot').textContent = e.message; });
+  }
+  $('med-q').addEventListener('input', function () { clearTimeout(tMed); tMed = setTimeout(cargarMed, 300); });
+  $('med-lista').addEventListener('click', function (ev) { var b = ev.target.closest('[data-med]'), d = b && MED[+b.getAttribute('data-med')]; if (d) DOC.ver(d, d.tipo + ' · ' + d.persona, 0); });
+
   /* ── La lectura automática (Administración AVBA): aquí sólo cómo va; se configura en gemini.html ── */
   var MODOS = { aviso: 'sólo avisa', observa: 'regresa solo lo que está mal', aprueba: 'regresa lo que está mal y aprueba lo que está bien' };
   function cargarIa() {
@@ -1018,7 +1101,7 @@
       $('b-emp-nueva').hidden = $('b-emp-invitar').hidden = !GESTIONA;
       var t = r.totales;
       $('n-emp').textContent = t.empresas;
-      pintarCifras(t);
+      pintarCifras(t); avisoMedico(r.medico);
       $('emp-tot').textContent = t.empresas ? t.empresas + (t.empresas === 1 ? ' empresa activa' : ' empresas activas') + ' · ' + t.completas + ' al día · ' +
         (t.personas ? t.entran + ' de ' + t.personas + (t.personas === 1 ? ' persona puede' : ' personas pueden') + ' entrar hoy' : 'todavía sin personal registrado') + (r.tipos ? '' : ' · ⚠ todavía no hay documentos en la lista que se pide') : '';
       pintarEmpresas();
@@ -1281,7 +1364,7 @@
         $('tipos-' + a).innerHTML = l.length ? l.map(function (t) {
           var k = activos.indexOf(t);
           return '<div class="tipo' + (t.activo ? '' : ' inactivo') + '" data-tipo="' + t.id + '"><div class="n"><b>' + esc(t.nombre) + '</b>' +
-            (t.activo ? '' : ' <span class="dchip gris">Ya no se pide</span>') + (t.actividad ? ' <span class="etq azul">Sólo: ' + esc(t.actividad) + '</span>' : '') +
+            (t.activo ? '' : ' <span class="dchip gris">Ya no se pide</span>') + (t.actividad ? ' <span class="etq azul">Sólo: ' + esc(t.actividad) + '</span>' : '') + (t.medico ? ' <span class="etq azul" data-medico>🩺 Lo valida el servicio médico</span>' : '') +
             '<small>' + esc(t.vigencia_texto) + (t.vigencia !== 'N' ? ' · aviso ' + t.aviso_dias + ' días antes' : '') + ' · ' + t.paginas + (t.paginas === 1 ? ' hoja' : ' hojas') +
             (t.lista ? ' · ' + (t.lista === 'S' ? 'cada persona debe venir ahí' : 'si trae nombres, avisa quién falta') : '') + (t.usados ? ' · ' + t.usados + ' subidos' : '') + (t.ayuda ? '<br>' + esc(t.ayuda) : '') + '</small></div>' +
             (ADM_T ? '<div class="acc">' + (t.activo ? '<button class="btn sec chico" type="button" data-sube="' + t.id + '"' + (k <= 0 ? ' disabled' : '') + ' aria-label="Subir en la lista">↑</button>' +
@@ -1323,7 +1406,7 @@
   var TT = null;
   function ambito() { var r = document.querySelector('input[name=t-ambito]:checked'); return r ? r.value : ''; }
   function formTipo() {
-    $('t-c-act').hidden = ambito() !== 'P'; $('t-c-lista').hidden = ambito() !== 'E';
+    $('t-c-act').hidden = ambito() !== 'P'; $('t-c-lista').hidden = ambito() !== 'E'; $('t-c-med').hidden = ambito() !== 'P';
     $('t-c-dias').hidden = $('t-vig').value !== 'D';
   }
   function abrirTipo(t) {
@@ -1331,7 +1414,7 @@
     $('tipo-v-tit').textContent = t ? 'Editar «' + t.nombre + '»' : 'Agregar documento';
     [].forEach.call(document.querySelectorAll('input[name=t-ambito]'), function (r) { r.checked = !!t && r.value === t.ambito; });
     $('t-nombre').value = t ? t.nombre : ''; $('t-act').value = t ? t.actividad : ''; $('t-vig').value = t ? t.vigencia : 'N';
-    $('t-dias').value = t && t.dias ? t.dias : ''; $('t-pag').value = t ? t.paginas : 1; $('t-aviso').value = t ? t.aviso_dias : 15; $('t-ayuda').value = t ? t.ayuda : ''; $('t-lista').value = t ? t.lista || '' : '';
+    $('t-dias').value = t && t.dias ? t.dias : ''; $('t-pag').value = t ? t.paginas : 1; $('t-aviso').value = t ? t.aviso_dias : 15; $('t-ayuda').value = t ? t.ayuda : ''; $('t-lista').value = t ? t.lista || '' : ''; $('t-med-v').value = t && t.medico ? '1' : '0';
     $('t-acts').innerHTML = ACTS.map(function (a) { return '<option value="' + esc(a) + '">'; }).join('');
     $('t-err').hidden = true;
     formTipo();
@@ -1340,12 +1423,15 @@
   $('b-tipo-nuevo').addEventListener('click', function () { abrirTipo(null); });
   $('t-no').addEventListener('click', function () { cerrarV('tipo-v'); });
   $('t-vig').addEventListener('change', formTipo);
+  // Uno nuevo que por su nombre es médico se propone para el servicio médico (cuidado 67); se puede cambiar
+  $('t-nombre').addEventListener('input', function () { if (!TT) $('t-med-v').value = /m[eé]dic[oa]\b|doping|toxicol[oó]gic/i.test(this.value) ? '1' : '0'; });
   document.querySelectorAll('input[name=t-ambito]').forEach(function (r) { r.addEventListener('change', formTipo); });
   $('t-presets').addEventListener('click', function (ev) { var b = ev.target.closest('[data-d]'); if (b) $('t-dias').value = b.getAttribute('data-d'); });
   $('f-tipo').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var p = { ambito: ambito(), nombre: $('t-nombre').value, actividad: $('t-act').value, vigencia: $('t-vig').value, dias: $('t-dias').value,
               paginas: $('t-pag').value, aviso_dias: $('t-aviso').value, ayuda: $('t-ayuda').value, lista: ambito() === 'E' ? $('t-lista').value : '' };
+    if (ambito() === 'P') p.medico = +$('t-med-v').value;
     if (TT) p.id = TT.id;
     $('t-ok').disabled = true;
     api('DOC_TIPO_GUARDAR', p).then(function (r) {
@@ -1440,8 +1526,8 @@
   /* ── Arranque: la sesión, las cifras de cada pestaña y la de ahora ── */
   api('SESION', null, 'GET').then(function (r) {
     if (r && r.status === 'success') {
-      if (r.rol && r.rol !== 'ADMIN' && r.rol !== 'REVISOR' && r.rol !== 'PLANTA' && !previa) { location.replace((window.CA_DESTINOS || {})[r.rol] || 'index.html'); return; }
-      if (r.nombre) $('hola').textContent = r.nombre + ' · ' + (r.rol === 'ADMIN' ? 'Administración AVBA' : r.rol === 'PLANTA' ? 'Administración de accesos de la planta' : (r.nombre_rol || 'Revisión documental'));
+      if (r.rol && r.rol !== 'ADMIN' && r.rol !== 'REVISOR' && r.rol !== 'PLANTA' && r.rol !== 'MEDICOQUANTUM' && !previa) { location.replace((window.CA_DESTINOS || {})[r.rol] || 'index.html'); return; }
+      if (r.nombre) $('hola').textContent = r.nombre + ' · ' + (r.rol === 'ADMIN' ? 'Administración AVBA' : r.rol === 'PLANTA' ? 'Administración de accesos de la planta' : r.rol === 'MEDICOQUANTUM' ? 'Servicio médico de Quantum' : (r.nombre_rol || 'Revisión documental'));
       if (!r.documental) {
         $('todo').hidden = $('cifras').hidden = true; $('sin-permiso-tx').textContent = 'En esta planta no está el control documental.'; $('sin-permiso').hidden = false;
       }
@@ -1449,7 +1535,8 @@
   }).catch(function () {});
   irTab(TAB);
   cargarIa();
-  {
+  if (MEDICO) { if (TAB !== 'cola') cargarCola(); if (TAB !== 'med') cargarMed(); }
+  else {
     if (TAB !== 'cola' && !PLANTA) cargarCola();
     if (TAB !== 'emp') contarEmpresas();
     if (TAB !== 'tipos') api('DOC_TIPOS', null, 'GET').then(function (r) { if (r.status === 'success') $('n-tipos').textContent = r.tipos.filter(function (t) { return t.activo; }).length; }).catch(function () {});

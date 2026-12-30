@@ -209,7 +209,7 @@
     if (s.rol === 'AUXILIAR') { location.replace('cargar-base.html'); return; }     // el auxiliar (CDU): sólo sube el Excel de la base
     if (s.rol === 'DISPOSITIVOS') { location.replace('dispositivos.html'); return; }   // sólo da y quita permisos de dispositivos electrónicos
     if (s.rol === 'INDUCCION') { location.replace('inducciones.html'); return; }       // sólo manda el reporte de las inducciones
-    if (s.rol === 'REVISOR') { location.replace('documental.html'); return; }          // (TMZ) la revisión documental de AVBA
+    if (s.rol === 'REVISOR' || s.rol === 'MEDICOQUANTUM') { location.replace('documental.html'); return; }          // (TMZ) la revisión documental de AVBA
     if (s.rol === 'PROVEEDOR') { location.replace('proveedor.html'); return; }         // (TMZ) la cuenta de una empresa: su portal
     $('fuera').hidden = $('otra-elegir').hidden = true; $('dentro').hidden = $('b-salir').hidden = false; $('dentro').dataset.rol = s.rol;
     $('m-base-empresas').classList.toggle('con-dibujo', s.rol !== 'ADMIN');      // para Administración es una más de la lista; para la planta, de las principales

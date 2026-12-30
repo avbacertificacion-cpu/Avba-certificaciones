@@ -22,7 +22,8 @@ sólo lo suyo y un documento aprobado ya no se cambia ni se quita (`Documental::
 - **La lectura automática no se nombra** (decisión del usuario: se trata con el cliente en el acuerdo de confidencialidad). Los servicios de tecnología se dicen con sus palabras (29/12/2026: «para facilitar el acceso por medio de
   internet y mantener los altos estándares de calidad que un servicio de firewall nos ofrece») y, porque también guardan y leen los documentos, «para almacenar y procesar la información»: sin eso parecería que nadie de fuera los toca.
   No quitarlo mientras haya un hosting contratado o lectura automática. El firewall lo incluye el hosting de hoy.
-- El certificado médico y el antidoping son datos sensibles: por eso el aviso los nombra y la empresa confirma que su personal lo autorizó.
+- El certificado médico y el antidoping son datos sensibles: por eso el aviso los nombra y la empresa confirma que su personal lo autorizó. Desde el 29/12/2026 dice también que sólo los valida y los abre el servicio médico de Quantum
+  Energía ([67](67-documentos-medicos.md)); es lo único que cambió del texto final del usuario por ese pedido (versión `26-12-29.2`).
 
 **El texto final del usuario** (29/12/2026, un PDF: «Este es el aviso final») está puesto tal cual, menos dónde se guardan los documentos: «se procesa y almacena exclusivamente en un servidor… propiedad de AVBA. No utilizamos servicios
 de terceros». No es así: el servidor es de un hosting contratado y la lectura automática manda las hojas a un servicio externo (se comprobó ese día). Pensaba pasar todo a un servidor local y ese mismo día lo dejó: «Nos mantendremos con lo que

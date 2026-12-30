@@ -84,13 +84,14 @@ $tiposDe = ['ADMIN' => '*', 'PLANTA' => '*', 'ACCESOS' => '*', 'CLIENTE' => ['re
             'DISPOSITIVOS' => ['permiso_foto'],    // permisos de dispositivos electrónicos: las fotos de los permisos (el pase y el equipo; cuidado 47)
             'INDUCCION' => ['ind_reporte'],        // el encargado de las inducciones: las listas de sus reportes (cuidado 49)
             'REVISOR' => ['doc_hoja'],             // (TMZ) la revisión documental: las hojas de los documentos (cuidado 51)
+            'MEDICOQUANTUM' => ['doc_hoja'],       // (LAL, cuidado 67) el servicio médico de Quantum: sólo las hojas de los documentos médicos (Documental::rutaHoja)
             'PROVEEDOR' => ['doc_hoja']];          // (TMZ) la cuenta de una empresa: las hojas de sus documentos (cuidado 51)
 $puedeTipos = $tiposDe[(string)($usr['rol'] ?? '')] ?? [];
 if ($puedeTipos !== '*' && !in_array($tipo, $puedeTipos, true))
     fallo(403, ControlAccesos::esAuxiliar($usr) ? 'Esta cuenta sólo carga el Excel de la base del personal.'
                : (ControlAccesos::esDispositivos($usr) ? 'Esta cuenta sólo ve las fotos de los permisos.'
                : (ReportesInduccion::esInduccion($usr) ? 'Esta cuenta sólo ve las listas de sus reportes de inducciones.'
-               : (Documental::esProveedor($usr) || Documental::esRevisor($usr) ? 'Esta cuenta sólo ve las hojas de los documentos.' : 'Tu cuenta no descarga archivos.'))));
+               : (Documental::esProveedor($usr) || Documental::esRevisor($usr) || DocMedicos::es($usr) ? 'Esta cuenta sólo ve las hojas de los documentos.' : 'Tu cuenta no descarga archivos.'))));
 
 if ($tipo === 'acceso_foto' || $tipo === 'incidencia_foto') {
     $ca = new ControlAccesos($pdo);

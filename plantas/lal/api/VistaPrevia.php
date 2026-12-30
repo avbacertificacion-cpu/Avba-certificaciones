@@ -32,7 +32,8 @@ class VistaPrevia {
         'MEDICO_REGLAS', 'MEDICO_EXISTEN', 'MEDICO_LISTAR', 'MEDICO_PERSONA', 'MEDICO_TABLERO', 'MEDICO_EXCEL', 'MEDICO_PDF',
         'MED_REPORTES',                                      // los reportes del turno del servicio médico: sólo verlos (mandarlos, no)
         'IND_REPORTES',                                      // los reportes de las inducciones: también, sólo verlos (cuidado 49)
-        'DOC_MIO', 'DOC_COLA', 'DOC_EMPRESAS', 'DOC_EMPRESA', 'DOC_PERSONA', 'DOC_TIPOS',   // (TMZ) el control documental: sólo verlo (cuidado 51)
+        'DOC_MIO', 'DOC_COLA', 'DOC_EMPRESAS', 'DOC_EMPRESA', 'DOC_PERSONA', 'DOC_TIPOS', 'DOC_MEDICOS',   // (LAL, cuidado 67: los médicos, sin ningún documento)
+                                                             // (TMZ) el control documental: sólo verlo (cuidado 51)
         'BASE_EMPRESAS',                                     // (TMZ) la base de personal por empresa: sólo verla (cuidado 54)
         'DOC_INVITACIONES', 'DOC_QR',                                                      // (TMZ) las invitaciones a las empresas (sólo la lista) y el QR de una persona
         'ASIS_INICIO', 'ASIS_LISTA', 'ASIS_TURNOS', 'ASIS_SEMANA', 'ASIS_SEMANA_EXCEL', 'ASIS_PLANTAS', 'ASIS_COLABORADORES',
@@ -61,6 +62,7 @@ class VistaPrevia {
         'INDUCCION'  => 'El reporte de las inducciones: de un día, cuántas personas tomaron la inducción y la foto de las listas (sin internet se guarda en el teléfono y se manda solo); nada más.',
         'REVISOR'    => 'La revisión documental de AVBA: la fila de documentos por revisar (aprobar, observar o rechazar con su motivo; a la empresa le llega el aviso por correo) y las empresas con su personal.',
         'PROVEEDOR'  => 'El portal de una empresa: los documentos de la empresa y de su personal (qué falta, qué está en revisión, qué se observó), registrar a su gente y subir cada documento con foto o PDF; nada más.',
+        'MEDICOQUANTUM' => 'El servicio médico de Quantum: la fila de documentos médicos por validar (certificado médico, antidoping) y los que ya validó. Aquí se ve su pantalla sin ningún documento: sólo los abre ese perfil.',
     ];
 
     /** ¿Esta planta tiene la vista previa de los perfiles? (regla vistaPerfiles de su archivo: CDU) */
