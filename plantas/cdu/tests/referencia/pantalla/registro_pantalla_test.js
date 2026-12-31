@@ -117,7 +117,7 @@ async function foto(p, boton) {
     // aparecer control de acceso, supervisores de seguridad, paramédicos y punto de hidratación. Antes de aprobar, me debe aparecer esa
     // lista desplegable y poder seleccionar»)
     const opciones = await n.$$eval('.reg select[data-puesto-lista] option', os => os.map(o => o.textContent));
-    ok(JSON.stringify(opciones) === '["— Elige su puesto —","Control de acceso","Supervisores de seguridad","Paramédicos","Punto de hidratación"]',
+    ok(JSON.stringify(opciones) === '["— Elige su puesto —","Control de acceso","Jefe de turno","Supervisores de seguridad","Paramédicos","Punto de hidratación"]',
        'antes de aprobar, la lista desplegable del puesto: ' + opciones.join(' · '));
     ok(!(await n.$('.reg input[data-puesto]')), '…en lugar del puesto escrito a mano');
     await n.click('.reg button[data-aprobar]');
@@ -126,7 +126,7 @@ async function foto(p, boton) {
        'sin elegirlo no se aprueba: «Elige su puesto en la lista desplegable antes de aprobar» (la lista en rojo)');
     await n.selectOption('.reg select[data-puesto-lista]', 'Supervisores de seguridad');
     // Los supervisores de seguridad trabajan de día o de noche (desde el 19/12/2026): su turno también es obligatorio
-    ok(await n.isVisible('.reg [data-turno-caja]') && /Turno \(Control de acceso, Supervisores de seguridad y Paramédicos\)/.test(await texto(n, '.reg [data-turno-caja]')),
+    ok(await n.isVisible('.reg [data-turno-caja]') && /Turno \(Control de acceso, Jefe de turno, Supervisores de seguridad y Paramédicos\)/.test(await texto(n, '.reg [data-turno-caja]')),
        'con «Supervisores de seguridad» sale «Turno»: ' + await texto(n, '.reg [data-turno-caja]'));
     await n.selectOption('.reg select[data-turno-reg]', 'N');
     // Local o foráneo (el apoyo por día laborado es sólo de los foráneos: cuidado 35); nuevo, local

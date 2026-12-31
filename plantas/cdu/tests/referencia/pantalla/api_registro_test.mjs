@@ -154,7 +154,7 @@ const baja = async (url, tok) => { const r = await fetch(url + '&token=' + tok);
     // El puesto, de la lista desplegable (regla puestosAvba de CDU). Pedido del usuario: «En la lista desplegable para el personal de AVBA
     // debe aparecer control de acceso, supervisores de seguridad, paramédicos y punto de hidratación. Antes de aprobar…»
     r = await pide(CDU, 'REG_LISTAR', 'tok-nomina', {}, 'GET');
-    ok(JSON.stringify(r.puestos) === '["Control de acceso","Supervisores de seguridad","Paramédicos","Punto de hidratación"]', 'REG_LISTAR trae la lista de puestos: ' + JSON.stringify(r.puestos));
+    ok(JSON.stringify(r.puestos) === '["Control de acceso","Jefe de turno","Supervisores de seguridad","Paramédicos","Punto de hidratación"]', 'REG_LISTAR trae la lista de puestos: ' + JSON.stringify(r.puestos));
     r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x1.id, colaborador_id: 0, planta_id: PLANTA });
     ok(r.status === 'error' && /Elige su puesto en la lista desplegable/.test(r.message), 'sin puesto no se aprueba: ' + r.message);
     r = await pide(CDU, 'REG_APROBAR', 'tok-nomina', { id: x1.id, colaborador_id: 0, planta_id: PLANTA, puesto: 'CHOFER' });

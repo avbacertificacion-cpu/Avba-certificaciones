@@ -1,11 +1,11 @@
 # Cuidado 37 · El turno de día y de noche del personal de AVBA
 
-**El turno de día y de noche del personal de AVBA: Control de acceso, Paramédicos y Supervisores de seguridad** (pedido del usuario: «vamos a hacer la
+**El turno de día y de noche del personal de AVBA: Control de acceso, Paramédicos, Supervisores de seguridad y Jefe de turno** (pedido del usuario: «vamos a hacer la
 separación entre turno de día y turno de noche. Solo aplica para control de acceso y para médicos. Para hidratación es solo un
 turno»; el 19/12/2026, con el listado de los 8 supervisores de seguridad de CDU —5 de día y 3 de noche—, también los supervisores; su respuesta: **el sueldo por día es el mismo en los dos turnos**; `api/Asistencia.php`, `asistencia.html`).
 
 **Sólo en CDU**
-(regla `puestosConTurno` de `api/plantas/cdu.json`: «Control de acceso», «Paramédicos», «Médicos» y «Supervisores de seguridad»; `Planta::puestosConTurno`): en
+(regla `puestosConTurno` de `api/plantas/cdu.json`: «Control de acceso», «Paramédicos», «Médicos», «Supervisores de seguridad» y, desde el 30/12/2026, «Jefe de turno»; `Planta::puestosConTurno`): en
 ATC no hay turnos y nada cambia (la ficha, la semana, la plantilla, el pase de lista y los pagos como antes).
 
 **Quién:** el puesto de

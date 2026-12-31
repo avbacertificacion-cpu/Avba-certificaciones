@@ -101,7 +101,7 @@ const cerca = (a, b) => Math.abs(a - b) < 0.005;
     const titulo = k => (r.puestos.find(p => p.clave === k) || {}).titulo;
     ok(titulo('PARAMEDICOS') === 'Paramédicos' && titulo('CONTROL DE ACCESO') === 'Control de acceso' && titulo('CHOFER') === 'Chofer',
        'cada puesto con su nombre para las pestañas (el de la lista, con acentos; si no está en la lista, «Chofer»)');
-    ok(JSON.stringify(nombres) === '["CONTROL DE ACCESO","SUPERVISORES DE SEGURIDAD","PARAMEDICOS","PUNTO DE HIDRATACION","CHOFER"]',
+    ok(JSON.stringify(nombres) === '["CONTROL DE ACCESO","JEFE DE TURNO","SUPERVISORES DE SEGURIDAD","PARAMEDICOS","PUNTO DE HIDRATACION","CHOFER"]',
        'primero los de la lista de la planta, en su orden; después los demás: ' + nombres.join(', '));
 
     // ── Los sueldos ──
@@ -432,6 +432,30 @@ print('|'.join(str(c.value) for ws in wb for f in ws.iter_rows() for c in f if s
     ok(r._http === 403 && r.codigo === 'VISTA_PREVIA', '…pero no registra un pago');
     r = await pide(CDU, 'ASIS_PAGO_QUITAR', 'tok-admin', { id: P2 }, 'POST', { 'X-Vista-Previa': 'rol:NOMINA' });
     ok(r._http === 403 && r.codigo === 'VISTA_PREVIA', '…ni lo quita');
+
+    // ── Cambia de puesto: de Control de acceso a Jefe de turno, con otro sueldo por día desde esta semana (pedido del usuario: «ellos serán
+    //    jefes de turno… ganarán 1,050 pesos diarios antes de viáticos»). Lo de la semana pasada se queda como estaba. ──
+    const HUGO = await alta('HUGO ALBERTO SALINAS PEÑA', 'Control de acceso', { foraneo: 1, turno: 'D' });
+    const NESTOR = await alta('NESTOR IVAN CORONADO RUIZ', 'Control de acceso', { foraneo: 1, turno: 'N' });
+    r = await pide(CDU, 'ASIS_MARCAR', 'tok-nomina', { marcas: [HUGO, NESTOR].flatMap(c => [dia(D0, 2), dia(D0, 3), hoy].map(f => ({ uid: `jefe-${c}-${f}`, colaborador_id: c, estado: 'A', fecha: f, capturado: `${hoy} 09:30:00` }))) });
+    ok(r.guardadas === 6, 'dos de Control de acceso (día y noche, foráneos): dos días de la semana pasada y hoy');
+    const antesSem = await pide(CDU, 'ASIS_PAGOS', 'tok-nomina', { desde: D0 }, 'GET');
+    ok([HUGO, NESTOR].every(c => de(antesSem, c).sueldo_dia === 450 && cerca(de(antesSem, c).total, 2 * 450 + 2 * 300)), 'antes del cambio: 2 × $450 + viáticos 2 × $300');
+    // El puesto nuevo: lo que ganaban, desde su primera semana, y lo nuevo desde esta
+    await pide(CDU, 'ASIS_SUELDO_GUARDAR', 'tok-nomina', { puesto: 'Jefe de turno', monto: 450, desde: D0 });
+    r = await pide(CDU, 'ASIS_SUELDO_GUARDAR', 'tok-nomina', { puesto: 'Jefe de turno', monto: 1050, desde: hoy });
+    ok(r.status === 'success' && /JEFE DE TURNO es de \$1,050/.test(r.message), r.message);
+    for (const [c, t] of [[HUGO, 'D'], [NESTOR, 'N']]) await pide(CDU, 'ASIS_COLABORADOR_GUARDAR', 'tok-nomina', { id: c, puesto: 'Jefe de turno', turno: t });
+    r = await pide(CDU, 'ASIS_COLABORADORES', 'tok-nomina', {}, 'GET');
+    ok([[HUGO, 'D'], [NESTOR, 'N']].every(([c, t]) => { const x = de({ personas: r.colaboradores }, c); return x.puesto === 'JEFE DE TURNO' && x.con_turno && x.turno === t; }), 'los dos son «Jefe de turno», uno de día y uno de noche');
+    ok(r.puestos.includes('Jefe de turno'), 'el campo «Puesto» de la ficha sugiere «Jefe de turno»');
+    r = await pide(CDU, 'ASIS_PAGOS', 'tok-nomina', { desde: hoy }, 'GET');
+    ok([HUGO, NESTOR].every(c => { const x = de(r, c); return x.sueldo_dia === 1050 && x.sueldo_de === 'puesto' && cerca(x.apoyo, 300) && cerca(x.total, 1350); }), 'esta semana: 1 × $1,050 y aparte sus viáticos, $300 = ' + de(r, HUGO).total);
+    const pj = r.puestos.find(p => p.clave === 'JEFE DE TURNO');
+    ok(pj && pj.titulo === 'Jefe de turno' && pj.personas === 2 && pj.sueldo.monto === 1050 && r.puestos.findIndex(p => p.clave === 'JEFE DE TURNO') === 1, 'su pestaña «Jefe de turno» (2), después de Control de acceso');
+    ok(r.puestos.find(p => p.clave === 'CONTROL DE ACCESO').sueldo.monto === 480, 'a los demás de Control de acceso no les cambia nada');
+    r = await pide(CDU, 'ASIS_PAGOS', 'tok-nomina', { desde: D0 }, 'GET');
+    ok([HUGO, NESTOR].every(c => cerca(de(r, c).total, de(antesSem, c).total) && !de(r, c).avisos.some(a => /no tiene sueldo/.test(a))) && cerca(r.totales.total, antesSem.totales.total), 'la semana pasada sigue igual: ' + de(r, HUGO).total);
   } catch (e) {
     fallas++; console.log('FALLA ' + (e.stack || e));
   }

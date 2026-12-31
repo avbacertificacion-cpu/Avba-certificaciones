@@ -25,7 +25,7 @@ cambia, se avisa con los últimos 4 números de las dos) o **nuevo** (se da de a
 apartado: desde ese momento sirve en la caseta y su asistencia se marca sola)— y **su puesto, de una lista desplegable obligatoria**
 (pedido del usuario: «En la lista desplegable para el personal de AVBA debe aparecer control de acceso, supervisores de seguridad,
 paramédicos y punto de hidratación. Antes de aprobar, me debe aparecer esa lista desplegable y poder seleccionar»; regla `puestosAvba` de
-`api/plantas/cdu.json`: «Control de acceso», «Supervisores de seguridad», «Paramédicos», «Punto de hidratación», se cambian ahí sin tocar
+`api/plantas/cdu.json`: «Control de acceso», «Jefe de turno» (desde el 30/12/2026), «Supervisores de seguridad», «Paramédicos», «Punto de hidratación», se cambian ahí sin tocar
 código): sin elegirlo no se aprueba (la lista en rojo; el servidor tampoco lo acepta, `REG_APROBAR` con un puesto que no es de la lista
 responde «Elige su puesto en la lista desplegable…»), también si ya era colaborador (ya elegido si su puesto es de la lista; si no, el
 elegido le cambia el puesto en Colaboradores y en la base); queda guardado en mayúsculas sin acentos («PARAMEDICOS»); el campo «Puesto» de

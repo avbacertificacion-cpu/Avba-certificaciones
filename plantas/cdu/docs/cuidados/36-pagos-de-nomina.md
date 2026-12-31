@@ -70,10 +70,17 @@ asistencia y la de los perfiles de CDU) sólo ven (`ASIS_PAGOS`, `ASIS_CUENTA_PA
 el selector de archivos de un iPhone real (la foto o el PDF del comprobante desde la app del banco) ni el tamaño real de los
 comprobantes.
 
+**Cuando alguien cambia de puesto** (pedido del usuario, 30/12/2026: dos personas de Control de acceso pasan a **Jefe de turno**, uno de día y uno de
+noche, y «ganarán 1,050 pesos diarios antes de viáticos»): los pagos usan el puesto que la persona tiene HOY, también al ver una semana
+pasada. Si el puesto nuevo no tiene sueldo en esas semanas, saldrían en $0 (y las ya pagadas, con el aviso de que cambiaron). Por eso, al puesto nuevo
+se le pone primero el sueldo que esas personas ganaban, desde su primera semana, y después el nuevo desde la semana del cambio (o, si en el
+puesto nuevo ya había alguien ganando otra cosa, a la persona se le pone «su sueldo» en esas semanas). El apoyo a foráneos (los viáticos) va
+aparte y se suma encima: 7 días de un foráneo son 7 × $1,050 + 7 × $300. Con su prueba en `api_pagos_test.mjs`.
+
 **El reporte semanal en Excel** (pedido del usuario, 19/12/2026: «necesito poder descargar un reporte semanal de las asistencias de las personas y el monto que hay que pagarle, tanto turno de día como turno de noche»): en Pagos, «📥 Reporte de la semana (Excel)» (`#p-excel` → `ASIS_PAGOS_EXCEL`, la semana y la planta que se ven) baja un Excel con «Resumen» (cada turno con sus personas, días laborados, faltas, total, pagado y por pagar) y una hoja por turno («Turno de día», «Turno de noche» y, si hay, «Sin turno asignado» y «Un solo turno»; en ATC, «Semana»): cada persona con lo que pasó cada día (A, F, SE o en blanco), su desglose, el total a pagar, si ya se pagó (con la fecha y la referencia), su banco con el tipo y los últimos 4 números («Tarjeta ···· 6041») y el titular, y sus avisos, con un renglón de totales.
 **Una pestaña por puesto** (pedido del usuario, 19/12/2026: «Necesito poder separar supervisores, paramédicos, control de acceso y demás
 puestos en pestañas diferentes. Y en cada pestaña poner turno de día, turno de noche en caso de que aplique»): arriba de «Por pagar» y
-«Pagados», «Todos los puestos» y una pestaña por cada puesto con gente esa semana, con cuántos (en CDU: Control de acceso, Supervisores de
+«Pagados», «Todos los puestos» y una pestaña por cada puesto con gente esa semana, con cuántos (en CDU: Control de acceso, Jefe de turno, Supervisores de
 seguridad, Paramédicos, Punto de hidratación —el orden de la lista `puestosAvba`— y después los demás por nombre; «Sin puesto» si alguien no
 tiene). Con un puesto elegido: lo que suma (total de la semana, pagado, por pagar y lo de cada turno), «📥 Excel de este puesto» (el mismo
 reporte sólo con esa gente: `ASIS_PAGOS_EXCEL` con `puesto`, «· Sólo Supervisores de seguridad» en el título), «Por pagar» y «Pagados» con
